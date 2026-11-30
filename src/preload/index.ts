@@ -14,6 +14,7 @@ import { CH, EV } from '@shared/ipc-api'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
 import type { GitSnapshot } from '@shared/git-state'
 import type { GitRunSummary } from '@shared/git-runs'
+import type { PerfProfileStatus } from '@shared/perf-log'
 import type { QueuedNotice } from 'pomade-kit/protocol'
 import type {
   AppApiRequest,
@@ -420,6 +421,12 @@ const api: PomadeApi = {
   commands: {
     pathLine: invoke(CH.commands.pathLine),
     setPathLine: invoke(CH.commands.setPathLine)
+  },
+  // T-334 — the performance log.
+  perf: {
+    report: invoke(CH.perf.report),
+    onCollect: makeEvent<[seq: number]>(EV.perfCollect),
+    onProfile: makeEvent<[status: PerfProfileStatus]>(EV.perfProfile)
   },
   // T-101 (E-021) — synchronous env snapshot (no IPC): the home dir, for `~`-relative header paths.
   env: {

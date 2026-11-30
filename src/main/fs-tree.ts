@@ -4,7 +4,7 @@
 import { promises as fs } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { isLocalHistoryStorePath } from '@shared/local-history'
+import { isPomadeDataPath } from '@shared/skipped-paths'
 import type { FileNode } from '@shared/types'
 
 import { INDEX_IGNORE_NAMES, requireAbs, toRel } from './fs-shared'
@@ -57,9 +57,10 @@ export async function buildTree(
     const children: FileNode[] = []
     for (const entry of entries) {
       const childAbs = join(absPath, entry.name)
-      // A local-history store is shown only with the ignored items, dimmed, like node_modules —
-      // matched by its workspace-relative path (an outside mount's absolute paths never match).
-      const ignored = opts.ignoreSet.has(entry.name) || isLocalHistoryStorePath(toPath(childAbs))
+      // Pomade's own data (a local-history store, a perf folder) is shown only with the ignored
+      // items, dimmed, like node_modules — matched by its workspace-relative path (an outside
+      // mount's absolute paths never match).
+      const ignored = opts.ignoreSet.has(entry.name) || isPomadeDataPath(toPath(childAbs))
       if (ignored && !opts.includeIgnored) continue
       const child = await buildTree(root, childAbs, depth - 1, opts, false, toPath)
       if (ignored) child.ignored = true

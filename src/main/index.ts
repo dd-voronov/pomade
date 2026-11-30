@@ -42,6 +42,8 @@ import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 import { installBundledApps } from './bundled-apps'
 import { isToggleSidePanel } from './window-shortcuts'
+// T-334 — the performance log and profile capture.
+import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
 
 // E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`.
 registerAppScheme()
@@ -333,6 +335,12 @@ function buildAppMenu(): void {
         { type: 'separator' },
         { role: 'reload' },
         { role: 'toggleDevTools' },
+        {
+          // T-334 — 10 s of a Chromium trace with JS samples, saved beside the performance log.
+          id: 'menu-capture-profile',
+          label: 'Capture Performance Profile',
+          click: () => void captureProfile()
+        },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
@@ -375,6 +383,8 @@ function registerServices(): void {
   registerRecoveryStore(ipcMain)
   // E-044 — local history snapshots of project files (user data only).
   registerLocalHistory(ipcMain)
+  // T-334 — the performance log (perf.report).
+  registerPerfLog(ipcMain)
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.
@@ -446,6 +456,8 @@ void app.whenReady().then(async () => {
   void pruneDrafts()
   // E-044 — snapshot project files as they change on disk, kept 7 days.
   startLocalHistory()
+  // T-334 — one line a minute in the workspace's perf folder.
+  startPerfLog()
 
   // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it.
   app.on('activate', () => {
@@ -505,7 +517,9 @@ app.on('before-quit', (event) => {
   // Let renderers push their last-moment state into main's write queue, then let the quit
   // proceed normally (will-quit drains flushPendingWrites and reaps PTYs / the scheduler).
   event.preventDefault()
-  void flushRenderers().finally(() => app.quit())
+  // T-334 — the performance log's minute in progress and its `quit` line, while the window can
+  // still answer (bounded like the flush).
+  void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => app.quit())
 })
 
 let quitting = false
@@ -527,7 +541,7 @@ app.on('will-quit', (event) => {
   ptyManager.flushSnapshots()
   // E-028 — no new socket clients from here on; the socket file goes with the process.
   stopHostSocket()
-  void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends()]).finally(() => {
+  void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()]).finally(() => {
     app.exit(0)
   })
 })

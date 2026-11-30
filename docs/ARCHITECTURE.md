@@ -118,6 +118,7 @@ src/
 │   │                        # basename/stem index and its ranking; path probe; frontmatter index
 │   ├── recovery-store.ts    # recovery copies and discarded drafts (user data)
 │   ├── local-history.ts · local-history-store.ts · local-history-scheduler.ts   # file snapshots (Apps/Pomade/local-history)
+│   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-manager.ts       # PTYs, zsh shim markers, busy/cwd/exec/attention, scrollback snapshots
 │   ├── session-watcher.ts · codex-rollout.ts   # prompt-gated session attribution; a Codex rollout's identity
 │   ├── agent-service.ts · agent-check-core.ts  # roster, session scan, command check
@@ -160,9 +161,10 @@ src/
         ├── apps/            # AppPane, frame bridge, delegated calls, overlays, shortcuts, platform events, socket bridge
         ├── agents/          # agent-tab info and Host API calls
         ├── notices/         # notices panel, notice toasts, actions
+        ├── perf/            # the window's half of the performance log; live terminal views
         └── settings/        # the Settings modal
 bin/pomade · bin/pomade-git  # Node entry points (CLI; the built pomade-git command)
-scripts/                     # smoke-scale, bundle-apps, kit-tokens and other build/check scripts
+scripts/                     # smoke-scale, bundle-apps, kit-tokens, perf-report and other build/check scripts
 e2e/                         # Playwright specs (e2e/<feature>.spec.ts) + fixtures (workspace, apps, timing)
 ```
 
@@ -264,7 +266,9 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 <workspace>/Apps/Pomade/
 ├── local-history/        # file snapshots (blobs/ + paths/, 7 days, 256 MB cap; its own .gitignore "*";
 │                         #   skipped by path by watchers, indexes and the tree — shown only with ignored items)
-└── dev/local-history/    # the same, for a dev build
+├── perf/                 # the performance log: <day>.jsonl, one line a minute, and captured profiles
+│                         #   (30 days; its own .gitignore "*"; skipped by path like local-history)
+└── dev/local-history/ · dev/perf/   # the same, for a dev build
 ```
 
 Writes are atomic (tmp + rename) and debounced 500 ms, flushed on quit and workspace switch;

@@ -3,6 +3,7 @@
 // import this module, so which paths are tracked, what a snapshot is called, and which snapshots a
 // prune removes are decided in one place and pinned by vitest (local-history.unit.test.ts).
 
+import { isPerfLogPath } from './perf-log'
 import { contentHash } from './recovery'
 
 /** Who wrote the content a snapshot holds: another writer ('disk': an agent, git, an app,
@@ -109,7 +110,7 @@ export function isTrackablePath(rel: string): boolean {
   const name = parts[parts.length - 1]
   if (!name || name === '.DS_Store') return false
   if (parts.some((p) => SKIPPED_SEGMENTS.has(p))) return false
-  if (isLocalHistoryStorePath(rel)) return false
+  if (isLocalHistoryStorePath(rel) || isPerfLogPath(rel)) return false
   if (name.endsWith('~')) return false
   const dot = name.lastIndexOf('.')
   if (dot > 0 && SKIPPED_EXTENSIONS.has(name.slice(dot + 1).toLowerCase())) return false

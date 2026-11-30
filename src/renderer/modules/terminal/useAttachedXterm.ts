@@ -20,6 +20,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import type { LinkContext } from './term-link-open'
 import { attachCopyOnSelect, attachLinkProvider, createTerminal, type PickerState } from './useXtermSession'
+import { untrackTerminal } from '../perf/live-terminals'
 
 /** xterm's core data path (private, pinned with the xterm version). */
 interface CoreService {
@@ -202,6 +203,7 @@ export function useAttachedXterm(opts: AttachedXtermOptions): void {
       disposeInput()
       disposeLinks()
       disposeCopy()
+      untrackTerminal(xterm)
       xterm.dispose()
       termRef.current = null
       fitRef.current = null

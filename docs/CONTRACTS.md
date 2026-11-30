@@ -70,6 +70,9 @@ add the semantics the types cannot say.
 - **[renderer](./contracts/renderer.md)** — renderer-internal contracts between modules: the pane
   host and pane registry, the tab-drag marker, overlay primitives and the clamp hook, the editor's
   context-menu and spellcheck invariants.
+- **[perf-log](./contracts/perf-log.md)** — the performance log: where it lives (stable and dev
+  folders), its `start` / `minute` / `quit` lines, runs, bounds and pruning, the profile capture,
+  the `perf` IPC namespace, and reading the logs with `scripts/perf-report.mjs`.
 - **[test-hooks](./contracts/test-hooks.md)** — every environment variable and global the app
   honours for tests: storage redirects, dialog stubs, tuned intervals, test-mode window and quit
   behaviour, main and renderer globals, and how e2e triggers menu items.

@@ -29,6 +29,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { computeRowLinks, type CellPos } from './term-link-rows'
 import { activateResolved, type LinkContext } from './term-link-open'
+import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -627,6 +628,8 @@ export function createTerminal(terminalFont: string): { xterm: Terminal; fit: Fi
   // ships the same addon, default terminal.integrated.unicodeVersion = "11").
   xterm.loadAddon(new Unicode11Addon())
   xterm.unicode.activeVersion = '11'
+  // T-334 — counted by the performance log until its owner disposes it (`untrackTerminal`).
+  trackTerminal(xterm)
   return { xterm, fit }
 }
 
@@ -716,6 +719,7 @@ export function useXtermSession(opts: XtermSessionOptions): void {
       disposeInput()
       disposeLinks()
       disposeCopy()
+      untrackTerminal(xterm)
       xterm.dispose()
       termRef.current = null
       fitRef.current = null

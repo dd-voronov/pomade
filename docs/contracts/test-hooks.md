@@ -20,7 +20,7 @@ in `e2e/fixtures/globals.ts` — a hook added here is declared there too.
 | `POMADE_TEST_ACTIVATE=1` | Normal activating window behaviour in a test run (debugging; no spec uses it). |
 | `POMADE_TEST_QUIT_CONFIRM=1` | Opt a test run **into** the quit confirmation. A spec that leaves the app alive under it must quit-then-close (`app.close()` would re-raise the dialog). |
 | `POMADE_WORKSPACE=<abs>` | Use this workspace root; skip the picker. Also the CLI's first choice. |
-| `POMADE_TEST_BUILD_FLAVOR=stable\|dev` | With `NODE_ENV=test`: Pomade runs as the stable or the dev build — the local-history folder (documents §"Local history"); otherwise packaged = stable, unpackaged = dev. |
+| `POMADE_TEST_BUILD_FLAVOR=stable\|dev` | With `NODE_ENV=test`: Pomade runs as the stable or the dev build — the local-history folder (documents §"Local history") and the perf folder ([perf-log](./perf-log.md)); otherwise packaged = stable, unpackaged = dev. |
 | `POMADE_USER_DATA=<abs>` | Redirect user data (`app.json`, recovery, local history, notices queue, app state, keys, the socket) — tests never touch real user data. Also the target of `bin/pomade apps …`. Without it an unpackaged run uses `<appData>/pomade-dev` and the packaged app Electron's default. Under test it is required: without it, or set to the Owner's real folder, Pomade quits at start (exit 1) and `bin/pomade` refuses. |
 | `POMADE_PICK_ROOT=<abs>` | Stands in for `workspace.pickRoot`'s dialog (read on every call). |
 | `POMADE_PICK_PATH=<abs>` | Stands in for `fs.pickImage`'s dialog (read on every call). |
@@ -46,6 +46,8 @@ opts one app back to production by setting the variable to `''`.
 | `POMADE_TEST_LOCAL_HISTORY_DEBOUNCE_MS` | 1500 | local-history quiet window |
 | `POMADE_TEST_LOCAL_HISTORY_MAX_WAIT_MS` | 20000 | local-history max wait |
 | `POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS` | 30000 | first local-history prune |
+| `POMADE_TEST_PERF_INTERVAL_MS` | 60000 | performance log line (a quarter of it, at most 5 s, is the window's answer deadline) |
+| `POMADE_TEST_PERF_PROFILE_MS` | 10000 | profile capture length |
 | `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` | the setting `localHistoryCapMb` | snapshot store size cap (bytes, not ms); set, it overrides the setting |
 
 `SUBMIT_TIE_MS` has no hook — the tie window is product semantics.

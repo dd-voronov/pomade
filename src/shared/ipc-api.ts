@@ -38,6 +38,7 @@ import type {
   AppScopeFoldersChanged
 } from './types'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
+import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
@@ -328,6 +329,10 @@ export const CH = {
     resize: 'attached.resize',
     stop: 'attached.stop',
     action: 'attached.action'
+  },
+  // T-334 — the performance log: the window's answer to `perf:collect` (main/perf-log.ts).
+  perf: {
+    report: 'perf.report'
   }
 } as const
 
@@ -458,7 +463,11 @@ export const EV = {
   // E-034 — what the keeper sent for one attached tab: AttachedEventPayload.
   attachedEvent: 'attached:event',
   // E-047 (T-291) — a project's app scope folders changed: AppScopeFoldersChanged.
-  appScopeFolders: 'state:app-scope-folders'
+  appScopeFolders: 'state:app-scope-folders',
+  // T-334 — main asks the window for its minute of the performance log: payload = the request's seq.
+  perfCollect: 'perf:collect',
+  // T-334 — a profile capture's progress: PerfProfileStatus.
+  perfProfile: 'perf:profile'
 } as const
 
 // ─── Diff payload (Wave 3 fills the impl; type pinned here) ────────────────────
@@ -1049,6 +1058,15 @@ export interface PomadeApi {
     /** Subscribe to EV.localHistoryChanged (a path's snapshots changed: one kept, or some removed by
      *  a prune or a purge); returns unsubscribe. */
     onChanged(cb: (path: string) => void): () => void
+  }
+  /** T-334 — the performance log (docs/contracts/perf-log.md). */
+  perf: {
+    /** The window's minute, answering the `perf:collect` request `seq`; a late answer is dropped. */
+    report(seq: number, report: PerfRendererReport): Promise<void>
+    /** Subscribe to EV.perfCollect (main wants the minute; answer with `report(seq, …)`). */
+    onCollect(cb: (seq: number) => void): () => void
+    /** Subscribe to EV.perfProfile (a profile capture's progress). */
+    onProfile(cb: (status: PerfProfileStatus) => void): () => void
   }
   /** T-101 (E-021) — synchronous, non-IPC environment values snapshotted at preload time (no
    *  channel; contextIsolation-safe copies exposed on the bridge). */

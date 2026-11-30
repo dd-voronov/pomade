@@ -122,7 +122,7 @@ interface PurgePreview extends RemovalSize { group: PurgeGroup; before: number /
   `paths/<key>.json` (`{ path, entries }`, key = `recoveryFileName(path)` — the workspace-relative
   path alone, so a workspace copied to another path or Mac keeps its versions) + `.gitignore` (`*`).
   Atomic writes; one FIFO queue for every mutation. `isTrackablePath` excludes both flavors' store
-  folders (`isLocalHistoryStorePath`); the platform watcher, the name and frontmatter indexes and the
+  folders (`isLocalHistoryStorePath`) and perf folders (`isPerfLogPath`, [perf-log](perf-log.md)); the platform watcher, the name and frontmatter indexes and the
   tree skip them by the same path test, which also covers the unwatched folders (`isSkippedPath`) ([ipc-workspace-and-files](ipc-workspace-and-files.md)). `LocalHistoryStore` API (all paths workspace-relative):
   `record`, `newestHash`, `list`, `read`, `move`, `known`, `prune` (resolves the paths that lost
   versions), `ensureDirs()`,

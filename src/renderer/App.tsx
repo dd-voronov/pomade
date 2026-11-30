@@ -42,6 +42,7 @@ import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-sto
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
 import { startNoticeQueue } from './stores/notices-store'
 import { startGitRuns } from './modules/git/ops/git-runs-store'
+import { startPerfSampler } from './modules/perf/perf-sampler'
 import { startStrayPressGuard } from './stores/stray-press-guard'
 import { flushAllRecovery } from './modules/editor/useRecovery'
 import { GitOverlays } from './modules/git'
@@ -170,6 +171,10 @@ export function App(): React.JSX.Element {
   // E-042 — `pomade-git` runs (Runner's scheduled jobs, terminals, agents): each repo's last run, and
   // the mark of one that failed — including while Pomade was closed.
   useEffect(() => startGitRuns(), [])
+
+  // T-334 — the window's half of the performance log (typing delay, long tasks, heap, tabs) and the
+  // profile capture's toasts.
+  useEffect(() => startPerfSampler(), [])
 
   // T-228 — a double click's second press that lands in a pane its first press just opened is
   // dropped (no caret, no selection, the preview stays a preview).

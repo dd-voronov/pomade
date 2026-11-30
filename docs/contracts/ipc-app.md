@@ -49,6 +49,7 @@ on is data, not an error (`fs.write` → `WriteFileResult`, `apps.call` → `App
 | `events`, `notices` | [events-and-notices](./events-and-notices.md) |
 | `commands` | [host-api-socket](./host-api-socket.md) |
 | `app`, `env` | this page |
+| `perf` | [perf-log](./perf-log.md) |
 
 ## `app` — invoke channels
 
@@ -103,6 +104,9 @@ flushAck(): void                       // send on 'app.flushed'
 | `editor:find` | — | `onEditorFind(cb)` | menu `menu-editor-find`, Cmd+F |
 | `layout:toggle-projects-panel` | — | `onToggleProjectsPanel(cb)` | menu `menu-toggle-projects-panel`, Cmd+B |
 | `layout:toggle-filetree` | — | `onToggleFileTree(cb)` | menu `menu-toggle-filetree`; the chord Cmd+Shift+B is taken in `before-input-event` on the physical `KeyB` (`window-shortcuts.ts`), so it holds under any keyboard layout and whatever has focus |
+
+View ▸ Capture Performance Profile (`menu-capture-profile`, no accelerator) is handled in main and
+reports through `perf:profile` ([perf-log](./perf-log.md)).
 
 Menu accelerators are matched before the page sees the keystroke, so they never reach a focused
 terminal. A menu item sends to the window it was invoked on, else the focused or first window; no
