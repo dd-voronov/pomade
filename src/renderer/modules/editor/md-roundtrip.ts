@@ -21,6 +21,7 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
 import { bulletListSpreadFix, commonmarkNoEmptyLine, configureRemarkStringify, softBreakFix } from './md-config'
+import { linkLiteralFix } from './md-link-literal'
 
 interface RoundTripper {
   parse: (markdown: string) => ProseNode | null
@@ -40,6 +41,7 @@ function build(): Promise<RoundTripper> {
       .use(gfm)
       .use(bulletListSpreadFix)
       .use(softBreakFix)
+      .use(linkLiteralFix)
       .create()
     return {
       parse: editor.ctx.get(parserCtx)

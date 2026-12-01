@@ -52,6 +52,7 @@ import { type EditorController, type EditorKind } from './editor-controller'
 import { findPlugin, makeRenderedFindApi } from './pm-search'
 import { editorLinksProsePlugin } from './pm-editor-links'
 import { focusSelectionSyncPlugin } from './pm-focus-sync'
+import { linkLiteralFix } from './md-link-literal'
 import { type EditorLinkNav } from './editor-links'
 import styles from './EditorPane.module.css'
 
@@ -441,6 +442,7 @@ function MilkdownInner({
       .use(history)
       .use(bulletListSpreadFix)
       .use(softBreakFix)
+      .use(linkLiteralFix)
       .use(softBreakKeymap)
       .use(listener)
       .use(

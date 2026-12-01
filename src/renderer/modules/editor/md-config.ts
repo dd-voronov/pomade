@@ -19,11 +19,13 @@ import { closeHistory } from '@milkdown/kit/prose/history'
 import { inputRules, InputRule } from '@milkdown/kit/prose/inputrules'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { $useKeymap } from '@milkdown/kit/utils'
-import type { Handle, Join } from 'mdast-util-to-markdown'
+import type { Handle, Join, Options } from 'mdast-util-to-markdown'
 import type { Text } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfm } from 'micromark-extension-gfm'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
+
+import { literalAwareLink } from './md-link-literal'
 
 // E-023 — commonmark preset WITHOUT `remark-preserve-empty-line`.
 //
@@ -184,14 +186,20 @@ const listJoin: Join = (left, right, parent) => {
   return undefined
 }
 
+/** Pomade's remark-stringify options, layered over Milkdown's defaults by `configureRemarkStringify`;
+ *  exported so the unit tests serialize with exactly these. */
+export const stringifyOptions = {
+  bullet: '-',
+  rule: '-',
+  listItemIndent: 'one',
+  handlers: { text: minimalEscapeText, link: literalAwareLink },
+  join: [listJoin]
+} satisfies Options
+
 export function configureRemarkStringify(ctx: Ctx): void {
   ctx.set(remarkStringifyOptionsCtx, {
     ...ctx.get(remarkStringifyOptionsCtx),
-    bullet: '-',
-    rule: '-',
-    listItemIndent: 'one',
-    handlers: { text: minimalEscapeText },
-    join: [listJoin]
+    ...stringifyOptions
   })
 }
 
