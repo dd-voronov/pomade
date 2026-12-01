@@ -32,7 +32,7 @@ add the semantics the types cannot say.
   channel), a namespace map, and the `app` / `env` namespaces: version, OS hand-offs, settings,
   clipboard, spellcheck, every menu accelerator event, wake, and the quit pipeline.
 - **[ipc-workspace-and-files](./contracts/ipc-workspace-and-files.md)** — `workspace` (the root,
-  `workspace.json`, switching and its teardown hooks), `state` and `workspaceUi` (partial saves
+  `workspace.json`, switching and its teardown hooks, the workspace lock), `state` and `workspaceUi` (partial saves
   merged in main), and `fs`: reads and writes, collision rules for copy / move / rename, trash, the
   outside-workspace doors, the one-descriptor watchers, pickers, the frontmatter index and the
   case-folding name index behind terminal and editor links.

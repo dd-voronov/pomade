@@ -343,8 +343,8 @@ opens. A spec sets it in Pomade's main process, e.g. `electronApp.evaluate(() =>
   `defaultPath` is the absolute folder the dialog opens in, `message` its prompt (a re-open after a
   refusal carries the refusal), `extensions` only for a file picker given them (lowercase, no dot).
   Read it with `electronApp.evaluate(() => globalThis.__pomadePick?.requests ?? [])`.
-- Setting `__pomadePick` replaces the queue and the log; unset, Pomade creates an empty one on the
-  first picker call.
+- Setting `__pomadePick` replaces the queue and the log; unset, Pomade creates one on the first
+  picker call — empty, or with the answers of `POMADE_TEST_PICK_ANSWERS` (a JSON array) when set.
 
 ## 3. Transport and handshake
 

@@ -36,7 +36,7 @@ import { callScopeFolders } from './app-scope-folders'
 import { ChangedOnDiskError, createFileAtomic, writeFileAtomic } from './atomic-write'
 import { deletePath, fieldWriteError, hasExtension, isSelfOrInside, parseDataParams, pickStart, revealRepoRoot, type DataMethod } from './host-api-data-core'
 import { absOf, CallError, fsError, requireNotPomadeFolder, requireRealAllowed } from './host-api-fs'
-import { showDialog } from './windows'
+import { showDialog, testPickAnswer, type PickRequest } from './windows'
 import { requireRoot, toRel } from './ws-path'
 
 /** An existing regular file (symlinks followed), checked to resolve inside the workspace and
@@ -375,29 +375,8 @@ async function removeSymlink(p: MethodParams<'files.removeSymlink'>, caller: Dat
 
 // ─── Pickers ──────────────────────────────────────────────────────────────────
 
-interface PickRequest {
-  /** Absolute folder the picker opens in. */
-  defaultPath: string
-  message: string
-  /** A file picker's extensions (lowercase, no dot); absent for a folder picker or any file. */
-  extensions?: string[]
-}
-
-/** Testing hook (NODE_ENV=test only, docs/contracts/test-hooks.md): a spec queues the
- *  user's choices — absolute paths, or null to cancel — and reads every request. With no answer
- *  queued the picker is cancelled; a real dialog never opens under test. */
-interface PickHook {
-  answers: (string | null)[]
-  requests: PickRequest[]
-}
-
 async function choosePath(kind: 'folder' | 'file', req: PickRequest): Promise<string | null> {
-  if (process.env.NODE_ENV === 'test') {
-    const g = globalThis as { __pomadePick?: PickHook }
-    const hook = (g.__pomadePick ??= { answers: [], requests: [] })
-    hook.requests.push(req)
-    return hook.answers.shift() ?? null
-  }
+  if (process.env.NODE_ENV === 'test') return testPickAnswer(req)
   const r = await showDialog(
     kind === 'folder'
       ? { defaultPath: req.defaultPath, properties: ['openDirectory', 'createDirectory'], message: req.message, buttonLabel: 'Choose' }

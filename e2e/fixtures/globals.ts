@@ -23,7 +23,7 @@ export interface ProvidedTermLink {
   endY: number
 }
 
-/** A Host API picker request as `__pomadePick` logs it. */
+/** A picker request as `__pomadePick` logs it. */
 export interface PickRequest {
   defaultPath: string
   message: string
@@ -134,6 +134,7 @@ declare global {
   var __pomadeOpenedPaths: string[] | undefined
   var __pomadeRevealedPaths: string[] | undefined
   var __pomadePick: { answers: (string | null)[]; requests: PickRequest[] } | undefined
+  var __pomadeAlerts: { answers: string[]; shown: { message: string; detail?: string; buttons: string[] }[] } | undefined
   var __pomadeTheme: { set(theme: 'light' | 'dark'): void; get(): 'light' | 'dark' } | undefined
   var __pomadeNameIndex:
     | { builds: number; patches: number; watching: boolean; lastBuildMs: number; files: number; dirs: number }

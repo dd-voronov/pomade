@@ -106,9 +106,10 @@ src/
 ├── main/
 │   ├── index.ts             # app entry: user data, menu, service registration, start-up, quit pipeline
 │   ├── ipc.ts               # defineHandler (handlers typed from PomadeApi)
-│   ├── windows.ts · window-shortcuts.ts   # broadcast helpers; chords taken before the page
+│   ├── windows.ts · window-shortcuts.ts   # broadcast helpers, native dialogs and alerts; chords taken before the page
 │   ├── config-store.ts      # .pomade/{workspace,settings,agents}.json, state/*.json, app.json; workspace switch hooks
 │   ├── app-settings-files.ts # app settings: preferences / view state split, the build flavor (pure)
+│   ├── workspace-lock.ts · workspace-lock-core.ts   # one Pomade per workspace: .pomade/state/instance.lock, the held-workspace alert
 │   ├── atomic-write.ts · ws-path.ts · test-tuning.ts   # atomic writer; the workspace-escape guard; tuned test intervals
 │   ├── fs-service.ts        # fs.* IPC registration over the fs subsystem
 │   ├── fs-shared.ts · fs-tree.ts · fs-ops.ts · fs-watch.ts · watch-scope.ts

@@ -12,7 +12,8 @@ import {
   registerConfigStore,
   flushPendingWrites,
   onWorkspaceTeardown,
-  onWorkspaceReady
+  onWorkspaceReady,
+  onQuitChosen
 } from './config-store'
 import { registerFsService, stopAllWatchers, warmNameIndex, resetNameIndex } from './fs-service'
 // WAVE2B: pty + agents services.
@@ -44,6 +45,8 @@ import { installBundledApps } from './bundled-apps'
 import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
+// T-134 — the per-workspace lock.
+import { QUIT, releaseAllLocks } from './workspace-lock'
 
 // E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`.
 registerAppScheme()
@@ -413,9 +416,23 @@ function registerServices(): void {
 }
 
 void app.whenReady().then(async () => {
+  // T-134 — "Quit" in the workspace lock's alert is itself the confirmation. Before the window
+  // exists nothing is open yet: the process just ends.
+  onQuitChosen(() => {
+    if (!mainWindow) {
+      app.exit(0)
+      return
+    }
+    quitConfirmed = true
+    app.quit()
+  })
   // Resolve the workspace root up front (POMADE_WORKSPACE wins) so the renderer
-  // can skip the picker when a root is already known.
-  await configStore.resolveRoot()
+  // can skip the picker when a root is already known. Another Pomade holding it raises the lock's
+  // alert first; Quit there ends this one before anything starts.
+  if ((await configStore.resolveRoot()) === QUIT) {
+    app.exit(0)
+    return
+  }
 
   buildAppMenu()
   registerServices()
@@ -542,6 +559,8 @@ app.on('will-quit', (event) => {
   // E-028 — no new socket clients from here on; the socket file goes with the process.
   stopHostSocket()
   void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()]).finally(() => {
+    // T-134 — the workspace is let go only once its last state write has landed.
+    releaseAllLocks()
     app.exit(0)
   })
 })

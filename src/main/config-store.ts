@@ -35,6 +35,7 @@ import {
 import { createStoreDirs } from './local-history-store'
 import { setUnwatchedFolders } from './skipped-paths'
 import { upgradeProject } from './project-upgrade'
+import { QUIT, acquireQuietly, claimWorkspace, releaseLocksExcept } from './workspace-lock'
 
 // e2e shrinks the persist debounce via POMADE_TEST_CONFIG_DEBOUNCE_MS (docs/contracts/test-hooks.md;
 // unset ⇒ production value). Writes stay atomic (tmp + rename) at any window.
@@ -147,6 +148,16 @@ function fireWorkspaceReady(root: string): void {
   }
 }
 
+// ─── Quit from the workspace lock's alert (T-134) ──────────────────────────────
+// Answering "Quit" is the confirmation: main/index.ts registers a quit that skips its own.
+let quitHandler: () => void = () => app.quit()
+export function onQuitChosen(fn: () => void): void {
+  quitHandler = fn
+}
+function quitChosen(): void {
+  quitHandler()
+}
+
 // ─── App-settings listeners (T-274) ───────────────────────────────────────────
 // Main-side services that act on an app setting (local history's extension lists) hear every
 // change as it is saved, so an edit in Settings applies without a restart.
@@ -177,17 +188,20 @@ class ConfigStore {
     return join(this.pomadeDir(), 'state', 'view.json')
   }
 
-  /** Resolve the active workspace root: POMADE_WORKSPACE wins, else persisted app.json. */
-  async resolveRoot(): Promise<string | null> {
+  /** Resolve the active workspace root: POMADE_WORKSPACE wins, else persisted app.json. The
+   *  root is claimed first (workspace-lock.ts): one another Pomade holds raises its alert, and a
+   *  workspace chosen there instead is remembered like a pick. QUIT — the user chose Quit. */
+  async resolveRoot(): Promise<string | null | typeof QUIT> {
     const envRoot = process.env.POMADE_WORKSPACE
-    if (envRoot && envRoot.trim()) {
-      this.root = envRoot
-      await this.bootstrapWorkspace()
-      return this.root
-    }
-    const appJson = await readJson<AppJson>(this.appJsonPath())
-    this.root = appJson?.workspaceRoot ?? null
-    if (this.root) await this.bootstrapWorkspace()
+    const wanted =
+      envRoot && envRoot.trim() ? envRoot : ((await readJson<AppJson>(this.appJsonPath()))?.workspaceRoot ?? null)
+    if (!wanted) return null
+    const claimed = await claimWorkspace(wanted)
+    if (claimed === QUIT) return QUIT
+    this.root = claimed
+    if (!this.root) return null
+    await this.bootstrapWorkspace()
+    if (this.root !== wanted) await this.persistRoot(this.root)
     return this.root
   }
 
@@ -278,7 +292,14 @@ class ConfigStore {
       buttonLabel: 'Open Workspace'
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    this.root = result.filePaths[0]
+    const claimed = await claimWorkspace(result.filePaths[0])
+    if (claimed === QUIT) {
+      quitChosen()
+      return null
+    }
+    if (!claimed) return null
+    releaseLocksExcept(claimed)
+    this.root = claimed
     await this.bootstrapWorkspace()
     await this.persistRoot(this.root)
     fireWorkspaceReady(this.root)
@@ -287,8 +308,21 @@ class ConfigStore {
 
   /** E-006 (T-027) — open an unconstrained native folder dialog and RETURN the chosen path
    *  without committing it as the active workspace. The renderer flushes the old workspace's
-   *  state, then calls change() to commit. Returns null on cancel. */
+   *  state, then calls change() to commit. Returns null on cancel. A folder other than the open
+   *  one is claimed here (workspace-lock.ts), before the renderer flushes anything: the path
+   *  returned is one this Pomade may open, the old workspace's lock is let go by change(). */
   async pickRoot(): Promise<string | null> {
+    const picked = await this.pickRootFolder()
+    if (!picked || picked === this.root) return picked
+    const claimed = await claimWorkspace(picked)
+    if (claimed === QUIT) {
+      quitChosen()
+      return null
+    }
+    return claimed
+  }
+
+  private async pickRootFolder(): Promise<string | null> {
     // Testing hook (read fresh each call so a test can switch targets between calls):
     // POMADE_PICK_ROOT stands in for the native folder dialog's return value.
     const forced = process.env.POMADE_PICK_ROOT
@@ -320,6 +354,10 @@ class ConfigStore {
     }
     // State is cached by project id, not by path: the old workspace's must not seed the new one's.
     this.stateCache.clear()
+    // pickRoot claimed the new root; a caller that skipped it takes the lock here unless another
+    // Pomade holds it.
+    await acquireQuietly(newRoot)
+    releaseLocksExcept(newRoot)
     this.root = newRoot
     await this.bootstrapWorkspace()
     await this.persistRoot(this.root)

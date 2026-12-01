@@ -23,6 +23,8 @@ in `e2e/fixtures/globals.ts` — a hook added here is declared there too.
 | `POMADE_TEST_BUILD_FLAVOR=stable\|dev` | With `NODE_ENV=test`: Pomade runs as the stable or the dev build — the local-history folder (documents §"Local history") and the perf folder ([perf-log](./perf-log.md)); otherwise packaged = stable, unpackaged = dev. |
 | `POMADE_USER_DATA=<abs>` | Redirect user data (`app.json`, recovery, local history, notices queue, app state, keys, the socket) — tests never touch real user data. Also the target of `bin/pomade apps …`. Without it an unpackaged run uses `<appData>/pomade-dev` and the packaged app Electron's default. Under test it is required: without it, or set to the Owner's real folder, Pomade quits at start (exit 1) and `bin/pomade` refuses. |
 | `POMADE_PICK_ROOT=<abs>` | Stands in for `workspace.pickRoot`'s dialog (read on every call). |
+| `POMADE_TEST_ALERT_ANSWERS=<JSON array>` | With `NODE_ENV=test`: seeds `__pomadeAlerts.answers` (below) — for an alert shown before a spec can reach main, such as the workspace lock's at start. |
+| `POMADE_TEST_PICK_ANSWERS=<JSON array>` | With `NODE_ENV=test`: seeds `__pomadePick.answers` (below) — for a picker shown before a spec can reach main, such as the workspace lock's "Choose another workspace…" at start. |
 | `POMADE_PICK_PATH=<abs>` | Stands in for `fs.pickImage`'s dialog (read on every call). |
 | `POMADE_HOME=<abs>` | This Pomade's home (`bin/`, `workspace`, `host.json`) instead of `~/.pomade` / `~/.pomade-dev`. Under test the only home (none without it); `bin/pomade` under test refuses to run a command that needs one without it. |
 | `POMADE_SHELL_RC=<abs>` | The rc file the PATH line goes in. Without it under test there is none: the Settings row is hidden and `pomade path` refuses. |
@@ -60,7 +62,8 @@ by individual e2e specs, never by the app: the spec saves its review screenshots
 | Global | Holds |
 |---|---|
 | `__pomadeOpenedUrls`, `__pomadeOpenedPaths`, `__pomadeRevealedPaths` | what `app.openExternal`, `app.openPath`, `app.showItemInFolder` were asked under `NODE_ENV=test` |
-| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; the app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
+| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers and the workspace lock's "Choose another workspace…" folder dialog take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; created on first use, seeded from `POMADE_TEST_PICK_ANSWERS`. The app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
+| `__pomadeAlerts` | `{ answers: string[], shown: { message, detail?, buttons }[] }` — under test every native alert (`windows.ts#showAlert`: the workspace lock's two, [ipc-workspace-and-files](./ipc-workspace-and-files.md) "The workspace lock") takes the next queued answer, a button label, and logs what it showed; none queued, or a label the alert lacks, answers its cancel button. A real alert never opens under test. Created on first use, seeded from `POMADE_TEST_ALERT_ANSWERS`; setting it replaces queue and log |
 | `__pomadeTheme` | `{ set(theme: 'light' \| 'dark'), get() }` — sets the theme apps are told about (`theme.changed`), under test |
 | `__pomadeNameIndex`, `__pomadeNameIndexRewalk()` | name-index stats (`builds`, `patches`, `watching`, `lastBuildMs`, `files`, `dirs`); force a re-walk |
 | `__pomadeDocWatch` | `{ dirs }` — descriptors the open-doc watcher holds |
@@ -88,4 +91,4 @@ Synthesized key events do not reach native menu accelerators, so e2e clicks the 
 OS keystroke dispatch is untested. Quit paths are driven from main:
 `app.evaluate(({ app }) => app.quit())` and `BrowserWindow.getAllWindows()[0].close()`.
 
-Tickets: T-036, T-078, T-098, T-177, T-243, T-245, T-246, T-273, E-020, E-027, E-028.
+Tickets: T-036, T-078, T-098, T-134, T-177, T-243, T-245, T-246, T-273, E-020, E-027, E-028.

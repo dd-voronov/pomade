@@ -2,7 +2,13 @@
 // picker, so every module that talks to "all renderer windows" or "the window to anchor a
 // native dialog on" goes through the same, hardened idiom instead of a hand-rolled copy.
 
-import { BrowserWindow, dialog, type OpenDialogOptions, type OpenDialogReturnValue } from 'electron'
+import {
+  BrowserWindow,
+  dialog,
+  type MessageBoxOptions,
+  type OpenDialogOptions,
+  type OpenDialogReturnValue
+} from 'electron'
 
 // T-037 — set once the app is quitting for good. Suppresses every broadcast (the windows are
 // being torn down), so a late event (pty exit, fs-watch tick, git sync report, wake notice)
@@ -52,4 +58,77 @@ export function focusedOrFirstWindow(): BrowserWindow | undefined {
 export function showDialog(opts: OpenDialogOptions): Promise<OpenDialogReturnValue> {
   const win = focusedOrFirstWindow()
   return win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts)
+}
+
+/** Testing hook (NODE_ENV=test only, docs/contracts/test-hooks.md): a spec queues the button
+ *  labels to answer with — seeded from `POMADE_TEST_ALERT_ANSWERS` (a JSON array) for alerts shown
+ *  before a spec can reach main — and reads every alert shown. With no answer queued (or an unknown
+ *  label) the alert takes its cancel button; a real alert never opens under test. */
+interface AlertHook {
+  answers: string[]
+  shown: { message: string; detail?: string; buttons: string[] }[]
+}
+
+function alertHook(): AlertHook {
+  const g = globalThis as { __pomadeAlerts?: AlertHook }
+  if (!g.__pomadeAlerts) {
+    let answers: string[] = []
+    try {
+      const raw: unknown = JSON.parse(process.env['POMADE_TEST_ALERT_ANSWERS'] ?? '[]')
+      if (Array.isArray(raw)) answers = raw.filter((a): a is string => typeof a === 'string')
+    } catch {
+      /* not JSON — no answers */
+    }
+    g.__pomadeAlerts = { answers, shown: [] }
+  }
+  return g.__pomadeAlerts
+}
+
+/** A native alert (`dialog.showMessageBox`), anchored like `showDialog`; resolves to the index of
+ *  the button chosen. `cancelId` is required: it is the answer to Esc and, under test, to an
+ *  alert no spec answered. */
+export async function showAlert(opts: MessageBoxOptions & { buttons: string[]; cancelId: number }): Promise<number> {
+  if (process.env.NODE_ENV === 'test') {
+    const hook = alertHook()
+    hook.shown.push({ message: opts.message, detail: opts.detail, buttons: [...opts.buttons] })
+    const i = opts.buttons.indexOf(hook.answers.shift() ?? '')
+    return i >= 0 ? i : opts.cancelId
+  }
+  const win = focusedOrFirstWindow()
+  const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+  return r.response
+}
+
+export interface PickRequest {
+  /** Absolute folder the picker opens in. */
+  defaultPath: string
+  message: string
+  /** A file picker's extensions (lowercase, no dot); absent for a folder picker or any file. */
+  extensions?: string[]
+}
+
+/** Testing hook (NODE_ENV=test only, docs/contracts/test-hooks.md): a spec queues the user's
+ *  choices — absolute paths, or null to cancel; seeded from `POMADE_TEST_PICK_ANSWERS` (a JSON
+ *  array) for a picker shown before a spec can reach main — and reads every request. With no
+ *  answer queued the picker is cancelled; a real dialog never opens under test. */
+interface PickHook {
+  answers: (string | null)[]
+  requests: PickRequest[]
+}
+
+/** Under test, the answer a picker gives `req` (see `PickHook`). */
+export function testPickAnswer(req: PickRequest): string | null {
+  const g = globalThis as { __pomadePick?: PickHook }
+  if (!g.__pomadePick) {
+    let answers: (string | null)[] = []
+    try {
+      const raw: unknown = JSON.parse(process.env['POMADE_TEST_PICK_ANSWERS'] ?? '[]')
+      if (Array.isArray(raw)) answers = raw.filter((a): a is string | null => a === null || typeof a === 'string')
+    } catch {
+      /* not JSON — no answers */
+    }
+    g.__pomadePick = { answers, requests: [] }
+  }
+  g.__pomadePick.requests.push(req)
+  return g.__pomadePick.answers.shift() ?? null
 }

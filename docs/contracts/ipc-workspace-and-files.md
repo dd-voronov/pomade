@@ -1,7 +1,7 @@
 ---
 doc: docs/contracts/ipc-workspace-and-files.md
 audience: engineers
-holds: the workspace, state, workspaceUi and fs IPC namespaces — workspace root and config, per-project state, file reads/writes/copies, the outside-workspace doors, watchers, the name and frontmatter indexes
+holds: the workspace, state, workspaceUi and fs IPC namespaces — workspace root and config, the workspace lock, per-project state, file reads/writes/copies, the outside-workspace doors, watchers, the name and frontmatter indexes
 kind: reference
 ---
 
@@ -33,8 +33,39 @@ change(root: string): Promise<{ root: string | null; config: WorkspaceConfig }>
   history and with-Pomade backends, refresh commands) → the new `get()`. `pick` fires the ready
   hooks too. The caller flushes the old workspace's renderer state first (`workspace-store.changeWorkspace`,
   [stores](./stores.md)). A workspace switch and a project deletion are the only paths that kill PTYs.
+- Every root is **claimed** before it opens — at start, by `pick`, and by `pickRoot` for a folder
+  other than the open one (see "The workspace lock" below). `pick` and `pickRoot` return only a
+  root this Pomade may open (`null` when the user chose another workspace and then cancelled);
+  `change` lets go of the old root's lock and takes the new one's unless another Pomade holds it.
 - `saveConfig` — fire-and-forget into main's debounced, atomic writer (`DEBOUNCE_MS` 500,
   coalesced per file; `flushPendingWrites()` on quit and switch).
+
+## The workspace lock — `.pomade/state/instance.lock`
+
+One Pomade per workspace (`workspace-lock.ts`, decisions in `workspace-lock-core.ts`). The file is
+JSON: `{ pid, build: 'stable' | 'dev', since, processStartedAt, token }` (`since` and
+`processStartedAt` in ms since the epoch; `token` unique per open). It sits under the gitignored
+`state/`.
+
+- **Claim.** No lock, or one naming this process → open. A **stale** lock is replaced silently: its
+  pid is gone (or a zombie), the pid now belongs to a process started at another time (`ps -o
+  stat=,etime=`, 5 s slack), or its holder started before the last boot. A free workspace is created
+  exclusively (hard link), so of two Pomades starting at once one gets it. A file that is no lock
+  (torn, hand-edited) is replaced. A workspace Pomade cannot write the lock into opens unlocked.
+- **Held** by another live Pomade → a native alert, before anything of the workspace is read or
+  written: "This workspace is open in another Pomade (dev build, since 14:02)." (`installed build`
+  for a packaged holder; a date before the time when it is not today), the folder as its detail;
+  buttons `Choose another workspace…` (default and Esc) · `Quit` · `Open anyway`.
+  - `Choose another workspace…` → a folder dialog ("Choose another workspace folder"); its choice is
+    claimed the same way. Cancel: at start, no workspace (the first-run picker); in a switch, the open
+    workspace stays.
+  - `Quit` → at start the process ends at once; later the app quits without its quit confirmation.
+  - `Open anyway` → a second alert, "Open this workspace anyway?" (`Open anyway` · `Cancel`, Cancel
+    the default): Cancel returns to the first alert; Open anyway takes the lock over. The other
+    Pomade is not told.
+- **Release.** On quit, once the last state write has landed (`will-quit`), and on a switch, for the
+  old root. A lock is removed only while it still names this Pomade's token, so a Pomade that was
+  taken over leaves the new holder's lock in place.
 
 ## `state` — `.pomade/state/<projectId>.json`
 
