@@ -10,7 +10,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { GitRunOutput, LiveAgentEntry } from 'pomade-kit/protocol'
 
@@ -19,6 +19,12 @@ import { JOB_TRAILER, summarizeRuns } from '@shared/git-runs'
 import { agentProcessesIn } from './agent-processes'
 import { main, parseArgs, type AgentProbe, type CommandDeps } from './command'
 import { tryLockRepo } from './lock'
+
+// Every test here runs real git: a fixture is ~10 git processes and a test up to ~60, each a fork
+// and exec. On an idle machine a test takes 0.5-2 s; when the machine is loaded every spawn costs
+// several times more, and vitest's default 5 s fails a test that is only slow, not wrong. The wait
+// is for real work, so the budget is sized for it.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 let scratch: string
 const savedEnv = { ...process.env }

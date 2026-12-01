@@ -10,7 +10,13 @@ import styles from './GitOps.module.css'
 
 export interface PreviewState {
   preview: GitOpPreview | null
+  /** A preview is being loaded: this request's first, or a refresh of the one shown. */
   loading: boolean
+  /** The preview shown is not this request's yet (none, or another request's): nothing may run.
+   *  A refresh of the same request (the repo's state moved, `reload()`) keeps the shown preview
+   *  runnable — a click during it is never lost, and the run's token check refuses it when the
+   *  repository did change since the preview. */
+  loadingNew: boolean
   error: string | null
   reload: () => void
 }
@@ -18,7 +24,7 @@ export interface PreviewState {
 /** The preview of `req` on `repo`, reloaded when `key` changes (the repo's HEAD and changes) and
  *  on `reload()`. `req` null = not yet (connect-remote before a URL is checked). */
 export function usePreview(repo: string, req: GitOpRequest | null, key: string): PreviewState {
-  const [preview, setPreview] = useState<GitOpPreview | null>(null)
+  const [shown, setShown] = useState<{ preview: GitOpPreview | null; reqKey: string }>({ preview: null, reqKey: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
@@ -27,7 +33,7 @@ export function usePreview(repo: string, req: GitOpRequest | null, key: string):
   useEffect(() => {
     const g = ++gen.current
     if (!reqKey) {
-      setPreview(null)
+      setShown({ preview: null, reqKey: '' })
       setLoading(false)
       return
     }
@@ -36,19 +42,19 @@ export function usePreview(repo: string, req: GitOpRequest | null, key: string):
     window.pomade.git.preview(repo, JSON.parse(reqKey) as GitOpRequest).then(
       (p) => {
         if (gen.current !== g) return
-        setPreview(p)
+        setShown({ preview: p, reqKey })
         setLoading(false)
       },
       (err: unknown) => {
         if (gen.current !== g) return
         setError(cleanIpcError(err))
-        setPreview(null)
+        setShown({ preview: null, reqKey })
         setLoading(false)
       }
     )
   }, [repo, reqKey, key, nonce])
   const reload = useCallback(() => setNonce((n) => n + 1), [])
-  return { preview, loading, error, reload }
+  return { preview: shown.preview, loading, loadingNew: loading && shown.reqKey !== reqKey, error, reload }
 }
 
 function CopyButton({ text }: { text: string }): React.JSX.Element {

@@ -88,7 +88,7 @@ export function GitOpDialog({ repo, req: initial, title: fixedTitle }: { repo: R
   const [failure, setFailure] = useState<{ message: string; copy?: string; detail?: string; kind: string; restored?: boolean } | null>(null)
   const connect = req.op === 'connect-remote'
   const previewReq: GitOpRequest | null = connect ? (checked ? { op: 'connect-remote', url: checked } : null) : req
-  const { preview: p, loading, error, reload } = usePreview(repo.root, previewReq, connect ? '' : repoKeyOf(repo))
+  const { preview: p, loading, loadingNew, error, reload } = usePreview(repo.root, previewReq, connect ? '' : repoKeyOf(repo))
   const mode = p?.op === 'undo-commit' ? p.mode : null
   const n = p?.op === 'discard' ? p.items.length : 0
   const title =
@@ -100,7 +100,8 @@ export function GitOpDialog({ repo, req: initial, title: fixedTitle }: { repo: R
     if (message === null && p?.op === 'merge-branch' && !p.blocked) setMessage(squashMessage(p.branch, p.subjects))
   }, [p, message])
   const merge = req.op === 'merge-branch'
-  const busy = !!running || loading
+  // A connect re-check shows "Asking the remote…" in place of the preview: nothing runs meanwhile.
+  const busy = !!running || (connect ? loading : loadingNew)
   const canRun = !!p && !p.blocked && !busy && (!connect || checked === url.trim()) && (!merge || !!message?.trim())
 
   const run = async (): Promise<void> => {

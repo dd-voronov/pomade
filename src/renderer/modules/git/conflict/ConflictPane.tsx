@@ -347,7 +347,7 @@ export function ConflictPane({ tab }: { tab: Tab }): React.JSX.Element | null {
   const continueReq = rebase && conflicts.length === 0 ? ({ op: merging ? 'merge-continue' : 'rebase-continue' } as const) : null
   const preview = usePreview(t.repo, resolveReq ?? continueReq, repoKey)
   const p = preview.preview
-  const canRun = !!p && !p.blocked && !running && !preview.loading && (continueReq ? true : !!resolution)
+  const canRun = !!p && !p.blocked && !running && !preview.loadingNew && (continueReq ? true : !!resolution)
 
   const run = async (): Promise<void> => {
     if (!canRun || !p) return

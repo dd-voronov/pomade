@@ -205,14 +205,28 @@ test.describe('E-027 hello app, dev-linked through POMADE_DEV_APPS', () => {
   })
 
   test('a Pomade renderer shortcut works while the app frame has focus (forwarded, runs once)', async () => {
-    await page.frameLocator('[data-testid="app-frame-hello"]').locator('h1').click()
+    const frame = appFrame(page, 'hello')
+    await frame.evaluate(() => {
+      window.__keyH = 0
+      window.addEventListener('keydown', (e) => { if (e.code === 'KeyH') window.__keyH += 1 }, true)
+    })
     // The app frame is an out-of-process iframe: focus reaches it asynchronously after the click.
     // Pressing before it lands would send the chord to Pomade's own document, testing nothing.
-    await expect.poll(() => appFrame(page, 'hello').evaluate(() => document.hasFocus())).toBe(true)
+    // In this hidden test window Chromium now and then delivers the click to Pomade's own document
+    // instead of the frame: Pomade's document then focuses the <iframe> element, but the frame never
+    // gets the click or the focus, and keys stay in Pomade's document. So click until the frame's
+    // own document has the focus.
+    const h1 = page.frameLocator('[data-testid="app-frame-hello"]').locator('h1')
+    await expect(async () => {
+      await h1.click()
+      await expect.poll(() => frame.evaluate(() => document.hasFocus()), { timeout: 1000 }).toBe(true)
+    }).toPass()
     // Cmd+Shift+H (document history) with an app tab in front explains itself in one toast.
     const toast = page.getByTestId('toast').filter({ hasText: 'Open a saved document to see its history' })
     await page.keyboard.press('Meta+Shift+H')
     await expect(toast).toHaveCount(1)
+    // The chord went through the app frame (and was forwarded from there).
+    expect(await frame.evaluate(() => window.__keyH)).toBe(1)
     await expectQuiet(() => expect(toast).toHaveCount(1, { timeout: 50 }), 300)
     await toast.click()
   })

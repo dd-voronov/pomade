@@ -125,6 +125,7 @@ declare global {
     __unsub?: () => void
     __toggles: number
     __keyB: number
+    __keyH: number
     __releaseFocusTimer: () => void
   }
 

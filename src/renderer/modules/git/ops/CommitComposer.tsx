@@ -62,7 +62,7 @@ export function CommitComposer({ repo }: { repo: RepoState }): React.JSX.Element
   const key = repoKeyOf(repo)
   const hasStaged = repo.changes.some((c) => c.staged)
   const [pushAfter, setPushAfter] = useState(true)
-  const { preview, loading, error } = usePreview(repo.root, { op: 'commit-push', push: pushAfter }, key)
+  const { preview, loadingNew, error } = usePreview(repo.root, { op: 'commit-push', push: pushAfter }, key)
   const staged = usePreview(repo.root, hasStaged ? { op: 'commit-staged', push: pushAfter } : null, key)
   const p = preview?.op === 'commit-push' ? preview : null
   const sp = hasStaged && staged.preview?.op === 'commit-staged' ? staged.preview : null
@@ -75,8 +75,8 @@ export function CommitComposer({ repo }: { repo: RepoState }): React.JSX.Element
   const stagedLabel = pushing ? 'Commit staged & push' : 'Commit staged'
   const needsMessage = files > 0
   const hasMessage = message.trim().length > 0
-  const canRun = !!p && !p.blocked && !running && !loading && (!needsMessage || hasMessage)
-  const canRunStaged = !!sp && !sp.blocked && !running && !staged.loading && hasMessage
+  const canRun = !!p && !p.blocked && !running && !loadingNew && (!needsMessage || hasMessage)
+  const canRunStaged = !!sp && !sp.blocked && !running && !staged.loadingNew && hasMessage
   const ownFailure = failure?.op === 'commit-push' || failure?.op === 'commit-staged' ? failure.failure : null
 
   const submit = async (which: 'all' | 'staged' = 'all'): Promise<void> => {
