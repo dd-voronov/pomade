@@ -28,6 +28,7 @@ import {
 import {
   activateEditorLink,
   openEditorLinkRegion,
+  opensPopoverOnClick,
   resolveRegionOutcome,
   scanLineRegions,
   type EditorLinkNav,
@@ -236,8 +237,8 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
       }
 
       // Plain click (after CodeMirror placed the caret): open the link popover for the link under
-      // the pointer. A markdown link, a wikilink and a URL always get it; a plain token only when it
-      // resolves or names a missing path (a prose word that merely looked like a file stays text).
+      // the pointer. A markdown link, a wikilink and a URL always get it; a path-like plain token
+      // only when it resolves or names a missing path; a bare word never (`opensPopoverOnClick`).
       // A double click (word selection) or a drag (a range) is editing, never a popover.
       handleClick(e: MouseEvent): void {
         if (!options.popover || e.metaKey || e.button !== 0 || e.detail > 1) return
@@ -245,7 +246,7 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
         const pos = this.view.posAtCoords({ x: e.clientX, y: e.clientY })
         if (pos == null) return
         const found = regionAt(this.view, pos)
-        if (!found) return
+        if (!found || !opensPopoverOnClick(found.region)) return
         const { lineFrom, text, region } = found
         const at = linkPoint(this.view, pos, e.clientX, e.clientY)
         const target = text.slice(region.targetFrom, region.targetTo)

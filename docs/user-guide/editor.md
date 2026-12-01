@@ -125,7 +125,8 @@ paths written as plain text or in backticks.
 - In **Live** and **Rendered**, a plain click on a link puts the caret there and shows a small box with the
   link's target and **Open**. In Live you can edit the target and press **Enter**; in Rendered it is read-only.
   Keep typing, click elsewhere or press **Esc** and the box goes away. Raw is the source view: there a plain
-  click only moves the caret.
+  click only moves the caret. A single word that happens to name a file (`README`) opens only with
+  **Cmd+click**; a plain click on it just moves the caret.
 - A relative path is looked up from the document's folder, then the project folder, then the workspace
   folder, then by its end anywhere in the workspace — the same for a markdown link and a plain path.
 - File paths (`src/app.ts`, `./notes.md`, `~/Documents/x.md`, with an optional `:20` line) open the file in a

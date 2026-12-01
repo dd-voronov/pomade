@@ -5,6 +5,7 @@ import {
   isPathShaped,
   missingLinkText,
   normalizeHref,
+  opensPopoverOnClick,
   regionFromTarget,
   resolveRegionOutcome,
   scanLineRegions,
@@ -129,6 +130,23 @@ describe('isPathShaped — which plain tokens report a missing target', () => {
   })
   it('never prose: slashed words, dotted words, bare names', () => {
     for (const t of ['and/or', 'client/server', 'e.g', 'Node.js', 'notes.md', 'README']) expect(isPathShaped(t), t).toBe(false)
+  })
+})
+
+describe('opensPopoverOnClick — which links a plain click opens', () => {
+  const at = (text: string, token: string): LineLinkRegion => {
+    const i = text.indexOf(token)
+    const r = scanLineRegions(text).find((x) => x.from <= i && i < x.to)
+    if (!r) throw new Error(`no region at ${token}`)
+    return r
+  }
+  it('every link kind and every path-like token', () => {
+    const t = 'see [x](a.md) and [[note]] at https://e.com and a/b and notes.md and a/*/c.md'
+    for (const token of ['[x]', '[[note', 'https', 'a/b', 'notes.md', 'a/*']) expect(opensPopoverOnClick(at(t, token)), token).toBe(true)
+  })
+  it('never a bare word, even one that could name a file', () => {
+    const t = 'the role of README and linktest-target'
+    for (const token of ['role', 'README', 'linktest-target']) expect(opensPopoverOnClick(at(t, token)), token).toBe(false)
   })
 })
 

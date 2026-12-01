@@ -55,6 +55,8 @@ const body = (m: Mode): string =>
     '',
     'Prose: wonderful words only.',
     '',
+    `Stem: stemword-${m} names a file by a bare word.`,
+    '',
     `- [ ] Task item: fold-${m}/deep/bare-${m}.md and \`fold-${m}/deep/bare-${m}.md\` in code.`,
     ''
   ].join('\n')
@@ -169,6 +171,7 @@ test.beforeAll(async () => {
     await write(`${NOTES}/fold-${m}/deep/bare-${m}.md`, '# Bare target\n')
     await write(`${NOTES}/glob-${m}/inner/bare.md`, '# Glob target\n')
     await write(`Projects/alpha/wiki-${m}.md`, '# Wiki target\n')
+    await write(`${NOTES}/stemword-${m}.md`, '# Stem target\n')
   }
   const state = {
     openTabs: MODES.map((m) => ({
@@ -322,6 +325,15 @@ test.describe('editor link feedback (T-335)', () => {
       // Prose is never a link.
       await plainClick(m, 'wonderful', 2)
       await expectQuiet(async () => await expect(popover()).toHaveCount(0), 350)
+    })
+
+    test(`${m}: a bare word that names a file opens no popover on a plain click; Cmd+click opens it`, async () => {
+      await openHub(m)
+      await plainClick(m, `stemword-${m}`, 2)
+      expect(await caretIn(`stemword-${m}`)).toBe(true)
+      await expectQuiet(async () => await expect(popover()).toHaveCount(0), 350)
+      await cmdClick(m, `stemword-${m}`, 2)
+      await expect.poll(activePath, { timeout: 10_000 }).toBe(`${NOTES}/stemword-${m}.md`)
     })
 
     test(`${m}: the popover's Open opens a fallback target, reveals a folder, notes a missing file`, async () => {

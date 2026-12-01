@@ -24,6 +24,7 @@ import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import {
   activateEditorLink,
   openEditorLinkRegion,
+  opensPopoverOnClick,
   resolveRegionOutcome,
   scanLineRegions,
   type EditorLinkNav,
@@ -216,8 +217,8 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
   // Plain click (the DOM `click`, after the browser placed the caret — ProseMirror's own
   // `handleClick` runs on mouseup, before its state has read the new selection): the link popover,
   // read-only, for the link under the pointer — same rule as Live: a markdown link, wikilink or URL
-  // always; a plain token only when it resolves or names a missing path. Double clicks and range
-  // selections are editing.
+  // always; a path-like plain token only when it resolves or names a missing path; a bare word
+  // never. Double clicks and range selections are editing.
   let clickSeq = 0
   const handleClick = (view: EditorView, e: MouseEvent): void => {
     if (e.metaKey || e.button !== 0 || e.detail > 1) return
@@ -227,7 +228,7 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     const built = textblockAt(view, info.pos)
     if (!built) return
     const region = regionAtPos(built, info.pos)
-    if (!region) return
+    if (!region || !opensPopoverOnClick(region)) return
     const at = linkPoint(view, info.pos, e.clientX, e.clientY)
     const target = 'href' in region ? region.href : built.text.slice(region.targetFrom, region.targetTo)
     const show = (): void =>

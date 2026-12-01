@@ -178,6 +178,16 @@ export function isPathShaped(target: string): boolean {
   return target.endsWith('/') || EXT_RE.test(target)
 }
 
+/**
+ * Whether a plain click on this region opens the link popover. A markdown link, a wikilink, a URL
+ * and a path-like token (a `/`, a file extension or a `*`) do; a bare word does not, even when the
+ * workspace holds a file of that name (`README`, `role`) — prose is full of such words, so only
+ * Cmd+click opens one.
+ */
+export function opensPopoverOnClick(region: LineLinkRegion): boolean {
+  return !('candidate' in region && region.kind === 'plain' && region.candidate.kind === 'stem')
+}
+
 /** The lookup a region asks for: a URL, or a path candidate plus what to report when it is missing. */
 type Lookup =
   | { url: string }

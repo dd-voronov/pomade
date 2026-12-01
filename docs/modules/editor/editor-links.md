@@ -27,7 +27,9 @@ with one rule for every link kind:
   target exists, muted and dashed (`--text-muted`) when a local link names a path that is not there.
 - **Cmd+click** opens the target, in all three views; on a missing target it shows the note (below).
 - **A plain click** places the caret, and in Live and Rendered also opens the **link popover** for the link
-  under it. Raw is the source view: a plain click there is only the caret.
+  under it. Raw is the source view: a plain click there is only the caret. A bare word that names a file
+  (`README`, `role`) is a link to Cmd only: Cmd+hover underlines it and Cmd+click opens it, but a plain click
+  never opens its popover (`opensPopoverOnClick`).
 
 A prose word that merely looks like a file is not a link: never underlined, no popover, no note. The same
 layer runs in all three views; Raw and Live share one CodeMirror extension, Rendered has a ProseMirror twin.
@@ -100,8 +102,8 @@ resolves only the link under it.
 
 ## The link popover
 
-A plain click on a link in Live or Rendered — markdown link, wikilink, URL, or a plain token that resolves or
-names a missing path — places the caret and opens the popover under the click (`EditorLinkPopover.tsx`,
+A plain click on a link in Live or Rendered — markdown link, wikilink, URL, or a path-like plain token (a `/`,
+an extension or a `*`) that resolves or names a missing path; never a bare word — places the caret and opens the popover under the click (`EditorLinkPopover.tsx`,
 testid `link-popover`): the target as written (`link-popover-url`: the href, the wikilink's inner text, or the
 token) and **Open** (`link-popover-open`). It takes no focus, so typing goes on in the document and closes it;
 a click elsewhere, the wheel or Esc closes it too. A double click or a range selection never opens it.
