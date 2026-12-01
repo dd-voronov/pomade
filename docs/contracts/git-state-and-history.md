@@ -144,7 +144,7 @@ interface GitRunSummary { at: number; job: string | null; result: GitRunResult; 
   bus connection opened at the first `scheduled` subscribes to both, and either event moves the same `jobsEpoch`.
 - Kit contract (`pomade-kit/protocol`): `GitRunOp`, `GitRunStatus`, `GitRunResult`, `GitRunOutput`,
   `REPO_JOBS_APP_ID` (`pomade-runner`), `REPO_JOBS_METHOD` (`jobs.forRepo`), `RepoJob`,
-  `checkRepoJobs`. Pomade's own model: `shared/git-runs.ts` (`summarizeRuns`, `parseRunLogLine`,
-  `JOB_TRAILER` = `Pomade-Job`, `autoCommitMessage`, exit codes 0 / 1 / 2).
+  `checkRepoJobs`, `JOB_NAME_MAX_LENGTH`, the exit codes `GIT_RUN_EXIT_OK` / `_FAILED` / `_USAGE` (0 / 1 / 2). Pomade's own model: `shared/git-runs.ts` (`summarizeRuns`, `parseRunLogLine`,
+  `JOB_TRAILER` = `Pomade-Job`, `autoCommitMessage`).
 
 Tickets: E-036, E-037, E-038, E-042, T-228.

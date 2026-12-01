@@ -23,6 +23,9 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
 import {
+  GIT_RUN_EXIT_FAILED,
+  GIT_RUN_EXIT_OK,
+  GIT_RUN_EXIT_USAGE,
   GIT_RUN_OPS,
   type GitRunOp,
   type GitRunOutput,
@@ -35,7 +38,7 @@ import {
 
 import { identityFailure, remoteHost, targetLabel, type ErrorContext, type PushTarget } from '@shared/git-ops'
 import type { RepoState } from '@shared/git-state'
-import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, GIT_RUN_TITLE, autoCommitMessage, cleanJobName } from '@shared/git-runs'
+import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName } from '@shared/git-runs'
 
 import type { AgentProcess } from './agent-processes'
 import { commitAll, indexSnapshot, takeBackCommit } from './commit'
@@ -503,7 +506,7 @@ export async function main(argv: readonly string[], deps: CommandDeps): Promise<
   if ('error' in args) {
     if (args.error) deps.stderr(`pomade-git: ${args.error}\n\n`)
     ;(args.error ? deps.stderr : deps.stdout)(`${USAGE}\n`)
-    return args.error ? EXIT_USAGE : EXIT_OK
+    return args.error ? GIT_RUN_EXIT_USAGE : GIT_RUN_EXIT_OK
   }
   const startedAt = deps.now()
   const userData = deps.userData(args.stable)
@@ -530,5 +533,5 @@ export async function main(argv: readonly string[], deps: CommandDeps): Promise<
     const output: GitRunOutput = { op: args.op, job: args.job, at: new Date(startedAt).toISOString(), results }
     deps.stdout(`${JSON.stringify(output, null, 2)}\n`)
   }
-  return results.some((r) => r.status === 'failed') ? EXIT_FAILED : EXIT_OK
+  return results.some((r) => r.status === 'failed') ? GIT_RUN_EXIT_FAILED : GIT_RUN_EXIT_OK
 }

@@ -9,7 +9,7 @@
 // and the run log keeps) and `pomade-runner`'s `jobs.forRepo` (`RepoJob`) — lives in
 // `pomade-kit/protocol` (git-runs).
 
-import { isGitRunResult, type GitRunOp, type GitRunResult } from 'pomade-kit/protocol'
+import { JOB_NAME_MAX_LENGTH, isGitRunResult, type GitRunOp, type GitRunResult } from 'pomade-kit/protocol'
 
 export const GIT_RUN_TITLE: Record<GitRunOp, string> = {
   'commit-push': 'Commit & push',
@@ -17,15 +17,6 @@ export const GIT_RUN_TITLE: Record<GitRunOp, string> = {
   push: 'Push',
   fetch: 'Fetch'
 }
-
-// ── Exit codes ────────────────────────────────────────────────────────────────
-
-/** Every repo done or skipped. */
-export const EXIT_OK = 0
-/** At least one repo failed. */
-export const EXIT_FAILED = 1
-/** The command line was wrong (unknown operation, no repo, a bad option); nothing ran. */
-export const EXIT_USAGE = 2
 
 // ── The run log ───────────────────────────────────────────────────────────────
 
@@ -87,7 +78,6 @@ export function summarizeRuns(text: string): Map<string, GitRunSummary> {
 
 /** The trailer naming the job that made an automatic commit. */
 export const JOB_TRAILER = 'Pomade-Job'
-export const JOB_NAME_MAX_LENGTH = 100
 
 /** A job name as `--job` takes it: one line, trimmed, 1–100 characters; null when it is not one. */
 export function cleanJobName(raw: string): string | null {
