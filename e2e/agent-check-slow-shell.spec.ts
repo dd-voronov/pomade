@@ -19,8 +19,10 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { expectQuiet } from './fixtures/timing'
 import { tempDir } from './fixtures/temp'
 
-/** A sleep length no other process uses, so the leftover check below finds only ours. */
-const SLOW_SLEEP = '45.242'
+/** A sleep length no other process uses — the worker's pid as the fraction, so an e2e run going on
+ *  at the same time from another checkout never runs the same one — and the leftover check below
+ *  finds only ours. */
+const SLOW_SLEEP = `45.${process.pid}`
 
 const sleepersLeft = (): Promise<string> =>
   new Promise((resolve) => execFile('pgrep', ['-f', `sleep ${SLOW_SLEEP}`], (_err, stdout) => resolve(stdout.trim())))
@@ -47,8 +49,10 @@ test.describe('a slow login shell never marks an agent "not mapped"', () => {
   })
 
   test('past the check shell\'s old 8 s limit, the "+" menu shows every agent without "!"', async () => {
-    // The slow check shell stays running past the 8 s a check used to be allowed before its
-    // "not found" stuck for the app run.
+    // The slow check shell starts (on a loaded machine, some time after the window shows) and
+    // stays running past the 8 s a check used to be allowed before its "not found" stuck for the
+    // app run.
+    await expect.poll(sleepersLeft, { timeout: 15_000 }).not.toBe('')
     await expectQuiet(async () => expect(await sleepersLeft()).not.toBe(''), 9_000, 500)
     await page.getByTestId('tab-add').click()
     await expect(page.getByTestId('tab-add-menu')).toBeVisible()

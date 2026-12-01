@@ -38,7 +38,8 @@
 //
 //   [E] No uncaught errors on the main-process stderr or the renderer console.
 //
-//   [F] Clean exit (exit code 0), and no new `pomade-*` folder left in the temp dir.
+//   [F] Clean exit (exit code 0), and no `pomade-*` folder left in the run's own temp root, which
+//       is then removed (see "the run's temp root" below).
 //
 //   [G] E-020 (T-086) basename index — the SECOND full-workspace walk Pomade performs (it backs
 //       Cmd+click on a bare filename in a terminal). T-091 made that walk EAGER (built when the
@@ -81,10 +82,9 @@
 
 import { _electron as electron } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync, rmSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
+import { writeFileSync, rmSync, mkdirSync, mkdtempSync, readdirSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { tmpdir } from 'node:os'
 
 import { generateScaleWorkspace } from './gen-scale-workspace.mjs'
 
@@ -143,13 +143,20 @@ function check(name, ok, detail) {
   console.log(`  [${tag}] ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
+// The run's temp root: every temp folder this run makes goes into a folder of its own, and the app
+// it launches gets it as TMPDIR, so the leftovers check [F] judges only this run's folders — never
+// those of an e2e run or another smoke run going on at the same time. Under `/tmp` rather than the
+// per-user temp dir for the same reason as the e2e suite's root (e2e/fixtures/leftovers.ts): unix
+// socket paths under a user-data folder in it stay within macOS's limit. The scale workspace cache
+// (`pomade-smoke-scale-ws-v*`) stays in the OS temp dir, the one folder meant to stay.
+const runRoot = mkdtempSync('/tmp/pomade-smoke-')
+
 // Every temp folder this run makes is recorded and removed when the process exits — pass, fail or
-// crash — and the app it launched is killed then if it is still up. The
-// scale workspace cache (`pomade-smoke-scale-ws-v*`) is the one folder meant to stay.
+// crash — and the app it launched is killed then if it is still up; the run's temp root goes last.
 const tempDirs = new Set()
 let appProcess = null
 function tempDir(prefix) {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
+  const dir = mkdtempSync(join(runRoot, prefix))
   tempDirs.add(dir)
   return dir
 }
@@ -164,13 +171,8 @@ function removeTemp(dir) {
 process.on('exit', () => {
   if (appProcess && appProcess.exitCode === null) appProcess.kill('SIGKILL')
   for (const dir of tempDirs) removeTemp(dir)
+  removeTemp(runRoot)
 })
-
-/** The `pomade-*` folders in the OS temp dir, but the scale workspace cache. */
-function pomadeTempFolders() {
-  return readdirSync(tmpdir()).filter((n) => n.startsWith('pomade-') && !/^pomade-smoke-scale-ws-v\d+$/.test(n))
-}
-const tempBefore = new Set(pomadeTempFolders())
 
 /** Count open file descriptors for a pid via lsof (tolerates lsof's partial-read exit 1). */
 function fdCount(pid) {
@@ -206,7 +208,8 @@ async function main() {
       ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('POMADE_'))),
       POMADE_WORKSPACE: gen.root,
       POMADE_USER_DATA: userDataDir,
-      NODE_ENV: 'test'
+      NODE_ENV: 'test',
+      TMPDIR: runRoot
     }
   })
 
@@ -747,11 +750,13 @@ async function main() {
   const exitCode = mainProc.exitCode
   check('[F] clean exit (code 0)', exitCode === 0 || exitCode === null, `exitCode=${exitCode}`)
 
-  // ── Cleanup: transient userData goes (the workspace itself is intentionally cached), and
-  // the run leaves no new pomade-* folder in the temp dir.
+  // ── Cleanup: transient userData goes (the workspace itself is intentionally cached), the run
+  // leaves no pomade-* folder in its temp root, and the root itself goes.
   removeTemp(userDataDir)
-  const leftovers = pomadeTempFolders().filter((n) => !tempBefore.has(n))
-  check('[F] leaves no new pomade-* folder in the temp dir', leftovers.length === 0, leftovers.join(', ') || 'clean')
+  const leftovers = readdirSync(runRoot).filter((n) => n.startsWith('pomade-'))
+  check('[F] leaves no pomade-* folder in its temp root', leftovers.length === 0, leftovers.join(', ') || 'clean')
+  removeTemp(runRoot)
+  check('[F] its temp root is removed', !existsSync(runRoot), runRoot)
 
   // ── Summary. ────────────────────────────────────────────────────────────────
   const failed = results.filter((r) => !r.ok)

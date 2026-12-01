@@ -11,8 +11,6 @@
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
@@ -20,6 +18,7 @@ import { expect, test, type ElectronApplication, type Frame, type Page } from '@
 import { firstAppWindow, launchApp, launchAppPage } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { tempDir } from './fixtures/temp'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -54,8 +53,8 @@ test.beforeAll(async () => {
   alpha = fixture.projects.alpha
   await fs.mkdir(join(fixture.workspaceRoot, NOTES), { recursive: true })
   await fs.writeFile(join(fixture.workspaceRoot, NOTE), '# T-1\n')
-  outsideDir = await mkdtemp(join(tmpdir(), 'pomade-t291-out-'))
-  buildDir = await mkdtemp(join(tmpdir(), 'pomade-t291-hello-'))
+  outsideDir = await tempDir('pomade-t291-out-')
+  buildDir = await tempDir('pomade-t291-hello-')
   await fs.cp(HELLO_DIR, buildDir, { recursive: true })
   const manifest = JSON.parse(await fs.readFile(join(buildDir, 'manifest.json'), 'utf8')) as Record<string, unknown>
   await fs.writeFile(

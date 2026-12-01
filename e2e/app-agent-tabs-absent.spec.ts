@@ -57,7 +57,9 @@ test.describe('E-033 the "+" menu without the agents app', () => {
   })
 
   test('absent: the menu is the folder scan, and History opens Pomade\'s own session history', async () => {
-    expect(await plusMenu(page)).toEqual(SCANNED)
+    // The command check that puts the "!" on claude-test runs a login shell; on a loaded machine it
+    // ends after the menu first opens, so the menu is re-read until it has settled.
+    await expect(async () => expect(await plusMenu(page)).toEqual(SCANNED)).toPass({ timeout: 20_000 })
     await page.getByTestId('session-history-open').click()
     await expect(page.getByTestId('session-history')).toBeVisible()
     await page.getByTestId('modal-close').click()
@@ -82,6 +84,8 @@ test.describe('E-033 the "+" menu with the agents app installed but not running'
   })
 
   test('nothing serves its roster: the agents are the folder scan; the app is listed as an app', async () => {
-    expect(await plusMenu(page)).toEqual([...SCANNED, ['tab-add-app-pomade-agents', 'Agents (test)']])
+    await expect(async () =>
+      expect(await plusMenu(page)).toEqual([...SCANNED, ['tab-add-app-pomade-agents', 'Agents (test)']])
+    ).toPass({ timeout: 20_000 })
   })
 })

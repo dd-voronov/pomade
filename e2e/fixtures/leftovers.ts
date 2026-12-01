@@ -1,43 +1,77 @@
-// Pomade e2e — the leftovers check (Playwright global setup + teardown; CONVENTIONS "Tests"). Before
-// a run it notes the `pomade-*` folders in the OS temp dir and the test folders in the home folder;
-// after the run, any new one fails the run with its name, so a spec or fixture that leaves a folder
-// behind is caught the run it starts. The smoke-scale workspace cache (`pomade-smoke-scale-ws-v*`)
-// is meant to stay; `pomade-planner-e2e-*` belongs to pomade-planner's suite. A suite run at the
-// same time from another checkout shows up here too — rerun alone before chasing one.
+// Pomade e2e — the leftovers check (Playwright global setup + teardown; CONVENTIONS "Tests"). A run
+// judges only the folders it made itself, so runs started at the same time from other checkouts
+// never fail it, and a folder one of its own specs leaves behind fails it the run it starts:
+//   - Before the run it makes the run's own temp root, `/tmp/pomade-e2e-<run id>`, and points
+//     `TMPDIR` at it. Workers inherit it, and every app, CLI and helper they spawn over
+//     `...process.env` inherits it from them, so `os.tmpdir()` — and every `tempDir` — lands there.
+//     `/tmp` rather than the per-user temp dir (`/var/folders/…/T`, 26 bytes longer) keeps the unix
+//     socket paths under a user-data folder in the root within macOS's limit, and keeps the
+//     raw-vs-canonical path difference (`/tmp` → `/private/tmp`) the specs pin.
+//   - A folder a spec makes in the home folder carries the run id in its name (`tempDir`).
+// After the run, any `pomade-*` folder still in the root, or any home test folder with this run's
+// id, fails the run with its name; then the root is removed, and a root that cannot be removed fails
+// the run too.
 
-import { readdirSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
 
-/** Folders that may appear during a run without failing it. */
-const ALLOWED = [/^pomade-smoke-scale-ws-v\d+$/, /^pomade-planner-e2e-/]
+import { RUN_ID_ENV } from './temp'
 
-/** The Owner's own `pomade*` folders in the home folder — never a test's. */
-const OWNERS_HOME = new Set(['.pomade', '.pomade-dev', 'pomade-test-ws', 'pomade-test-remotes'])
+const ROOT_PREFIX = '/tmp/pomade-e2e-'
 
-function testFolders(): Set<string> {
-  const list = (dir: string, keep: (name: string) => boolean): string[] => {
-    try {
-      return readdirSync(dir).filter(keep).map((name) => join(dir, name))
-    } catch {
-      return []
-    }
+/** The home folder's test folders of the run `runId` (`tempDir` names them `<prefix><runId>-…`). */
+function homeFolders(runId: string): string[] {
+  try {
+    return readdirSync(homedir())
+      .filter((n) => /^\.?pomade-/.test(n) && n.includes(`-${runId}-`))
+      .map((n) => join(homedir(), n))
+  } catch {
+    return []
   }
-  return new Set([
-    ...list(tmpdir(), (n) => n.startsWith('pomade-') && !ALLOWED.some((re) => re.test(n))),
-    ...list(homedir(), (n) => /^\.?pomade-/.test(n) && !OWNERS_HOME.has(n))
-  ])
+}
+
+function pomadeFolders(root: string): string[] {
+  try {
+    return readdirSync(root)
+      .filter((n) => n.startsWith('pomade-'))
+      .map((n) => join(root, n))
+  } catch {
+    return []
+  }
 }
 
 export default function globalSetup(): () => void {
-  const before = testFolders()
+  const root = mkdtempSync(ROOT_PREFIX)
+  const runId = basename(root).slice(basename(ROOT_PREFIX).length)
+  process.env.TMPDIR = root
+  process.env[RUN_ID_ENV] = runId
   return () => {
-    const left = [...testFolders()].filter((dir) => !before.has(dir))
-    if (left.length > 0) {
-      throw new Error(
-        `e2e leftovers check (e2e/fixtures/leftovers.ts): this run left ${left.length} folder(s) behind — ` +
-          `make the spec or fixture that creates each remove it (tempDir in e2e/fixtures/temp.ts):\n  ${left.join('\n  ')}`
+    const problems: string[] = []
+    const inRoot = pomadeFolders(root)
+    if (inRoot.length > 0) {
+      problems.push(
+        `this run left ${inRoot.length} folder(s) in its temp root (removed with the root now) — make the ` +
+          `spec or fixture that creates each remove it (tempDir in e2e/fixtures/temp.ts):\n  ${inRoot.join('\n  ')}`
       )
+    }
+    const inHome = homeFolders(runId)
+    if (inHome.length > 0) {
+      problems.push(
+        `this run left ${inHome.length} folder(s) in the home folder — make the spec that creates each ` +
+          `remove it:\n  ${inHome.join('\n  ')}`
+      )
+    }
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch {
+      // Reported below.
+    }
+    if (existsSync(root)) {
+      problems.push(`its temp root could not be removed — a process of this run may still write there: ${root}`)
+    }
+    if (problems.length > 0) {
+      throw new Error(`e2e leftovers check (e2e/fixtures/leftovers.ts): ${problems.join('\n')}`)
     }
   }
 }
