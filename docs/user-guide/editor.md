@@ -56,8 +56,9 @@ These apply when a document opens; documents already open keep their view. To ch
 **New md opens: Rich/Raw** mirrors the second setting.
 
 If a markdown file cannot be shown as Rendered, it shows as Raw, silently: the button reads **Raw**. Clicking
-it still switches to Rendered. The check looks at the text the tab is about to show, so unsaved edits recovered
-after a crash count, not only the saved file.
+it then keeps the file in Raw, and a note under the button says "Can't show this file rendered"; the next
+click, key or scroll takes the note away. The check looks at the text you have, not only the saved file:
+unsaved edits, and unsaved edits recovered after a crash, count.
 
 ## Write markdown
 
@@ -276,7 +277,7 @@ In Raw, Cmd+B is not an editor command: it collapses the Projects panel, as ever
 ## If something looks wrong
 
 - *The button says Raw on a markdown file.* The text could not be shown as Rendered, or the default is Raw.
-  Click the button to switch.
+  Click the button to switch; if it says "Can't show this file rendered", the text stays in Raw.
 - *No squiggles in a freshly opened file.* They appear once you edit.
 - *A swatch or picker is missing.* They exist only in Raw.
 - *Cmd+click does nothing.* The pointer must be over a link. A word that only looks like a file name (no folder

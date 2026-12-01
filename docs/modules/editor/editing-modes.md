@@ -15,7 +15,7 @@ kind: reference
 position), `useEditorController.ts` (controller registration, restore after a toggle),
 `stores/viewport-capture.ts` (capture registry), `RawEditor.tsx` / `LiveEditor.tsx` /
 `RenderedMarkdown.tsx` · **e2e:** `editor-mode-control.spec.ts`, `editor-roundtrip.spec.ts`,
-`editor-toggle-guard.spec.ts`, `editor-render-default.spec.ts`, `editor-toggle-caret.spec.ts`,
+`editor-toggle-guard.spec.ts`, `editor-md-guard-unsaved.spec.ts`, `editor-render-default.spec.ts`, `editor-toggle-caret.spec.ts`,
 `editor-toggle-viewport.spec.ts`, `editor-live-wiring.spec.ts`, `editor-untitled-markdown.spec.ts`,
 `editor-viewport-position.spec.ts`
 
@@ -78,8 +78,9 @@ Before Milkdown owns a file, Pomade runs the **body** (frontmatter split off and
 headless copy of the exact live pipeline (`md-roundtrip.ts` `parsesCleanly`, built from `md-config.ts`) and
 checks only that it **parses** (`parse(body) != null`). The text checked is the one the pane is about to
 render: the buffer, a recovered unsaved draft ([unsaved-recovery.md](./unsaved-recovery.md)) included, never
-the disk copy. The gate runs when a tab opens in Rendered; an explicit toggle skips it (below). Parseable → Rendered. Unparseable, or the parser
-throws → the file shows **Raw, silently**; the mode button reading `Raw` is the only signal. No serialize,
+the disk copy. The gate runs when a tab opens in Rendered and on an explicit toggle (below). Parseable →
+Rendered. Unparseable, or the parser throws → a tab opening in Rendered shows **Raw, silently**; the mode
+button reading `Raw` is the only signal. No serialize,
 no byte compare. Frontmatter alone never forces Raw. A file that canonicalizes on save (cosmetic) still
 opens Rendered.
 
@@ -96,9 +97,14 @@ the live Milkdown editor and the headless gate alike) removes milkdown's `remark
 `<br>` round-trips byte-exact through `htmlSchema`, and an empty paragraph serializes to nothing, so an
 emptied doc saves as empty.
 
-**An explicit toggle always wins.** Clicking `Raw` → Rendered enters Rendered immediately, bypassing the
-gate (`forceRendered`, per-pane state, not persisted; after a relaunch a gate-failed tab shows Raw again
-and one click restores Rendered). The ⋯ "Rich view" switch into Rendered bypasses it the same way.
+**An explicit toggle runs the same check.** Clicking `Raw` → Rendered checks the text the Raw editor holds
+at the click (unsaved edits included). Parseable → Rendered at once, with no banner, confirm or bounce
+(`forceRendered`, per-pane state, not persisted, keeps the gate from re-checking that entry). Unparseable →
+the pane stays Raw and a note under the mode button reads **"Can't show this file rendered"** (testid
+`mode-render-refused`, the shared tooltip bubble, the same transient note as the editor's "No file at
+<path>"); the next click, key or scroll takes it away. Only a thrown parser error fails the check, so a
+click that skipped it could only reach a broken Rendered view. The ⋯ "Rich view" switch from Live into
+Rendered does not run the check.
 
 ## Caret preservation across toggles
 

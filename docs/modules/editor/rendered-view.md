@@ -80,6 +80,7 @@ line. A line break inside a paragraph is one
 
 - No auto-closing pairs (raw only; `[[` is reserved for a future wikilink suggester).
 - Find runs per text node, so a query spanning a formatting boundary does not match.
-- A doc whose body Milkdown cannot parse never enters this view by default; an explicit toggle forces it.
+- A doc whose body Milkdown cannot parse never enters this view: it opens Raw, and a Raw → Rendered click
+  leaves it Raw with a note at the mode button.
 
 Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336.

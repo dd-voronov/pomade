@@ -47,6 +47,8 @@ Right side, in order: the **mode button**, **History**, **Save / Saved**, the **
 
 - **Mode button** (testid `mode-toggle`): `Live` / `Rendered` / `Table` / `Raw`, present only for files with
   a rich view, an Untitled doc included (markdown by policy). The label names the current view; no tooltip.
+  A Raw → Rendered click on text Milkdown cannot parse leaves the pane Raw and shows the note "Can't show
+  this file rendered" under the button until the next click, key or scroll.
   See [editing-modes.md](./editing-modes.md).
 - **History** (testid `doc-history-toggle`, tooltip "Every version of this document (Cmd+Shift+H)"): pressed
   while the panel is open; absent for an Untitled doc and for a version tab. See

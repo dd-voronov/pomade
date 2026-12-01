@@ -443,6 +443,8 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
     docRichView,
     modeLabel,
     currentView,
+    renderRefused,
+    dismissRenderRefused,
     toggleMode,
     switchRichView
   } = useEditorMode({
@@ -714,6 +716,8 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
         currentView={currentView}
         modeLabel={modeLabel}
         toggleMode={toggleMode}
+        renderRefused={renderRefused}
+        dismissRenderRefused={dismissRenderRefused}
         saved={saved}
         refusal={!!refusal}
         onSave={() => void handleSave()}

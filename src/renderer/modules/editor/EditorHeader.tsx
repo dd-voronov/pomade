@@ -2,9 +2,12 @@
 // (T-101), file-type chip, symlink chip (E-012), and the action cluster (mode toggle, Save, the ⋯
 // doc-actions menu, close). Presentational — EditorPane owns all state and passes handlers.
 
+import { useRef } from 'react'
+
 import type { RichKind } from './doc-kind'
 import { ScopeMark } from '../../components/ScopeMark'
-import { Tooltip } from '../../components/Tooltip'
+import { Tooltip, TooltipBubble } from '../../components/Tooltip'
+import { useDismissOnInput } from '../../hooks/use-dismiss-on-input'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { languageLabel } from './doc-kind'
 import { SymlinkGlyph } from '../filetree/icons'
@@ -26,6 +29,8 @@ export function EditorHeader(props: {
   currentView: 'live' | 'rendered' | 'raw'
   modeLabel: string
   toggleMode: () => void
+  renderRefused: boolean
+  dismissRenderRefused: () => void
   saved: boolean
   refusal: boolean
   onSave: () => void
@@ -64,6 +69,8 @@ export function EditorHeader(props: {
     currentView,
     modeLabel,
     toggleMode,
+    renderRefused,
+    dismissRenderRefused,
     saved,
     refusal,
     onSave,
@@ -83,6 +90,7 @@ export function EditorHeader(props: {
     onToggleHistory,
     version
   } = props
+  const modeBtnRef = useRef<HTMLButtonElement | null>(null)
 
   return (
     <header className={styles.header}>
@@ -145,6 +153,7 @@ export function EditorHeader(props: {
       <div className={styles.actions}>
         {richKind !== null && (
           <button
+            ref={modeBtnRef}
             type="button"
             className={styles.toggle}
             data-testid="mode-toggle"
@@ -153,6 +162,9 @@ export function EditorHeader(props: {
           >
             {modeLabel}
           </button>
+        )}
+        {renderRefused && modeBtnRef.current && (
+          <RenderRefusedNote anchor={modeBtnRef.current} onClose={dismissRenderRefused} />
         )}
         {onToggleHistory && (
           <Tooltip lines={['Document history (Cmd+Shift+H)']}>
@@ -274,4 +286,13 @@ export function EditorHeader(props: {
       </div>
     </header>
   )
+}
+
+/** The note a refused Raw → Rendered click leaves under the mode button, in the shared tooltip
+ *  bubble — the same transient note as the editor's "No file at <path>": it goes away on the next
+ *  click, key or scroll. */
+function RenderRefusedNote({ anchor, onClose }: { anchor: HTMLElement; onClose: () => void }): React.JSX.Element {
+  useDismissOnInput(onClose)
+  const rect = useRef(anchor.getBoundingClientRect()).current
+  return <TooltipBubble lines={["Can't show this file rendered"]} anchorRect={rect} testId="mode-render-refused" />
 }

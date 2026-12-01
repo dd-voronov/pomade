@@ -11,9 +11,10 @@
 // The note ("No file at <path>") sits under the clicked line at the click, in the shared tooltip
 // bubble, and goes away on the next click, key or scroll.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { useClampedPosition } from '../../hooks/use-clamped-position'
+import { useDismissOnInput } from '../../hooks/use-dismiss-on-input'
 import { Tooltip, TooltipBubble } from '../../components/Tooltip'
 import {
   openEditorLinkRegion,
@@ -23,44 +24,6 @@ import {
   type EditorLinkPopoverState
 } from './editor-links'
 import styles from './EditorPane.module.css'
-
-/** Close on the next mousedown, keydown or wheel outside `inside` (capture phase, so the event
- *  still reaches the editor: a click elsewhere places the caret, a key types). Esc is consumed and
- *  calls `onEscape` (default: `onDismiss`). */
-function useDismissOnInput(
-  onDismiss: () => void,
-  inside?: React.RefObject<HTMLElement | null>,
-  onEscape?: () => void
-): void {
-  const onDismissRef = useRef(onDismiss)
-  onDismissRef.current = onDismiss
-  const onEscapeRef = useRef(onEscape)
-  onEscapeRef.current = onEscape
-  useEffect(() => {
-    const within = (e: Event): boolean =>
-      !!inside?.current && e.target instanceof Node && inside.current.contains(e.target)
-    const onPointer = (e: Event): void => {
-      if (!within(e)) onDismissRef.current()
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        ;(onEscapeRef.current ?? onDismissRef.current)()
-        return
-      }
-      if (!within(e)) onDismissRef.current()
-    }
-    window.addEventListener('mousedown', onPointer, true)
-    window.addEventListener('wheel', onPointer, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('mousedown', onPointer, true)
-      window.removeEventListener('wheel', onPointer, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [inside])
-}
 
 export function EditorLinkPopover({
   state,

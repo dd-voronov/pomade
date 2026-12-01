@@ -1,6 +1,6 @@
 // Pomade — the editor pane's view/mode concern: the T-015 default-open coercion, the T-014 mode
 // toggle (with the T-004 caret snapshot), the E-024 Live⇄Rendered rich-view switch, the E-023
-// parse-health gate (mdGuard), the CSV parse/read-only classification, the markdown frontmatter
+// parse-health gate (mdGuard) and its check on an explicit Raw → Rendered click, the CSV parse/read-only classification, the markdown frontmatter
 // split, and the derived which-editor-is-shown flags + the mode-button label. Reads/writes the
 // shared caret + buffer refs owned by the pane.
 
@@ -35,6 +35,10 @@ export interface EditorMode {
   docRichView: 'live' | 'rendered'
   modeLabel: string
   currentView: 'live' | 'rendered' | 'raw'
+  /** A Raw → Rendered click found the text unparseable: the pane stayed Raw and the mode button
+   *  shows the "Can't show this file rendered" note until `dismissRenderRefused`. */
+  renderRefused: boolean
+  dismissRenderRefused: () => void
   toggleMode: () => void
   switchRichView: () => void
 }
@@ -75,7 +79,11 @@ export function useEditorMode(params: {
   } = params
 
   const [mdGuard, setMdGuard] = useState<'unknown' | 'ok' | 'unparseable'>('unknown')
-  const [forceRendered, setForceRendered] = useState(false) // override: edit rendered anyway (this tab)
+  // Rendered entered by an explicit click whose own parse check passed: the gate need not run again.
+  const [forceRendered, setForceRendered] = useState(false)
+  const [renderRefused, setRenderRefused] = useState(false)
+  // The latest Raw → Rendered click's check; an older click's verdict is dropped.
+  const toggleCheckRef = useRef(0)
 
   const path = doc.path
 
@@ -118,10 +126,11 @@ export function useEditorMode(params: {
   // E-023 — parse-health gate (once loaded, when the doc is set to rendered). We check only that
   // Milkdown can PARSE the body it is about to render — the buffer, unsaved edits and recovered
   // drafts included, never the disk version. A parse failure forces the pane back to raw (the
-  // safety net — a file the editor can't parse must not enter rendered by default). We deliberately do NOT
+  // safety net — a file the editor can't parse must not enter rendered). We deliberately do NOT
   // check round-trip fidelity anymore: canonicalization-on-save is accepted policy, so a file
   // that would be re-formatted on save still opens rendered. The mode button showing "Raw" is the
-  // only indicator (T-040); clicking it switches immediately (T-042).
+  // only indicator (T-040). An explicit Raw → Rendered click runs the same check itself
+  // (`toggleMode`), so this effect skips a Rendered entry the click already checked.
   useEffect(() => {
     if (!loaded || richKind !== 'markdown' || doc.mode !== 'rendered' || forceRendered) return
     let cancelled = false
@@ -189,22 +198,31 @@ export function useEditorMode(params: {
       setDocMeta(projectId, tabId, { mode: 'raw', ...(leaving ? { richView: leaving } : {}) })
       return
     }
-    // Switching INTO rendered. An EXPLICIT toggle ALWAYS wins (T-040/T-042 doctrine): no banner,
-    // no confirm, and no bounce — so set the override unconditionally here, before the mode flip.
-    //
-    // Setting the override on the toggle path makes the gesture authoritative regardless of when —
-    // or whether — the parse gate has run: the gate only runs while `doc.mode === 'rendered'`, so a
-    // tab sitting in raw still reads 'unknown' at toggle time. The gate forces raw only when the
-    // body is unparseable; `forceRendered` bypasses even that — an explicit toggle wins
-    // unconditionally, with the same save behaviour (frontmatter split out and re-attached verbatim).
-    // E-024 — the raw→rich leg targets this DOC's rich view (persisted per-tab override),
-    // else the app-level "Keep/Adjust formatting" default, read at toggle time. Only the
-    // Milkdown target needs the parse-gate override; Live has no gate.
+    // Switching INTO the rich view. E-024 — the raw→rich leg targets this DOC's rich view
+    // (persisted per-tab override), else the app-level "Keep/Adjust formatting" default, read at
+    // toggle time. Live and Table have no parse gate: they switch at once.
     const richTarget = richKind === 'markdown' ? (doc.richView ?? richViewDefault()) : 'rendered'
-    if (richTarget === 'rendered' && richKind === 'markdown' && !forceRendered) {
-      setForceRendered(true)
+    if (richTarget !== 'rendered' || richKind !== 'markdown') {
+      setDocMeta(projectId, tabId, { mode: richTarget })
+      return
     }
-    setDocMeta(projectId, tabId, { mode: richTarget })
+    // Milkdown: the click runs the parse check on the text the Raw editor holds now (unsaved edits
+    // included). Only a thrown parser error fails it, so a click that skipped it could only reach a
+    // broken Rendered view. Parseable → Rendered with no banner, confirm or bounce: `forceRendered`
+    // keeps the gate effect from re-checking (and blanking the pane while it does). Unparseable →
+    // the pane stays Raw and the mode button shows the note.
+    const check = ++toggleCheckRef.current
+    const body = mdBodyRef.current
+    void parsesCleanly(body).then((ok) => {
+      if (check !== toggleCheckRef.current) return
+      if (!ok) {
+        pendingToggleRef.current = null
+        setRenderRefused(true)
+        return
+      }
+      setForceRendered(true)
+      setDocMeta(projectId, tabId, { mode: 'rendered' })
+    })
   }
 
   // ⋯ menu: switch this doc's rich view between Live and Rendered. Sitting in a rich view,
@@ -231,6 +249,8 @@ export function useEditorMode(params: {
 
   return {
     mdGuard,
+    renderRefused,
+    dismissRenderRefused: () => setRenderRefused(false),
     forceRendered,
     csvMalformed,
     mdFrontmatter,
