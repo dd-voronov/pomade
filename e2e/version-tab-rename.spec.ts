@@ -3,7 +3,7 @@
 // nothing, the tab menu's "Rename document" is greyed out with a reason tip, and the file on disk
 // is never touched. A plain doc tab's rename still renames the file on disk.
 // Fixture: Projects/alpha is a repo; docs/v.md has two commits (its first opens as the version tab);
-// docs/p.md is a plain document. Set POMADE_TEST_T298_SHOTS=<dir> to save review screenshots there.
+// docs/p.md is a plain document. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -14,12 +14,13 @@ import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { tabsOf, type TabSnap } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const ALPHA = 'proj-alpha'
 const V = 'Projects/alpha/docs/v.md'
 const P = 'Projects/alpha/docs/p.md'
 
-const SHOTS = process.env.POMADE_TEST_T298_SHOTS
+const SHOTS = shotsDir(__filename)
 
 let fx: Fixture
 let docsDir: string
@@ -38,8 +39,7 @@ async function openRaw(path: string): Promise<void> {
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function showHistory(): Promise<void> {

@@ -20,9 +20,10 @@ import { join } from 'node:path'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchApp, firstAppWindow } from './fixtures/app'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-const SHOTS = process.env.POMADE_E035_SHOTS // optional: directory for the review screenshots
+const SHOTS = shotsDir(__filename)
 
 const vis = (page: Page, sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)
 const paneOf = (page: Page, docPath: string): ReturnType<Page['locator']> =>
@@ -89,8 +90,7 @@ async function sigkill(app: ElectronApplication): Promise<void> {
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await vis(page, '[data-testid="editor-pane"]').screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, name)
 }
 
 // ── External writes (rule 8) ──────────────────────────────────────────────────────────────────

@@ -5,19 +5,18 @@
 // of a real double click that lands in the pane its first click opened is dropped — no selection,
 // no caret, the preview stays a preview. Double clicks here are sent as a real mouse sends them
 // (`humanDoubleClick`: two presses 150 ms apart), on the git fixture (e2e/fixtures/git-repos.ts).
-// Set POMADE_T228_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
 
 import { launchAppPage } from './fixtures/app'
 import { createGitFixture, git, type GitFixture } from './fixtures/git-repos'
 import { humanDoubleClick } from './fixtures/interactions'
 import { activeIdOf, resetTabs, tabsOf } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.POMADE_T228_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const BACKLOG = 'Projects/alpha/docs/BACKLOG.md'
 
@@ -27,8 +26,7 @@ let page: Page
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)

@@ -18,16 +18,17 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const APP_DIR = resolve(__dirname, 'fixtures/apps/backend')
 const APP_ID = 'e028-test'
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
 const MARKER = '# Pomade: its commands on PATH'
-const SHOTS = process.env.POMADE_E028_SHOTS
+const SHOTS = shotsDir(__filename)
 
-/** A screenshot into POMADE_E028_SHOTS, when set. */
+/** A screenshot into POMADE_TEST_SHOTS, when set. */
 async function shot(target: Locator, name: string): Promise<void> {
-  if (SHOTS) await target.screenshot({ path: join(SHOTS, name) })
+  if (SHOTS) await saveShot(SHOTS, target, name)
 }
 
 test.describe('E-028 commands on PATH', () => {

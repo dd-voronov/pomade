@@ -2,19 +2,20 @@
 // E-027 e2e — the app overlay (docs/HOST-API.md §1 `shortcuts`, action `overlay`; §4 `overlay`).
 // The hello fixture's Cmd+Shift+J opens its quick-add form as a small frame (420×220) centred
 // over whatever tab is active, even though the app was never opened; Esc, the scrim, or the
-// app's `overlay.close` dismisses it and focus returns exactly where it was. Screenshots go to
-// POMADE_E027_SHOTS when set, else e2e/artifacts/app-overlay/ (gitignored).
+// app's `overlay.close` dismisses it and focus returns exactly where it was. Set POMADE_TEST_SHOTS=<dir> for
+// screenshots.
 
 import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR, markOf, openHelloFromMenu, welcomeOf } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_E027_SHOTS'] || resolve(__dirname, 'artifacts/app-overlay')
+const SHOTS = shotsDir(__filename)
 
 test.describe('E-027 app overlay', () => {
   let fixture: Fixture
@@ -27,7 +28,6 @@ test.describe('E-027 app overlay', () => {
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -79,11 +79,8 @@ test.describe('E-027 app overlay', () => {
     const frameBox = await page.getByTestId('overlay-frame-hello').boundingBox()
     expect(frameBox).toEqual({ x: card!.x + 1, y: card!.y + 15, width: 420, height: 220 })
 
-    await page.screenshot({ path: join(SHOTS, 'overlay-over-editor.png') })
-    await page.screenshot({
-      path: join(SHOTS, 'overlay-over-editor-detail.png'),
-      clip: { x: card!.x - 24, y: card!.y - 24, width: card!.width + 48, height: card!.height + 48 }
-    })
+    await saveShot(SHOTS, page, 'overlay-over-editor.png')
+    await saveShot(SHOTS, page, 'overlay-over-editor-detail.png', { clip: { x: card!.x - 24, y: card!.y - 24, width: card!.width + 48, height: card!.height + 48 } })
   })
 
   test('Esc in the overlay closes it; focus returns to the editor caret', async () => {
@@ -136,11 +133,8 @@ test.describe('E-027 app overlay', () => {
     await openOverlay()
     await expect.poll(() => tabFrame.evaluate(() => document.hasFocus())).toBe(false)
     const card = (await page.getByTestId('app-overlay-card').boundingBox())!
-    await page.screenshot({ path: join(SHOTS, 'overlay-over-app-tab.png') })
-    await page.screenshot({
-      path: join(SHOTS, 'overlay-over-app-tab-detail.png'),
-      clip: { x: card.x - 24, y: card.y - 24, width: card.width + 48, height: card.height + 48 }
-    })
+    await saveShot(SHOTS, page, 'overlay-over-app-tab.png')
+    await saveShot(SHOTS, page, 'overlay-over-app-tab-detail.png', { clip: { x: card.x - 24, y: card.y - 24, width: card.width + 48, height: card.height + 48 } })
 
     await page.keyboard.press('Escape')
     await expect(overlay()).toHaveCount(0)

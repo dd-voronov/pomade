@@ -2,10 +2,8 @@
 // T-222 e2e — a notice names its project (docs/modules/core/notices.md "Notices"): the toast's
 // source line and the Notices panel row read "Hello · Beta", muted, whichever project is in front;
 // "N more from Hello" opens the Notices panel in the project all of the burst belongs to (switching
-// to it), and without switching when the burst spans projects. Screenshots land in T222_SHOTS when set.
+// to it), and without switching when the burst spans projects. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 import { postNotice } from 'pomade-kit/node'
@@ -13,13 +11,13 @@ import { postNotice } from 'pomade-kit/node'
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { activeProjectOf, callIn, connectedFrame, HELLO_DIR } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T222_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shotOf(el: Locator | Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await el.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, el, name)
 }
 
 test.describe('T-222 a notice names its project', () => {

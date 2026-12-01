@@ -6,7 +6,7 @@
 // workspace at another path shows the same versions; the store follows a workspace switch; the
 // store's own writes reach no tree listener, name-index patch or git-state broadcast (skipped by
 // path).
-// Set T314_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -18,8 +18,9 @@ import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git } from './fixtures/git-repos'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T314_SHOTS
+const SHOTS = shotsDir(__filename)
 const BETA = 'proj-beta'
 const README = 'Projects/beta/README.md'
 const STABLE_STORE = 'Apps/Pomade/local-history'
@@ -67,7 +68,7 @@ async function contents(page: Page, path: string): Promise<(string | null)[]> {
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await page.screenshot({ path: join(SHOTS, `T-314-${name}.png`) })
+  await saveShot(SHOTS, page, `T-314-${name}.png`)
 }
 
 const exists = (p: string): Promise<boolean> => fs.access(p).then(() => true, () => false)

@@ -3,19 +3,18 @@
 // "Overlay"). The hello fixture's "Quick add…" button calls `overlay.open({ route: "quick-add" })`
 // from its side panel: the overlay frame is welcomed on `surface: "overlay"` at that route, the
 // same card a shortcut opens; Esc closes it and focus returns to the very button. A hidden tab
-// frame's call and an overlay frame's call are refused. Screenshots go to POMADE_T236_SHOTS when
-// set, else e2e/artifacts/app-overlay-open/ (gitignored).
+// frame's call and an overlay frame's call are refused. Set POMADE_TEST_SHOTS=<dir> for
+// screenshots.
 
-import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { afterFiveFrames, callIn, connectedFrame, HELLO_DIR, markOf, openHelloFromMenu, welcomeOf } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T236_SHOTS'] || resolve(__dirname, 'artifacts/app-overlay-open')
+const SHOTS = shotsDir(__filename)
 
 test.describe('T-236 overlay.open', () => {
   test.describe.configure({ mode: 'serial' })
@@ -29,7 +28,6 @@ test.describe('T-236 overlay.open', () => {
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -73,7 +71,7 @@ test.describe('T-236 overlay.open', () => {
     expect(card.width).toBe(422)
     expect(card.height).toBe(236)
     await expect(page.getByTestId('app-overlay-card')).toHaveAttribute('aria-label', 'Hello')
-    await page.screenshot({ path: join(SHOTS, 'overlay-from-panel.png') })
+    await saveShot(SHOTS, page, 'overlay-from-panel.png')
 
     await page.keyboard.press('Escape')
     await expect(overlay()).toHaveCount(0)

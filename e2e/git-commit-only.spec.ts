@@ -3,28 +3,27 @@
 // BARE remotes (e2e/fixtures/git-ops-repos.ts): the commit box's "Push after committing" drives the
 // preview line and the button; off → the commit lands and the remote is untouched (↑1); the box
 // opens with it on again and the default flow pushes; Commit staged follows the same choice. Every
-// ticket Acceptance bullet is an assertion here. Set POMADE_T221_SHOTS=<dir> for screenshots.
+// ticket Acceptance bullet is an assertion here. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: GitOpsFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_T221_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
   for (const t of await page.getByTestId('toast').all()) await t.click({ timeout: 500 }).catch(() => {})
-  await view().getByTestId('git-commit-box').screenshot({ path: join(SHOTS, `${name}-box.png`) })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, view().getByTestId('git-commit-box'), `${name}-box.png`)
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const g = (cwd: string, ...args: string[]): string => gitIn(fx.scratch, cwd, ...args).trim()

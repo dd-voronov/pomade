@@ -5,10 +5,9 @@
 // `route.changed` — and the overlay keeps the keyboard. A collapsed side panel expands; from the
 // tab frame focus stays in the tab; a hidden panel frame may call it. Refusals (an icon without a
 // panel, an unknown icon, an app without a panel icon, bad types) leave the side panel as it was.
-// Screenshots go to POMADE_T325_SHOTS when set, else e2e/artifacts/app-panel-show/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -27,8 +26,9 @@ import {
   welcomeOf
 } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T325_SHOTS'] || resolve(__dirname, 'artifacts/app-panel-show')
+const SHOTS = shotsDir(__filename)
 const AGENTS_DIR = resolve(__dirname, 'fixtures/apps/agents')
 
 test.describe('T-325 panel.show', () => {
@@ -44,7 +44,6 @@ test.describe('T-325 panel.show', () => {
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -93,7 +92,7 @@ test.describe('T-325 panel.show', () => {
     await expect(overlay()).toBeVisible()
     expect(await focusedId(quick)).toBe('quick-add-text')
     expect(await pomadeFocus()).toBe('overlay-frame-hello')
-    await page.screenshot({ path: join(SHOTS, 'panel-from-overlay.png') })
+    await saveShot(SHOTS, page, 'panel-from-overlay.png')
 
     // Files again; a new route reaches the mounted frame as route.changed — the same frame, not a new one.
     const mark = await markOf(panel)
@@ -140,7 +139,7 @@ test.describe('T-325 panel.show', () => {
     expect(await tabsOf(page, fixture.projects.alpha)).toEqual(tabsBefore)
     expect(await focusIn(tab)).toBe('copy|true')
     expect(await pomadeFocus()).toBe('app-frame-hello')
-    await page.screenshot({ path: join(SHOTS, 'panel-from-tab-expanded.png') })
+    await saveShot(SHOTS, page, 'panel-from-tab-expanded.png')
   })
 
   test('a hidden panel frame may call it; no icon is the first panel icon, at the route it was left at', async () => {

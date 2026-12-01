@@ -20,6 +20,7 @@ import { HELLO_DIR } from './fixtures/hello-app'
 import { alive } from './fixtures/keeper'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
 const NODE_MODULES = resolve(__dirname, '../node_modules')
@@ -27,7 +28,7 @@ const KEEPER_ENTRY = resolve(__dirname, 'fixtures/keeper/keeper.mjs')
 const ELECTRON = resolve(NODE_MODULES, 'electron/dist/Electron.app/Contents/MacOS/Electron')
 /** What a keeper needs at run time, shipped in the app's build as real apps ship it. */
 const KEEPER_PACKAGES = ['pomade-kit', 'node-pty', '@xterm/headless', '@xterm/addon-serialize', '@xterm/addon-unicode11', 'js-yaml', 'argparse']
-const SHOTS = process.env.POMADE_T237_SHOTS
+const SHOTS = shotsDir(__filename)
 
 /** A build of the fixture app `id` at `version` in a new folder under `parent`. */
 async function fixtureBuild(parent: string, id: string, version: string, extra: Record<string, unknown> = {}): Promise<string> {
@@ -63,9 +64,9 @@ function killAll(keepers: Iterable<number>, sessions: Iterable<number>): void {
   }
 }
 
-/** A screenshot into POMADE_T237_SHOTS, when set. */
+/** A screenshot into POMADE_TEST_SHOTS, when set. */
 async function shot(target: Locator, name: string): Promise<void> {
-  if (SHOTS) await target.screenshot({ path: join(SHOTS, name) })
+  if (SHOTS) await saveShot(SHOTS, target, name)
 }
 
 /** Note `pid` (when the process has one) in `into`. */

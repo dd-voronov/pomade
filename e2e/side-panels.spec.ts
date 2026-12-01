@@ -3,7 +3,7 @@
 // badges, and app contributions from the manifest (docs/HOST-API.md §1 `strip`, §3 `welcome`,
 // §4 `strip.setBadge`). The hello fixture app (e2e/fixtures/apps/hello) declares three icons:
 // `panel` (fills the panel), `tab` (opens a tab), `both` (tab route "board" + panel route
-// "needs-you"). Screenshots land in e2e/artifacts/side-panels/ (gitignored).
+// "needs-you"). Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -14,9 +14,10 @@ import { firstAppWindow, launchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import type { CallResult } from './fixtures/globals'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const HELLO_DIR = resolve(__dirname, 'fixtures/apps/hello')
-const ARTIFACTS = resolve(__dirname, 'artifacts/side-panels')
+const SHOTS = shotsDir(__filename)
 
 interface Welcome {
   surface: string
@@ -104,8 +105,7 @@ const PANEL_FRAME = 'panel-frame-app-hello-panel'
 const BOTH_PANEL_FRAME = 'panel-frame-app-hello-both'
 
 async function shot(page: Page, name: string): Promise<void> {
-  await fs.mkdir(ARTIFACTS, { recursive: true })
-  await page.screenshot({ path: join(ARTIFACTS, name) })
+  await saveShot(SHOTS, page, name)
 }
 
 type Rgb = [number, number, number]
@@ -424,7 +424,7 @@ test.describe('E-029 side panels with the hello app dev-linked', () => {
     await expect.poll(async () => close((await inkOf(page, page.getByTestId('strip-git').locator('svg'))).ink, textColour)).toBe(true)
     await both.hover()
     await expect.poll(async () => close((await inkOf(page, icon)).ink, textColour)).toBe(true)
-    await page.getByTestId('icon-strip').screenshot({ path: join(ARTIFACTS, 'tint-hover-strip.png') })
+    await saveShot(SHOTS, page.getByTestId('icon-strip'), 'tint-hover-strip.png')
 
     // Selected (the `both` panel shown): the same colour as the selected Files icon had.
     await page.getByTestId(ICON.files).hover()
@@ -433,7 +433,7 @@ test.describe('E-029 side panels with the hello app dev-linked', () => {
     await expect(both).toHaveAttribute('aria-pressed', 'true')
     await page.mouse.move(0, 0)
     await expect.poll(async () => close((await inkOf(page, icon)).ink, filesSelected.ink)).toBe(true)
-    await page.getByTestId('icon-strip').screenshot({ path: join(ARTIFACTS, 'tint-selected-strip.png') })
+    await saveShot(SHOTS, page.getByTestId('icon-strip'), 'tint-selected-strip.png')
     await files.click()
   })
 })

@@ -10,10 +10,10 @@
 //   - an unknown id is not-found, a bad param invalid-params, and neither changes the active project;
 //     without `tabs.open` it is capability-denied;
 //   - a command over the socket activates a project too.
-// Screenshots go to POMADE_TEST_T324_SHOTS when set, else e2e/artifacts/app-project-activate/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -31,8 +31,9 @@ import {
 import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_TEST_T324_SHOTS'] || resolve(__dirname, 'artifacts/app-project-activate')
+const SHOTS = shotsDir(__filename)
 const WORKSPACE = '__workspace__'
 const FOLDED = 'grp-folded'
 const FAR = 'proj-far'
@@ -109,7 +110,6 @@ test.describe('T-324 project.activate', () => {
     await page.getByTestId(`project-${alpha}`).click()
     await openHelloFromMenu(page, 'hello-activate')
     frame = await frameOf(page, 'hello-activate')
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -142,7 +142,7 @@ test.describe('T-324 project.activate', () => {
     expect(await tabIdsOf(alpha)).toEqual(alphaTabs)
     expect(await activeTabOf(page, alpha)).toBe(alphaActive)
     await expect.poll(async () => (await changedTo()).slice(before)).toEqual([beta])
-    await page.screenshot({ path: `${SHOTS}/T-324-activated.png` })
+    await saveShot(SHOTS, page, 'T-324-activated.png')
   })
 
   test('the project already active: {} and nothing changes, no second project.changed', async () => {
@@ -177,7 +177,7 @@ test.describe('T-324 project.activate', () => {
     await expect.poll(() => activeProjectOf(page)).toBe(FAR)
     await expect(page.getByTestId(`group-collapse-${FOLDED}`)).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByTestId(`project-${FAR}`)).toBeInViewport()
-    await page.screenshot({ path: `${SHOTS}/T-324-panel-revealed.png` })
+    await saveShot(SHOTS, page, 'T-324-panel-revealed.png')
   })
 
   test('not-found for an unknown or empty id, invalid-params for a missing or non-string one; the active project stays', async () => {

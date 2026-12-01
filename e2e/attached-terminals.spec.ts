@@ -6,7 +6,7 @@
 // reference over the Host API socket — the owner is never asked. Everything the keeper starts is
 // killed in teardown. Long-lived processes and real PTYs → heavy project.
 //
-// Screenshots land in e2e/artifacts/attached-terminals/.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -22,10 +22,11 @@ import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import type { AttachedTab } from '../src/shared/types'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const HELLO_DIR = resolve(__dirname, 'fixtures/apps/hello')
 const PROBE = resolve(__dirname, 'fixtures/keeper/query-probe.cjs')
-const ARTIFACTS = resolve(__dirname, 'artifacts/attached-terminals')
+const SHOTS = shotsDir(__filename)
 const OWNER = 'attach-demo'
 const VIEWER = 'attach-viewer'
 // A service: a numbered tick a second; a typed line is echoed back at once.
@@ -115,7 +116,6 @@ test.describe('E-034 attached terminals', () => {
       cwd: fixture.workspaceRoot,
       actions: [{ id: 'restart', title: 'Restart' }]
     })
-    await fs.mkdir(ARTIFACTS, { recursive: true })
     await launch()
   })
 
@@ -145,7 +145,7 @@ test.describe('E-034 attached terminals', () => {
     await page.keyboard.type('hello-before-quit')
     await page.keyboard.press('Enter')
     await expect.poll(() => buffer(page, id)).toContain('got: hello-before-quit')
-    await page.screenshot({ path: join(ARTIFACTS, 'running.png') })
+    await saveShot(SHOTS, page, 'running.png')
 
     // Pomade quits; the session keeps running.
     const pid = (await sessionOf(owner, 'svc'))?.pid
@@ -234,7 +234,7 @@ test.describe('E-034 attached terminals', () => {
     await page.getByTestId('attached-stop').click()
     await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Stopped by you')
     await expect(page.getByTestId('attached-stop')).toHaveCount(0)
-    await page.screenshot({ path: join(ARTIFACTS, 'stopped-by-you.png') })
+    await saveShot(SHOTS, page, 'stopped-by-you.png')
     expect((await sessionOf(owner, 'web'))?.exit).toMatchObject({ reason: 'stopped-by-you' })
 
     // Ctrl+C typed through the tab, then the exit → stopped by you.
@@ -253,7 +253,7 @@ test.describe('E-034 attached terminals', () => {
     const later = await tabFor(page, alpha, 'later')
     await expect(page.getByTestId(`attached-status-${later.id}`)).toHaveText('Session not found')
     await expect(page.getByTestId(`attached-notice-${later.id}`)).toBeVisible()
-    await page.screenshot({ path: join(ARTIFACTS, 'session-not-found.png') })
+    await saveShot(SHOTS, page, 'session-not-found.png')
     await owner.spawn({ id: 'later', title: 'Later', command: TICKER, cwd: fixture.workspaceRoot })
     await expect(page.getByTestId(`attached-status-${later.id}`)).toHaveText('Running', { timeout: 15000 })
     await expect(page.getByTestId(`attached-notice-${later.id}`)).toHaveCount(0)
@@ -263,7 +263,7 @@ test.describe('E-034 attached terminals', () => {
     const nobody = await tabFor(page, alpha, 'x')
     await expect(page.getByTestId(`attached-status-${nobody.id}`)).toHaveText('Keeper not running')
     await expect(page.getByTestId(`tab-title-${nobody.id}`)).toHaveText('x · nobody-home')
-    await page.screenshot({ path: join(ARTIFACTS, 'keeper-not-running.png') })
+    await saveShot(SHOTS, page, 'keeper-not-running.png')
     // Invalid references are refused by the Host API.
     await expect(viewer.tabs.openAttached({ session: { app: 'Bad', session: 'x' } })).rejects.toMatchObject({ code: 'invalid-params' })
     for (const t of [later, nobody]) await page.getByTestId(`close-${t.id}`).click()

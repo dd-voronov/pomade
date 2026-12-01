@@ -54,8 +54,9 @@ opts one app back to production by setting the variable to `''`.
 
 `SUBMIT_TIE_MS` has no hook — the tie window is product semantics.
 
-**Screenshots.** `POMADE_<ticket>_SHOTS=<dir>` (`POMADE_E037_SHOTS`, `POMADE_T226_SHOTS`, …) is read
-by individual e2e specs, never by the app: the spec saves its review screenshots there.
+**Screenshots.** `POMADE_TEST_SHOTS=<dir>` is read by the e2e specs, never by the app. Unset, no spec takes a
+screenshot; set, each spec saves its review screenshots in `<dir>/<spec file name>/` (helper:
+`e2e/fixtures/shots.ts`).
 
 ## Main-process globals (read with `electronApp.evaluate`)
 

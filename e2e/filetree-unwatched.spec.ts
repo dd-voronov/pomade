@@ -6,7 +6,7 @@
 // no restart. A folder picked with Choose… is added, a listed folder that no longer exists stays,
 // dimmed, and the list holds across a restart. The path matching itself is pinned in
 // src/shared/skipped-paths.unit.test.ts.
-// Set T315_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -15,8 +15,9 @@ import { join } from 'node:path'
 import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git } from './fixtures/git-repos'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T315_SHOTS
+const SHOTS = shotsDir(__filename)
 
 const fixtures: Fixture[] = []
 let app: ElectronApplication | undefined
@@ -50,7 +51,7 @@ test.afterEach(async () => {
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await page.screenshot({ path: join(SHOTS, `T-315-${name}.png`) })
+  await saveShot(SHOTS, page, `T-315-${name}.png`)
 }
 
 async function openFileTreeSettings(page: Page): Promise<void> {

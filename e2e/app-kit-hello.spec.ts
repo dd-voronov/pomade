@@ -8,8 +8,8 @@
 // e2e/fixtures/apps/kit-hello/ is the kit's `npm run hello:build` output of the pinned pomade-kit tag,
 // vendored unchanged except for its `node_modules/` (the keeper's runtime packages, node-pty's binaries
 // among them), which is left out: this spec covers the UI, and the backend path is app-always-on's.
-// Refresh it from the tag's source when the kit pin moves. Screenshots land in
-// e2e/artifacts/app-kit-hello/.
+// Refresh it from the tag's source when the kit pin moves. Set POMADE_TEST_SHOTS=<dir>
+// for screenshots.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -19,10 +19,11 @@ import { expect, test, type ElectronApplication, type FrameLocator, type Page } 
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const KIT_HELLO_DIR = resolve(__dirname, 'fixtures/apps/kit-hello')
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
-const ARTIFACTS = resolve(__dirname, 'artifacts/app-kit-hello')
+const SHOTS = shotsDir(__filename)
 
 async function write(path: string, content: string): Promise<void> {
   await fs.mkdir(join(path, '..'), { recursive: true })
@@ -95,8 +96,7 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
       'T-002-hosting.md T-002 planned Hosting Done Open',
       'T-003-acceptance.md T-003 done Acceptance Done Open'
     ])
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.screenshot({ path: join(ARTIFACTS, 'kit-hello.png') })
+    await saveShot(SHOTS, page, 'kit-hello.png')
 
     // A project switch re-lists: the frame (now hidden, never unmounted) gets project.changed.
     await setActiveProject(page, fixture.projects.beta)
@@ -114,13 +114,12 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
     await expect(frame.getByTestId('skill-notice-text')).toHaveText(
       `This app ships a skill for agents: hello-roadmap, at ${skill}. To give it to an agent, copy or link that folder into the agent's skills folder.`
     )
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-skill-notice.png') })
+    await saveShot(SHOTS, page, 'kit-hello-skill-notice.png')
     await frame.getByTestId('skill-notice-dismiss').click()
     await expect(frame.getByTestId('skill-notice')).toBeHidden()
     await frame.getByTestId('about-toggle').click()
     await expect(frame.locator('[data-testid="about-skills"] li[data-skill="hello-roadmap"]')).toHaveText(`hello-roadmap — ${skill}`)
-    await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-about.png') })
+    await saveShot(SHOTS, page, 'kit-hello-about.png')
     await frame.getByTestId('about-toggle').click()
     // Dismissed for good: the app state remembers it (shared with its other frames and next runs).
     const state = JSON.parse(await fs.readFile(join(fixture.userDataDir, 'app-state', 'hello', 'state.json'), 'utf8')) as Record<string, unknown>
@@ -165,8 +164,7 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
     await expect(frame.getByTestId('group')).toHaveText('Tools')
     await store({ project: { visibleAgents: ['claude', 'codex'] } })
     await expect(frame.getByTestId('agents')).toHaveText('Agents: claude, codex')
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-live-group-agents.png') })
+    await saveShot(SHOTS, page, 'kit-hello-live-group-agents.png')
     // Its own write: "Only claude" sets the agents; the event redraws the line.
     await frame.getByTestId('only-claude').click()
     await expect(frame.getByTestId('agents')).toHaveText('Agents: claude')
@@ -190,7 +188,7 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
     await expect(row).toHaveText("T-009-unclosed.mdcan't read: the leading --- block is not closed")
     // Pomade's --danger (pomade-kit/tokens.css).
     await expect(row.locator('td.error')).toHaveCSS('color', 'rgb(209, 73, 91)')
-    await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-unclosed.png') })
+    await saveShot(SHOTS, page, 'kit-hello-unclosed.png')
     await fs.rm(join(fixture.workspaceRoot, path))
     await expect(row).toHaveCount(0)
   })
@@ -221,13 +219,12 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
         await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(250, 251, 252)')
         await expect(frame.locator('body')).toHaveCSS('color', 'rgb(31, 41, 51)')
       }
-      await fs.mkdir(ARTIFACTS, { recursive: true })
-      await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-dark-mac.png') })
+      await saveShot(SHOTS, page, 'kit-hello-dark-mac.png')
 
       // Pomade's theme source flips: every frame follows; back again.
       await setTheme('dark')
       for (const frame of [tab, panel]) await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark')
-      await page.screenshot({ path: join(ARTIFACTS, 'kit-hello-theme-dark.png') })
+      await saveShot(SHOTS, page, 'kit-hello-theme-dark.png')
       await setTheme('light')
       for (const frame of [tab, panel]) await expect(frame.locator('html')).toHaveAttribute('data-theme', 'light')
     } finally {

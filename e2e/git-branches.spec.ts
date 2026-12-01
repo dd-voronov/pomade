@@ -8,7 +8,7 @@
 // exactly, and combining it there lands it; Squash-merge lands one commit with the typed message,
 // History shows one row and the offer removes the branch and its worktree; Rebase a branch not
 // checked out (a temporary worktree); Open on GitHub hands the compare URL to the browser (stubbed
-// in test mode). Set POMADE_E041_SHOTS=<dir> for screenshots.
+// in test mode). Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -18,18 +18,18 @@ import { launchAppPage } from './fixtures/app'
 import { createBranchFixture, type BranchFixture } from './fixtures/git-branch-repos'
 import { gitIn } from './fixtures/git-ops-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: BranchFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_E041_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
   for (const t of await page.getByTestId('toast').all()) await t.click({ timeout: 500 }).catch(() => {})
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const g = (cwd: string, ...args: string[]): string => gitIn(fx.scratch, cwd, ...args).trim()

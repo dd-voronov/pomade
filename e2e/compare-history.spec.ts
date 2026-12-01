@@ -6,7 +6,7 @@
 // left's version cannot swap it there from the right list.
 // Fixture: Projects/alpha is a repo; docs/plan.md has two commits, then two disk changes kept as
 // local versions (the newer one stands in the Saved row, the older one is a Local versions row).
-// Set POMADE_TEST_T224_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -16,8 +16,9 @@ import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { tabsOf } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.POMADE_TEST_T224_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const PLAN = 'Projects/alpha/docs/plan.md'
 
@@ -42,8 +43,7 @@ const trim = (s: string): string => s.replace(/\n+$/, '')
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)

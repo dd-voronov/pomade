@@ -24,13 +24,14 @@ import { activeProjectOf, activeTabOf, openHelloFromMenu, setActiveProject } fro
 import { readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import type { CallResult } from './fixtures/globals'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const AGENTS_DIR = resolve(__dirname, 'fixtures/apps/agents')
-const SHOTS = process.env.POMADE_E2E_SHOTS ?? ''
+const SHOTS = shotsDir(__filename)
 
-/** A screenshot for the UI review, only when POMADE_E2E_SHOTS names a folder. */
+/** A screenshot for the UI review, only when POMADE_TEST_SHOTS names a folder. */
 async function shot(target: { screenshot(o: { path: string }): Promise<unknown> }, name: string): Promise<void> {
-  if (SHOTS) await target.screenshot({ path: join(SHOTS, name) })
+  if (SHOTS) await saveShot(SHOTS, target, name)
 }
 
 /** The stand-in agent CLI (claude-shaped output). */

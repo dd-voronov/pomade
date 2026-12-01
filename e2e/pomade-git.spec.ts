@@ -9,7 +9,7 @@
 // live; a stand-in Runner (e2e/fixtures/apps/runner) answering "jobs for repo X" gives the
 // Scheduled line, which opens the job; Runner absent or not answering → no line; a Runner that
 // starts serving after the panel showed, or publishes `jobs.changed` or `runs.changed`, updates the line at once.
-// Set POMADE_TEST_E042_SHOTS=<dir> for screenshots.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
@@ -22,11 +22,12 @@ import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { tabsOf } from './fixtures/hello-app'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const BIN = resolve(__dirname, '../bin/pomade-git')
 const BUILT = resolve(__dirname, '../out/main/pomade-git.js')
 const RUNNER_DIR = resolve(__dirname, 'fixtures/apps/runner')
-const SHOTS = process.env.POMADE_TEST_E042_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA_JOB = {
   id: 'alpha-twice-daily',
   name: 'Alpha twice daily',
@@ -97,8 +98,7 @@ async function snapshot(repo: string): Promise<Record<string, string>> {
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function launch(env: Record<string, string> = {}): Promise<void> {

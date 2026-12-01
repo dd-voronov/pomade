@@ -2,7 +2,7 @@
 // E-032 e2e — notices for apps (docs/HOST-API.md §4 `notices`): an app posts a notice, Pomade shows
 // it as a toast in the shared toast host and keeps it in the Notices panel; a click runs its action
 // — the app's own tab at a route (exactly `tabs.openApp`), a file tab (needs `tabs.open`) — and an
-// invalid notice is refused. Screenshots land in E032_SHOTS when set.
+// invalid notice is refused. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -14,20 +14,19 @@ import { activeTabOf, callIn, connectedFrame, HELLO_DIR, openHelloFromMenu, tabs
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
 import { readSettingsJson } from './fixtures/settings'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.E032_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, page, name)
 }
 
 /** A close-up of one element (the toast's icon buttons, T-214). */
 async function shotOf(el: Locator, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await el.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, el, name)
 }
 
 test.describe('E-032 notices from apps', () => {

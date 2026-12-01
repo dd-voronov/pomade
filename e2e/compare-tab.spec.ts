@@ -4,7 +4,7 @@
 // unsaved edit (Cmd+Z undoes); the doc tab shares the very same buffer; Cmd+S saves; a commit's file
 // opens parent ↔ commit read-only; the amber banner's Compare opens disk ↔ my edits; file ↔ file;
 // restart restores, an unresolvable version restores to a notice; hidden, never unmounted.
-// Set POMADE_E037_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -16,9 +16,10 @@ import { humanDoubleClick } from './fixtures/interactions'
 import { activeIdOf, tabsOf, waitCaretRegistered } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
 import { readViewState } from './fixtures/settings'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-const SHOTS = process.env.POMADE_E037_SHOTS
+const SHOTS = shotsDir(__filename)
 const BACKLOG = 'Projects/alpha/docs/BACKLOG.md'
 
 let fx: GitFixture
@@ -27,8 +28,7 @@ let page: Page
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function openAlphaGit(): Promise<void> {

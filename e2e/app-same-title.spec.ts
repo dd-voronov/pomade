@@ -4,7 +4,7 @@
 // tab shows now, so a later manifest retitle (app tab kind title) leaves such a tab alone while a
 // tab the app never titled follows the manifest. The hello fixture is installed with `pomade apps`
 // so its manifest can be changed and reinstalled.
-// Screenshots go to POMADE_T295_SHOTS when set, else e2e/artifacts/app-same-title/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -16,6 +16,7 @@ import { firstAppWindow, launchApp } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 interface KeyedTab {
   id: string
@@ -25,7 +26,7 @@ interface KeyedTab {
 }
 
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
-const SHOTS = process.env['POMADE_T295_SHOTS'] || resolve(__dirname, 'artifacts/app-same-title')
+const SHOTS = shotsDir(__filename)
 
 test.describe('T-295 same app title marks the tab app-titled', () => {
   let fixture: Fixture
@@ -107,6 +108,6 @@ test.describe('T-295 same app title marks the tab app-titled', () => {
       ['open', 'Output'],
       ['plain', 'Results']
     ])
-    await page.getByTestId('tabstrip').screenshot({ path: `${SHOTS}/T-295-same-title-tabs.png` })
+    await saveShot(SHOTS, page.getByTestId('tabstrip'), 'T-295-same-title-tabs.png')
   })
 })

@@ -19,11 +19,12 @@ import { firstAppWindow, launchApp, launchAppPage } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 test.describe.configure({ mode: 'serial' })
 
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
-const ARTIFACTS = resolve(__dirname, 'artifacts/app-scope-folders')
+const SHOTS = shotsDir(__filename)
 
 let fixture: Fixture
 let app: ElectronApplication
@@ -92,8 +93,7 @@ test('hello adds a folder outside alpha: a file there opens unmarked, and the tr
   await expect(page.locator(`[data-root-path="${NOTES}"]`)).toHaveCount(0)
   await expect(page.getByTestId(`tree-node-${NOTE}`)).toHaveCount(0)
   await expect.poll(storedFolders).toEqual([{ appId: 'hello', path: NOTES }])
-  await fs.mkdir(ARTIFACTS, { recursive: true })
-  await page.screenshot({ path: join(ARTIFACTS, 'unmarked.png') })
+  await saveShot(SHOTS, page, 'unmarked.png')
 })
 
 test('adding again changes nothing; a folder outside the workspace that does not exist yet is accepted and removed again', async () => {
@@ -115,7 +115,7 @@ test('the app unavailable: the tab turns orange; available again: unmarked', asy
   // A broken update: the installed build's manifest no longer parses.
   await fs.writeFile(join(fixture.userDataDir, 'apps/hello/manifest.json'), '{')
   await expect(noteMark()).toHaveAttribute('data-tone', 'warning')
-  await page.screenshot({ path: join(ARTIFACTS, 'app-unavailable-orange.png') })
+  await saveShot(SHOTS, page, 'app-unavailable-orange.png')
   await expect.poll(storedFolders).toEqual([{ appId: 'hello', path: NOTES }])
 
   pomade('apps', 'install', buildDir)

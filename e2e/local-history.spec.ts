@@ -4,7 +4,7 @@
 // interleaved with the commits by time, comparable and restorable like any row.
 // Fixture: Projects/alpha is a repo (docs/ticket.md committed; .gitignore lists ignored.md and
 // ignored-dir/); Projects/beta is no repo. The debounce is shrunk (POMADE_TEST_LOCAL_HISTORY_*).
-// Set POMADE_E044_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -14,9 +14,10 @@ import { launchAppPage, relaunchApp } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { tabsOf, waitCaretRegistered } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-const SHOTS = process.env.POMADE_E044_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const BETA = 'proj-beta'
 const TICKET = 'Projects/alpha/docs/ticket.md'
@@ -45,8 +46,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)

@@ -5,7 +5,7 @@
 // v2 status, the index, file contents) and the three-column conflict tab resolving and continuing
 // it — Switch branch refusing to replace an uncommitted change with commit / discard offered, and
 // Fetch + Pull stopping on a conflict and aborted. Every ticket Acceptance bullet is an assertion
-// here. Set POMADE_E040_SHOTS=<dir> for screenshots.
+// here. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -15,18 +15,18 @@ import { GIT_GLOSSARY } from '../src/shared/git-glossary'
 import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: GitOpsFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_E040_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
   for (const t of await page.getByTestId('toast').all()) await t.click({ timeout: 500 }).catch(() => {})
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const g = (cwd: string, ...args: string[]): string => gitIn(fx.scratch, cwd, ...args).trim()

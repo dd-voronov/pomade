@@ -4,27 +4,26 @@
 // and not in History; a click opens its commit tab as the preview; it follows commits made in a
 // terminal, a fetch and a merge from the remote; after Push the group is gone and the commits are in
 // History. A repo with no remote, or a branch with no upstream, never shows the group. Every ticket
-// Acceptance bullet is an assertion here. Set POMADE_T231_SHOTS=<dir> for screenshots.
+// Acceptance bullet is an assertion here. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { activeIdOf } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: GitOpsFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_T231_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const g = (cwd: string, ...args: string[]): string => gitIn(fx.scratch, cwd, ...args).trim()

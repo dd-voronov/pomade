@@ -4,7 +4,7 @@
 // `.ts` keeps the first 12 within the hour and none after, a never-listed `.log` keeps none. The two
 // extension lists live in Settings ▸ General ▸ Local history, apply at once and persist across a
 // restart. Fixture: Projects/beta is no repo (nothing is git-ignored). The debounce is shrunk.
-// Set POMADE_T274_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -12,8 +12,9 @@ import { join } from 'node:path'
 
 import { launchAppPage, relaunchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.POMADE_T274_SHOTS
+const SHOTS = shotsDir(__filename)
 const BETA = 'proj-beta'
 const NOTES = 'Projects/beta/notes.md'
 const GEN = 'Projects/beta/src/gen.ts'
@@ -37,8 +38,7 @@ const count = (path: string): Promise<number> =>
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function openSettings(): Promise<void> {

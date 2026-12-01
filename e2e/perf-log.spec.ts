@@ -6,7 +6,7 @@
 // progress and a `quit` line; the next launch's `start` says whether the run before it ended
 // cleanly. View ▸ Capture Performance Profile records a trace with JS samples beside the log and
 // toasts its file. The analysis script reads the folder.
-// Screenshots go to e2e/artifacts/perf-log/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { spawnSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -17,8 +17,9 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { docTab } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = resolve(__dirname, 'artifacts/perf-log')
+const SHOTS = shotsDir(__filename)
 const SCRIPT = resolve(__dirname, '../scripts/perf-report.mjs')
 const DOC = 'perf-notes.md'
 const DOC_TEXT = `# Perf notes\n\n${'Plain line of text for the size check.\n'.repeat(100)}`
@@ -130,7 +131,7 @@ test.describe('T-334 performance log and profile capture', () => {
     await expect(page.getByTestId('toast').filter({ hasText: 'Recording a performance profile for 1.5 s…' })).toBeVisible()
     const toast = page.getByTestId('perf-profile-toast')
     await expect(toast).toContainText(/Performance profile saved: profile-\d{4}-\d{2}-\d{2}-\d{6}\.json/, { timeout: 20_000 })
-    await page.screenshot({ path: join(SHOTS, 'T-334-profile-toast.png') })
+    await saveShot(SHOTS, page, 'T-334-profile-toast.png')
     const file = (await fs.readdir(perfDir)).find((n) => n.startsWith('profile-'))
     expect(file).toBeDefined()
     const path = join(perfDir, String(file))

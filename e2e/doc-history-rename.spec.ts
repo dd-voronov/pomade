@@ -8,7 +8,7 @@
 // outside Pomade (a terminal `mv`) is recognized when the old path's newest local version is
 // exactly what arrived.
 // Fixture: Projects/alpha is a repo with docs/T-2.md, docs/plain.md and docs/R-1.md committed.
-// Set POMADE_T219_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -18,9 +18,10 @@ import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { tabsOf, waitCaretRegistered } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-const SHOTS = process.env.POMADE_T219_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const DOCS = 'Projects/alpha/docs'
 const T2 = `${DOCS}/T-2.md`
@@ -47,8 +48,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)

@@ -11,11 +11,11 @@
 //   - an unknown path, a folder that is not a repo, a path outside the workspace and an unknown
 //     project are not-found; bad params invalid-params; without git.read capability-denied;
 //   - a command over the socket: its project defaults to the Workspace project.
-// Screenshots go to POMADE_TEST_T320_SHOTS when set, else e2e/artifacts/app-git-reveal/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -24,8 +24,9 @@ import { activeProjectOf, callIn, HELLO_DIR, openHelloFromMenu, setActiveProject
 import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_TEST_T320_SHOTS'] || resolve(__dirname, 'artifacts/app-git-reveal')
+const SHOTS = shotsDir(__filename)
 const WORKSPACE = '__workspace__'
 const REPOS = Array.from({ length: 24 }, (_, i) => `Repos/r${String(i + 1).padStart(2, '0')}`)
 
@@ -85,7 +86,6 @@ test.describe('T-320 git.reveal', () => {
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
     await openHelloFromMenu(page, 'hello-git-reveal')
     frame = await frameOf(page, 'hello-git-reveal')
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -126,7 +126,7 @@ test.describe('T-320 git.reveal', () => {
     await expect(row(last)).toBeInViewport()
     // The list is longer than the panel: the reveal scrolled it.
     await expect(row(REPOS[0])).not.toBeInViewport()
-    await page.screenshot({ path: `${SHOTS}/T-320-reveal-workspace.png` })
+    await saveShot(SHOTS, page, 'T-320-reveal-workspace.png')
   })
 
   test('a panel drilled into another repo goes back to the list; a project with one repo shows its view', async () => {

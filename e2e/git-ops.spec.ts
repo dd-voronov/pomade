@@ -4,7 +4,7 @@
 // revert, not pushed → back to uncommitted), the remote moved on → "Get their changes, then push",
 // a conflict stopped in the conflict tab — aborted back to exactly the state before, then resolved and pushed, Discard to Document history, an auth failure
 // in plain words with a copy button and attention marks, Connect remote, and the per-repo lock.
-// Every ticket Acceptance bullet is an assertion here. Set POMADE_E039_SHOTS=<dir> for screenshots.
+// Every ticket Acceptance bullet is an assertion here. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -15,20 +15,20 @@ import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { tabsOf } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: GitOpsFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_E039_SHOTS
+const SHOTS = shotsDir(__filename)
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
   // Toasts pile up at this pace and cover the view: dismiss them (a click does) for the picture.
   for (const t of await page.getByTestId('toast').all()) await t.click({ timeout: 500 }).catch(() => {})
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const g = (cwd: string, ...args: string[]): string => gitIn(fx.scratch, cwd, ...args).trim()

@@ -7,7 +7,7 @@
 // `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
 // responding): no link, and the platform's own answer stands. A real zsh — heavy partition.
-// Set POMADE_E043_SHOTS=<dir> for screenshots.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
@@ -22,10 +22,11 @@ import { createBranchFixture, type BranchFixture } from './fixtures/git-branch-r
 import { activeProjectOf, openHelloFromMenu } from './fixtures/hello-app'
 import { activeIdOf, readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const AGENTS_DIR = resolve(__dirname, 'fixtures/apps/agents')
 const BIN = resolve(__dirname, '../bin/pomade-git')
-const SHOTS = process.env.POMADE_E043_SHOTS
+const SHOTS = shotsDir(__filename)
 
 const SESSION = '7b5c3451-0370-4bf9-b6fd-617d56545a78'
 const FEATURE_SESSION = '0f9e8d7c-6b5a-4938-8271-605f4e3d2c1b'
@@ -40,8 +41,7 @@ test.describe.configure({ mode: 'serial' })
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function agentsFrame(): Promise<Frame> {

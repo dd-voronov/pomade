@@ -4,7 +4,7 @@
 // muted second line, never a launchd label; the tip fits its box. Every state is shown by giving
 // the hello app a backend status in the renderer's apps store (what `apps:changed` delivers); the
 // real producers are checked against the backend fixture app (running, then crashed — restarting).
-// Screenshots go to POMADE_T211_SHOTS when set, else e2e/artifacts/app-backend-tooltip/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -17,8 +17,9 @@ import { firstAppWindow, launchApp } from './fixtures/app'
 import { HELLO_DIR } from './fixtures/hello-app'
 import { alive } from './fixtures/keeper'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T211_SHOTS'] || resolve(__dirname, 'artifacts/app-backend-tooltip')
+const SHOTS = shotsDir(__filename)
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
 const BACKEND_APP = resolve(__dirname, 'fixtures/apps/backend')
 
@@ -52,7 +53,6 @@ test.describe('T-211 background status tooltip, every state', () => {
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
     await expect(page.getByTestId('strip-app-hello-panel')).toBeVisible()
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -112,7 +112,7 @@ test.describe('T-211 background status tooltip, every state', () => {
       expect(await tipLines(tip)).toEqual([{ text: 'Hello panel', muted: false }, ...c.lines])
       expect(await fits(tip)).toBe(true)
       const box = (await tip.boundingBox())!
-      await page.screenshot({ path: join(SHOTS, `${c.name}.png`), clip: { x: 0, y: Math.max(0, box.y - 60), width: box.x + box.width + 24, height: box.height + 100 } })
+      await saveShot(SHOTS, page, c.name, { clip: { x: 0, y: Math.max(0, box.y - 60), width: box.x + box.width + 24, height: box.height + 100 } })
     })
   }
 })

@@ -17,6 +17,9 @@ import { join } from 'node:path'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { present } from './fixtures/assert'
 import { launchApp } from './fixtures/app'
+import { saveShot, shotsDir } from './fixtures/shots'
+
+const SHOTS = shotsDir(__filename)
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -469,7 +472,7 @@ test('Double-clicking a file opens the Rename prompt (one tab, no second open) a
   await expect(page.getByTestId('name-prompt')).toBeVisible()
   await expect(page.getByTestId('name-input')).toBeFocused()
   await expect(page.getByTestId('name-input')).toHaveValue('dbl-file.md')
-  await page.screenshot({ path: test.info().outputPath('dblclick-rename-file.png') })
+  await saveShot(SHOTS, page, 'dblclick-rename-file.png')
   // The first click opened the file once; the second added nothing.
   expect((await docTabs()).filter((t) => t.path === 'mng/dbl-file.md')).toHaveLength(1)
 
@@ -488,7 +491,7 @@ test('Double-clicking a folder opens the Rename prompt and toggles it once, not 
   await page.getByTestId('tree-node-mng/dbl-dir').dblclick()
   await expect(page.getByTestId('name-prompt')).toBeVisible()
   await expect(page.getByTestId('name-input')).toHaveValue('dbl-dir')
-  await page.screenshot({ path: test.info().outputPath('dblclick-rename-folder.png') })
+  await saveShot(SHOTS, page, 'dblclick-rename-folder.png')
   // Exactly one toggle: the folder is open (two toggles would leave it collapsed).
   await expect(page.getByTestId('tree-node-mng/dbl-dir/inner.md')).toBeVisible()
 

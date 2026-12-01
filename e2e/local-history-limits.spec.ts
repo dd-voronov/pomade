@@ -5,7 +5,7 @@
 // leaves the other group; the preview's count is what goes. The workspace's store and the drafts are
 // seeded before launch, aged by days; a seeded record claims its content's size (blobs stay tiny), so
 // tens of MB cost nothing on disk. The plan math is pinned in local-history.unit.test.ts.
-// Set T234_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -16,8 +16,9 @@ import { recoveryFileName } from '../src/shared/recovery'
 import { launchAppPage } from './fixtures/app'
 import { readSettingsJson } from './fixtures/settings'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T234_SHOTS
+const SHOTS = shotsDir(__filename)
 const STORE = 'Apps/Pomade/dev/local-history'
 const DAY = 24 * 60 * 60 * 1000
 const MB = 1024 * 1024
@@ -28,14 +29,12 @@ let page: Page
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.getByTestId('settings-local-history').screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page.getByTestId('settings-local-history'), `${name}.png`)
 }
 
 async function windowShot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 interface Seeded {

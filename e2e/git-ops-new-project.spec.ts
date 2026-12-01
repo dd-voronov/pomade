@@ -1,7 +1,7 @@
 // modules: git, projects
 // Pomade E-039 e2e — "Track with git" in the project dialog, and a missing git identity. Two apps,
 // each on its own fixture with isolated git config (GIT_CONFIG_GLOBAL): one where git knows who
-// you are, one where it does not. Set POMADE_E039_SHOTS=<dir> for screenshots.
+// you are, one where it does not. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -10,8 +10,9 @@ import { join } from 'node:path'
 import { launchAppPage } from './fixtures/app'
 import { createGitOpsFixture, gitIn, write, type GitOpsFixture } from './fixtures/git-ops-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.POMADE_E039_SHOTS
+const SHOTS = shotsDir(__filename)
 
 let fx: GitOpsFixture
 let app: ElectronApplication
@@ -19,8 +20,7 @@ let page: Page
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const exists = (p: string): Promise<boolean> => fs.access(p).then(() => true, () => false)

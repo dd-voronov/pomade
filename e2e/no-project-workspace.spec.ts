@@ -4,7 +4,7 @@
 // never to the project in front. Its notice — over the socket while Pomade runs — reads
 // "Runner · Workspace" on the toast and the Notices row, and a click switches to the Workspace project; its
 // `tabs.openApp` / `tabs.openFile` without a `projectId` open in the Workspace project; with one, there. An app
-// frame's notice keeps its project. Screenshots land in T227_SHOTS when set.
+// frame's notice keeps its project. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -18,15 +18,15 @@ import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { tabsOf as storeTabsOf } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T227_SHOTS
+const SHOTS = shotsDir(__filename)
 const WORKSPACE = '__workspace__'
 const RUNNER = 't227-runner'
 
 async function shotOf(el: Locator | Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await el.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, el, name)
 }
 
 test.describe('T-227 no project means the Workspace project', () => {

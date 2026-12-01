@@ -4,7 +4,7 @@
 // app or an agent tab call makes) unfolds the collapsed group around the project, scrolls its row into
 // view and flashes it; the experimental toast names the switch and its "Back to …" returns without a
 // flash. A click on a row never flashes; the setting turns the toast off; the collapsed rail flashes the
-// launcher. Screenshots land in T311_SHOTS when set.
+// launcher. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -13,16 +13,16 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T311_SHOTS
+const SHOTS = shotsDir(__filename)
 const FILLERS = 'grp-fillers'
 const FOLDED = 'grp-folded'
 const FAR = 'proj-far'
 
 async function shotOf(el: Locator | Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await el.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, el, name)
 }
 
 interface SwitchSeen {

@@ -6,19 +6,20 @@
 // side panel — kept whole inside it; where it is left is where the app's next overlay that names no
 // place opens (the shortcut, `overlay.open` without an anchor), also after a restart, clamped into a
 // smaller window. `anchor: "panel"` opens it beside the side panel whatever place is remembered, and
-// closing returns focus to the frame that called `overlay.open`. Screenshots go to POMADE_T238_SHOTS
-// when set, else e2e/artifacts/app-overlay-geometry/ (gitignored).
+// closing returns focus to the frame that called `overlay.open`. Set POMADE_TEST_SHOTS=<dir> for
+// screenshots.
 
 import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T238_SHOTS'] || resolve(__dirname, 'artifacts/app-overlay-geometry')
+const SHOTS = shotsDir(__filename)
 
 // The card's chrome: a 1px border on each side and the 14px handle above the frame.
 const CHROME_W = 2
@@ -52,7 +53,6 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await setWindowSize(app, 1280, 760)
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
-    await fs.mkdir(SHOTS, { recursive: true })
   })
 
   test.afterAll(async () => {
@@ -146,7 +146,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect(await frame.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([420, 220])
     const handle = await box(page.getByTestId('app-overlay-handle'))
     expect(handle).toEqual({ x: cb.x + 1, y: cb.y + 1, width: 420, height: 14 })
-    await page.screenshot({ path: join(SHOTS, 'overlay-default.png') })
+    await saveShot(SHOTS, page, 'overlay-default.png')
     await closeOverlay()
   })
 
@@ -164,7 +164,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect(await frame.evaluate(() => window.innerWidth)).toBe(420)
     expect((await placed()).top).toBe(top)
     expect((await placed()).height).toBe(300 + CHROME_H)
-    await page.screenshot({ path: join(SHOTS, 'overlay-grown.png') })
+    await saveShot(SHOTS, page, 'overlay-grown.png')
 
     // Beyond the cap: the cap. Below the minimum: the minimum.
     expect(await callIn(frame, 'overlay.resize', { height: 5000 })).toMatchObject({ ok: true })
@@ -203,7 +203,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     // Beside the panel: the card's left edge is the pane area's, next to the side panel.
     const col = await box(page.getByTestId('side-panel'))
     expect((await box(card())).x).toBe(col.x + col.width + MARGIN)
-    await page.screenshot({ path: join(SHOTS, 'overlay-beside-panel.png') })
+    await saveShot(SHOTS, page, 'overlay-beside-panel.png')
     await closeOverlay()
 
     await openFromPanel({ route: 'quick-add', anchor: 'center' })
@@ -241,7 +241,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect(await activeIn(frame)).toBe('quick-add-text')
     await page.keyboard.type('still here')
     await expect.poll(() => frame.evaluate(() => (document.getElementById('quick-add-text') as HTMLInputElement).value)).toBe('still here')
-    await page.screenshot({ path: join(SHOTS, 'overlay-moved.png') })
+    await saveShot(SHOTS, page, 'overlay-moved.png')
 
     // Over the side panel: the card stacks above it and takes the clicks there.
     const side = await box(page.getByTestId('side-panel'))
@@ -251,7 +251,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect(w.left).toBe(Math.round(side.x + 20))
     expect(await hitAtCardCentre()).toBe('app-overlay-card')
     expect(await activeIn(frame)).toBe('quick-add-text')
-    await page.screenshot({ path: join(SHOTS, 'overlay-over-side-panel.png') })
+    await saveShot(SHOTS, page, 'overlay-over-side-panel.png')
 
     // Past the window's left and top edges, over the Projects panel: clamped, the margin kept, below the title bar.
     const b = await bounds()
@@ -264,7 +264,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect(w.left).toBeLessThan(strip.x)
     expect(w.left + w.width).toBeGreaterThan(strip.x + strip.width)
     expect(await hitAtCardCentre()).toBe('app-overlay-card')
-    await page.screenshot({ path: join(SHOTS, 'overlay-over-projects-panel.png') })
+    await saveShot(SHOTS, page, 'overlay-over-projects-panel.png')
 
     // Past the window's right and bottom edges: clamped, the margin kept.
     await dragHandle(b.w + 60 - w.left, b.y + b.h + 60 - w.top)
@@ -346,7 +346,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     w = await at()
     expect(w.left).toBe(b.w - w.width - MARGIN)
     expect(w.top).toBe(b.y + b.h - w.height - MARGIN)
-    await page.screenshot({ path: join(SHOTS, 'overlay-clamped-smaller-window.png') })
+    await saveShot(SHOTS, page, 'overlay-clamped-smaller-window.png')
 
     // Back to the full window, and to the place the restart test expects.
     await setWindowSize(app, 1280, 760)

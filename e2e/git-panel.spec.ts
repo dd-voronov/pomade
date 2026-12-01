@@ -4,26 +4,25 @@
 // local bare remote (↑1 ↓1 — the ↑1 commit under Not pushed, not in History —, a squash commit, a
 // --no-ff merge, uncommitted modify/new/delete/rename)
 // and a project folder holding two repos (one with 60 commits, for paging).
-// Set POMADE_E037_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { launchAppPage, relaunchApp } from './fixtures/app'
 import { createGitFixture, git, write, type GitFixture } from './fixtures/git-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: GitFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_E037_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function ready(): Promise<void> {

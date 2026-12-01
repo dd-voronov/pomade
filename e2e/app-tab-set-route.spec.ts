@@ -4,9 +4,8 @@
 // notice click / `tabs.openApp` / app shortcut to another route — the one Pomade last sent included —
 // navigates the tab again; `host.info` and a restart use the recorded route. An icon's tab clicked
 // from its strip icon is only focused. From a panel the call is `invalid-params`.
-// Screenshots go to POMADE_T269_SHOTS when set, else e2e/artifacts/app-tab-set-route/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -23,8 +22,9 @@ import {
   type TabInfo
 } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T269_SHOTS'] || resolve(__dirname, 'artifacts/app-tab-set-route')
+const SHOTS = shotsDir(__filename)
 
 test.describe('T-269 tabs.setRoute', () => {
   let fixture: Fixture
@@ -99,7 +99,7 @@ test.describe('T-269 tabs.setRoute', () => {
     expect(await infoRoute(frame)).toBe('card/1')
     expect(await activeTabOf(page, fixture.projects.alpha)).toBe(tab.id)
     expect(await helloTabs()).toHaveLength(1)
-    await page.screenshot({ path: `${SHOTS}/T-269-notice-again.png` })
+    await saveShot(SHOTS, page, 'T-269-notice-again.png')
   })
 
   test('tabs.openApp to the route Pomade last sent navigates after setRoute too', async () => {
@@ -129,7 +129,7 @@ test.describe('T-269 tabs.setRoute', () => {
     await expect.poll(() => activeTabOf(page, fixture.projects.alpha)).toBe(board.id)
     expect((await iconTab('both')).route).toBe('board/card/3')
     expect(await routeChanges(frame)).toEqual([])
-    await page.screenshot({ path: `${SHOTS}/T-269-icon-tab-focused.png` })
+    await saveShot(SHOTS, page, 'T-269-icon-tab-focused.png')
 
     // The app shortcut to the icon's route navigates the tab back to it.
     await page.getByTestId(`tab-${board.id}`).click()
@@ -168,6 +168,6 @@ test.describe('T-269 tabs.setRoute', () => {
     await page.getByTestId(`tab-${board.id}`).click()
     const boardFrame = await frameOf(board.id)
     expect(await welcomeOf(boardFrame)).toMatchObject({ icon: 'both', route: 'board/card/9' })
-    await page.screenshot({ path: `${SHOTS}/T-269-after-restart.png` })
+    await saveShot(SHOTS, page, 'T-269-after-restart.png')
   })
 })

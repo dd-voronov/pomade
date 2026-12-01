@@ -18,6 +18,7 @@ import { launchApp, launchAppPage } from './fixtures/app'
 import { resetTabs, writePty } from './fixtures/stores'
 import { FAKE_AGENT_ECHO_EXIT, seedFakeAgent } from './fixtures/fake-agent'
 import { expectQuiet } from './fixtures/timing'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 /** The persisted per-project tab state on disk (empty string until the first write lands). */
 function persistedState(fixture: Fixture, projectId: string): Promise<string> {
@@ -25,11 +26,11 @@ function persistedState(fixture: Fixture, projectId: string): Promise<string> {
     .readFile(join(fixture.workspaceRoot, '.pomade', 'state', `${projectId}.json`), 'utf8')
     .catch(() => '')
 }
-const SHOTS = process.env.POMADE_SHOTS // set to capture self-check screenshots
+const SHOTS = shotsDir(__filename)
 
-/** A self-check screenshot of the window into POMADE_SHOTS, when set. */
+/** A self-check screenshot of the window into POMADE_TEST_SHOTS, when set. */
 async function shot(page: Page, name: string): Promise<void> {
-  if (SHOTS) await page.screenshot({ path: join(SHOTS, name) })
+  if (SHOTS) await saveShot(SHOTS, page, name)
 }
 
 interface TabSnap {

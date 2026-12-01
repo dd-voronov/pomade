@@ -5,27 +5,26 @@
 // there have tips. Fixture repos with local bare remotes (e2e/fixtures/git-branch-repos.ts), plus a
 // branch whose work is already in main (every action but Remove blocked) and a GitHub branch that is
 // not on the remote yet. "An agent is working here" is checked in git-branches-agent.spec.ts.
-// Set POMADE_T255_SHOTS=<dir> for screenshots.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { launchAppPage } from './fixtures/app'
 import { createBranchFixture, type BranchFixture } from './fixtures/git-branch-repos'
 import { gitIn } from './fixtures/git-ops-repos'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: BranchFixture
 let app: ElectronApplication
 let page: Page
 
-const SHOTS = process.env.POMADE_T255_SHOTS
+const SHOTS = shotsDir(__filename)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 async function selectProject(id: string): Promise<void> {

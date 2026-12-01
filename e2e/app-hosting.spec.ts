@@ -3,7 +3,7 @@
 // fixture app (e2e/fixtures/apps/hello, plain JS speaking the raw protocol) runs in a real Pomade
 // against a fixture workspace: dev-linked through POMADE_DEV_APPS, and installed / updated /
 // removed through `bin/pomade apps` against the test's own user data. Also: the app standalone in
-// plain Chromium. Screenshots land in e2e/artifacts/app-hosting/ (gitignored).
+// plain Chromium. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -17,10 +17,11 @@ import { expectQuiet } from './fixtures/timing'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import type { CallResult, HelloState } from './fixtures/globals'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const HELLO_DIR = resolve(__dirname, 'fixtures/apps/hello')
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
-const ARTIFACTS = resolve(__dirname, 'artifacts/app-hosting')
+const SHOTS = shotsDir(__filename)
 
 async function write(path: string, content: string): Promise<void> {
   await fs.mkdir(join(path, '..'), { recursive: true })
@@ -158,8 +159,7 @@ test.describe('E-027 hello app, dev-linked through POMADE_DEV_APPS', () => {
     expect(entries.map((e) => e.name)).toEqual(['T-001.md', 'T-002.md', 'broken.md', 'done', 'notes.txt'])
     // The rows are painted in the frame (not only in its state) before the screenshot.
     await expect(page.frameLocator('[data-testid="app-frame-hello"]').locator('tr[data-path]')).toHaveCount(4)
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.screenshot({ path: join(ARTIFACTS, 'app-tab.png') })
+    await saveShot(SHOTS, page, 'app-tab.png')
   })
 
   test('host.info and project.getActive answer per the contract', async () => {
@@ -309,8 +309,7 @@ test.describe('E-027 hello app, installed with `pomade apps`', () => {
     await page.keyboard.press('Escape')
     await page.mouse.move(0, 0)
     await expect(page.getByRole('tooltip')).toHaveCount(0)
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.screenshot({ path: join(ARTIFACTS, 'app-unavailable.png') })
+    await saveShot(SHOTS, page, 'app-unavailable.png')
   })
 
   test('reinstalling brings the same tab back', async () => {
@@ -362,8 +361,7 @@ test.describe('E-027 hello app, installed with `pomade apps`', () => {
         { id: plainTab.id, title: 'Hello there' }
       ])
     )
-    await fs.mkdir(ARTIFACTS, { recursive: true })
-    await page.getByTestId('tabstrip').screenshot({ path: join(ARTIFACTS, 'retitled-tabs.png') })
+    await saveShot(SHOTS, page.getByTestId('tabstrip'), 'retitled-tabs.png')
   })
 })
 
@@ -374,8 +372,7 @@ test.describe('E-027 hello app standalone', () => {
       const page = await browser.newPage()
       await page.goto(pathToFileURL(join(HELLO_DIR, 'index.html')).href)
       await expect(page.locator('#status')).toHaveText('Running standalone — no Pomade host', { timeout: 4000 })
-      await fs.mkdir(ARTIFACTS, { recursive: true })
-      await page.screenshot({ path: join(ARTIFACTS, 'standalone.png') })
+      await saveShot(SHOTS, page, 'standalone.png')
     } finally {
       await browser.close()
     }

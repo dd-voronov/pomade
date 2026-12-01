@@ -8,7 +8,7 @@
 // in a tab". A version tab asks before closing with edits and survives a restart.
 // Fixture: Projects/alpha is a repo; docs/v.md has two commits and is untouched on disk (so its
 // current text is in no local version yet); docs/w.md has one commit and a local version.
-// Set POMADE_T226_SHOTS=<dir> to save review screenshots there.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -18,9 +18,10 @@ import { launchAppPage, relaunchApp } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { activeIdOf, tabsOf, waitCaretRegistered, type TabSnap } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-const SHOTS = process.env.POMADE_T226_SHOTS
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const V = 'Projects/alpha/docs/v.md'
 const W = 'Projects/alpha/docs/w.md'
@@ -46,8 +47,7 @@ const abs = (rel: string): string => join(fx.workspaceRoot, rel)
 
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): ReturnType<Page['locator']> => page.locator(`${sel}:visible`)

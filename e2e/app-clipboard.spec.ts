@@ -5,8 +5,6 @@
 // `navigator.clipboard.readText()` in the same frame is rejected. Covers a tab, a side panel
 // and the overlay.
 
-import { promises as fs } from "node:fs";
-import { join, resolve } from "node:path";
 
 import {
   expect,
@@ -23,10 +21,9 @@ import {
   openHelloFromMenu,
 } from "./fixtures/hello-app";
 import { createFixtureWorkspace, type Fixture } from "./fixtures/workspace";
+import { saveShot, shotsDir } from './fixtures/shots';
 
-const SHOTS =
-  process.env["POMADE_T270_SHOTS"] ||
-  resolve(__dirname, "artifacts/app-clipboard");
+const SHOTS = shotsDir(__filename)
 
 test.describe("T-270 app frames write to the clipboard", () => {
   test.describe.configure({ mode: "serial" });
@@ -40,7 +37,6 @@ test.describe("T-270 app frames write to the clipboard", () => {
     page = await firstAppWindow(app);
     await expect(page.getByTestId("app-shell")).toBeVisible();
     await page.getByTestId(`project-${fixture.projects.alpha}`).click();
-    await fs.mkdir(SHOTS, { recursive: true });
   });
 
   test.afterAll(async () => {
@@ -91,7 +87,7 @@ test.describe("T-270 app frames write to the clipboard", () => {
     await expect.poll(() => copyResult(frame)).toBe("copied");
     await expect.poll(systemClipboard).not.toBe("");
     expect(await readAttempt(frame)).toBe("rejected:NotAllowedError");
-    await page.screenshot({ path: join(SHOTS, `${iframeTestId}.png`) });
+    await saveShot(SHOTS, page, `${iframeTestId}.png`);
     return systemClipboard();
   }
 

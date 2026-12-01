@@ -5,9 +5,8 @@
 // kind (`welcome`), retitles its own tab (`tabs.setTitle`, unless the user renamed it) and closes it
 // (`tabs.close`). Keyed tabs come back after a restart at their routes and titles. The hello fixture
 // declares `tabKinds.output` ("Output", output.svg).
-// Screenshots go to POMADE_T268_SHOTS when set, else e2e/artifacts/app-keyed-tabs/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -22,6 +21,7 @@ import {
   tabsOf
 } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 interface KeyedTab {
   id: string
@@ -34,7 +34,7 @@ interface KeyedTab {
   appTitled?: boolean
 }
 
-const SHOTS = process.env['POMADE_T268_SHOTS'] || resolve(__dirname, 'artifacts/app-keyed-tabs')
+const SHOTS = shotsDir(__filename)
 
 test.describe('T-268 keyed app tabs', () => {
   let fixture: Fixture
@@ -109,7 +109,7 @@ test.describe('T-268 keyed app tabs', () => {
     for (const t of [a, b]) await expect(tabIcon(t.id)).toHaveAttribute('data-icon-url', 'pomade-app://hello/output.svg')
     await expect(page.getByTestId(`tab-title-${a.id}`)).toHaveText('Scraper · output')
     await expect(page.getByTestId(`tab-title-${b.id}`)).toHaveText('Output')
-    await page.getByTestId('tabstrip').screenshot({ path: `${SHOTS}/T-268-keyed-tabs-strip.png` })
+    await saveShot(SHOTS, page.getByTestId('tabstrip'), 'T-268-keyed-tabs-strip.png')
   })
 
   test("a keyed tab's welcome carries its key and kind; other frames carry neither", async () => {
@@ -120,7 +120,7 @@ test.describe('T-268 keyed app tabs', () => {
     expect((await callIn(frame, 'host.info')).value).toMatchObject({ surface: 'tab', route: 'output/a', key: 'a', kind: 'output' })
     const panelWelcome = await welcomeOf(panel)
     expect([panelWelcome.key, panelWelcome.kind]).toEqual([undefined, undefined])
-    await page.screenshot({ path: `${SHOTS}/T-268-keyed-tab-a.png` })
+    await saveShot(SHOTS, page, 'T-268-keyed-tab-a.png')
   })
 
   test('the same key again with another route: focused, route.changed, no third tab', async () => {

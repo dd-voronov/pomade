@@ -2,7 +2,7 @@
 // Pomade T-265 e2e — a project folder that is not a repo, inside a repo that ignores it, has no git:
 // the Projects panel badge and the Git panel agree. The workspace-root repo is one commit ahead of
 // its bare remote, ignores Projects/alpha (so Alpha has no git) and tracks Projects/beta (so Beta's
-// badge still counts the root repo's unpushed commit). Set POMADE_T265_SHOTS=<dir> for screenshots.
+// badge still counts the root repo's unpushed commit). Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'
@@ -14,14 +14,14 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchAppPage } from './fixtures/app'
 import { showGitPanel } from './fixtures/panels'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.POMADE_T265_SHOTS
+const SHOTS = shotsDir(__filename)
 
-/** A screenshot of the window into POMADE_T265_SHOTS, when set. */
+/** A screenshot of the window into POMADE_TEST_SHOTS, when set. */
 async function shot(name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, page, name)
 }
 
 function git(cwd: string, ...args: string[]): string {

@@ -1,26 +1,24 @@
 // modules: core
 // T-245 e2e — a long notice title wraps to two lines, then an ellipsis, in the toast and in the
 // Notices panel row (docs/modules/core/notices.md "Notices"); a short title stays on one line
-// and nothing in the row overflows sideways. Screenshots land in T245_SHOTS when set.
+// and nothing in the row overflows sideways. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env.T245_SHOTS
+const SHOTS = shotsDir(__filename)
 const SHORT = 'Backup finished'
 const LONG =
   '2 due today, 1 overdue, Tax report due in three days, the quarterly filing and the annual summary for the accountant are both waiting for review and a signature'
 
 async function shotOf(el: Locator | Page, name: string): Promise<void> {
   if (!SHOTS) return
-  await fs.mkdir(SHOTS, { recursive: true })
-  await el.screenshot({ path: join(SHOTS, name) })
+  await saveShot(SHOTS, el, name)
 }
 
 interface TitleShape {

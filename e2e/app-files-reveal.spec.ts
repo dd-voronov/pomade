@@ -9,10 +9,10 @@
 //     the project whose panel shows it;
 //   - a missing path is `not-found`, an escape `outside-workspace`, `.pomade` `capability-denied`;
 //     without `files.read` the call is `capability-denied`.
-// Screenshots go to POMADE_T275_SHOTS when set, else e2e/artifacts/app-files-reveal/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -21,8 +21,9 @@ import { activeProjectOf, callIn, HELLO_DIR, openHelloFromMenu, setActiveProject
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { showGitPanel } from './fixtures/panels'
 import { tempDir } from './fixtures/temp'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T275_SHOTS'] || resolve(__dirname, 'artifacts/app-files-reveal')
+const SHOTS = shotsDir(__filename)
 const WORKSPACE = '__workspace__'
 
 /** A copy of the hello fixture under its own id with the given capabilities. */
@@ -96,7 +97,7 @@ test.describe('T-275 files.reveal', () => {
     // Expanded: its children are listed.
     await expect(node('Apps/hello/jobs/a.txt')).toBeVisible()
     await expect(node('Apps/hello/jobs/run-1')).toBeVisible()
-    await page.screenshot({ path: `${SHOTS}/T-275-folder-in-workspace.png` })
+    await saveShot(SHOTS, page, 'T-275-folder-in-workspace.png')
   })
 
   test('a file in the active project selects it, expanded down to its folder, from a collapsed side panel showing Git', async () => {
@@ -117,7 +118,7 @@ test.describe('T-275 files.reveal', () => {
     await expect(node(path)).toHaveAttribute('data-selected', 'true')
     await expect(node(path)).toBeInViewport()
     await expect(node('Projects/alpha/docs/deep')).toBeVisible()
-    await page.screenshot({ path: `${SHOTS}/T-275-file-in-project.png` })
+    await saveShot(SHOTS, page, 'T-275-file-in-project.png')
   })
 
   test('projectId names the project whose panel shows it; a path outside that project goes to the Workspace project', async () => {
@@ -143,7 +144,7 @@ test.describe('T-275 files.reveal', () => {
     expect(await callIn(frame, 'files.reveal', { path: 'Apps/hello/jobs/run-1/out.log' })).toEqual({ ok: true, value: {} })
     await expect(node('Apps/hello/jobs/run-1/out.log')).toHaveAttribute('data-selected', 'true')
     await expect(node('Apps/hello/jobs/a.txt')).not.toHaveAttribute('data-selected', 'true')
-    await page.screenshot({ path: `${SHOTS}/T-275-second-reveal.png` })
+    await saveShot(SHOTS, page, 'T-275-second-reveal.png')
   })
 
   test('a missing path is not-found, an escape outside-workspace, .pomade capability-denied, bad params invalid-params', async () => {

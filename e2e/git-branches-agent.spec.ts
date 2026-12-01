@@ -5,20 +5,19 @@
 // command is typed into it (its folder at launch is the worktree). A real zsh — heavy partition.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { join } from 'node:path'
 
 import { launchAppPage } from './fixtures/app'
 import { FAKE_AGENT_ECHO_EXIT, seedFakeAgent } from './fixtures/fake-agent'
 import { createBranchFixture, type BranchFixture } from './fixtures/git-branch-repos'
 import { readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { showGitPanel } from './fixtures/panels'
+import { saveShot, shotsDir } from './fixtures/shots'
 
 let fx: BranchFixture
 let app: ElectronApplication
 let page: Page
 let script: string
-/** Screenshots: POMADE_E041_SHOTS, else the test's own output folder. */
-const SHOTS = process.env.POMADE_E041_SHOTS ?? join(__dirname, '..', 'test-results')
+const SHOTS = shotsDir(__filename)
 
 test.describe.configure({ mode: 'serial' })
 
@@ -73,7 +72,7 @@ test('An agent live in the worktree: Merge is disabled with the reason; when it 
   // The operation itself refuses too, with the reason.
   const p = await page.evaluate(() => window.pomade.git.preview('Projects/alpha', { op: 'merge-branch', branch: 'agent/t1', mode: 'squash' }))
   expect(p.blocked?.message).toBe(`An agent is working here (claude-test in ${fx.agentWt}) — this waits until it ends, so nothing changes under its feet.`)
-  await page.screenshot({ path: join(SHOTS, 'e041-agent-live.png') })
+  await saveShot(SHOTS, page, 'e041-agent-live.png')
 
   // The agent ends: Merge is back.
   await writePty(page, termId, '/exit\r')

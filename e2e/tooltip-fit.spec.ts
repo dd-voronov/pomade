@@ -10,18 +10,18 @@
 // sentence), both at the window's right edge. Generic cases move a real anchor into the bottom
 // corners (the tip logic is the real one), and a commit tab's hash button changes its tip text on
 // click (long -> "Copied" -> long) to check the re-measure.
-// Screenshots go to POMADE_T217_SHOTS when set, else e2e/artifacts/tooltip-fit/ (gitignored).
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { promises as fs } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
 import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { saveShot, shotsDir } from './fixtures/shots'
 
-const SHOTS = process.env['POMADE_T217_SHOTS'] || resolve(__dirname, 'artifacts/tooltip-fit')
+const SHOTS = shotsDir(__filename)
 const ALPHA = 'proj-alpha'
 const DOC = 'Projects/alpha/docs/plan.md'
 const MARGIN = 8
@@ -83,8 +83,7 @@ function expectOnScreen(g: Geometry): void {
 }
 
 async function shot(name: string): Promise<void> {
-  await fs.mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  await saveShot(SHOTS, page, `${name}.png`)
 }
 
 const vis = (sel: string): Locator => page.locator(`${sel}:visible`)
