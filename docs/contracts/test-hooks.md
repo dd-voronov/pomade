@@ -60,7 +60,7 @@ by individual e2e specs, never by the app: the spec saves its review screenshots
 | Global | Holds |
 |---|---|
 | `__pomadeOpenedUrls`, `__pomadeOpenedPaths`, `__pomadeRevealedPaths` | what `app.openExternal`, `app.openPath`, `app.showItemInFolder` were asked under `NODE_ENV=test` |
-| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request |
+| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; the app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
 | `__pomadeTheme` | `{ set(theme: 'light' \| 'dark'), get() }` — sets the theme apps are told about (`theme.changed`), under test |
 | `__pomadeNameIndex`, `__pomadeNameIndexRewalk()` | name-index stats (`builds`, `patches`, `watching`, `lastBuildMs`, `files`, `dirs`); force a re-walk |
 | `__pomadeDocWatch` | `{ dirs }` — descriptors the open-doc watcher holds |

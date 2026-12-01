@@ -326,6 +326,26 @@ without touching `app-links.json` — an app's e2e launches Pomade against a fix
 (`POMADE_WORKSPACE`, `POMADE_USER_DATA`) with the app dev-linked. `POMADE_BUNDLED_APPS=<folder>`
 names a folder of bundled builds (§8) for a Pomade that is not packaged.
 
+`globalThis.__pomadePick` answers the folder and file pickers (`files.pickFolder`, `files.pickFile`)
+in a Pomade started with `NODE_ENV=test`; in any other run it does not exist and the native dialog
+opens. A spec sets it in Pomade's main process, e.g. `electronApp.evaluate(() => { globalThis.__pomadePick = { answers: ['/Users/me/ws/notes', null], requests: [] } })`:
+
+- `answers` is a queue of the user's choices, one taken per dialog: an **absolute path** (the same
+  shape for a folder and a file picker — a folder for `pickFolder`, a file for `pickFile`), or `null`
+  for cancel. An empty queue cancels.
+- Pomade validates a path as it does a real choice: it must be a folder (file) inside the call's
+  `root` (`under`), by real path, and for a file picker outside `.pomade` and of an allowed
+  extension. A refused path re-opens the dialog, which takes the **next** answer, so queue a valid
+  path (or `null`) after a deliberately wrong one.
+- The call itself resolves with `{ path }`: the choice as a workspace-relative real path, or
+  `null` after a cancel.
+- `requests` logs every dialog Pomade opens, in order, as `{ defaultPath, message, extensions? }`:
+  `defaultPath` is the absolute folder the dialog opens in, `message` its prompt (a re-open after a
+  refusal carries the refusal), `extensions` only for a file picker given them (lowercase, no dot).
+  Read it with `electronApp.evaluate(() => globalThis.__pomadePick?.requests ?? [])`.
+- Setting `__pomadePick` replaces the queue and the log; unset, Pomade creates an empty one on the
+  first picker call.
+
 ## 3. Transport and handshake
 
 An app's UI runs in an `<iframe>` whose origin is `pomade-app://<id>` (or the dev-server origin for
