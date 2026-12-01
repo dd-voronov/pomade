@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/getting-started.md
 audience: users
-holds: first run and choosing a workspace, the window layout (Projects panel, icon strip, tab strip, panes), how projects, tabs and panels fit together, quitting and what is restored, window shortcuts
+holds: first run and choosing a workspace, what Pomade stores in the workspace, the performance log and View ▸ Capture Performance Profile, the window layout (Projects panel, icon strip, tab strip, panes), how projects, tabs and panels fit together, quitting and what is restored, window shortcuts
 kind: reference
 ---
 
@@ -17,11 +17,12 @@ The first time Pomade starts it shows **Welcome to Pomade** and one button, **Ch
 Pick the folder that holds your projects, apps and agents — your **workspace**. Pomade remembers it and
 opens it automatically next time. A workspace is one folder tree; Pomade works in one workspace at a time.
 
-Pomade stores three things in your workspace:
+Pomade stores four things in your workspace:
 
 - in a hidden `.pomade/` folder, the shareable set-up — your projects, groups, the ignored-files and unwatched-folders lists — and your preferences (fonts, editor options; see [settings.md](./settings.md)), which you can commit to git;
 - machine-local state in `.pomade/state/` (open tabs, window layout and so on), which Pomade keeps out of git by itself;
-- in `Apps/Pomade/local-history/`, the earlier versions of your files ([git.md](./git.md#local-versions)); a development build of Pomade uses `Apps/Pomade/dev/local-history/`. Pomade keeps this folder out of git too.
+- in `Apps/Pomade/local-history/`, the earlier versions of your files ([git.md](./git.md#local-versions)); a development build of Pomade uses `Apps/Pomade/dev/local-history/`. Pomade keeps this folder out of git too;
+- in `Apps/Pomade/perf/`, a small log of how fast Pomade is running and any captured performance profiles ([If Pomade feels slow](#if-pomade-feels-slow)); a development build uses `Apps/Pomade/dev/perf/`. Also kept out of git.
 
 Because preferences live in the workspace, they follow it to another Mac and are shared by every Pomade opened on it.
 
@@ -109,6 +110,18 @@ the bulk actions.
 Drag the thin dividers to resize the Projects panel and the side panel; with a divider focused, `←` and `→`
 resize in small steps. Pomade keeps the working area from shrinking below a usable width. Sizes and the
 collapsed or expanded state of both columns are remembered across restarts.
+
+## If Pomade feels slow
+
+Pomade writes one line a minute to a log in your workspace, `Apps/Pomade/perf/` (one file per day, kept 30
+days): how long key presses took to show, how busy the window was, and the CPU and memory Pomade uses. It
+holds no file names, paths or text. Nothing in it changes how Pomade behaves, and it does not show in the
+file tree unless you choose **Show ignored items**.
+
+When typing lags, choose **View ▸ Capture Performance Profile** while it is happening. Pomade records ten
+seconds, then a toast names the saved file with **Show in Finder**. Keep working normally during the
+capture. The file is large (tens of MB) and opens in Chrome's DevTools under Performance (Load profile…);
+send it, with the log folder, to whoever is investigating.
 
 ## Quitting, and what comes back
 

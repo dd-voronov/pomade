@@ -49,9 +49,10 @@ it that way.
   debounced 180 ms per root, and broadcast as one "something under this root changed" event (the tree
   refetches).
 - **Skipped paths.** Before any tap or broadcast, an event is tested against `isSkippedRel`
-  (`src/main/skipped-paths.ts`): the two local-history stores and the workspace's unwatched folders
-  (`fileTree.unwatched`), matched by workspace-relative path, never by name, against the live list. The
-  name index and `walkWorkspace` skip the same paths, so neither Pomade's own history writes nor a
+  (`src/main/skipped-paths.ts`, over `shared/skipped-paths.ts`): Pomade's own data — the two local-history
+  stores and the two perf folders ([performance-log](./performance-log.md)) — and the workspace's unwatched
+  folders (`fileTree.unwatched`), matched by workspace-relative path, never by name, against the live list. The
+  name index and `walkWorkspace` skip the same paths, so neither Pomade's own history and perf writes nor a
   folder the user declared noisy feed the watcher or the walks.
 - Watching is best-effort: a watcher error closes the entry without killing the app, and the tree still
   refreshes on user actions. All watchers are closed on a workspace switch.

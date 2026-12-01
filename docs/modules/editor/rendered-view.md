@@ -9,9 +9,9 @@ kind: reference
 
 **Module:** `editor` · **UI:** `DocTab.mode === 'rendered'`, the mode button reading `Rendered` (markdown
 only) · **Code:** `src/renderer/modules/editor/RenderedMarkdown.tsx` (component, controller, task-item
-node view), `md-config.ts` (shared pipeline + plugins), `md-roundtrip.ts` (headless parse check),
+node view), `md-config.ts` (shared pipeline + plugins), `md-roundtrip.ts` (headless parse check), `md-link-literal.ts` (plain-URL write-back),
 `pm-search.ts` (find), `pm-editor-links.ts` (links: Cmd+click and the link popover), `pm-focus-sync.ts` (caret after focus) ·
-**e2e:** `editor.spec.ts`, `editor-render-default.spec.ts`, `editor-roundtrip.spec.ts`,
+**e2e:** `editor.spec.ts`, `editor-rendered-url-literals.spec.ts`, `editor-render-default.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-checkboxes.spec.ts`, `editor-linebreak.spec.ts`, `editor-nested-lists.spec.ts`,
 `editor-list-spacing.spec.ts`, `editor-rendered-startup-typing.spec.ts`
 
@@ -30,7 +30,14 @@ re-attaches it byte-verbatim to every change (`handleRenderedChange` in `EditorP
 Milkdown with the **commonmark** preset (minus `remark-preserve-empty-line`, see
 [editing-modes.md](./editing-modes.md)) and **gfm**, plus history and the listener. The serializer
 (`configureRemarkStringify` in `md-config.ts`) writes `-` bullets and rules, one-space list indent, and
-drops escapes that a re-parse proves unnecessary (`[[wikilink]]` and `snake_case` stay literal). Tight
+drops escapes that a re-parse proves unnecessary (`[[wikilink]]` and `snake_case` stay literal). Plain
+URLs (GFM autolink literals: `https://…`, `www.…`, e-mail) are links in Rendered but are written back as typed:
+the link mark carries a `literal` attribute, set on parse when the link's source span is exactly its text
+(`isLiteralLink`), and the `link` handler (`literalAwareLink` in `md-link-literal.ts`) writes such a link bare
+only after the text, between the characters that end up around it, re-parses to the same link (text and url).
+Otherwise (text edited away from its url, a letter typed against it, a link without the flag) it writes the
+default explicit form (`[text](url)` or `<url>`), so a save never changes what the document links to. `<url>` links and explicit
+`[text](url)` links keep their form (the default handler writes `<url>` for an explicit link whose text equals its url). Tight
 bullet lists stay tight (`bulletListSpreadFix`, `listJoin`): a list item is written loose only when its source had a
 blank line between its blocks, an item created by typing is tight, and two paragraphs in one item keep their blank
 line. A line break inside a paragraph is one
@@ -75,4 +82,4 @@ line. A line break inside a paragraph is one
 - Find runs per text node, so a query spanning a formatting boundary does not match.
 - A doc whose body Milkdown cannot parse never enters this view by default; an explicit toggle forces it.
 
-Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206.
+Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336.

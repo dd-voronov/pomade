@@ -86,7 +86,8 @@ opens Rendered.
 **Canonicalization on save.** Editing a doc in Rendered re-serializes the **whole body** on save: tables
 are re-padded, blank lines normalized, `_em_` → `*em*`, a paragraph immediately followed by a list gains a
 blank line (including an Obsidian callout wrapping a list), 4-space nested lists become 2-space
-(`listItemIndent: 'one'`), trailing line-end whitespace is dropped, bullets and rules use `-`.
+(`listItemIndent: 'one'`), trailing line-end whitespace is dropped, bullets and rules use `-`. Plain URLs (`https://…`, `www.…`, e-mail)
+are written back as typed; a literal edited out of shape is written as an explicit link ([rendered-view.md](./rendered-view.md), Pipeline).
 **Frontmatter is always re-attached byte-verbatim**; only the body canonicalizes. A doc opened and toggled
 without edits stays byte-identical and never dirties.
 
@@ -157,4 +158,4 @@ that becomes the new position. `EditorController` exposes `getViewportAnchor()` 
 - The mode button has no tooltip; its label is the whole affordance.
 - A non-markdown tab whose persisted mode says `live` shows Raw.
 
-Tickets: T-004, T-014, T-015, T-041, T-042, T-075, T-185, T-192, T-194, T-293, E-023, E-024.
+Tickets: T-004, T-014, T-015, T-041, T-042, T-075, T-185, T-192, T-194, T-293, T-336, E-023, E-024.

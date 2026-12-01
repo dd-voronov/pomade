@@ -69,6 +69,10 @@ when the workspace activates (`createStoreDirs`). Records are keyed by the works
 the store reads wherever the workspace sits. Every watcher and index walk skips both stores by path
 (`isSkippedRel`) ([local history](../git/local-history.md)).
 
+**The performance log** lives beside it: `Apps/Pomade/perf/` (stable) and `Apps/Pomade/dev/perf/` (dev), one
+file per day plus captured profiles, with its own `.gitignore`, skipped by the same path rule
+([performance-log](./performance-log.md)).
+
 App-level, in Electron `userData` (`pomade-dev` when unpackaged, so a dev instance never touches the
 installed app's files):
 

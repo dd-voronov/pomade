@@ -15,7 +15,7 @@ feature: what it does and its product rules, how it is built, invariants, tests,
 
 | Module | Covers | Where in code |
 |---|---|---|
-| `core` | app shell and window, persistence (`.pomade/`), IPC, settings, notices, and the platform's app side: app hosting, backends and commands, side panels, workspace data API, event bus | `src/main/{index,ipc,windows,config-store,app-*,host-*,event-bus,notice-queue*,theme}.ts`, `src/preload/`, `src/shared/`, `src/cli/`, `src/renderer/{layout,stores}/`, `src/renderer/modules/{apps,side-panels,notices,settings}/` |
+| `core` | app shell and window, persistence (`.pomade/`), IPC, settings, notices, the performance log, and the platform's app side: app hosting, backends and commands, side panels, workspace data API, event bus | `src/main/{index,ipc,windows,config-store,app-*,host-*,event-bus,notice-queue*,perf-log*,theme}.ts`, `src/preload/`, `src/shared/`, `src/cli/`, `src/renderer/{layout,stores}/`, `src/renderer/modules/{apps,side-panels,notices,settings,perf}/` |
 | `projects` | groups and projects — the Projects panel, project and group config, create, delete, reorder, icons | `src/renderer/modules/projects-panel/`, `stores/workspace-store.ts` |
 | `filetree` | the file tree: roots and mounts, live refresh, file management, multi-select, symlinks | `src/renderer/modules/filetree/`, `src/main/fs-*.ts`, `stores/mounts-store.ts` |
 | `tabs` | tab strip, pane host, per-project tab state, preview tabs, closing, scope marks | `src/renderer/layout/{TabStrip,PaneHost,TabDetails}.tsx`, `stores/tabs-store.ts` |
@@ -37,6 +37,7 @@ persists, how it scales to a large workspace, and everything that lets apps live
 - [workspaces-and-persistence](core/workspaces-and-persistence.md) — the workspace folder, every state file, write discipline, startup, switching workspaces.
 - [settings](core/settings.md) — the Settings modal, every setting and where it is stored.
 - [notices](core/notices.md) — notices, the Notices panel, muting, the closed-Pomade queue, marks and badges.
+- [performance-log](core/performance-log.md) — the minute-by-minute log of typing delay, CPU and memory under `Apps/Pomade/perf/`, runs, pruning, why the folder is skipped by watchers and history, View ▸ Capture Performance Profile, the analysis script.
 - [scale-and-reliability](core/scale-and-reliability.md) — watchers and their settle, the name index, ignore lists, `smoke:scale`.
 - [app-hosting](core/app-hosting.md) — where apps come from (installed, bundled, dev-linked), app frames, routes, shortcuts, the overlay, the `pomade` command.
 - [app-backends](core/app-backends.md) — the Host API socket, backends with Pomade and always on, app commands on PATH, the broker.

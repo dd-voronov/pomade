@@ -57,7 +57,7 @@ focused (else first) window; the renderer acts on it.
   active tab = no-op, the window stays) · `Reopen Closed Tab` Cmd+Shift+T (the active project's
   most recently closed tab; no-op when its reopen stack is empty) · `Find in Document…` Cmd+F (the
   focused editor pane; a no-op when the active tab is not a doc) · `Close Window` Cmd+Shift+W.
-- **View:** `Toggle Projects Panel` Cmd+B · `Toggle Side Panel` Cmd+Shift+B, plus the standard reload,
+- **View:** `Toggle Projects Panel` Cmd+B · `Toggle Side Panel` Cmd+Shift+B, `Capture Performance Profile` ([performance-log](./performance-log.md)), plus the standard reload,
   developer-tools, zoom and full-screen roles.
 - The macOS app menu, Edit and Window submenus are Electron's role menus (Quit Cmd+Q, Copy/Paste,
   Minimize …).

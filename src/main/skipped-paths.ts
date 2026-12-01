@@ -45,8 +45,8 @@ export function isUnwatchedRel(rel: string): boolean {
   return isInFolders(rel, unwatched)
 }
 
-/** Is the workspace-relative `rel` skipped by path — a local-history store or an unwatched folder,
- *  or inside one? */
+/** Is the workspace-relative `rel` skipped by path — Pomade's own data (a local-history store, a perf
+ *  folder) or an unwatched folder, or inside one? */
 export function isSkippedRel(rel: string): boolean {
   return isSkippedPath(rel, unwatched)
 }

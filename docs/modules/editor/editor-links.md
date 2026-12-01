@@ -123,4 +123,4 @@ workspace-relative) as its own doc tab, which for an image shows the type refusa
 `window.__pomadeEditorLinkResolve[tabId](text)` answers whether a line of text holds a link that resolves in
 that doc's context (a missing target counts as not resolving).
 
-Tickets: T-184, T-198, T-335, E-020.
+Tickets: T-184, T-198, T-335, T-336, E-020.

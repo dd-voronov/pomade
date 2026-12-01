@@ -134,6 +134,8 @@ paths written as plain text or in backticks.
 - If the file isn't there, a short note says so where you clicked — "No file at notes/plan.md" (or "No
   folder at …") — and goes away with your next click or key. Under **Cmd** such a link has a muted dashed
   underline.
+- A plain web address (`https://…`, `www.…`) or e-mail address is a link in Rendered too, and saving leaves it
+  exactly as you typed it.
 - `http` and `https` links open in your browser; `mailto:` and other kinds of address do nothing.
 - If a `[[wikilink]]` name matches several files, a menu lists them ("3 files named “notes”"); pick one.
 - A file outside the current project opens with an orange triangle on its tab and header; a file outside your
