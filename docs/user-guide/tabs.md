@@ -79,6 +79,8 @@ The Workspace project counts too, and every project is offered in the menu, in P
 - **A tab opened as an earlier version cannot be renamed.** Double-clicking it does nothing, and **Rename
   document** in its menu is greyed out (`A version can't be renamed — rename the document from its own tab.`).
   Rename the document from its own tab.
+- **A comparison, commit or branch tab** renames like a terminal: **Rename tab** changes only the tab's
+  name — no file, commit or branch changes.
 - **An app's title:** when an app sets a tab's title, the tab keeps that title even if the app's own name for the
   tab changes later. Your own rename always wins.
 - **Color:** right-click ▸ **Change color** ▸ **Red**, **Amber**, **Green**, **Teal**, **Blue** or **Purple**
