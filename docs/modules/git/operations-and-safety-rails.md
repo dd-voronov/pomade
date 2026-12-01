@@ -28,7 +28,10 @@ Every operation is two calls to main: **preview** reads the repository and retur
 `blocked`, why it cannot happen now — and **run** does it. The preview carries a token (HEAD, the branch, its
 upstream and every uncommitted path with its status); run refuses with *"The repository changed since the
 preview"* when the repository no longer matches, so an agent writing in between can never make an operation do
-something other than what was shown. Previews reload whenever the repo's state changes.
+something other than what was shown. Previews reload whenever the repo's state changes. While a preview of the
+same request reloads, its button stays clickable — the run's token check is the guard — so a click is never
+dropped; only a preview of a different request (none shown yet, or Connect remote's "Asking the remote…")
+keeps the button off (`usePreview`'s `loadingNew`).
 
 | Operation | Where | What the preview says |
 |---|---|---|
