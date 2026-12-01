@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import { normalizeHref, scanLineRegions, type LineLinkRegion } from './editor-links'
+import {
+  globFolder,
+  isPathShaped,
+  missingLinkText,
+  normalizeHref,
+  regionFromTarget,
+  resolveRegionOutcome,
+  scanLineRegions,
+  type LineLinkRegion
+} from './editor-links'
 
 /** Compact view of a region: the href for a markdown link, `cand:<target>` for a scanned token. */
 function show(text: string, r: LineLinkRegion): string {
@@ -71,7 +80,118 @@ describe('scanLineRegions — markdown links next to the plain detector', () => 
   it('an image is not a markdown-link region (its path stays with the plain detector)', () => {
     expect(regions('![alt](pic.png)')).toEqual(['cand:pic.png@pic.png'])
   })
-  it('an empty destination produces no region', () => {
-    expect(regions('[x]()')).toEqual([])
+  it('an empty destination is still a region (the Live popover offers to fill it)', () => {
+    expect(regions('[x]()')).toEqual(['md:@[x]()'])
+  })
+})
+
+describe('scanLineRegions — the target range a popover edits', () => {
+  const target = (t: string, r: LineLinkRegion): string => `${r.kind}:${t.slice(r.targetFrom, r.targetTo)}`
+  it('is the href for a markdown link, the inner text for a wikilink, the token for a plain path', () => {
+    const t = 'See [the plan](<my plan.md> "T") and [[guide|the guide]] and notes/todo.md:4.'
+    expect(scanLineRegions(t).filter((r) => !('candidate' in r && r.kind === 'plain' && r.candidate.kind === 'stem')).map((r) => target(t, r))).toEqual([
+      'wikilink:guide|the guide',
+      'markdown:<my plan.md>',
+      'plain:notes/todo.md:4'
+    ])
+  })
+  it('is an empty range right after the `(` for `[text]()`', () => {
+    const r = scanLineRegions('a [x]() b')[0]
+    expect([r.targetFrom, r.targetTo]).toEqual([6, 6])
+  })
+})
+
+describe('regionFromTarget — an edited popover target read the way its kind reads it', () => {
+  it('a markdown target is an href, a wikilink target its inner text, a plain one a token', () => {
+    expect(regionFromTarget('markdown', '../a.md')).toMatchObject({ kind: 'markdown', href: '../a.md' })
+    expect(regionFromTarget('wikilink', 'guide|alias')).toMatchObject({ kind: 'wikilink', candidate: { target: 'guide' } })
+    expect(regionFromTarget('plain', 'notes/todo.md')).toMatchObject({ kind: 'plain', candidate: { target: 'notes/todo.md' } })
+    expect(regionFromTarget('plain', '   ')).toBeNull()
+  })
+})
+
+describe('globFolder', () => {
+  it('keeps the path up to the first `*`, minus the partial segment', () => {
+    expect(globFolder('a/b/*/c.md')).toBe('a/b/')
+    expect(globFolder('a/*/')).toBe('a/')
+    expect(globFolder('a/b*.md')).toBe('a/')
+    expect(globFolder('a/**/x')).toBe('a/')
+  })
+  it('names nothing when no folder is left, or there is no `*`', () => {
+    expect(globFolder('*.md')).toBeNull()
+    expect(globFolder('a/b.md')).toBeNull()
+  })
+})
+
+describe('isPathShaped — which plain tokens report a missing target', () => {
+  it('anchored paths, and slashed paths ending in an extension or `/`', () => {
+    for (const t of ['/abs/x', '~/x', './x', '../x', 'a/b.md', 'a/b/']) expect(isPathShaped(t), t).toBe(true)
+  })
+  it('never prose: slashed words, dotted words, bare names', () => {
+    for (const t of ['and/or', 'client/server', 'e.g', 'Node.js', 'notes.md', 'README']) expect(isPathShaped(t), t).toBe(false)
+  })
+})
+
+describe('resolveRegionOutcome — one lookup chain for every kind', () => {
+  const ctx = { cwdAbs: '/ws/p/docs', projectRootAbs: '/ws/p', wsRootAbs: '/ws' }
+  /** A fake disk: the absolute paths that exist, folders marked by a trailing `/`. */
+  function disk(entries: string[]): void {
+    const at = (target: string, base?: string): string => {
+      const parts: string[] = []
+      for (const seg of `${target.startsWith('/') ? '' : `${base ?? ''}/`}${target}`.split('/')) {
+        if (seg === '..') parts.pop()
+        else if (seg && seg !== '.') parts.push(seg)
+      }
+      return `/${parts.join('/')}`
+    }
+    const probePath = (target: string, base?: string): Promise<unknown> => {
+      const abs = at(target, base)
+      const isFile = entries.includes(abs)
+      const isDir = entries.includes(`${abs}/`)
+      if (!isFile && !isDir) return Promise.resolve(null)
+      const wsRel = abs.startsWith('/ws/') ? abs.slice(4) : null
+      return Promise.resolve({ abs, wsRel, isFile, isSymbolicLink: false })
+    }
+    const none = (): Promise<string[]> => Promise.resolve([])
+    ;(globalThis as unknown as { window: unknown }).window = {
+      pomade: { fs: { probePath, findByName: none, findByStem: none, findFilesBySuffix: none, findDirsBySuffix: none } }
+    }
+  }
+  afterEach(() => {
+    delete (globalThis as unknown as { window?: unknown }).window
+  })
+  const one = (text: string): LineLinkRegion => {
+    const r = scanLineRegions(text).find((x) => !('candidate' in x && x.kind === 'plain' && x.candidate.kind === 'stem'))
+    if (!r) throw new Error(`no region in ${text}`)
+    return r
+  }
+  const abs = async (text: string): Promise<string> => {
+    const o = await resolveRegionOutcome(one(text), ctx, { bypassCache: true })
+    if (!o) return 'null'
+    if ('missing' in o) return missingLinkText(o.missing)
+    return o.found.kind === 'path' ? o.found.probe.abs : o.found.kind
+  }
+
+  it('a markdown link falls back from the doc folder to the project root and the workspace root', async () => {
+    disk(['/ws/p/docs/here.md', '/ws/p/private/a.md', '/ws/Other/b.md'])
+    expect(await abs('[x](here.md)')).toBe('/ws/p/docs/here.md')
+    expect(await abs('[x](private/a.md)')).toBe('/ws/p/private/a.md')
+    expect(await abs('[x](Other/b.md)')).toBe('/ws/Other/b.md')
+  })
+  it('a missing markdown target, wikilink or path-shaped token is reported; prose is not', async () => {
+    disk([])
+    expect(await abs('[x](sub/none.md#top)')).toBe('No file at sub/none.md')
+    expect(await abs('[[nothing-here]]')).toBe('No file at nothing-here')
+    expect(await abs('see sub/none.md')).toBe('No file at sub/none.md')
+    expect(await abs('see sub/gone/')).toBe('No folder at sub/gone/')
+    expect(await abs('read and/or write')).toBe('null')
+    expect(await abs('[x](mailto:a@example.com)')).toBe('null')
+  })
+  it('a glob reveals the folder before its first `*`, and only a folder', async () => {
+    disk(['/ws/p/docs/sub/', '/ws/p/docs/file.md'])
+    expect(await abs('see sub/*/deep.md')).toBe('/ws/p/docs/sub')
+    expect(await abs('[x](sub/*)')).toBe('/ws/p/docs/sub')
+    expect(await abs('see nope/*/x.md')).toBe('No folder at nope/')
+    expect(await abs('see *.md here')).toBe('null')
   })
 })

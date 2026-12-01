@@ -15,6 +15,7 @@ import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useToast } from '../../hooks/useToast'
 import { useCloseGuard } from '../../hooks/useCloseGuard'
 import { EditorLinkPicker } from './EditorLinkPicker'
+import { EditorLinkNote, EditorLinkPopover } from './EditorLinkPopover'
 import { useEditorLinkNav } from './useEditorLinkNav'
 import { basename, richKindFor } from './doc-kind'
 import { anchorForLine, type CaretAnchor } from './caret-anchor'
@@ -217,7 +218,8 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
 
   // T-184 — link-resolution bases (doc dir → project root → ws root), the Cmd+click ambiguity
   // picker, and the deterministic e2e resolve probe; handed to whichever editor is mounted.
-  const { linkNav, linkPicker, setLinkPicker } = useEditorLinkNav(pathRef, wsRoot, rootPath, tabId)
+  const { linkNav, linkPicker, setLinkPicker, linkPopover, setLinkPopover, linkNote, setLinkNote } =
+    useEditorLinkNav(pathRef, wsRoot, rootPath, tabId)
 
   // Rendered (Milkdown) AND live (E-024) edits carry only the body; re-attach the hidden
   // frontmatter so it survives on save byte-verbatim. Everything the rendered view can't
@@ -800,8 +802,18 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
         )}
       </div>
 
-      {/* T-184 — the Cmd+click link ambiguity picker (all modes share this one). */}
+      {/* T-184 — the link ambiguity picker, the link popover and the missing-target note (all
+          modes share these). Keyed so a new click starts a fresh popover. */}
       {linkPicker && <EditorLinkPicker state={linkPicker} onClose={() => setLinkPicker(null)} />}
+      {linkPopover && (
+        <EditorLinkPopover
+          key={`${linkPopover.at.x},${linkPopover.at.y},${linkPopover.target}`}
+          state={linkPopover}
+          nav={linkNav}
+          onClose={() => setLinkPopover(null)}
+        />
+      )}
+      {linkNote && <EditorLinkNote state={linkNote} onClose={() => setLinkNote(null)} />}
 
       {saveAs.open && (
         <SaveAsDialog

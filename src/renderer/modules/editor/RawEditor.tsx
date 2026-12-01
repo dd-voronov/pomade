@@ -45,6 +45,7 @@ import { buildEditorTheme, wikilinkHighlighter } from './cm-theme'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
+import { useStableLinkNav } from './useEditorLinkNav'
 import { monoPin } from './cm-mono-pin'
 import { checkboxCompletion } from './cm-checkbox'
 import { emDashReplace } from './cm-emdash'
@@ -156,16 +157,7 @@ export function RawEditor({
   const emDashEnabledRef = useRef(emDashEnabled)
   emDashEnabledRef.current = emDashEnabled
 
-  // T-184 — a STABLE nav object (the editor is built once per path; a fresh `linkNav` prop must
-  // not rebuild it), delegating to the latest prop via a ref. getContext reads the doc's live
-  // resolution bases at hover/click time.
-  const linkNavRef = useRef(linkNav)
-  linkNavRef.current = linkNav
-  const stableLinkNav = useRef<EditorLinkNav>({
-    getContext: () =>
-      linkNavRef.current?.getContext() ?? { cwdAbs: '', projectRootAbs: '', wsRootAbs: '' },
-    onAmbiguous: (p) => linkNavRef.current?.onAmbiguous(p)
-  }).current
+  const stableLinkNav = useStableLinkNav(linkNav)
 
   useEffect(() => {
     const host = hostRef.current

@@ -8,8 +8,8 @@ kind: reference
 # Live view — byte-true rendered editing over CodeMirror
 
 **Module:** `editor` · **UI:** `DocTab.mode === 'live'`, the mode button reading `Live` ·
-**Code:** `src/renderer/modules/editor/cm-live.ts` (engine), `LiveEditor.tsx` (component +
-link popover), `cm-live-theme.ts` (token theme), `cm-editor-links.ts` (Cmd+click), `open-mode.ts`
+**Code:** `src/renderer/modules/editor/cm-live.ts` (engine), `LiveEditor.tsx` (component),
+`cm-live-theme.ts` (token theme), `cm-editor-links.ts` (links: Cmd+click and the link popover), `open-mode.ts`
 (open-mode rule) · **e2e:** `editor-live-inline.spec.ts`, `editor-live-blocks.spec.ts`,
 `editor-live-links.spec.ts`, `editor-live-wiring.spec.ts`, `editor-live-editing.spec.ts`
 
@@ -56,8 +56,8 @@ styled border; `[!note]` stays visible text), fenced code (nested-language highl
 a local `LanguageDescription` list; fence lines dimmed), horizontal rules (widget), images
 (atomic `🖼 filename` chip; click opens http(s) externally or the local file's own tab),
 regular links (text shown link-styled and edited letter-by-letter; `[` + `](url)` hidden;
-a plain click opens the URL popover with edit + Open — never inline-revealed; Cmd+click
-opens the destination directly, a file path resolved against the doc's folder),
+a plain click opens the link popover with edit + Open — never inline-revealed; Cmd+click
+opens the destination directly; see [editor-links.md](./editor-links.md)),
 `[[wikilinks]]` (link-styled literal text; Cmd+click opens, as in the other views; see
 [editor-links.md](./editor-links.md)).
 
@@ -87,11 +87,11 @@ parity for free.
 - `:line` jumps land via the caret-anchor bridge (like Rendered); the OS spellchecker is on
   ([spellcheck.md](./spellcheck.md)); the whole body scrolls in the pane's outer container,
   shared with the Properties panel above it.
-- **Link popover.** A plain click on a link's text opens a small dialog ("Link URL") at the click: one
-  input (placeholder `https://…`) and an **Open** button. Enter applies the edited URL as one isolated
-  undo step, **Open** applies and opens the target (http(s) in the default browser, a local path as
-  its own doc tab, resolved against the doc's folder), Escape or a click outside cancels. The URL is
-  never edited inline in the buffer.
+- **Link popover.** A plain click on any link (markdown link, wikilink, URL, path) places the caret
+  and opens the link popover under the click: the target as written, editable, and **Open**. Enter
+  writes the edited target back as one isolated undo step; **Open** writes it and opens it through
+  the shared link resolver. A markdown URL is never edited inline in the buffer. Full behavior in
+  [editor-links.md](./editor-links.md).
 - **Checkbox widget.** A task's `- [ ]` is one checkbox (aria-label "Mark task complete" / "Mark task
   incomplete", testid `live-task-checkbox`); a click writes the one state character and refocuses the
   editor so Cmd+S keeps working.

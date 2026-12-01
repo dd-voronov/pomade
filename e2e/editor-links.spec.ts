@@ -193,14 +193,19 @@ async function cmdClickLoc(hostTestId: string, loc: ReturnType<Page['locator']>)
   await page.keyboard.up('Meta')
 }
 
-/** The link-decoration count inside the visible editor host (both engines' classes). */
-function linkDecoCount(hostTestId: string): Promise<number> {
-  return page.evaluate((host) => {
-    const hosts = Array.from(document.querySelectorAll(`[data-testid="${host}"]`))
-    const visible = (hosts.find((h) => (h as HTMLElement).offsetParent !== null) ?? hosts[0]) as HTMLElement | undefined
-    if (!visible) return 0
-    return visible.querySelectorAll('.cm-editorLink, .pm-editor-link').length
-  }, hostTestId)
+/** The link-decoration count inside the visible editor host (both engines' classes); `missing`
+ *  counts only the muted dashed missing-target ones (T-335). */
+function linkDecoCount(hostTestId: string, missing = false): Promise<number> {
+  return page.evaluate(
+    ({ host, onlyMissing }) => {
+      const hosts = Array.from(document.querySelectorAll(`[data-testid="${host}"]`))
+      const visible = (hosts.find((h) => (h as HTMLElement).offsetParent !== null) ?? hosts[0]) as HTMLElement | undefined
+      if (!visible) return 0
+      const sel = onlyMissing ? '.cm-editorLink-missing, .pm-editor-link-missing' : '.cm-editorLink, .pm-editor-link'
+      return visible.querySelectorAll(sel).length
+    },
+    { host: hostTestId, onlyMissing: missing }
+  )
 }
 
 async function openHub(tabId: string): Promise<void> {
@@ -289,11 +294,12 @@ test.describe('editor Cmd+click links (T-184)', () => {
     await expect.poll(() => hasTab(GUIDE), { timeout: 10_000 }).toBe(true)
   })
 
-  test('raw: a dead path and a non-file prose word never underline', async () => {
+  test('raw: a dead path underlines only as missing; a non-file prose word never underlines', async () => {
     await openHub('hub-raw')
     await cmdHover('raw-editor', 'does-not-exist.md', 0)
-    // The whole dead line was scanned — nothing on it resolves, so nothing underlines.
-    await expectQuiet(async () => expect(await linkDecoCount('raw-editor')).toBe(0), RESOLVE_WINDOW_MS)
+    // The whole dead line was scanned — the dead path is the one decoration, muted and dashed.
+    await expect.poll(() => linkDecoCount('raw-editor', true)).toBe(1)
+    await expectQuiet(async () => expect(await linkDecoCount('raw-editor')).toBe(1), RESOLVE_WINDOW_MS)
     await page.keyboard.up('Meta')
     await cmdHover('raw-editor', 'wonderful', 0)
     await expectQuiet(async () => expect(await linkDecoCount('raw-editor')).toBe(0), RESOLVE_WINDOW_MS)
@@ -389,10 +395,11 @@ test.describe('editor Cmd+click links (T-184)', () => {
     await expect.poll(() => hasTab(MIXED_GUESS_LIVE), { timeout: 10_000 }).toBe(true)
   })
 
-  test('live: a markdown link to a missing file never underlines', async () => {
+  test('live: a markdown link to a missing file underlines only as missing', async () => {
     await openHub('hub-live')
     await cmdHover('live-editor', 'missing target', 2)
-    await expectQuiet(async () => expect(await linkDecoCount('live-editor')).toBe(0), RESOLVE_WINDOW_MS)
+    await expect.poll(() => linkDecoCount('live-editor', true)).toBe(1)
+    await expectQuiet(async () => expect(await linkDecoCount('live-editor')).toBe(1), RESOLVE_WINDOW_MS)
     await page.keyboard.up('Meta')
   })
 

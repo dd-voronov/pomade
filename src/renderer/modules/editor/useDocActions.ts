@@ -76,10 +76,9 @@ export function useDocActions(params: {
     useTabsStore.getState().openDocByPath(projectId, rel)
   }
 
-  // E-024 — a live-view image chip was clicked, or a link popover's Open pressed.
-  // `target` is the markdown destination as written, normalized by the SAME `normalizeHref` the
-  // Cmd+click layer uses (`<…>`, `file://`, `?query`/`#fragment`, percent-escapes): http(s) opens
-  // in the default browser; a local path resolves against THIS doc's folder (or stands alone when
+  // E-024 — a live-view image chip was clicked. `target` is the image's markdown destination as
+  // written, normalized by the SAME `normalizeHref` the link layer uses (`<…>`, `file://`,
+  // `?query`/`#fragment`, percent-escapes): http(s) opens in the default browser; a local path resolves against THIS doc's folder (or stands alone when
   // absolute — an absolute path inside the workspace becomes workspace-relative, so it is a normal
   // tab, not the outside-workspace class) and opens as its own tab — the app's standing behavior
   // for a non-editor path (an image tab shows the type refusal panel with Reveal in Finder).

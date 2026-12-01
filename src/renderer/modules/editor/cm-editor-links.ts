@@ -1,9 +1,14 @@
-// Pomade T-184 — CodeMirror 6 Cmd+click link layer, shared by RAW and LIVE editors.
+// Pomade T-184 — CodeMirror 6 link layer, shared by RAW and LIVE editors.
 //
-// Terminal parity (E-020 / T-092): plain click stays pure caret/selection; Cmd+hover underlines
-// EXISTENCE-VALIDATED links only (no dead links — an unresolvable token is never decorated), and
-// Cmd+click opens through the terminal router. The layer is INERT while Cmd is up — the mousemove
+// Terminal parity (E-020 / T-092): Cmd+hover underlines links that resolve (solid) and local links
+// whose target is missing (muted, dashed — they read as a path before the click); a token that is
+// merely word-shaped is never decorated. Cmd+click opens through the terminal router, or shows the
+// "No file at …" note at the click. The hover layer is INERT while Cmd is up — the mousemove
 // handler early-returns, so editor typing latency and idle hovering pay nothing.
+//
+// A plain click places the caret (CodeMirror's own mousedown); with `popover` on (Live), the click
+// that follows also opens the link popover for the link under it. Raw leaves plain clicks alone —
+// it is the source view.
 //
 // Cost model (the Owner, explicit): scanning is scoped to the ONE line under the pointer; resolution
 // goes through the terminal resolver's cache (POSITIVE ~5 s / NEGATIVE ~30 s); a doc edit clears
@@ -11,6 +16,7 @@
 // Cmd+hovers.
 
 import { StateEffect, StateField, type Extension } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
 import {
   Decoration,
   EditorView,
@@ -21,20 +27,25 @@ import {
 
 import {
   activateEditorLink,
-  resolveRegion,
+  openEditorLinkRegion,
+  resolveRegionOutcome,
   scanLineRegions,
   type EditorLinkNav,
-  type ResolvedLink
+  type LineLinkRegion,
+  type LinkPoint,
+  type RegionOutcome
 } from './editor-links'
 
 /** A resolved, on-screen link range in DOC coordinates, kept for click hit-testing. */
 interface ActiveLink {
   from: number
   to: number
-  resolved: ResolvedLink
+  region: LineLinkRegion
+  outcome: NonNullable<RegionOutcome>
 }
 
 const linkMark = Decoration.mark({ class: 'cm-editorLink' })
+const missingLinkMark = Decoration.mark({ class: 'cm-editorLink cm-editorLink-missing' })
 
 // Decorations live in a StateField driven by effects — the resolve step is async, so the plugin
 // dispatches an effect when a line's probes come back. A doc change clears them (the layer must
@@ -56,15 +67,37 @@ const linkDecoField = StateField.define<DecorationSet>({
 })
 
 const linkBaseTheme = EditorView.baseTheme({
-  '.cm-editorLink': { textDecoration: 'underline', cursor: 'pointer' }
+  '.cm-editorLink': { textDecoration: 'underline', cursor: 'pointer' },
+  '.cm-editorLink-missing': {
+    textDecorationStyle: 'dashed',
+    textDecorationColor: 'var(--text-muted)'
+  }
 })
 
+/** The click point plus the clicked line's box (the missing-target note sits under it). */
+function linkPoint(view: EditorView, pos: number, x: number, y: number): LinkPoint {
+  const c = view.coordsAtPos(pos)
+  return { x, y, top: c?.top ?? y - 8, bottom: c?.bottom ?? y + 8 }
+}
+
+/** The region on `pos`'s line that covers `pos` (link ends inclusive, like the hover hit-test). */
+function regionAt(view: EditorView, pos: number): { lineFrom: number; text: string; region: LineLinkRegion } | null {
+  const line = view.state.doc.lineAt(pos)
+  const region = scanLineRegions(line.text).find((r) => pos >= line.from + r.from && pos <= line.from + r.to)
+  return region ? { lineFrom: line.from, text: line.text, region } : null
+}
+
+export interface EditorLinksOptions {
+  /** A plain click on a link opens the link popover (Live). Raw leaves it off. */
+  popover?: boolean
+}
+
 /**
- * The shared CM link extension. Pass the host's `EditorLinkNav` (doc resolution bases + the
- * ambiguity-picker opener). Returns the decoration field, the interaction plugin, and the base
- * theme — RawEditor and LiveEditor add the exact same array.
+ * The shared CM link extension. Pass the host's `EditorLinkNav` (doc resolution bases, the
+ * ambiguity picker, the popover and the missing-target note). Returns the decoration field, the
+ * interaction plugin, the click handlers and the base theme.
  */
-export function editorLinks(nav: EditorLinkNav): Extension {
+export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}): Extension {
   const plugin = ViewPlugin.fromClass(
     class implements PluginValue {
       private meta = false
@@ -74,6 +107,7 @@ export function editorLinks(nav: EditorLinkNav): Extension {
       private lastX = 0
       private lastY = 0
       private active: ActiveLink[] = []
+      private clickSeq = 0
 
       constructor(private readonly view: EditorView) {
         window.addEventListener('keydown', this.onKey)
@@ -145,13 +179,13 @@ export function editorLinks(nav: EditorLinkNav): Extension {
         }
         const ctx = nav.getContext()
         void Promise.all(
-          regions.map(async (r) => ({ r, resolved: await resolveRegion(r, ctx) }))
+          regions.map(async (r) => ({ r, outcome: await resolveRegionOutcome(r, ctx) }))
         ).then((results) => {
           if (mySeq !== this.seq || !this.meta) return // superseded, or Cmd released mid-probe
           const active: ActiveLink[] = []
-          for (const { r, resolved } of results) {
-            if (!resolved) continue // unresolvable ⇒ never underlined (no dead links)
-            active.push({ from: line.from + r.from, to: line.from + r.to, resolved })
+          for (const { r, outcome } of results) {
+            if (!outcome) continue // not a link (a word that only looked like one) ⇒ never underlined
+            active.push({ from: line.from + r.from, to: line.from + r.to, region: r, outcome })
           }
           this.publish(mySeq, active)
         })
@@ -164,7 +198,7 @@ export function editorLinks(nav: EditorLinkNav): Extension {
         // candidates, so the list is not in document order and CM requires sorted decoration ranges.
         const deco = active.length
           ? Decoration.set(
-              active.map((a) => linkMark.range(a.from, a.to)),
+              active.map((a) => ('found' in a.outcome ? linkMark : missingLinkMark).range(a.from, a.to)),
               true
             )
           : Decoration.none
@@ -180,30 +214,70 @@ export function editorLinks(nav: EditorLinkNav): Extension {
       }
 
       // Cmd+mousedown activates a link and consumes the event (so the caret never moves); a plain
-      // mousedown is left entirely to CodeMirror (pure caret/selection). A Cmd+click over a
-      // resolved link (from the current hover) fires immediately; a "cold" Cmd+click over a
-      // link-SHAPED token with no prior hover resolves on the spot and then routes.
+      // mousedown is left entirely to CodeMirror (caret/selection). A Cmd+click over a link found
+      // by the current hover fires immediately; anything else link-shaped — a missing target from
+      // the hover, or a token never hovered — resolves fresh on the spot and opens or shows the note.
       handleMouseDown(e: MouseEvent): boolean {
         if (!e.metaKey) return false
         const pos = this.view.posAtCoords({ x: e.clientX, y: e.clientY })
         if (pos == null) return false
+        const at = linkPoint(this.view, pos, e.clientX, e.clientY)
         const hit = this.active.find((a) => pos >= a.from && pos <= a.to)
-        if (hit) {
+        if (hit && 'found' in hit.outcome) {
           e.preventDefault()
-          activateEditorLink(hit.resolved, e.clientX, e.clientY, nav.onAmbiguous)
+          activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous)
           return true
         }
-        const line = this.view.state.doc.lineAt(pos)
-        const region = scanLineRegions(line.text).find(
-          (r) => pos >= line.from + r.from && pos <= line.from + r.to
-        )
+        const region = hit?.region ?? regionAt(this.view, pos)?.region
         if (!region) return false // Cmd+click on non-link text ⇒ leave the caret to CodeMirror
         e.preventDefault()
-        const { clientX, clientY } = e
-        void resolveRegion(region, nav.getContext()).then((resolved) => {
-          if (resolved) activateEditorLink(resolved, clientX, clientY, nav.onAmbiguous)
-        })
+        void openEditorLinkRegion(region, nav, at)
         return true
+      }
+
+      // Plain click (after CodeMirror placed the caret): open the link popover for the link under
+      // the pointer. A markdown link, a wikilink and a URL always get it; a plain token only when it
+      // resolves or names a missing path (a prose word that merely looked like a file stays text).
+      // A double click (word selection) or a drag (a range) is editing, never a popover.
+      handleClick(e: MouseEvent): void {
+        if (!options.popover || e.metaKey || e.button !== 0 || e.detail > 1) return
+        if (!this.view.state.selection.main.empty) return
+        const pos = this.view.posAtCoords({ x: e.clientX, y: e.clientY })
+        if (pos == null) return
+        const found = regionAt(this.view, pos)
+        if (!found) return
+        const { lineFrom, text, region } = found
+        const at = linkPoint(this.view, pos, e.clientX, e.clientY)
+        const target = text.slice(region.targetFrom, region.targetTo)
+        const from = lineFrom + region.targetFrom
+        const to = lineFrom + region.targetTo
+        const view = this.view
+        const show = (): void =>
+          nav.onPopover({
+            at,
+            kind: region.kind,
+            target,
+            // Re-verified against the live doc: the buffer may have changed under the open popover.
+            apply: (next) => {
+              if (next === target || view.state.sliceDoc(from, to) !== target) return
+              view.dispatch({
+                changes: { from, to, insert: next },
+                annotations: isolateHistory.of('full'),
+                userEvent: 'input.replace'
+              })
+            },
+            focusEditor: () => view.focus()
+          })
+        const mySeq = ++this.clickSeq
+        if (region.kind !== 'plain' || ('candidate' in region && region.candidate.kind === 'url')) {
+          show()
+          return
+        }
+        const doc = view.state.doc
+        void resolveRegionOutcome(region, nav.getContext()).then((outcome) => {
+          // A later click, or an edit since this one, makes this popover stale.
+          if (outcome && mySeq === this.clickSeq && view.state.doc === doc) show()
+        })
       }
     }
   )
@@ -212,6 +286,10 @@ export function editorLinks(nav: EditorLinkNav): Extension {
     mousedown(e, view) {
       const value = view.plugin(plugin)
       return value ? value.handleMouseDown(e) : false
+    },
+    click(e, view) {
+      view.plugin(plugin)?.handleClick(e)
+      return false // the caret stays where the click put it
     }
   })
 

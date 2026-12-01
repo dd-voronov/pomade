@@ -1,8 +1,10 @@
-// Pomade T-184 — ProseMirror (Milkdown) Cmd+click link layer for the RENDERED editor.
+// Pomade T-184 — ProseMirror (Milkdown) link layer for the RENDERED editor.
 //
-// The rendered-mode counterpart of `cm-editor-links.ts`: same terminal-parity behavior (plain
-// click = caret/selection, Cmd+hover underlines existence-validated links only, Cmd+click routes
-// through the terminal matrix), same shared scanner/resolver via `editor-links.ts`. Wikilinks are
+// The rendered-mode counterpart of `cm-editor-links.ts`, with Live's behavior: a plain click places
+// the caret AND opens the link popover (read-only here — the target is shown and opened, not
+// edited); Cmd+hover underlines found links solid and missing local targets muted and dashed;
+// Cmd+click routes through the terminal matrix or shows the missing-target note. Same shared
+// scanner/resolver via `editor-links.ts`. Wikilinks are
 // already rendered as literal `[[…]]` text and visually styled `.pm-wikilink` (T-054); this plugin
 // adds the Cmd affordance + activation on top of the SAME text run rather than re-detecting them.
 //
@@ -10,8 +12,8 @@
 // its decorations — it never edits content, so the round-trip guard is untouched (this plugin, like
 // the wikilink-decoration plugin beside it, is used ONLY by the live editor, never the headless
 // guard). A markdown `[text](href)` link arrives here as a `link` MARK on its text: each run of
-// link-marked text is one region whose target is the mark's `href` (resolved by
-// `resolveMarkdownHref` — doc-folder-relative, existence-checked, URLs to the browser), and a plain
+// link-marked text is one region whose target is the mark's `href` (resolved like every other
+// region, `resolveRegionOutcome`), and a plain
 // candidate overlapping a link-marked run is skipped, so the link's TEXT is never guessed at
 // (`[guide docs](x.md)` opens x.md, never a `guide` stem).
 
@@ -21,17 +23,20 @@ import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
 import {
   activateEditorLink,
-  resolveRegion,
+  openEditorLinkRegion,
+  resolveRegionOutcome,
   scanLineRegions,
   type EditorLinkNav,
   type LineLinkRegion,
-  type ResolvedLink
+  type LinkPoint,
+  type RegionOutcome
 } from './editor-links'
 
 interface ActiveLink {
   from: number
   to: number
-  resolved: ResolvedLink
+  region: LineLinkRegion
+  outcome: NonNullable<RegionOutcome>
 }
 interface LinkPluginState {
   deco: DecorationSet
@@ -101,13 +106,28 @@ function blockRegions(built: BuiltBlock): LineLinkRegion[] {
     }
     let j = i + 1
     while (j < built.href.length && built.href[j] === h) j++
-    if (h) regions.push({ from: i, to: j, href: h })
+    if (h) regions.push({ from: i, to: j, kind: 'markdown', targetFrom: i, targetTo: j, href: h })
     i = j
   }
   for (const r of scanLineRegions(built.text)) {
     if (!overlapsLinkMark(built, r.from, r.to)) regions.push(r)
   }
   return regions
+}
+
+/** The region of `built` under doc position `pos` (link ends inclusive, like the CM layer). */
+function regionAtPos(built: BuiltBlock, pos: number): LineLinkRegion | undefined {
+  return blockRegions(built).find((r) => pos >= built.map[r.from] && pos <= built.map[r.to - 1] + 1)
+}
+
+/** The click point plus the clicked line's box (the missing-target note sits under it). */
+function linkPoint(view: EditorView, pos: number, x: number, y: number): LinkPoint {
+  try {
+    const c = view.coordsAtPos(pos)
+    return { x, y, top: c.top, bottom: c.bottom }
+  } catch {
+    return { x, y, top: y - 8, bottom: y + 8 }
+  }
 }
 
 export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginState> {
@@ -151,17 +171,18 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     }
     const ctx = nav.getContext()
     void Promise.all(
-      regions.map(async (r) => ({ r, resolved: await resolveRegion(r, ctx) }))
+      regions.map(async (r) => ({ r, outcome: await resolveRegionOutcome(r, ctx) }))
     ).then((results) => {
       if (mySeq !== seq || !meta) return // superseded, or Cmd released mid-probe
       const active: ActiveLink[] = []
       const decos: Decoration[] = []
-      for (const { r, resolved } of results) {
-        if (!resolved) continue // unresolvable ⇒ never underlined (no dead links)
+      for (const { r, outcome } of results) {
+        if (!outcome) continue // not a link (a word that only looked like one) ⇒ never underlined
         const from = built.map[r.from]
         const to = built.map[r.to - 1] + 1
-        active.push({ from, to, resolved })
-        decos.push(Decoration.inline(from, to, { class: 'pm-editor-link' }))
+        active.push({ from, to, region: r, outcome })
+        const cls = 'found' in outcome ? 'pm-editor-link' : 'pm-editor-link pm-editor-link-missing'
+        decos.push(Decoration.inline(from, to, { class: cls }))
       }
       if (mySeq !== seq) return
       view.dispatch(
@@ -170,29 +191,56 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     })
   }
 
+  // Cmd+mousedown: a link found by the current hover opens at once; anything else link-shaped
+  // resolves fresh and opens or shows the missing-target note. A plain mousedown is ProseMirror's.
   const handleMouseDown = (view: EditorView, e: MouseEvent): boolean => {
-    if (!e.metaKey) return false // plain click ⇒ pure caret/selection
+    if (!e.metaKey) return false
     const info = view.posAtCoords({ left: e.clientX, top: e.clientY })
     if (!info) return false
+    const at = linkPoint(view, info.pos, e.clientX, e.clientY)
     const st = key.getState(view.state)
     const hit = st?.active.find((a) => info.pos >= a.from && info.pos <= a.to)
-    if (hit) {
+    if (hit && 'found' in hit.outcome) {
       e.preventDefault()
-      activateEditorLink(hit.resolved, e.clientX, e.clientY, nav.onAmbiguous)
+      activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous)
       return true
     }
-    const built = textblockAt(view, info.pos)
-    if (!built) return false
-    const region = blockRegions(built).find(
-      (r) => info.pos >= built.map[r.from] && info.pos <= built.map[r.to - 1] + 1
-    )
+    const built = hit ? null : textblockAt(view, info.pos)
+    const region = hit?.region ?? (built ? regionAtPos(built, info.pos) : undefined)
     if (!region) return false
     e.preventDefault()
-    const { clientX, clientY } = e
-    void resolveRegion(region, nav.getContext()).then((resolved) => {
-      if (resolved) activateEditorLink(resolved, clientX, clientY, nav.onAmbiguous)
-    })
+    void openEditorLinkRegion(region, nav, at)
     return true
+  }
+
+  // Plain click (the DOM `click`, after the browser placed the caret — ProseMirror's own
+  // `handleClick` runs on mouseup, before its state has read the new selection): the link popover,
+  // read-only, for the link under the pointer — same rule as Live: a markdown link, wikilink or URL
+  // always; a plain token only when it resolves or names a missing path. Double clicks and range
+  // selections are editing.
+  let clickSeq = 0
+  const handleClick = (view: EditorView, e: MouseEvent): void => {
+    if (e.metaKey || e.button !== 0 || e.detail > 1) return
+    if (!(window.getSelection()?.isCollapsed ?? true)) return
+    const info = view.posAtCoords({ left: e.clientX, top: e.clientY })
+    if (!info) return
+    const built = textblockAt(view, info.pos)
+    if (!built) return
+    const region = regionAtPos(built, info.pos)
+    if (!region) return
+    const at = linkPoint(view, info.pos, e.clientX, e.clientY)
+    const target = 'href' in region ? region.href : built.text.slice(region.targetFrom, region.targetTo)
+    const show = (): void =>
+      nav.onPopover({ at, kind: region.kind, target, focusEditor: () => view.focus() })
+    const mySeq = ++clickSeq
+    if (region.kind !== 'plain' || ('candidate' in region && region.candidate.kind === 'url')) {
+      show()
+      return
+    }
+    const doc = view.state.doc
+    void resolveRegionOutcome(region, nav.getContext()).then((outcome) => {
+      if (outcome && mySeq === clickSeq && view.state.doc === doc) show()
+    })
   }
 
   return new Plugin<LinkPluginState>({
@@ -228,6 +276,10 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
         },
         mousedown(view, event) {
           return handleMouseDown(view, event)
+        },
+        click(view, event) {
+          handleClick(view, event)
+          return false // the caret stays where the click put it
         }
       }
     },

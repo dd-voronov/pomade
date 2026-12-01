@@ -748,52 +748,6 @@ const liveFormatKeymap = keymap.of([
   { key: 'Mod-i', run: toggleInline('em'), preventDefault: true }
 ])
 
-// ─── Link click → URL popover (E-024: the URL is NEVER inline-revealed) ─────────
-// Clicking anywhere in a link's visible text reports the link to the pane, which shows a
-// popover (read + edit + open). The URL range is snapshotted at click time; the editor
-// (LiveEditor) re-verifies it against the live doc before writing an edit back.
-
-export interface LiveLinkHit {
-  /** The URL as currently written in the source. */
-  url: string
-  /** Doc range of the URL text (empty range = `[text]()` — insert at `from`). */
-  urlFrom: number
-  urlTo: number
-  /** Viewport coordinates of the click, for anchoring the popover. */
-  x: number
-  y: number
-}
-
-export function linkClickHandler(onLinkClick: (hit: LiveLinkHit) => void): Extension {
-  return EditorView.domEventHandlers({
-    click: (event, view) => {
-      // A Cmd+click is navigation, owned by the T-184 link layer (it opens the href on mousedown);
-      // the popover is the PLAIN-click affordance only, so the two never both fire.
-      if (event.metaKey) return false
-      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
-      if (pos == null) return false
-      let cur: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 0)
-      while (cur && cur.name !== 'Link') cur = cur.parent
-      if (!cur) return false
-      const url = cur.getChild('URL')
-      const marks = cur.getChildren('LinkMark')
-      if (marks.length < 2) return false
-      // `[text]()` has no URL node — offer insertion right after the `(` mark.
-      const urlFrom = url ? url.from : marks.length >= 3 ? marks[2].to : -1
-      if (urlFrom < 0) return false
-      const urlTo = url ? url.to : urlFrom
-      onLinkClick({
-        url: url ? view.state.doc.sliceString(url.from, url.to) : '',
-        urlFrom,
-        urlTo,
-        x: event.clientX,
-        y: event.clientY
-      })
-      return false // the caret still lands in the text — editing stays letter-by-letter
-    }
-  })
-}
-
 /** The complete live-preview decoration layer (language NOT included — see
  *  liveMarkdownLanguage). */
 export function livePreview(): Extension {

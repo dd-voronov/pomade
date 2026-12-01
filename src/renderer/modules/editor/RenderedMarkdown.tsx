@@ -54,6 +54,7 @@ import { editorLinksProsePlugin } from './pm-editor-links'
 import { focusSelectionSyncPlugin } from './pm-focus-sync'
 import { linkLiteralFix } from './md-link-literal'
 import { type EditorLinkNav } from './editor-links'
+import { useStableLinkNav } from './useEditorLinkNav'
 import styles from './EditorPane.module.css'
 
 interface RenderedMarkdownProps {
@@ -251,14 +252,7 @@ function MilkdownInner({
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const initialAppliedRef = useRef(false)
-  // T-184 — a STABLE nav object read via ref (the Milkdown editor is built once).
-  const linkNavRef = useRef(linkNav)
-  linkNavRef.current = linkNav
-  const stableLinkNav = useRef<EditorLinkNav>({
-    getContext: () =>
-      linkNavRef.current?.getContext() ?? { cwdAbs: '', projectRootAbs: '', wsRootAbs: '' },
-    onAmbiguous: (p) => linkNavRef.current?.onAmbiguous(p)
-  }).current
+  const stableLinkNav = useStableLinkNav(linkNav)
   // Capture the initial value once so React re-renders never reset the editor.
   const initialRef = useRef(initial)
   // An edit the listener's 200 ms debounce has not reported yet (same condition the listener

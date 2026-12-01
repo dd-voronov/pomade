@@ -203,15 +203,6 @@
   align-items: center;
 }
 
-/* LiveEditor's link-URL popover scrim. The doc-actions ⋯ dropdown moved to the shared
-   ContextMenu primitive (T-158); the color-picker popover moved to the shared Popover
-   primitive (T-169) and owns its own scrim. */
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-editor-scrim);
-}
-
 /* ── Body ── */
 .main {
   display: flex;
@@ -243,8 +234,10 @@
   height: 100%;
 }
 
-/* E-024 slice 3 — the link URL popover (the URL is NEVER inline-revealed; it reads,
-   edits and opens from here). Anchored at the click, viewport-clamped (T-088 hook). */
+/* The link popover (EditorLinkPopover): a plain click on a link in Live or Rendered shows its
+   target here (editable in Live — a markdown URL is never inline-revealed) with Open. Anchored
+   under the click, viewport-clamped (T-088 hook); no scrim, so the click and caret stay the
+   editor's. */
 .linkPopover {
   position: fixed;
   z-index: var(--z-editor-link-popover);
@@ -271,6 +264,9 @@
 .linkPopoverInput:focus {
   outline: none;
   border-color: var(--accent);
+}
+.linkPopoverInput:read-only {
+  color: var(--text-muted);
 }
 .linkPopoverBtn {
   font-size: var(--fs-xs);
@@ -543,6 +539,11 @@
 .milkdownHost :global(.ProseMirror .pm-editor-link) {
   text-decoration: underline;
   cursor: pointer;
+}
+/* A local link whose target is missing: still a path under Cmd, but muted and dashed. */
+.milkdownHost :global(.ProseMirror .pm-editor-link-missing) {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--text-muted);
 }
 .milkdownHost :global(.ProseMirror code) {
   font-family: var(--font-mono);

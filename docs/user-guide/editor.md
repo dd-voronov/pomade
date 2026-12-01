@@ -117,16 +117,25 @@ A `.csv` file opens as Raw. Click **Raw** to switch to **Table**.
 
 ## Links
 
-Hold **Cmd** and links under the pointer get an underline; **Cmd+click** opens one. Only links that lead
-somewhere are underlined. A plain click just moves the caret.
+Every kind of link works the same way: markdown links `[text](path)`, `[[wikilinks]]`, web addresses and file
+paths written as plain text or in backticks.
 
-- File paths (`src/app.ts`, `./notes.md`, `~/Documents/x.md`, with an optional `:20` line), `[[wikilinks]]`
-  and markdown links `[text](path)` open the file in a tab. A markdown link's path is read relative to the
-  document's folder.
-- `http` and `https` links open in your browser.
+- Hold **Cmd** and the links under the pointer get an underline; **Cmd+click** opens one, in Raw, Live and
+  Rendered.
+- In **Live** and **Rendered**, a plain click on a link puts the caret there and shows a small box with the
+  link's target and **Open**. In Live you can edit the target and press **Enter**; in Rendered it is read-only.
+  Keep typing, click elsewhere or press **Esc** and the box goes away. Raw is the source view: there a plain
+  click only moves the caret.
+- A relative path is looked up from the document's folder, then the project folder, then the workspace
+  folder, then by its end anywhere in the workspace — the same for a markdown link and a plain path.
+- File paths (`src/app.ts`, `./notes.md`, `~/Documents/x.md`, with an optional `:20` line) open the file in a
+  tab. A folder is shown in **Files**, never as a tab. A path with `*` (`docs/*/notes.md`) shows the folder
+  before the first `*` (`docs/`).
+- If the file isn't there, a short note says so where you clicked — "No file at notes/plan.md" (or "No
+  folder at …") — and goes away with your next click or key. Under **Cmd** such a link has a muted dashed
+  underline.
+- `http` and `https` links open in your browser; `mailto:` and other kinds of address do nothing.
 - If a `[[wikilink]]` name matches several files, a menu lists them ("3 files named “notes”"); pick one.
-- In **Live**, a plain click on a link's text opens a **Link URL** box where you can edit the address and press
-  **Enter**, or press **Open**. **Esc** closes it.
 - A file outside the current project opens with an orange triangle on its tab and header; a file outside your
   workspace with a red one. Hover it for the reason. Folders added to the project scope (**Add to project
   scope**, see the file tree) count as part of the project: no triangle for their files.
@@ -267,7 +276,7 @@ In Raw, Cmd+B is not an editor command: it collapses the Projects panel, as ever
   Click the button to switch.
 - *No squiggles in a freshly opened file.* They appear once you edit.
 - *A swatch or picker is missing.* They exist only in Raw.
-- *Cmd+click does nothing.* The pointer must be over a link that leads to an existing file or a URL; a missing
-  file is never underlined.
+- *Cmd+click does nothing.* The pointer must be over a link. A word that only looks like a file name (no folder
+  in it) is a link only when such a file exists.
 - *Find in Rendered misses a word.* Rendered finds within formatting runs only; a match across bold and plain
   text is missed. Use Raw or Live.

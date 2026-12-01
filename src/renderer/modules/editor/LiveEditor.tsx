@@ -6,7 +6,7 @@
 // rendered view) and reports edits upward as plain text.
 
 import { minimalChange } from '@shared/text-change'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
@@ -18,21 +18,14 @@ import {
   SearchQuery
 } from '@codemirror/search'
 
-import {
-  livePreview,
-  liveMarkdownLanguage,
-  linkClickHandler,
-  openImageTarget,
-  type LiveLinkHit
-} from './cm-live'
+import { livePreview, liveMarkdownLanguage, openImageTarget } from './cm-live'
 import { buildLiveTheme } from './cm-live-theme'
 import { wikilinkHighlighter } from './cm-theme'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
-import { useClampedPosition } from '../../hooks/use-clamped-position'
+import { useStableLinkNav } from './useEditorLinkNav'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
-import { Tooltip } from '../../components/Tooltip'
 import { checkboxCompletion } from './cm-checkbox'
 import { emDashReplace } from './cm-emdash'
 import { nudgeSpellcheck, proseSpellcheckAttrs } from './cm-spellcheck'
@@ -64,10 +57,11 @@ interface LiveEditorProps {
   onChange: (next: string) => void
   onSave: () => void
   onController?: (controller: EditorController | null) => void
-  /** E-024 — an image chip was clicked, or a link popover's Open pressed; `target` is the
-   *  markdown URL as written (http(s) or a doc-relative/absolute path). */
+  /** E-024 — an image chip was clicked; `target` is the image's markdown URL as written (http(s)
+   *  or a doc-relative/absolute path). */
   onOpenTarget?: (target: string) => void
-  /** T-184 — Cmd+click link navigation (doc resolution bases + the ambiguity-picker opener). */
+  /** T-184 — link navigation: doc resolution bases, the ambiguity picker, the link popover a plain
+   *  click opens, and the missing-target note. */
   linkNav?: EditorLinkNav
   /** T-185 — the position to open at (saved viewport / caret bridge / a `:line` pre-translated to a
    *  caret anchor), read ONCE at mount (or first show); null = top. See initial-view.ts. */
@@ -96,9 +90,6 @@ export function LiveEditor({
   visibleRef.current = visible
   // T-185 — apply the initial position exactly once per instance (mount-when-visible, else first show).
   const initialAppliedRef = useRef(false)
-  // E-024 slice 3 — the link whose URL popover is open (null = closed). The URL is edited
-  // HERE, never inline in the buffer (P-024 §4: the URL half is atomic).
-  const [linkPop, setLinkPop] = useState<LiveLinkHit | null>(null)
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const onControllerRef = useRef(onController)
@@ -112,14 +103,7 @@ export function LiveEditor({
   const emDashEnabledRef = useRef(emDashEnabled)
   emDashEnabledRef.current = emDashEnabled
 
-  // T-184 — a STABLE nav object (see RawEditor) so a fresh `linkNav` prop never rebuilds the editor.
-  const linkNavRef = useRef(linkNav)
-  linkNavRef.current = linkNav
-  const stableLinkNav = useRef<EditorLinkNav>({
-    getContext: () =>
-      linkNavRef.current?.getContext() ?? { cwdAbs: '', projectRootAbs: '', wsRootAbs: '' },
-    onAmbiguous: (p) => linkNavRef.current?.onAmbiguous(p)
-  }).current
+  const stableLinkNav = useStableLinkNav(linkNav)
 
   useEffect(() => {
     const host = hostRef.current
@@ -149,15 +133,13 @@ export function LiveEditor({
       // The decoration layer FIRST (its Backspace/Delete keymap is Prec.highest anyway).
       livePreview(),
       openImageTarget.of((target) => onOpenTargetRef.current?.(target)),
-      // Clicking a link's text opens the URL popover (setLinkPop is a stable setter).
-      linkClickHandler(setLinkPop),
       // `[[wikilink]]` runs read as links (visual-only MatchDecorator — T-054 parity with
       // both other views).
       wikilinkHighlighter,
-      // T-184 — Cmd+click link detection (shared with the Raw editor). Its mousedown handler acts
-      // ONLY on Cmd (returns false otherwise), so plain-click link-text → the E-024 URL popover
-      // (linkClickHandler above) is untouched.
-      editorLinks(stableLinkNav),
+      // T-184 — link detection (shared with the Raw editor): Cmd+hover / Cmd+click, and here also
+      // the link popover on a plain click. A markdown link's URL is edited in that popover, never
+      // inline in the buffer (P-024 §4: the URL half is atomic).
+      editorLinks(stableLinkNav, { popover: true }),
       saveKeymap,
       // The markdown language ships its own keymap (Enter = continue list/quote by copying
       // the CURRENT marker — style-matched by construction; Backspace = delete markup).
@@ -323,7 +305,6 @@ export function LiveEditor({
 
     return () => {
       onControllerRef.current?.(null)
-      setLinkPop(null)
       disposeSpellcheck()
       view.destroy()
       viewRef.current = null
@@ -359,49 +340,7 @@ export function LiveEditor({
     if (p.scrollPos != null) scrollLiveOuter(view, p.scrollPos, p.place)
   }, [visible])
 
-  // ── Link URL popover (E-024: URL edits live HERE, never inline in the buffer) ──
-  const closeLinkPop = (): void => {
-    setLinkPop(null)
-    viewRef.current?.focus()
-  }
-  const applyLinkUrl = (next: string): { applied: boolean } => {
-    const view = viewRef.current
-    const hit = linkPop
-    if (!view || !hit) return { applied: false }
-    // Re-verify the snapshot against the live doc — the buffer may have changed under the
-    // open popover (same discipline as the color swatch writeback, T-068).
-    const still = view.state.doc.sliceString(hit.urlFrom, hit.urlTo) === hit.url
-    if (still && next !== hit.url) {
-      view.dispatch({
-        changes: { from: hit.urlFrom, to: hit.urlTo, insert: next },
-        annotations: isolateHistory.of('full'),
-        userEvent: 'input.replace'
-      })
-      return { applied: true }
-    }
-    return { applied: still }
-  }
-
-  return (
-    <>
-      <div ref={hostRef} className={styles.liveHost} data-testid="live-editor" />
-      {linkPop && (
-        <LinkPopover
-          hit={linkPop}
-          onApply={(url) => {
-            applyLinkUrl(url)
-            closeLinkPop()
-          }}
-          onOpen={(url) => {
-            applyLinkUrl(url)
-            setLinkPop(null)
-            onOpenTargetRef.current?.(url)
-          }}
-          onCancel={closeLinkPop}
-        />
-      )}
-    </>
-  )
+  return <div ref={hostRef} className={styles.liveHost} data-testid="live-editor" />
 }
 
 // T-185 — scroll the OUTER container (`.mdScroll`/`.liveScroll`) so the block at `pos` sits at its
@@ -437,71 +376,4 @@ function scrollLiveOuter(view: EditorView, pos: number, place: 'start' | 'center
   }
   apply()
   requestAnimationFrame(apply)
-}
-
-// ─── The link URL popover ─────────────────────────────────────────────────────────
-// Anchored at the click, viewport-clamped (T-088 hook). Enter/Apply writes the URL back
-// as ONE isolated history step; Open also launches the target (http(s) → default browser,
-// local paths → their own tab, routed by EditorPane); Esc / scrim click cancels.
-
-function LinkPopover({
-  hit,
-  onApply,
-  onOpen,
-  onCancel
-}: {
-  hit: LiveLinkHit
-  onApply: (url: string) => void
-  onOpen: (url: string) => void
-  onCancel: () => void
-}): React.JSX.Element {
-  const [url, setUrl] = useState(hit.url)
-  const { ref, left, top } = useClampedPosition<HTMLDivElement>(hit.x, hit.y + 12)
-
-  return (
-    <>
-      <div className={styles.scrim} onClick={onCancel} />
-      <div
-        ref={ref}
-        className={styles.linkPopover}
-        style={{ left, top }}
-        role="dialog"
-        aria-label="Link URL"
-        data-testid="link-popover"
-      >
-        <input
-          className={styles.linkPopoverInput}
-          data-testid="link-popover-url"
-          value={url}
-          autoFocus
-          spellCheck={false}
-          placeholder="https://…"
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => {
-            // preventDefault: applying refocuses the editor synchronously, and without it
-            // the tail of this very keystroke (keypress) lands in CodeMirror — an Enter
-            // would type a newline INTO the link text.
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              onApply(url)
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              onCancel()
-            }
-          }}
-        />
-        <Tooltip lines={['Open link']}>
-          <button
-            type="button"
-            className={styles.linkPopoverBtn}
-            data-testid="link-popover-open"
-            onClick={() => onOpen(url)}
-          >
-            Open
-          </button>
-        </Tooltip>
-      </div>
-    </>
-  )
 }

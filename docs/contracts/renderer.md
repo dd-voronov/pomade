@@ -54,7 +54,9 @@ targets (drop = `moveTabToProject`).
   nodes when the caret moves: a per-line decoration keyed on the selection is a **line**
   decoration (wrapper attributes), never a mark decoration over the line's text.
 - The terminal link scanner (`modules/terminal/term-links.ts`) and resolver
-  (`term-link-open.ts`) are shared with the editor's link layer; the resolver never underlines a
-  path that does not exist on disk.
+  (`term-link-open.ts`) are shared with the editor's link layer, which resolves every editor link
+  kind through `resolveCandidate`. The terminal never underlines a path that does not exist on disk;
+  the editor underlines a missing local target muted and dashed (`.cm-editorLink-missing`,
+  `.pm-editor-link-missing`) and says "No file at <path>" on click (`editor-link-missing`).
 
 Tickets: T-083, T-088, T-097, T-104, T-119, T-158, T-169, T-184.

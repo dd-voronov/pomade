@@ -10,7 +10,7 @@ kind: reference
 **Module:** `editor` · **UI:** `DocTab.mode === 'rendered'`, the mode button reading `Rendered` (markdown
 only) · **Code:** `src/renderer/modules/editor/RenderedMarkdown.tsx` (component, controller, task-item
 node view), `md-config.ts` (shared pipeline + plugins), `md-roundtrip.ts` (headless parse check),
-`pm-search.ts` (find), `pm-editor-links.ts` (Cmd+click links), `pm-focus-sync.ts` (caret after focus) ·
+`pm-search.ts` (find), `pm-editor-links.ts` (links: Cmd+click and the link popover), `pm-focus-sync.ts` (caret after focus) ·
 **e2e:** `editor.spec.ts`, `editor-render-default.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-checkboxes.spec.ts`, `editor-linebreak.spec.ts`, `editor-nested-lists.spec.ts`,
 `editor-list-spacing.spec.ts`, `editor-rendered-startup-typing.spec.ts`

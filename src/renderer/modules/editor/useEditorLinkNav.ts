@@ -1,6 +1,7 @@
 // Pomade — T-184 link navigation for the editor pane: the doc's link-resolution bases (its own
-// directory → project root → workspace root, the same LinkContext the terminal uses), the Cmd+click
-// ambiguity picker's state, and the deterministic `__pomadeEditorLinkResolve` e2e probe. Handed to
+// directory → project root → workspace root, the same LinkContext the terminal uses), the state of
+// the three link surfaces the pane renders (the ambiguity picker, the link popover, the
+// missing-target note), and the deterministic `__pomadeEditorLinkResolve` e2e probe. Handed to
 // whichever editor engine is mounted; refs keep the bases live under a long-lived pane.
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
@@ -9,9 +10,29 @@ import {
   scanLineRegions,
   resolveRegion,
   type EditorLinkNav,
+  type EditorLinkNoteState,
   type EditorLinkPickerState,
+  type EditorLinkPopoverState,
   type LinkContext
 } from './editor-links'
+
+const NO_CONTEXT: LinkContext = { cwdAbs: '', projectRootAbs: '', wsRootAbs: '' }
+
+/**
+ * A STABLE nav object for an editor engine built once per path: a fresh `linkNav` prop must not
+ * rebuild the editor, so every call delegates to the latest prop through a ref (getContext reads
+ * the doc's live resolution bases at hover/click time). Raw, Live and Rendered all use it.
+ */
+export function useStableLinkNav(linkNav: EditorLinkNav | undefined): EditorLinkNav {
+  const linkNavRef = useRef(linkNav)
+  linkNavRef.current = linkNav
+  return useRef<EditorLinkNav>({
+    getContext: () => linkNavRef.current?.getContext() ?? NO_CONTEXT,
+    onAmbiguous: (p) => linkNavRef.current?.onAmbiguous(p),
+    onPopover: (p) => linkNavRef.current?.onPopover(p),
+    onMissing: (n) => linkNavRef.current?.onMissing(n)
+  }).current
+}
 
 export function useEditorLinkNav(
   pathRef: MutableRefObject<string>,
@@ -22,10 +43,17 @@ export function useEditorLinkNav(
   linkNav: EditorLinkNav
   linkPicker: EditorLinkPickerState | null
   setLinkPicker: (s: EditorLinkPickerState | null) => void
+  linkPopover: EditorLinkPopoverState | null
+  setLinkPopover: (s: EditorLinkPopoverState | null) => void
+  linkNote: EditorLinkNoteState | null
+  setLinkNote: (s: EditorLinkNoteState | null) => void
 } {
-  // The Cmd+click link ambiguity picker (a wikilink basename / bare name with several matches).
-  // The CM extension / PM plugin ask for it via the nav callback.
+  // The link ambiguity picker (a wikilink basename / bare name with several matches), the link
+  // popover (a plain click in Live / Rendered) and the missing-target note. The CM extension / PM
+  // plugin ask for them via the nav callbacks; one surface at a time.
   const [linkPicker, setLinkPicker] = useState<EditorLinkPickerState | null>(null)
+  const [linkPopover, setLinkPopover] = useState<EditorLinkPopoverState | null>(null)
+  const [linkNote, setLinkNote] = useState<EditorLinkNoteState | null>(null)
 
   const wsRootRef = useRef(wsRoot)
   wsRootRef.current = wsRoot
@@ -50,7 +78,19 @@ export function useEditorLinkNav(
       }
       return { cwdAbs, projectRootAbs, wsRootAbs }
     },
-    onAmbiguous: (picker) => setLinkPicker(picker)
+    onAmbiguous: (picker) => {
+      setLinkPopover(null)
+      setLinkNote(null)
+      setLinkPicker(picker)
+    },
+    onPopover: (popover) => {
+      setLinkNote(null)
+      setLinkPopover(popover)
+    },
+    onMissing: (note) => {
+      setLinkPopover(null)
+      setLinkNote(note)
+    }
   }).current
 
   // T-184 e2e hook (precedent: `__pomadeTermLinkResolve`): does a line of text hold a link that
@@ -74,5 +114,5 @@ export function useEditorLinkNav(
     }
   }, [tabId, linkNav])
 
-  return { linkNav, linkPicker, setLinkPicker }
+  return { linkNav, linkPicker, setLinkPicker, linkPopover, setLinkPopover, linkNote, setLinkNote }
 }
