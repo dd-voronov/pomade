@@ -111,7 +111,7 @@ step that is `done` — in a `pull` run and in a `commit-push` run — and count
 
 Without `--json`, one block per repo: `Knowledge · Commit & push · done`, then a line per step.
 
-**Exit codes:** `0` every repo done or skipped · `1` a repo failed · `2` the command line was wrong (nothing ran).
+**Exit codes:** `0` every repo done or skipped · `1` a repo failed · `2` the command line was wrong (nothing ran). The codes (`GIT_RUN_EXIT_OK`, `GIT_RUN_EXIT_FAILED`, `GIT_RUN_EXIT_USAGE`) and the job-name limit (`JOB_NAME_MAX_LENGTH`) are defined in `pomade-kit/protocol`, shared with Runner; `git-core/command.ts` and `src/shared/git-runs.ts` import them.
 
 ## In Pomade
 

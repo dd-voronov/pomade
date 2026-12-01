@@ -34,7 +34,7 @@ The window and the platform under every surface: how the app is laid out and qui
 persists, how it scales to a large workspace, and everything that lets apps live inside Pomade.
 
 - [app-shell](core/app-shell.md) — layout columns, the application menu, quit protection, theme tokens.
-- [workspaces-and-persistence](core/workspaces-and-persistence.md) — the workspace folder, every state file, write discipline, startup, switching workspaces.
+- [workspaces-and-persistence](core/workspaces-and-persistence.md) — the workspace folder, every state file, write discipline, the one-Pomade-per-workspace lock, startup, switching workspaces.
 - [settings](core/settings.md) — the Settings modal, every setting and where it is stored.
 - [notices](core/notices.md) — notices, the Notices panel, muting, the closed-Pomade queue, marks and badges.
 - [performance-log](core/performance-log.md) — the minute-by-minute log of typing delay, CPU and memory under `Apps/Pomade/perf/`, runs, pruning, why the folder is skipped by watchers and history, View ▸ Capture Performance Profile, the analysis script.

@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/getting-started.md
 audience: users
-holds: first run and choosing a workspace, what Pomade stores in the workspace, the performance log and View ▸ Capture Performance Profile, the window layout (Projects panel, icon strip, tab strip, panes), how projects, tabs and panels fit together, quitting and what is restored, window shortcuts
+holds: first run and choosing a workspace, when a workspace is already open in another Pomade, what Pomade stores in the workspace, the performance log and View ▸ Capture Performance Profile, the window layout (Projects panel, icon strip, tab strip, panes), how projects, tabs and panels fit together, quitting and what is restored, window shortcuts
 kind: reference
 ---
 
@@ -37,11 +37,30 @@ Two things share the word, and they are not the same:
   of the Projects panel. It is always first, it can't be removed, and it owns everything that belongs
   to no other project: files outside your projects, and tabs or notices that name no project.
 
+### When the workspace is already open in another Pomade
+
+A workspace is open in one Pomade at a time. If you open one that another Pomade already has open — at
+launch, with **Choose workspace folder**, or with **Change Workspace…** — Pomade stops before touching it and
+shows: **This workspace is open in another Pomade (installed build, since 14:02).** Under it, the folder. The
+text says `dev build` when the other one is a development build, and shows the date before the time
+(`30 Nov, 14:02`) when it opened on another day. Three buttons:
+
+- **Choose another workspace…** (the default) — a folder dialog, "Choose another workspace folder". A workspace
+  that is free opens. If you cancel, a launch ends on the first-run picker and a switch leaves your current
+  workspace open.
+- **Quit** — closes this Pomade, without asking to confirm.
+- **Open anyway** — asks again: **Open this workspace anyway?** "The other Pomade keeps it open too. Tabs and
+  agent sessions of the two may overwrite each other. This Pomade takes the workspace over." **Cancel** (the
+  default) goes back to the first alert; **Open anyway** opens it here. The other Pomade is not told.
+
+If the other Pomade has quit or crashed, there is no alert: Pomade opens the workspace.
+
 ### Switching to another workspace
 
 Choose **File ▸ Change Workspace…** (or **Settings ▸ General ▸ Change workspace…**), pick a folder, done.
 Switching **closes every terminal and agent session** — they belong to the workspace — and reopens the new
-workspace's own projects and tabs. Open documents come back; running processes do not. Switching back
+workspace's own projects and tabs. Open documents come back; running processes do not. If the new
+workspace is open in another Pomade, you are asked first ([above](#when-the-workspace-is-already-open-in-another-pomade)). Switching back
 restores that workspace's projects and tabs. If you would like a prompt each time Pomade opens,
 turn on **Settings ▸ General ▸ Confirm workspace on startup**: Pomade then asks "Continue in this
 workspace?" with **Continue** and **Change workspace…**.

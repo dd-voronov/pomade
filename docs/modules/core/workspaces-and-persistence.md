@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/workspaces-and-persistence.md
 audience: engineers, product
-holds: the workspace folder, where every kind of state persists (workspace, project, app settings, local history, user data), write discipline and the quit handshake, startup, and switching workspaces; how it is built
+holds: the workspace folder, where every kind of state persists (workspace, project, app settings, local history, user data), write discipline and the quit handshake, the one-Pomade-per-workspace lock, startup, and switching workspaces; how it is built
 kind: reference
 ---
 
@@ -9,10 +9,10 @@ kind: reference
 
 **Module:** `core` · **UI:** first-run picker (`pick-workspace`), Settings ▸ General ▸ `Change
 workspace…`, File ▸ `Change Workspace…`, optional startup prompt · **Code:**
-`src/main/config-store.ts`, `src/main/atomic-write.ts`, `src/main/index.ts` (quit handshake, hooks),
+`src/main/config-store.ts`, `src/main/workspace-lock.ts`, `src/main/workspace-lock-core.ts`, `src/main/atomic-write.ts`, `src/main/index.ts` (quit handshake, hooks),
 `src/renderer/stores/workspace-store.ts`, `project-state-persistence.ts`, `workspace-ui-store.ts`,
 `src/renderer/layout/WorkspacePicker.tsx` · **e2e:** `workspace-switch.spec.ts`, `settings.spec.ts`,
-`persistence-unification.spec.ts`, `smoke.spec.ts`
+`persistence-unification.spec.ts`, `workspace-lock.spec.ts`, `smoke.spec.ts`
 
 ## What it does
 
@@ -108,15 +108,38 @@ timeout); then `will-quit` writes the scrollback snapshots, stops the host socke
 write queue while killing PTYs and stopping backends. A mutation made a moment before Cmd+Q is never
 lost.
 
+## One Pomade per workspace — the workspace lock
+
+A workspace is open in one Pomade at a time. Opening it writes `.pomade/state/instance.lock` (gitignored
+with `state/`): the holder's pid, build (`stable` or `dev`), the time it opened the workspace, its process start
+time and a unique token. The decisions are pure (`workspace-lock-core.ts`: `lockVerdict` returns `free`, `ours`,
+`stale` or `held`); `workspace-lock.ts` reads the file, probes the holder with `ps` and asks the user.
+
+- **Claim before opening.** Every root is claimed before anything of it is read or written: at start, in the
+  folder pickers and on a switch (`config-store.ts`). No lock, a lock of this process, or a **stale** lock
+  (holder gone, its pid reused by a process started at another time, or started before the last boot) opens the
+  workspace silently; a stale lock is replaced. A workspace Pomade cannot write the lock into opens unlocked.
+- **Held by another live Pomade** → a native alert names the holder's build and since when, with the folder
+  as detail, and offers `Choose another workspace…`, `Quit` and `Open anyway`. `Open anyway` asks again
+  ("Open this workspace anyway?": `Open anyway` · `Cancel`) and then takes the lock over; the other Pomade is not
+  told and keeps running. Exact texts and each choice's outcome: [contracts/ipc-workspace-and-files](../../contracts/ipc-workspace-and-files.md) "The workspace lock".
+- **Release.** On quit after the last state write (`will-quit`), and on a switch for the old root. A lock is
+  removed only while it still names this Pomade's token, so a Pomade that was taken over never removes the new
+  holder's lock. `Quit` in the alert exits without the quit confirmation, since nothing is open yet.
+
+Tickets: T-134.
+
 ## Startup
 
 1. **Root resolution:** the `POMADE_WORKSPACE` env var wins (testing hook); otherwise the
    persisted `app.json` root (`workspaceRoot`).
-2. **No root known** → the full-screen picker ("Welcome to Pomade", button `Choose workspace folder`,
+2. **Root held by another Pomade** → the lock alert above, before the steps below; a chosen
+   alternative root continues as if it had been the remembered one, a cancelled choice falls to the picker.
+3. **No root known** → the full-screen picker ("Welcome to Pomade", button `Choose workspace folder`,
    `Opening…` while busy) opens the native directory dialog ("Choose your Pomade workspace folder",
    button `Open Workspace`, folders can be created) and remembers the choice. A failure shows an error
    toast "Could not open workspace: …".
-3. **Root known** → Pomade opens it silently, lands on the project that was active at last use
+4. **Root known** → Pomade opens it silently, lands on the project that was active at last use
    (`lastActiveProjectId`, written on every project switch; the Workspace project when that project no longer
    exists), and hydrates every project's tab state and mounts up front (`App.tsx`), so all panes can stay mounted and
    each pane's scope mark knows its project's in-scope folders. With
@@ -133,7 +156,8 @@ Entry points: Settings ▸ General ▸ **Change workspace…** (`setting-change-
 item (`menu-change-workspace`), and the startup prompt. The flow:
 
 1. An unconstrained native folder dialog ("Change Pomade workspace folder", button `Switch
-   Workspace`) picks the new root; cancel or the same folder is a no-op.
+   Workspace`) picks the new root; cancel or the same folder is a no-op. A folder held by another
+   Pomade raises the lock alert first; cancelling there leaves the open workspace as it is.
 2. The renderer **flushes every per-project store's in-flight saves**.
 3. Main commits the switch: flushes pending writes, then runs the teardown hooks — **all PTYs are
    killed** (the one sanctioned exception to "PTYs live for the app's life", besides deleting a
@@ -157,4 +181,4 @@ Because writes are keyed by absolute path and flushed before the root changes, e
 - Deleting a project removes its `state/<projectId>.json` and closes its tabs (killing their PTYs);
   the scrollback files that leaves behind are collected by the next orphan pass.
 
-Tickets: T-313, T-314.
+Tickets: T-313, T-314, T-134.

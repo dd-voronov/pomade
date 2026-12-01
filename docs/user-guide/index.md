@@ -12,7 +12,7 @@ terminals, agents, documents and git view, and everything stays alive while you 
 projects. This guide describes how to use it. How each feature is built is in
 [`modules/`](../modules/index.md).
 
-- **[Getting started](getting-started.md)** — choosing a workspace on first run, the parts of the window
+- **[Getting started](getting-started.md)** — choosing a workspace on first run, what happens when it is already open in another Pomade, the parts of the window
   (Projects panel, icon strip, tab strip, panes), how projects, tabs and panels fit together, and what
   comes back after you quit, and the performance log and profile capture for when Pomade feels slow.
 - **[Projects](projects.md)** — organizing work in the Projects panel: the Workspace row, groups and projects,
