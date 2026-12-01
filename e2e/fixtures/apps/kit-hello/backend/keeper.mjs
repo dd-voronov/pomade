@@ -1,5 +1,1285 @@
-// Hello's keeper: holds the app's terminal sessions so they outlive Pomade. Started by the backend
-// (`startKeeper`); the socket, the app id and the owner's key come from the backend's environment.
-import { runKeeper } from "pomade-kit/keeper";
-
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, accessSync, constants, chmodSync, write, mkdirSync, statSync, renameSync, appendFileSync, unlinkSync, readFileSync, rmSync, readdirSync, createWriteStream, writeFileSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { userInfo, constants as constants$1 } from "node:os";
+import { dirname, join, basename } from "node:path";
+import { createRequire } from "node:module";
+import tty from "node:tty";
+const SOCKET_PATH_MAX_BYTES = 103;
+const SOCKET_MESSAGE_MAX_BYTES = 16 * 1024 * 1024;
+const POMADE_ENV = {
+  /** The calling app's id. */
+  appId: "POMADE_APP_ID",
+  /** The file holding the app's key. */
+  keyFile: "POMADE_APP_KEY_FILE",
+  /** `backend` or `command` (`ClientRole`). */
+  role: "POMADE_CLIENT",
+  /** The app's machine-local state folder (`<userData>/app-state/<id>/`, absolute); Pomade creates it. */
+  appState: "POMADE_APP_STATE",
+  /** Backends only: where the app's keeper binds its socket (`keeperSocketPath`, pomade:E-034). */
+  keeperSocket: "POMADE_KEEPER_SOCKET"
+};
+function socketPathProblem(path) {
+  const bytes = new TextEncoder().encode(path).length;
+  return bytes > SOCKET_PATH_MAX_BYTES ? `the socket path is ${bytes} bytes; macOS allows at most ${SOCKET_PATH_MAX_BYTES}: ${path}` : null;
+}
+function encodeLine(message) {
+  return `${JSON.stringify(message)}
+`;
+}
+function createLineDecoder(maxBytes = SOCKET_MESSAGE_MAX_BYTES) {
+  let buffer = "";
+  return {
+    push(chunk) {
+      const out = [];
+      let start = 0;
+      let nl = chunk.indexOf("\n");
+      while (nl !== -1) {
+        const line = buffer + chunk.slice(start, nl);
+        buffer = "";
+        if (line.trim() !== "") {
+          try {
+            out.push(JSON.parse(line));
+          } catch {
+          }
+        }
+        start = nl + 1;
+        nl = chunk.indexOf("\n", start);
+      }
+      buffer += chunk.slice(start);
+      if (buffer.length > maxBytes) throw new Error(`message longer than ${maxBytes} bytes`);
+      return out;
+    }
+  };
+}
+const APP_ID_RE = /^[a-z][a-z0-9-]{1,63}$/;
+const isAppId = (v) => typeof v === "string" && APP_ID_RE.test(v);
+const ATTACH_PROTOCOL = 1;
+const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+function isSessionId(v) {
+  return typeof v === "string" && SESSION_ID_PATTERN.test(v);
+}
+const SESSION_ACTION_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+const SESSION_ACTIONS_MAX = 4;
+const MIN_COLS = 2;
+const MIN_ROWS = 1;
+const MAX_COLS = 1e3;
+const MAX_ROWS = 500;
+const OWNER_ONLY = ["spawn", "update", "forget", "upgrade", "watch"];
+const obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const intIn = (v, min, max) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+function checkActions(raw, field = "actions") {
+  if (!Array.isArray(raw)) return { ok: false, message: `"${field}" must be an array` };
+  if (raw.length > SESSION_ACTIONS_MAX) return { ok: false, message: `"${field}" holds at most ${SESSION_ACTIONS_MAX} actions` };
+  const out = [];
+  for (const [i, a] of raw.entries()) {
+    if (!obj(a) || typeof a.id !== "string" || !SESSION_ACTION_ID_PATTERN.test(a.id)) {
+      return { ok: false, message: `"${field}[${i}].id" must match ${SESSION_ACTION_ID_PATTERN}` };
+    }
+    if (typeof a.title !== "string" || a.title.trim() === "" || a.title.length > 40) {
+      return { ok: false, message: `"${field}[${i}].title" must be 1–40 characters` };
+    }
+    if (out.some((o) => o.id === a.id)) return { ok: false, message: `"${field}[${i}].id" repeats "${a.id}"` };
+    out.push({ id: a.id, title: a.title.trim() });
+  }
+  return { ok: true, value: out };
+}
+function checkTitle(v, field) {
+  if (typeof v !== "string" || v.trim() === "" || v.length > 200) return { ok: false, message: `"${field}" must be 1–200 characters` };
+  return { ok: true, value: v.trim() };
+}
+function checkSpawnSpec(raw) {
+  if (!obj(raw)) return { ok: false, message: '"spec" must be an object' };
+  const title = checkTitle(raw.title, "title");
+  if (!title.ok) return title;
+  const spec = { title: title.value, cwd: "" };
+  if (raw.id !== void 0) {
+    if (!isSessionId(raw.id)) return { ok: false, message: `"id" must match ${SESSION_ID_PATTERN}` };
+    spec.id = raw.id;
+  }
+  const hasCommand = raw.command !== void 0;
+  const hasArgv = raw.argv !== void 0;
+  if (hasCommand === hasArgv) return { ok: false, message: 'exactly one of "command" and "argv" is required' };
+  if (hasCommand) {
+    if (typeof raw.command !== "string" || raw.command.trim() === "") return { ok: false, message: '"command" must be a non-empty string' };
+    spec.command = raw.command;
+  } else {
+    const argv = raw.argv;
+    if (!Array.isArray(argv) || argv.length === 0 || !argv.every((a) => typeof a === "string") || argv[0] === "") {
+      return { ok: false, message: '"argv" must be a non-empty array of strings' };
+    }
+    spec.argv = [...argv];
+  }
+  if (typeof raw.cwd !== "string" || !raw.cwd.startsWith("/")) return { ok: false, message: '"cwd" must be an absolute path' };
+  spec.cwd = raw.cwd;
+  if (raw.env !== void 0) {
+    if (!obj(raw.env) || !Object.values(raw.env).every((v) => typeof v === "string")) {
+      return { ok: false, message: '"env" must map names to strings' };
+    }
+    spec.env = { ...raw.env };
+  }
+  if (raw.cols !== void 0) {
+    if (!intIn(raw.cols, MIN_COLS, MAX_COLS)) return { ok: false, message: `"cols" must be an integer ${MIN_COLS}–${MAX_COLS}` };
+    spec.cols = raw.cols;
+  }
+  if (raw.rows !== void 0) {
+    if (!intIn(raw.rows, MIN_ROWS, MAX_ROWS)) return { ok: false, message: `"rows" must be an integer ${MIN_ROWS}–${MAX_ROWS}` };
+    spec.rows = raw.rows;
+  }
+  if (raw.background !== void 0) {
+    if (typeof raw.background !== "boolean") return { ok: false, message: '"background" must be a boolean' };
+    spec.background = raw.background;
+  }
+  if (raw.log !== void 0) {
+    if (typeof raw.log !== "string" || !raw.log.startsWith("/")) return { ok: false, message: '"log" must be an absolute path' };
+    spec.log = raw.log;
+  }
+  if (raw.actions !== void 0) {
+    const actions = checkActions(raw.actions);
+    if (!actions.ok) return actions;
+    spec.actions = actions.value;
+  }
+  return { ok: true, value: spec };
+}
+function parseKeeperRequest(raw) {
+  if (!obj(raw) || typeof raw.type !== "string") return { ok: false, message: "not a keeper message" };
+  const rid = typeof raw.rid === "string" && raw.rid !== "" && raw.rid.length <= 64 ? raw.rid : void 0;
+  const bad = (message) => rid === void 0 ? { ok: false, message } : { ok: false, rid, message };
+  const needRid = () => rid ?? null;
+  const session = () => isSessionId(raw.session) ? raw.session : null;
+  switch (raw.type) {
+    case "hello": {
+      const c = raw.client;
+      if (!intIn(raw.protocol, 0, Number.MAX_SAFE_INTEGER)) return bad('"protocol" must be an integer');
+      if (!obj(c) || !isAppId(c.app) || c.role !== "owner" && c.role !== "viewer") {
+        return bad('"client" must be { app, role: "owner" | "viewer", key? }');
+      }
+      if (c.key !== void 0 && typeof c.key !== "string") return bad('"client.key" must be a string');
+      const client = { app: c.app, role: c.role };
+      if (typeof c.key === "string") client.key = c.key;
+      return { ok: true, value: { type: "hello", protocol: raw.protocol, client } };
+    }
+    case "list":
+    case "watch": {
+      const r = needRid();
+      return r === null ? bad('"rid" is required') : { ok: true, value: { type: raw.type, rid: r } };
+    }
+    case "spawn": {
+      const r = needRid();
+      if (r === null) return bad('"rid" is required');
+      const spec = checkSpawnSpec(raw.spec);
+      return spec.ok ? { ok: true, value: { type: "spawn", rid: r, spec: spec.value } } : bad(spec.message);
+    }
+    case "attach": {
+      const r = needRid();
+      const s = session();
+      if (r === null) return bad('"rid" is required');
+      if (s === null) return bad('"session" must be a session id');
+      const m = { type: "attach", rid: r, session: s };
+      if (raw.cols !== void 0 || raw.rows !== void 0) {
+        if (!intIn(raw.cols, MIN_COLS, MAX_COLS) || !intIn(raw.rows, MIN_ROWS, MAX_ROWS)) return bad('"cols" and "rows" go together, in bounds');
+        m.cols = raw.cols;
+        m.rows = raw.rows;
+      }
+      if (raw.since !== void 0) {
+        const since = raw.since;
+        if (!obj(since) || !intIn(since.startedAt, 0, Number.MAX_SAFE_INTEGER) || !intIn(since.seq, 0, Number.MAX_SAFE_INTEGER)) {
+          return bad('"since" must be { startedAt, seq }, non-negative integers');
+        }
+        m.since = { startedAt: since.startedAt, seq: since.seq };
+      }
+      if (raw.scrollback !== void 0) {
+        if (!intIn(raw.scrollback, 0, 1e6)) return bad('"scrollback" must be a non-negative integer');
+        m.scrollback = raw.scrollback;
+      }
+      return { ok: true, value: m };
+    }
+    case "input":
+    case "paste":
+    case "resize":
+    case "detach": {
+      const s = session();
+      if (s === null) return bad('"session" must be a session id');
+      if (raw.type === "detach") return { ok: true, value: { type: "detach", session: s } };
+      if (raw.type === "input") {
+        return typeof raw.data === "string" ? { ok: true, value: { type: "input", session: s, data: raw.data } } : bad('"data" must be a string');
+      }
+      if (raw.type === "paste") {
+        return typeof raw.text === "string" ? { ok: true, value: { type: "paste", session: s, text: raw.text } } : bad('"text" must be a string');
+      }
+      if (!intIn(raw.cols, MIN_COLS, MAX_COLS) || !intIn(raw.rows, MIN_ROWS, MAX_ROWS)) return bad('"cols" / "rows" out of bounds');
+      return { ok: true, value: { type: "resize", session: s, cols: raw.cols, rows: raw.rows } };
+    }
+    case "stop": {
+      const r = needRid();
+      const s = session();
+      if (r === null) return bad('"rid" is required');
+      if (s === null) return bad('"session" must be a session id');
+      const m = { type: "stop", rid: r, session: s };
+      if (raw.reason !== void 0) {
+        if (raw.reason !== "stopped" && raw.reason !== "stopped-by-you" && raw.reason !== "time-limit") {
+          return bad('"reason" must be "stopped", "stopped-by-you" or "time-limit"');
+        }
+        m.reason = raw.reason;
+      }
+      if (raw.graceMs !== void 0) {
+        if (!intIn(raw.graceMs, 0, 6e5)) return bad('"graceMs" must be an integer 0–600000');
+        m.graceMs = raw.graceMs;
+      }
+      return { ok: true, value: m };
+    }
+    case "update": {
+      const r = needRid();
+      const s = session();
+      if (r === null) return bad('"rid" is required');
+      if (s === null) return bad('"session" must be a session id');
+      const m = { type: "update", rid: r, session: s };
+      if (raw.title !== void 0) {
+        const t = checkTitle(raw.title, "title");
+        if (!t.ok) return bad(t.message);
+        m.title = t.value;
+      }
+      if (raw.actions !== void 0) {
+        const a = checkActions(raw.actions);
+        if (!a.ok) return bad(a.message);
+        m.actions = a.value;
+      }
+      return { ok: true, value: m };
+    }
+    case "forget": {
+      const r = needRid();
+      const s = session();
+      if (r === null) return bad('"rid" is required');
+      if (s === null) return bad('"session" must be a session id');
+      return { ok: true, value: { type: "forget", rid: r, session: s } };
+    }
+    case "upgrade": {
+      const r = needRid();
+      if (r === null) return bad('"rid" is required');
+      if (typeof raw.entry !== "string" || !raw.entry.startsWith("/")) return bad('"entry" must be an absolute path');
+      if (raw.args !== void 0 && (!Array.isArray(raw.args) || !raw.args.every((a) => typeof a === "string"))) {
+        return bad('"args" must be an array of strings');
+      }
+      const m = { type: "upgrade", rid: r, entry: raw.entry };
+      if (raw.args !== void 0) m.args = [...raw.args];
+      return { ok: true, value: m };
+    }
+    default:
+      return bad(`unknown message type ${JSON.stringify(raw.type)}`);
+  }
+}
+const STRIP = /* @__PURE__ */ new Set([
+  "ELECTRON_RUN_AS_NODE",
+  POMADE_ENV.appId,
+  POMADE_ENV.keyFile,
+  POMADE_ENV.role,
+  POMADE_ENV.keeperSocket,
+  POMADE_ENV.appState,
+  "POMADE_KEEPER_HANDOFF"
+]);
+function sessionEnv(base, extra = {}) {
+  const env = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (value !== void 0 && !STRIP.has(key)) env[key] = value;
+  }
+  env.TERM = "xterm-256color";
+  env.TERM_PROGRAM = "Apple_Terminal";
+  env.TERM_PROGRAM_VERSION = "453";
+  env.POMADE = "1";
+  env.LANG = env.LANG || "en_US.UTF-8";
+  return Object.assign(env, extra);
+}
+function loginShell(env) {
+  const fromEnv = env.SHELL;
+  if (fromEnv && fromEnv.startsWith("/") && existsSync(fromEnv)) return fromEnv;
+  try {
+    const shell = userInfo().shell;
+    if (shell && existsSync(shell)) return shell;
+  } catch {
+  }
+  return "/bin/zsh";
+}
+const SHIM = `status_file=$1
+shift
+trap ':' INT TERM QUIT HUP
+exec 3>&2 2>/dev/null
+"$@" 2>&3 3>&-
+code=$?
+echo "$code" > "$status_file"
+exit "$code"`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LINE = /^\s*(\d+)\s+(\d+)\s+\w{3} (\w{3})\s+(\d{1,2}) (\d\d):(\d\d):(\d\d) (\d{4})\s*$/;
+function processStamps(pids) {
+  const stamps = /* @__PURE__ */ new Map();
+  const wanted = pids.filter((p) => Number.isInteger(p) && p > 0);
+  if (wanted.length === 0) return stamps;
+  let out;
+  try {
+    out = execFileSync("/bin/ps", ["-o", "pid=,pgid=,lstart=", "-p", wanted.join(",")], {
+      env: { LC_ALL: "C", TZ: "UTC0" },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5e3
+    });
+  } catch (err) {
+    out = String(err.stdout ?? "");
+  }
+  for (const line of out.split("\n")) {
+    const m = LINE.exec(line);
+    if (!m) continue;
+    const month = MONTHS.indexOf(m[3] ?? "");
+    if (month < 0) continue;
+    const startMs = Date.UTC(Number(m[8]), month, Number(m[4]), Number(m[5]), Number(m[6]), Number(m[7]));
+    stamps.set(Number(m[1]), { pgid: Number(m[2]), startSec: startMs / 1e3 });
+  }
+  return stamps;
+}
+const require$2 = createRequire(import.meta.url);
+let loaded = null;
+function nodePty() {
+  if (loaded) return loaded;
+  let root;
+  try {
+    root = dirname(require$2.resolve("node-pty/package.json"));
+  } catch {
+    throw new Error("pomade-kit/keeper needs node-pty (a peer dependency): install it next to pomade-kit");
+  }
+  for (const dir of ["build/Release", "build/Debug", `prebuilds/${process.platform}-${process.arch}`]) {
+    const helper = join(root, dir, "spawn-helper");
+    if (!existsSync(helper)) continue;
+    try {
+      accessSync(helper, constants.X_OK);
+    } catch {
+      try {
+        chmodSync(helper, 493);
+      } catch {
+      }
+    }
+  }
+  const pty = require$2("node-pty");
+  const native = require$2("node-pty/lib/utils").loadNativeModule("pty").module;
+  loaded = { pty, resize: (fd, c, r) => native.resize(fd, c, r) };
+  return loaded;
+}
+function killGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    try {
+      process.kill(pid, signal);
+    } catch {
+    }
+  }
+}
+function freezeStream(stream, drain) {
+  stream.pause();
+  const handle = stream._handle;
+  handle?.readStop?.();
+  let chunk;
+  while ((chunk = stream.read()) !== null) drain(typeof chunk === "string" ? chunk : String(chunk));
+}
+function thawStream(stream) {
+  const handle = stream._handle;
+  handle?.readStart?.();
+  stream.resume();
+}
+function spawnPty(file, args, options) {
+  const { pty, resize } = nodePty();
+  const p = pty.spawn(file, args, { name: "xterm-256color", ...options });
+  const internals = p;
+  const hold = {
+    pid: p.pid,
+    fd: internals._fd,
+    write: (d) => p.write(d),
+    resize: (c, r) => {
+      try {
+        p.resize(c, r);
+      } catch {
+        resize(internals._fd, c, r);
+      }
+    },
+    kill: (signal) => killGroup(p.pid, signal),
+    freeze: (drain) => freezeStream(internals._socket, drain),
+    thaw: () => thawStream(internals._socket)
+  };
+  return {
+    hold,
+    onData: (cb) => p.onData(cb),
+    onExit: (cb) => p.onExit(({ exitCode, signal }) => cb(exitCode, signal))
+  };
+}
+function adoptPty(fd, pid) {
+  const { resize } = nodePty();
+  const stream = new tty.ReadStream(fd);
+  stream.setEncoding("utf8");
+  const queue = [];
+  let writing = false;
+  const pump = () => {
+    if (writing) return;
+    const buf = queue[0];
+    if (!buf) return;
+    writing = true;
+    write(fd, buf, 0, buf.length, null, (err, n) => {
+      writing = false;
+      if (err && err.code === "EAGAIN") {
+        setTimeout(pump, 5);
+        return;
+      }
+      if (err) {
+        queue.length = 0;
+        return;
+      }
+      if (n < buf.length) queue[0] = buf.subarray(n);
+      else queue.shift();
+      pump();
+    });
+  };
+  let ended = false;
+  const endListeners = [];
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    for (const cb of endListeners) cb();
+  };
+  stream.on("error", end);
+  stream.on("end", end);
+  stream.on("close", end);
+  const hold = {
+    pid,
+    fd,
+    write: (d) => {
+      queue.push(Buffer.from(d, "utf8"));
+      pump();
+    },
+    resize: (c, r) => {
+      try {
+        resize(fd, c, r);
+      } catch {
+      }
+    },
+    kill: (signal) => killGroup(pid, signal),
+    freeze: (drain) => freezeStream(stream, drain),
+    thaw: () => thawStream(stream)
+  };
+  return {
+    hold,
+    onData: (cb) => stream.on("data", (d) => cb(d)),
+    onEnd: (cb) => endListeners.push(cb)
+  };
+}
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+const require$1 = createRequire(import.meta.url);
+const { Terminal } = require$1("@xterm/headless");
+const { SerializeAddon } = require$1("@xterm/addon-serialize");
+const { Unicode11Addon } = require$1("@xterm/addon-unicode11");
+const MOUSE_ENCODING_MODE = { SGR: 1006, URXVT: 1015, UTF8: 1005, SGR_PIXELS: 1016 };
+class Screen {
+  term;
+  serializer;
+  /** The window title the program set last (OSC 0 / 2); `""` when it set none. */
+  windowTitle = "";
+  constructor(cols, rows, scrollback) {
+    this.term = new Terminal({ cols, rows, scrollback, allowProposedApi: true });
+    this.term.onTitleChange((title) => {
+      this.windowTitle = title;
+    });
+    this.serializer = new SerializeAddon();
+    this.term.loadAddon(this.serializer);
+    this.term.loadAddon(new Unicode11Addon());
+    this.term.unicode.activeVersion = "11";
+  }
+  get cols() {
+    return this.term.cols;
+  }
+  get rows() {
+    return this.term.rows;
+  }
+  /** True while the program asked for bracketed paste. */
+  get bracketedPaste() {
+    return this.term.modes.bracketedPasteMode;
+  }
+  write(data, parsed) {
+    this.term.write(data, parsed);
+  }
+  /** Resolves once everything written so far is parsed. */
+  settled() {
+    return new Promise((resolve) => this.term.write("", resolve));
+  }
+  resize(cols, rows) {
+    this.term.resize(cols, rows);
+  }
+  /** What the program's queries are answered with (cursor position, device attributes, …). */
+  onAnswer(cb) {
+    this.term.onData(cb);
+  }
+  /**
+   * The screen as escape sequences: drawn into an empty terminal of the same size it reproduces
+   * the scrollback, the screen (normal or alternate), colours, cursor, modes, scroll region, mouse
+   * encoding, cursor visibility and, last, the window title the program set (OSC 2), so a reader
+   * of the title — an agent scanner — learns it with the screen. It contains no question, so
+   * drawing it makes the terminal answer nothing. Call after `settled()`.
+   */
+  serialize(scrollback) {
+    let out = this.serializer.serialize(scrollback === void 0 ? {} : { scrollback });
+    const core = this.term._core;
+    const b = core.buffer;
+    if (b.scrollTop !== 0 || b.scrollBottom !== this.term.rows - 1) {
+      out += `\x1B[${b.scrollTop + 1};${b.scrollBottom + 1}r\x1B[${b.y + 1};${b.x + 1}H`;
+    }
+    const mode = MOUSE_ENCODING_MODE[core.coreMouseService.activeEncoding];
+    if (mode !== void 0) out += `\x1B[?${mode}h`;
+    if (core.coreService.isCursorHidden) out += "\x1B[?25l";
+    const title = this.windowTitle.replace(/[\x00-\x1f\x7f-\x9f]/g, "");
+    if (title !== "") out += `\x1B]2;${title}\x07`;
+    return out;
+  }
+  dispose() {
+    this.term.dispose();
+  }
+}
+const HANDOFF_ENV = "POMADE_KEEPER_HANDOFF";
+const DEFAULTS = { scrollback: 1e3, ringChars: 1024 * 1024, highWaterBytes: 4 * 1024 * 1024, exitedMax: 50 };
+const CTRL_C_WINDOW_MS = 5e3;
+const STOP_GRACE_MS = 3e3;
+const HELLO_TIMEOUT_MS = 5e3;
+const HANDOFF_READY_MS = 15e3;
+const LOG_MAX_BYTES = 2 * 1024 * 1024;
+function signalName(n) {
+  for (const [name, num] of Object.entries(constants$1.signals)) if (num === n) return name;
+  return null;
+}
+function shellQuote(s) {
+  return /^[A-Za-z0-9_./:=@%+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function readKey(file) {
+  if (!file) return null;
+  try {
+    return readFileSync(file, "utf8").trim();
+  } catch {
+    return null;
+  }
+}
+function readKeeperFile(file) {
+  try {
+    const k = JSON.parse(readFileSync(file, "utf8"));
+    if (typeof k.pid !== "number" || !Number.isInteger(k.pid) || k.pid <= 0) return null;
+    return { pid: k.pid, startSec: typeof k.startSec === "number" ? k.startSec : null };
+  } catch {
+    return null;
+  }
+}
+function killLeftover(rec, now) {
+  const pid = rec.pid;
+  const window = rec.spawnedWithin;
+  if (!pid || !now || !window || now.pgid !== pid) return false;
+  if (now.startSec < Math.floor(window[0] / 1e3) || now.startSec > Math.floor(window[1] / 1e3)) return false;
+  try {
+    process.kill(-pid, "SIGKILL");
+    return true;
+  } catch {
+    return false;
+  }
+}
+function answers(socketPath, timeoutMs = 1e3) {
+  return new Promise((resolve) => {
+    const sock = createConnection(socketPath);
+    const done = (ok) => {
+      clearTimeout(timer);
+      sock.destroy();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    const decoder = createLineDecoder();
+    sock.setEncoding("utf8");
+    sock.on("error", () => done(false));
+    sock.on("close", () => done(false));
+    sock.on("connect", () => sock.write(encodeLine({ type: "hello", protocol: ATTACH_PROTOCOL, client: { app: "pomade", role: "viewer" } })));
+    sock.on("data", (chunk) => {
+      for (const m of decoder.push(chunk)) {
+        const t = m.type;
+        if (t === "welcome" || t === "reject") done(true);
+      }
+    });
+  });
+}
+async function runKeeper(options = {}) {
+  const env = options.env ?? process.env;
+  const app = options.app ?? env[POMADE_ENV.appId];
+  if (!app) throw new Error(`pomade-kit/keeper: no app id — pass "app" or set ${POMADE_ENV.appId}`);
+  const socketPath = options.socketPath ?? env[POMADE_ENV.keeperSocket];
+  if (!socketPath) throw new Error(`pomade-kit/keeper: no socket — pass "socketPath" or set ${POMADE_ENV.keeperSocket}`);
+  const tooLong = socketPathProblem(socketPath);
+  if (tooLong) throw new Error(`pomade-kit/keeper: ${tooLong}`);
+  const appState = env[POMADE_ENV.appState];
+  const stateDir = options.stateDir ?? (appState ? join(appState, "keeper") : join(dirname(dirname(dirname(socketPath))), "app-state", app, "keeper"));
+  const ownerKey = options.ownerKey === void 0 ? readKey(env[POMADE_ENV.keyFile]) : options.ownerKey;
+  const version = options.version ?? "0";
+  const scrollback = options.scrollback ?? DEFAULTS.scrollback;
+  const ringChars = options.ringChars ?? DEFAULTS.ringChars;
+  const highWater = options.highWaterBytes ?? DEFAULTS.highWaterBytes;
+  const exitedMax = options.exitedMax ?? DEFAULTS.exitedMax;
+  const exitProcess = options.exit ?? ((code) => process.exit(code));
+  mkdirSync(join(stateDir, "status"), { recursive: true });
+  mkdirSync(join(stateDir, "sessions"), { recursive: true });
+  const logFile = join(stateDir, "keeper.log");
+  const log = options.log ?? ((line) => {
+    try {
+      if (existsSync(logFile) && statSync(logFile).size > LOG_MAX_BYTES) renameSync(logFile, `${logFile}.1`);
+      appendFileSync(logFile, `${(/* @__PURE__ */ new Date()).toISOString()} [${process.pid}] ${line}
+`);
+    } catch {
+    }
+  });
+  const keeperFile = join(stateDir, "keeper.json");
+  const handoffFile = env[HANDOFF_ENV];
+  const adopting = Boolean(handoffFile && existsSync(handoffFile));
+  const ownStartSec = processStamps([process.pid]).get(process.pid)?.startSec ?? null;
+  const claimStateDir = () => {
+    try {
+      writeFileSync(`${keeperFile}.tmp`, JSON.stringify({ pid: process.pid, startSec: ownStartSec }));
+      renameSync(`${keeperFile}.tmp`, keeperFile);
+    } catch (err) {
+      log(`keeper record: ${err.message}`);
+    }
+  };
+  const socketDir = dirname(socketPath);
+  if (!existsSync(socketDir)) {
+    mkdirSync(socketDir, { recursive: true, mode: 448 });
+    chmodSync(socketDir, 448);
+  }
+  if (existsSync(socketPath) && await answers(socketPath)) throw new Error(`pomade-kit/keeper: a keeper already serves ${socketPath}`);
+  if (!adopting) {
+    const previous = readKeeperFile(keeperFile);
+    if (previous && previous.pid !== process.pid && previous.startSec !== null) {
+      if (processStamps([previous.pid]).get(previous.pid)?.startSec === previous.startSec) {
+        throw new Error(`pomade-kit/keeper: the keeper with pid ${previous.pid} still runs for ${stateDir}`);
+      }
+    }
+  }
+  if (existsSync(socketPath)) unlinkSync(socketPath);
+  const sessions = /* @__PURE__ */ new Map();
+  const clients = /* @__PURE__ */ new Set();
+  const watchers = /* @__PURE__ */ new Set();
+  let server = null;
+  let handingOff = false;
+  const endedDuringHandoff = /* @__PURE__ */ new Map();
+  const flushing = /* @__PURE__ */ new Set();
+  const statusFile = (id) => join(stateDir, "status", id);
+  const recordFile = (id) => join(stateDir, "sessions", `${id}.json`);
+  const writeRecord = (s) => {
+    const rec = {
+      id: s.id,
+      title: s.title,
+      command: s.command,
+      cwd: s.cwd,
+      pid: s.pid,
+      spawnedWithin: s.spawnedWithin,
+      startedAt: s.startedAt,
+      actions: s.actions,
+      exit: s.exit
+    };
+    const file = recordFile(s.id);
+    try {
+      writeFileSync(`${file}.tmp`, JSON.stringify(rec));
+      renameSync(`${file}.tmp`, file);
+    } catch (err) {
+      log(`record ${s.id}: ${err.message}`);
+    }
+  };
+  const removeRecord = (id) => {
+    rmSync(recordFile(id), { force: true });
+    rmSync(statusFile(id), { force: true });
+  };
+  const readStatus = (id) => {
+    try {
+      const n = Number(readFileSync(statusFile(id), "utf8").trim());
+      return Number.isInteger(n) ? n : null;
+    } catch {
+      return null;
+    }
+  };
+  const send = (c, m) => {
+    if (!c.sock.destroyed) c.sock.write(encodeLine(m));
+  };
+  const fail = (c, rid, code, message) => send(c, rid === void 0 ? { type: "error", code, message } : { type: "error", rid, code, message });
+  const info = (s) => ({
+    id: s.id,
+    title: s.title,
+    command: s.command,
+    cwd: s.cwd,
+    pid: s.exit ? null : s.pid,
+    startedAt: s.startedAt,
+    cols: s.screen.cols,
+    rows: s.screen.rows,
+    state: s.exit ? "exited" : "running",
+    exit: s.exit,
+    clients: s.viewers.size,
+    actions: s.actions
+  });
+  const sendOutput = (c, s, att, data, seq) => {
+    if (att.lagging) return;
+    if (c.sock.writableLength > highWater) {
+      att.lagging = true;
+      log(`client ${c.app} fell behind on ${s.id}: output dropped until a fresh snapshot`);
+      return;
+    }
+    send(c, { type: "output", session: s.id, data, seq });
+  };
+  const ringText = (s) => {
+    if (s.ring.length > 1) s.ring = [s.ring.join("")];
+    return s.ring[0] ?? "";
+  };
+  const onOutput = (s, data) => {
+    s.screen.write(data);
+    s.seq += data.length;
+    s.ring.push(data);
+    s.ringLen += data.length;
+    while (s.ring.length > 1 && s.ringLen - (s.ring[0]?.length ?? 0) >= ringChars) s.ringLen -= s.ring.shift()?.length ?? 0;
+    s.logStream?.write(data);
+    for (const [c, att] of s.viewers) {
+      if (att.pending) att.pending.push({ data, seq: s.seq });
+      else sendOutput(c, s, att, data, s.seq);
+    }
+  };
+  const toProgram = (s, data) => {
+    s.screen.write("", () => {
+      if (sessions.get(s.id) === s && !s.exit && s.hold) s.hold.write(data());
+    });
+  };
+  const snapshotTo = (c, s, att, resync, lines, then) => {
+    att.pending = [];
+    const seq = s.seq;
+    s.screen.write("", () => {
+      if (s.viewers.get(c) !== att || sessions.get(s.id) !== s) return;
+      const data = s.screen.serialize(lines);
+      const queued = att.pending ?? [];
+      att.pending = null;
+      send(c, { type: "snapshot", session: s.id, info: info(s), data, seq, resync });
+      for (const q of queued) sendOutput(c, s, att, q.data, q.seq);
+      if (s.exit) send(c, { type: "exit", session: s.id, exit: s.exit });
+      then?.();
+    });
+  };
+  const audience = (s) => /* @__PURE__ */ new Set([...s.viewers.keys(), ...watchers]);
+  const broadcastInfo = (s) => {
+    for (const c of audience(s)) send(c, { type: "info", session: s.id, info: info(s) });
+  };
+  const newSession = (fields, cols, rows, hold) => {
+    const s = {
+      ...fields,
+      screen: new Screen(cols, rows, scrollback),
+      hold,
+      seq: 0,
+      ring: [],
+      ringLen: 0,
+      viewers: /* @__PURE__ */ new Map(),
+      lastCtrlC: 0,
+      stopReason: null,
+      killTimer: null,
+      restoring: false,
+      logStream: null,
+      ending: null
+    };
+    s.screen.onAnswer((answer) => {
+      if (!s.restoring && !s.exit && s.hold) s.hold.write(answer);
+    });
+    if (s.log && !s.exit) {
+      mkdirSync(dirname(s.log), { recursive: true });
+      s.logStream = createWriteStream(s.log, { flags: "a" });
+      s.logStream.on("error", (err) => log(`log ${s.id}: ${err.message}`));
+    }
+    return s;
+  };
+  const classify = (s, code, signal, at) => {
+    if (s.stopReason) return s.stopReason;
+    if (s.lastCtrlC && at - s.lastCtrlC < CTRL_C_WINDOW_MS) return "stopped-by-you";
+    return code === 0 && signal === null ? "exited" : "crashed";
+  };
+  const pruneExited = () => {
+    const exited = [...sessions.values()].filter((x) => x.exit && x.viewers.size === 0);
+    exited.sort((a, b) => (a.exit?.at ?? 0) - (b.exit?.at ?? 0));
+    while (exited.length > exitedMax) {
+      const old = exited.shift();
+      if (!old) break;
+      sessions.delete(old.id);
+      old.screen.dispose();
+      removeRecord(old.id);
+    }
+  };
+  const exitOf = (s, code, signal) => {
+    const at = Date.now();
+    const sig = signal === null && code !== null && code > 128 && code < 160 ? signalName(code - 128) : signal;
+    return { code, signal: sig, reason: classify(s, code, sig, at), at };
+  };
+  const finishExit = (s, code, signal) => {
+    if (s.exit || s.ending) return;
+    if (handingOff) {
+      endedDuringHandoff.set(s, { code, signal });
+      return;
+    }
+    const exit = exitOf(s, code, signal);
+    s.ending = exit;
+    if (s.killTimer) clearTimeout(s.killTimer);
+    s.killTimer = null;
+    s.hold = null;
+    const stream = s.logStream;
+    s.logStream = null;
+    const announce = () => {
+      if (s.exit) return;
+      s.ending = null;
+      s.exit = exit;
+      log(`session ${s.id} ended: ${exit.reason} (code ${exit.code}, signal ${exit.signal})`);
+      if (sessions.get(s.id) === s) writeRecord(s);
+      for (const c of audience(s)) send(c, { type: "exit", session: s.id, exit });
+      pruneExited();
+    };
+    if (!stream || stream.destroyed) return announce();
+    const flushed = new Promise((resolve) => stream.end(() => resolve()));
+    flushing.add(flushed);
+    void flushed.then(() => {
+      flushing.delete(flushed);
+      announce();
+    });
+  };
+  const spawnSession = (spec, previous) => {
+    const id = spec.id ?? randomBytes(5).toString("hex");
+    if (!existsSync(spec.cwd) || !statSync(spec.cwd).isDirectory()) throw new Error(`no such folder: ${spec.cwd}`);
+    const cols = spec.cols ?? previous?.screen.cols ?? 80;
+    const rows = spec.rows ?? previous?.screen.rows ?? 24;
+    let program = spec.command !== void 0 ? [loginShell(env), "-l", "-c", spec.command] : [...spec.argv ?? []];
+    if (spec.background) program = ["/usr/sbin/taskpolicy", "-b", ...program];
+    rmSync(statusFile(id), { force: true });
+    const spawnFrom = Date.now();
+    const pty = spawnPty("/bin/sh", ["-c", SHIM, "pomade-keeper", statusFile(id), ...program], {
+      cols,
+      rows,
+      cwd: spec.cwd,
+      env: sessionEnv(env, spec.env)
+    });
+    const spawnedWithin = [spawnFrom, Date.now()];
+    const startedAt = Math.max(Date.now(), (previous?.startedAt ?? 0) + 1);
+    const s = newSession(
+      {
+        id,
+        title: spec.title,
+        command: spec.command ?? (spec.argv ?? []).map(shellQuote).join(" "),
+        cwd: spec.cwd,
+        pid: pty.hold.pid,
+        spawnedWithin,
+        startedAt,
+        actions: spec.actions ?? [],
+        exit: null,
+        log: spec.log ?? null
+      },
+      cols,
+      rows,
+      pty.hold
+    );
+    pty.onData((d) => onOutput(s, d));
+    pty.onExit((exitCode, sig) => {
+      const fromShim = readStatus(id);
+      finishExit(s, fromShim ?? (sig ? null : exitCode), fromShim === null && sig ? signalName(sig) : null);
+    });
+    log(`session ${id} started: pid ${pty.hold.pid}, ${s.command}`);
+    return s;
+  };
+  const adoptSession = (rec) => {
+    const pty = rec.fdIndex === null || rec.exit ? null : adoptPty(rec.fdIndex, rec.pid ?? 0);
+    const s = newSession(
+      {
+        id: rec.id,
+        title: rec.title,
+        command: rec.command,
+        cwd: rec.cwd,
+        pid: rec.pid,
+        spawnedWithin: rec.spawnedWithin ?? null,
+        startedAt: rec.startedAt,
+        actions: rec.actions,
+        exit: rec.exit,
+        log: rec.log
+      },
+      rec.cols,
+      rec.rows,
+      pty?.hold ?? null
+    );
+    s.seq = rec.seq;
+    s.ring = rec.ring ? [rec.ring] : [];
+    s.ringLen = rec.ring.length;
+    s.lastCtrlC = rec.lastCtrlC;
+    s.stopReason = rec.stopReason;
+    s.restoring = true;
+    s.screen.write(rec.screen, () => {
+      s.restoring = false;
+    });
+    if (pty) {
+      pty.onData((d) => onOutput(s, d));
+      pty.onEnd(() => {
+        const started = Date.now();
+        const poll = () => {
+          const code = readStatus(s.id);
+          if (code !== null || !isAlive(rec.pid ?? 0) || Date.now() - started > 3e3) {
+            finishExit(s, code, null);
+            return;
+          }
+          setTimeout(poll, 20);
+        };
+        poll();
+      });
+    }
+    return s;
+  };
+  const attach = (c, m) => {
+    const s = sessions.get(m.session);
+    if (!s) return fail(c, m.rid, "unknown-session", `no session ${m.session}`);
+    if (m.cols !== void 0 && m.rows !== void 0 && !s.exit) resize(c, s, m.cols, m.rows);
+    const att = { pending: null, lagging: false };
+    s.viewers.set(c, att);
+    c.attached.set(s.id, att);
+    const ring = ringText(s);
+    const ringStart = s.seq - ring.length;
+    if (m.since !== void 0 && m.since.startedAt === s.startedAt && m.since.seq >= ringStart && m.since.seq <= s.seq) {
+      send(c, { type: "delta", session: s.id, info: info(s), data: ring.slice(m.since.seq - ringStart), seq: s.seq });
+      if (s.exit) send(c, { type: "exit", session: s.id, exit: s.exit });
+      send(c, { type: "result", rid: m.rid, value: {} });
+      return;
+    }
+    snapshotTo(c, s, att, false, m.scrollback, () => send(c, { type: "result", rid: m.rid, value: {} }));
+  };
+  const detach = (c, id) => {
+    sessions.get(id)?.viewers.delete(c);
+    c.attached.delete(id);
+  };
+  const resize = (from, s, cols, rows) => {
+    if (s.exit || s.screen.cols === cols && s.screen.rows === rows) return;
+    s.hold?.resize(cols, rows);
+    s.screen.resize(cols, rows);
+    for (const c of s.viewers.keys()) if (c !== from) send(c, { type: "resized", session: s.id, cols, rows });
+  };
+  const stop = (c, m) => {
+    const s = sessions.get(m.session);
+    if (!s) return fail(c, m.rid, "unknown-session", `no session ${m.session}`);
+    if (!s.exit && s.hold) {
+      s.stopReason = c.role === "owner" ? m.reason ?? "stopped" : "stopped-by-you";
+      const hold = s.hold;
+      hold.kill("SIGTERM");
+      if (s.killTimer) clearTimeout(s.killTimer);
+      s.killTimer = setTimeout(() => {
+        if (!s.exit) hold.kill("SIGKILL");
+      }, m.graceMs ?? STOP_GRACE_MS);
+    }
+    send(c, { type: "result", rid: m.rid, value: {} });
+  };
+  const spawnRequest = (c, m) => {
+    const previous = m.spec.id !== void 0 ? sessions.get(m.spec.id) : void 0;
+    if (previous && !previous.exit) return fail(c, m.rid, "session-running", `session ${previous.id} is running`);
+    let s;
+    try {
+      s = spawnSession(m.spec, previous);
+    } catch (err) {
+      return fail(c, m.rid, "spawn-failed", err.message);
+    }
+    if (previous) {
+      for (const [viewer] of previous.viewers) {
+        const att = { pending: null, lagging: false };
+        s.viewers.set(viewer, att);
+        viewer.attached.set(s.id, att);
+        snapshotTo(viewer, s, att, false, void 0);
+      }
+      previous.screen.dispose();
+    }
+    sessions.set(s.id, s);
+    writeRecord(s);
+    send(c, { type: "result", rid: m.rid, value: info(s) });
+    for (const w of watchers) if (!s.viewers.has(w)) send(w, { type: "info", session: s.id, info: info(s) });
+  };
+  const handle = (c, raw) => {
+    const parsed = parseKeeperRequest(raw);
+    if (!parsed.ok) {
+      fail(c, parsed.rid, "bad-request", parsed.message);
+      return;
+    }
+    const m = parsed.value;
+    if (m.type === "hello") {
+      if (m.protocol !== ATTACH_PROTOCOL) {
+        send(c, { type: "reject", protocol: ATTACH_PROTOCOL, code: "version-mismatch", message: `this keeper speaks protocol ${ATTACH_PROTOCOL}` });
+        c.sock.end();
+        return;
+      }
+      if (m.client.role === "owner" && (m.client.app !== app || ownerKey !== null && m.client.key !== ownerKey)) {
+        send(c, { type: "reject", protocol: ATTACH_PROTOCOL, code: "unauthorized", message: `not the owner of ${app}'s keeper` });
+        c.sock.end();
+        return;
+      }
+      c.app = m.client.app;
+      c.role = m.client.role;
+      send(c, { type: "welcome", protocol: ATTACH_PROTOCOL, app, keeper: { version, pid: process.pid } });
+      return;
+    }
+    const rid = "rid" in m ? m.rid : void 0;
+    if (c.role === null) return fail(c, rid, "bad-request", "say hello first");
+    if (OWNER_ONLY.includes(m.type) && c.role !== "owner") return fail(c, rid, "not-owner", `only ${app} may ${m.type}`);
+    switch (m.type) {
+      case "list":
+        return send(c, { type: "result", rid: m.rid, value: [...sessions.values()].map(info) });
+      case "watch":
+        watchers.add(c);
+        return send(c, { type: "result", rid: m.rid, value: [...sessions.values()].map(info) });
+      case "spawn":
+        return spawnRequest(c, m);
+      case "attach":
+        return attach(c, m);
+      case "detach":
+        return detach(c, m.session);
+      case "input": {
+        const s = sessions.get(m.session);
+        if (!s || s.exit || !s.hold) return;
+        if (m.data.includes("")) s.lastCtrlC = Date.now();
+        toProgram(s, () => m.data);
+        return;
+      }
+      case "paste": {
+        const s = sessions.get(m.session);
+        if (!s || s.exit || !s.hold) return;
+        const text = m.text.replace(/\r?\n/g, "\r");
+        toProgram(s, () => s.screen.bracketedPaste ? `\x1B[200~${text.replace(/\x1b\[20[01]~/g, "")}\x1B[201~` : text);
+        return;
+      }
+      case "resize": {
+        const s = sessions.get(m.session);
+        if (s) resize(c, s, m.cols, m.rows);
+        return;
+      }
+      case "stop":
+        return stop(c, m);
+      case "update": {
+        const s = sessions.get(m.session);
+        if (!s) return fail(c, m.rid, "unknown-session", `no session ${m.session}`);
+        if (m.title !== void 0) s.title = m.title;
+        if (m.actions !== void 0) s.actions = m.actions;
+        writeRecord(s);
+        broadcastInfo(s);
+        return send(c, { type: "result", rid: m.rid, value: info(s) });
+      }
+      case "forget": {
+        const s = sessions.get(m.session);
+        if (!s) return fail(c, m.rid, "unknown-session", `no session ${m.session}`);
+        if (!s.exit) return fail(c, m.rid, "session-running", `session ${s.id} is running`);
+        sessions.delete(s.id);
+        for (const viewer of s.viewers.keys()) viewer.attached.delete(s.id);
+        s.screen.dispose();
+        removeRecord(s.id);
+        return send(c, { type: "result", rid: m.rid, value: {} });
+      }
+      case "upgrade":
+        if (handingOff) return fail(c, m.rid, "upgrade-failed", "an update is already under way");
+        send(c, { type: "result", rid: m.rid, value: {} });
+        void handOff(m.entry, m.args ?? []);
+        return;
+    }
+  };
+  const onConnection = (sock) => {
+    const c = { sock, app: "", role: null, attached: /* @__PURE__ */ new Map() };
+    clients.add(c);
+    const decoder = createLineDecoder();
+    sock.setEncoding("utf8");
+    const helloTimer = setTimeout(() => {
+      if (c.role === null) sock.destroy();
+    }, HELLO_TIMEOUT_MS);
+    sock.on("data", (chunk) => {
+      let messages;
+      try {
+        messages = decoder.push(chunk);
+      } catch {
+        sock.destroy();
+        return;
+      }
+      for (const m of messages) handle(c, m);
+    });
+    sock.on("drain", () => {
+      for (const [id, att] of c.attached) {
+        const s = sessions.get(id);
+        if (s && att.lagging && sock.writableLength <= highWater) {
+          att.lagging = false;
+          snapshotTo(c, s, att, true, void 0);
+        }
+      }
+    });
+    sock.on("error", () => sock.destroy());
+    sock.on("close", () => {
+      clearTimeout(helloTimer);
+      clients.delete(c);
+      watchers.delete(c);
+      for (const id of c.attached.keys()) sessions.get(id)?.viewers.delete(c);
+      c.attached.clear();
+    });
+  };
+  const listen = () => new Promise((resolve, reject) => {
+    const srv = createServer(onConnection);
+    srv.once("error", reject);
+    srv.listen(socketPath, () => {
+      srv.off("error", reject);
+      try {
+        chmodSync(socketPath, 384);
+      } catch {
+      }
+      server = srv;
+      resolve();
+    });
+  });
+  const handOff = async (entry, args) => {
+    handingOff = true;
+    log(`update: handing sessions to ${entry}`);
+    server?.close();
+    server = null;
+    rmSync(socketPath, { force: true });
+    const live = [...sessions.values()].filter((s) => !s.exit && s.hold);
+    for (const s of live) s.hold?.freeze((d) => onOutput(s, d));
+    await Promise.all([...sessions.values()].map((s) => s.screen.settled()));
+    await Promise.all([
+      ...live.map((s) => new Promise((resolve) => s.logStream ? s.logStream.end(() => resolve()) : resolve())),
+      ...flushing
+    ]);
+    const fds = [];
+    const recs = [...sessions.values()].map((s) => {
+      const ended = endedDuringHandoff.get(s);
+      const held = !s.exit && !ended && s.hold ? s.hold : null;
+      if (held) fds.push(held.fd);
+      return {
+        id: s.id,
+        title: s.title,
+        command: s.command,
+        cwd: s.cwd,
+        pid: s.pid,
+        spawnedWithin: s.spawnedWithin,
+        startedAt: s.startedAt,
+        cols: s.screen.cols,
+        rows: s.screen.rows,
+        actions: s.actions,
+        exit: s.exit ?? s.ending ?? (ended ? exitOf(s, ended.code, ended.signal) : null),
+        seq: s.seq,
+        ring: ringText(s),
+        screen: s.screen.serialize(),
+        lastCtrlC: s.lastCtrlC,
+        stopReason: s.stopReason,
+        log: s.log,
+        fdIndex: held ? 2 + fds.length : null
+      };
+    });
+    const file = join(stateDir, `handoff-${Date.now()}.json`);
+    writeFileSync(file, JSON.stringify({ from: process.pid, sessions: recs }));
+    for (const c of clients) {
+      send(c, { type: "keeper-restarting", reconnectAfterMs: 100 });
+      c.sock.end();
+    }
+    const out = join(stateDir, "keeper.out");
+    const outFd = await new Promise((resolve) => {
+      const ws = createWriteStream(out, { flags: "a" });
+      ws.on("open", (fd) => resolve(fd));
+      ws.on("error", () => resolve(-1));
+    });
+    const stdio = ["ignore", outFd >= 0 ? outFd : "ignore", outFd >= 0 ? outFd : "ignore", ...fds];
+    const childEnv = { ...env, [HANDOFF_ENV]: file };
+    const child = spawn(process.execPath, [entry, ...args], { detached: true, stdio, env: childEnv });
+    child.on("error", () => void 0);
+    const successor = { exited: false };
+    child.on("exit", () => {
+      successor.exited = true;
+    });
+    const deadline = Date.now() + HANDOFF_READY_MS;
+    let ready = false;
+    while (!successor.exited && Date.now() < deadline) {
+      if (existsSync(socketPath) && await answers(socketPath)) {
+        ready = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    if (ready) {
+      log(`update: pid ${child.pid} took ${fds.length} sessions; exiting`);
+      child.unref();
+      exitProcess(0);
+      return;
+    }
+    log(`update failed: ${successor.exited ? "the new keeper exited" : "no answer in time"}; resuming`);
+    try {
+      if (child.pid !== void 0 && !successor.exited) process.kill(child.pid, "SIGKILL");
+    } catch {
+    }
+    rmSync(file, { force: true });
+    rmSync(socketPath, { force: true });
+    for (const s of live) {
+      if (s.log && !s.exit) {
+        s.logStream = createWriteStream(s.log, { flags: "a" });
+        s.logStream.on("error", (err) => log(`log ${s.id}: ${err.message}`));
+      }
+      s.hold?.thaw();
+    }
+    handingOff = false;
+    for (const [s, e] of endedDuringHandoff) finishExit(s, e.code, e.signal);
+    endedDuringHandoff.clear();
+    await listen();
+    claimStateDir();
+  };
+  if (adopting && handoffFile) {
+    const h = JSON.parse(readFileSync(handoffFile, "utf8"));
+    for (const rec of h.sessions) sessions.set(rec.id, adoptSession(rec));
+    rmSync(handoffFile, { force: true });
+    log(`adopted ${h.sessions.length} sessions from pid ${h.from}`);
+  } else {
+    const lost = [];
+    for (const name of readdirSync(join(stateDir, "sessions"))) {
+      if (!name.endsWith(".json")) continue;
+      let rec;
+      try {
+        rec = JSON.parse(readFileSync(join(stateDir, "sessions", name), "utf8"));
+      } catch {
+        rmSync(join(stateDir, "sessions", name), { force: true });
+        continue;
+      }
+      if (basename(name, ".json") !== rec.id) continue;
+      if (rec.exit) sessions.set(rec.id, newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, log: null }, 80, 24, null));
+      else lost.push(rec);
+    }
+    const stamps = processStamps(lost.flatMap((r) => r.pid ? [r.pid] : []));
+    for (const rec of lost) {
+      const killed = rec.pid !== null && stamps.has(rec.pid) && killLeftover(rec, stamps.get(rec.pid));
+      const s = newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, log: null }, 80, 24, null);
+      s.exit = { code: readStatus(rec.id), signal: killed ? "SIGKILL" : null, reason: "lost-in-keeper-crash", at: Date.now() };
+      writeRecord(s);
+      log(`session ${rec.id} was lost when the previous keeper ended`);
+      if (killed) log(`session ${rec.id}: killed the process group ${rec.pid} it left running`);
+      else if (rec.pid !== null && stamps.has(rec.pid)) log(`session ${rec.id}: pid ${rec.pid} runs but is not provably its process; left alone`);
+      sessions.set(s.id, s);
+    }
+    pruneExited();
+  }
+  await listen();
+  claimStateDir();
+  log(`keeper for ${app} listening on ${socketPath} (version ${version})`);
+  return {
+    socketPath,
+    stateDir,
+    sessions: () => [...sessions.values()].map(info),
+    async close() {
+      const srv = server;
+      server = null;
+      for (const c of clients) c.sock.destroy();
+      await new Promise((resolve) => srv ? srv.close(() => resolve()) : resolve());
+      rmSync(socketPath, { force: true });
+      for (const s of sessions.values()) {
+        if (!s.exit && s.hold) s.hold.kill("SIGKILL");
+        s.screen.dispose();
+      }
+      if (readKeeperFile(keeperFile)?.pid === process.pid) rmSync(keeperFile, { force: true });
+    }
+  };
+}
 await runKeeper({ version: "1" });

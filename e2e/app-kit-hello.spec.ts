@@ -5,11 +5,11 @@
 // project's `docs/roadmap/*.md` with their frontmatter, (E-031) shows the platform events it hears,
 // and (T-209) keeps the project's group and agents lines live.
 //
-// e2e/fixtures/apps/kit-hello/ is the kit's `npm run hello:build` output
-// (`examples/hello/dist/` of the pinned pomade-kit tag) without its backend: `backend/` is left out
-// and so is the manifest's `backend` key (an installed copy cannot run it — pomade-kit:T-001; the
-// backend path is app-always-on's). Everything else is vendored unchanged. Refresh it from the tag's
-// source when the kit pin moves. Screenshots land in e2e/artifacts/app-kit-hello/.
+// e2e/fixtures/apps/kit-hello/ is the kit's `npm run hello:build` output of the pinned pomade-kit tag,
+// vendored unchanged except for its `node_modules/` (the keeper's runtime packages, node-pty's binaries
+// among them), which is left out: this spec covers the UI, and the backend path is app-always-on's.
+// Refresh it from the tag's source when the kit pin moves. Screenshots land in
+// e2e/artifacts/app-kit-hello/.
 
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'

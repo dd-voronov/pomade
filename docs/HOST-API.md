@@ -443,7 +443,7 @@ client installs this forwarder automatically.
 | `io-error` | the filesystem call failed (message carries the OS reason) |
 | `already-exists` | the target path of a create or move is taken |
 | `unreadable-frontmatter` | a field or body write meets a frontmatter block that is not a valid YAML mapping, or a first `---` line that never closes; nothing is written |
-| `unsupported-key` | a field write names a key that has no line of its own (e.g. a key with a colon); nothing is written |
+| `unsupported-key` | a field write names a key whose lines cannot be rewritten safely (e.g. a key with a colon, or a value continued on lines the writer cannot follow — the written block would read differently); nothing is written |
 | `changed-on-disk` | a conditional write (`ifMtime`) found the file changed since the app read it; nothing is written |
 | `app-absent` | `apps.call`: the target app is not installed, or nothing serves its API now |
 | `app-not-responding` | `apps.call`: the target did not answer in time, or went away before answering |
@@ -635,9 +635,11 @@ interface ProjectInfo extends ProjectRef {
   the project's scope: its files count as the project's — no `Outside this project` mark, the
   editor header's short path. `path` is workspace-relative or absolute, inside or outside the
   workspace, existing or not (the app may create it later); it is stored workspace-relative when it
-  lies inside the workspace, absolute otherwise (`pomade-kit/protocol`'s `scopeFolderPath`). The
-  workspace root, `/`, a relative path climbing out of the workspace and a `~` path are
-  `invalid-params`, the workspace's `.pomade` folder `capability-denied`. Adding a folder the app has
+  lies inside the workspace, absolute otherwise (`pomade-kit/protocol`'s `scopeFolderPath`). Whether
+  an absolute path lies inside the workspace is decided segment by segment, ignoring case and Unicode
+  normalization (as the macOS volume does); the part below the workspace is stored as given. The
+  workspace root, a folder that contains the workspace (`/` among them), a relative path climbing out
+  of the workspace and a `~` path are `invalid-params`, the workspace's `.pomade` folder `capability-denied`. Adding a folder the app has
   is a no-op; removing one it does not have too. At most 64 per app per project
   (`SCOPE_FOLDERS_MAX`; one more is `invalid-params`). Each app sees and changes only its own. The
   Workspace project has none (`invalid-params`).

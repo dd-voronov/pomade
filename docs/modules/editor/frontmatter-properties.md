@@ -83,6 +83,8 @@ backlog.)
 - A key whose name contains a colon (`"a:b": v`) parses as valid YAML but never appears as a
   row (or in the count) — edit it in raw mode.
 - No auto-save and no panel shortcut: everything is click-driven, Cmd+S owns the write.
+- A closing `---` that is the very last thing in the file, with no line break after it, does not close the
+  block: the file opens without a properties panel and field writes are refused. Add a line break after it.
 - Frontmatter never forces Raw: the parse-health gate checks the **body** only, and body edits in either
   rich view leave the frontmatter block byte-identical.
 
