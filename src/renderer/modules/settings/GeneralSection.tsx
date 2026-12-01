@@ -51,7 +51,7 @@ export function GeneralSection(): React.JSX.Element {
           <span className={styles.rowLabel}>New markdown opens as</span>
           <span className={styles.hint}>
             Rich opens a .md file in the view “Editing markdown” picks — Live or Rendered. Raw
-            opens its source. A file the rich view can’t parse still opens raw.
+            opens its source.
           </span>
         </span>
         <select
