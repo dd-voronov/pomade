@@ -57,8 +57,10 @@ interface GitFileChange {
   nearest repo; changes in folders git ignores are skipped; renaming a repo root or an ancestor
   re-runs discovery) and `tapGitMetaChanges` (`.git` itself and `.git/{index, HEAD, packed-refs,
   MERGE_HEAD, config, refs/…}`, lock files skipped: a `.git` appearing or vanishing re-runs
-  discovery, metadata refreshes that repo). Coverage = the entries the tree or an app holds. Window
-  focus → full re-discovery, at most every 3 s. Refreshes coalesce in 250 ms, never overlap; a
+  discovery, metadata refreshes that repo). Coverage = the whole workspace: while it runs the service
+  holds one app-style watch on the workspace root (`holdAppWatch('')`, released on `stop()`) — the
+  root's one recursive descriptor, shared with local history, never one per repo. Window
+  focus → full re-discovery, at most every 3 s (catches whatever the native watcher dropped). Refreshes coalesce in 250 ms, never overlap; a
   change during a run schedules one follow-up.
 - Pure helpers (`shared/git-state.ts`): `parseStatusV2`, `parseRemotes`, `pickRemoteUrl`,
   `scopeRepoChanges`, `buildGitTreeIndex` (statusOf / hasChangesInside / isIgnored / ghostsIn),

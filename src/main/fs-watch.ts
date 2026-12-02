@@ -10,7 +10,8 @@
 // HOLDS the entry that covers its path (an existing ancestor-or-self entry, else one on the path
 // itself) and receives each raw event through a TAP. Apps never get a watcher of their own.
 //
-// E-036 — the git-state service listens through the same taps, plus a narrow second tap for git's
+// E-036 — the git-state service listens through the same taps — holding the workspace root's entry,
+// as local history does, so every repo in the workspace is heard — plus a narrow second tap for git's
 // own metadata (`.git/index`, `HEAD`, `refs/…`, `config`): those paths are ignored for the tree and for apps,
 // but a commit, checkout or fetch changes repo state without touching a working file.
 

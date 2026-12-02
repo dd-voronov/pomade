@@ -8,10 +8,13 @@
 //   Remotes     cached per repo: read when a repo is first seen, on every full refresh (discovery,
 //               window focus) and when its `.git/config` changes — a working-file refresh reuses
 //               the cache.
-//   Freshness   the platform watcher's taps (fs-watch.ts — no watcher of its own): a working-file
-//               change refreshes its repo; a git-metadata change (`.git/index`, `HEAD`, `refs/…`,
-//               `config`) refreshes that repo; a `.git` appearing or vanishing re-runs discovery. Plus a full
-//               refresh on window focus, which covers repos outside every watched tree root.
+//   Freshness   the platform watcher's taps (fs-watch.ts — no watcher of its own). The service holds
+//               the workspace root's entry while it runs, so the taps hear every discovered repo,
+//               whichever tree roots are mounted — the one recursive descriptor the workspace root
+//               has anyway (local history holds it too), never one per repo. A working-file change
+//               refreshes its repo; a git-metadata change (`.git/index`, `HEAD`, `refs/…`, `config`)
+//               refreshes that repo; a `.git` appearing or vanishing re-runs discovery. Plus a full
+//               refresh on window focus, which catches whatever the native watcher dropped.
 //               Changes coalesce in a window (the first event starts the clock), runs never
 //               overlap, and a change during a run schedules exactly one follow-up run.
 
@@ -22,7 +25,7 @@ import { isWithin, type GitRemote, type GitSnapshot, type RepoState } from '@sha
 
 import { discoverRepos, readRemotes, readRepoState } from '../git-core/repo-state'
 import { configStore, onWorkspaceReady, onWorkspaceTeardown } from './config-store'
-import { tapGitMetaChanges, tapWorkspaceChanges, type RawWorkspaceChange } from './fs-watch'
+import { holdAppWatch, releaseAppWatch, tapGitMetaChanges, tapWorkspaceChanges, type RawWorkspaceChange } from './fs-watch'
 import { safeBroadcast } from './windows'
 
 export {
@@ -58,6 +61,8 @@ export class GitStateService {
   private timer: NodeJS.Timeout | null = null
   private running: Promise<void> | null = null
   private untaps: (() => void)[] = []
+  /** The workspace root's watcher entry, held while the service runs (`Freshness` above). */
+  private heldWatch: string | null = null
   private lastFullRefresh = 0
   private listeners = new Set<(snapshot: GitSnapshot) => void>()
 
@@ -138,6 +143,7 @@ export class GitStateService {
     if (!root) return
     this.started = true
     this.rootAbs = root
+    this.heldWatch = holdAppWatch('')
     this.untaps.push(
       tapWorkspaceChanges((c) => this.onWorkingChange(c)),
       tapGitMetaChanges((c) => this.onMetaChange(c))
@@ -151,6 +157,8 @@ export class GitStateService {
   stop(): void {
     for (const u of this.untaps) u()
     this.untaps = []
+    if (this.heldWatch !== null) releaseAppWatch(this.heldWatch)
+    this.heldWatch = null
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     this.states.clear()

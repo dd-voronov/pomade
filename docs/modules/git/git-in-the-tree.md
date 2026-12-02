@@ -70,8 +70,9 @@ from one `git config` read per repo, run alongside the status and kept until the
 change refreshes its repo, a change to git's own metadata (`.git/index`, `HEAD`, `refs/…` — a
 commit, checkout, fetch or push) or `.git/config` (a remote added, changed or removed) refreshes that
 repo, a `.git` appearing or vanishing re-runs
-discovery. Window focus re-discovers and refreshes everything (at most every 3 s), which covers
-repos outside the tree's current root. Refreshes coalesce over 250 ms and never overlap.
+discovery. The service holds the workspace root's watcher entry, so every discovered repo is heard, whichever
+tree roots are mounted. Window focus re-discovers and refreshes everything (at most every 3 s), the
+safety net for events the native watcher dropped. Refreshes coalesce over 250 ms and never overlap.
 
 **One model.** The snapshot (`GitSnapshot`, `shared/git-state.ts`) is a typed, pure data shape —
 every repo's name, path, remote, branch, upstream, ahead/behind and changes. Hosted apps read the same snapshot through
@@ -81,7 +82,7 @@ call runs git.
 ## Boundaries worth knowing
 
 - Repos deeper than 3 levels below the workspace root are not discovered.
-- Repos outside the current tree root refresh on window focus, not on every change.
+- A repo inside a folder unwatched in Settings ▸ File tree refreshes on window focus, not on every change.
 - **When `R` shows.** Only when the rename is recorded in git's index: `git mv old new`, or both
   halves staged (`git add -A`, or staging the deleted and the new file in the Git panel). This is
   the only case; git and VS Code behave the same. A rename anywhere else — Pomade's tree, Finder,
