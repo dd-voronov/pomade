@@ -9,6 +9,8 @@
 //     do (commit or discard them first); git's own refusal backs it up (`switch` without --force,
 //     --merge or --discard-changes). Pull and Rebase start only on a repository with nothing
 //     uncommitted, so Abort can always put it back exactly.
+//   - Pull, Rebase and Switch branch rewrite this checkout's files: they wait while an agent is
+//     busy in it (git-branches.ts `agentsWorkingInCheckout`).
 //   - Never force, `reset --hard`, `clean`, or delete a branch. A rebase stopped on a conflict is
 //     ended only by finishing it (Mark resolved & continue) or by `rebase --abort` — git's own
 //     return to the state before. Pomade records that state (git-run.ts `fingerprint`) before every
@@ -90,7 +92,7 @@ import {
   StepFailure,
   type Fingerprint
 } from './git-run'
-import { finishMerge, readMerge } from './git-branches'
+import { agentBlock, agentsWorkingInCheckout, finishMerge, readMerge } from './git-branches'
 
 type OperatorRequest = Exclude<GitOpRequest, { op: 'commit-push' | 'sync-push' | 'undo-commit' | 'discard' | 'connect-remote' }>
 
@@ -326,10 +328,12 @@ async function previewSwitch(state: RepoState, branch: string): Promise<SwitchPr
       .map((c) => c.path)
     ignored = await ignoredOverwrites(cwd, ['HEAD', rev], `Switching to “${branch}”`)
   }
-  const token = await repoToken(cwd, `switch\0${branch}\0${rev ?? ''}`)
+  const here = await agentsWorkingInCheckout(cwd)
+  const token = await repoToken(cwd, `switch\0${branch}\0${rev ?? ''}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     const b = await commonBlock(state, { detachedOk: true })
     if (b) return b
+    if (here.length > 0) return agentBlock(here, cwd)
     if (!state.hasCommits) return { message: 'This repository has no commits yet — there is no other branch to switch to.' }
     if (!branch) return { message: 'Pick a branch to switch to.' }
     if (!choice || !rev) return { message: `There is no branch “${branch}” here.` }
@@ -510,10 +514,12 @@ async function previewPull(state: RepoState): Promise<PullPreview> {
   const cwd = state.absPath
   const target = pushTargetOf(state, await remotesOf(cwd))
   const push = isBlock(target) ? null : target
-  const token = await repoToken(cwd, `pull\0${state.upstream ?? ''}`)
+  const here = await agentsWorkingInCheckout(cwd)
+  const token = await repoToken(cwd, `pull\0${state.upstream ?? ''}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     const b = await commonBlock(state)
     if (b) return b
+    if (here.length > 0) return agentBlock(here, cwd)
     if (isBlock(target)) return target
     if (!push) return { message: 'No remote — there is nothing to pull from.' }
     if (push.setUpstream) return { message: 'This branch is not on the remote yet — Publish branch puts it there.' }
@@ -550,10 +556,12 @@ async function previewRebase(state: RepoState, onto: RebaseOnto): Promise<Rebase
   const rev = target ? await revOf(cwd, target.ref) : null
   const theirs = rev ? await count(cwd, `HEAD..${rev}`) : 0
   const mine = rev ? await count(cwd, `${rev}..HEAD`) : 0
-  const token = await repoToken(cwd, `rebase\0${onto}\0${rev ?? ''}`)
+  const here = await agentsWorkingInCheckout(cwd)
+  const token = await repoToken(cwd, `rebase\0${onto}\0${rev ?? ''}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     const b = await commonBlock(state)
     if (b) return b
+    if (here.length > 0) return agentBlock(here, cwd)
     if (!target || !rev) return { message: onto === 'main' ? 'There is no main branch here to rebase onto.' : 'This branch follows nothing on a remote.' }
     if (onto === 'main' && state.branch === target.label) return { message: `You are on ${target.label} — switch to the branch you want to put on top of it.` }
     if (theirs === 0) return { message: `This branch is on top of ${target.label} already — nothing to rebase.` }

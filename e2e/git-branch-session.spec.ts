@@ -4,7 +4,8 @@
 // each local In progress row names the session working on it (agent + session name), and its link
 // resumes the session in a new agent tab, or goes to the live tab already on it. "Is an agent live
 // here?" asks the app too — merge waits on an agent only the app knows of, and so does
-// `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323). A session with no project, or one since removed,
+// `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323); a Runner run in the repository's
+// own checkout holds Merge into main and Pull, an idle tab there does not (T-339). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
 // responding): no link, and the platform's own answer stands. A real zsh — heavy partition.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
@@ -15,6 +16,7 @@ import { promises as fs, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import type { GitOpRequest } from '../src/shared/git-ops'
 import { launchAppPage } from './fixtures/app'
 import { FAKE_AGENT_RESUME, seedFakeAgent } from './fixtures/fake-agent'
 import { write } from './fixtures/git-ops-repos'
@@ -263,6 +265,37 @@ test('"agent live here?" asks the app: merge waits on a Runner run only the app 
 
   await setApp({ live: [] })
   expect((await mergePreview()).blocked ?? null).toBeNull()
+})
+
+test("T-339 a Runner run in the repository's own checkout: Merge into main of a branch with no worktree and Pull wait; an idle tab there holds nothing", async () => {
+  const blockedOf = async (req: GitOpRequest): Promise<string | null> =>
+    (await page.evaluate((r) => window.pomade.git.preview('Projects/alpha', r), req)).blocked?.message ?? null
+  const merge: GitOpRequest = { op: 'merge-branch', branch: 'feature', mode: 'squash' }
+  await setApp({ live: [] })
+  expect(await blockedOf(merge)).toBeNull()
+
+  // A Runner agent run working in alpha's own checkout, on main — what the merge lands in.
+  await setApp({ live: [{ sessionId: null, agent: 'claude-test', cwd: alphaReal, source: 'run', job: 'Nightly notes' }] })
+  const message = `An agent is working here (claude-test in ${fx.alpha}) — this waits until it ends, so nothing changes under its feet.`
+  expect(await blockedOf(merge)).toBe(message)
+  expect(await blockedOf({ op: 'pull' })).toBe(message)
+  expect(await blockedOf({ op: 'switch-branch', branch: 'stale' })).toBe(message)
+  expect(await requests('sessions.liveIn')).toContainEqual({ folder: alphaReal })
+  await openRepoView()
+  await page.getByTestId('git-progress-feature').click()
+  const pane = page.locator('[data-testid="branch-pane"]:visible')
+  await expect(pane.getByTestId('branch-merge')).toBeDisabled()
+  await expect(pane.getByTestId('branch-live')).toContainText('An agent is working in this repository’s checkout (claude-test)')
+  await shot('t339-runner-run-checkout')
+
+  // An agent tab left idle at its prompt there blocks nothing.
+  await setApp({ live: [{ sessionId: 's9', agent: 'claude-test', cwd: alphaReal, source: 'tab', job: null, state: 'idle' }] })
+  expect(await blockedOf(merge)).toBeNull()
+  expect((await blockedOf({ op: 'pull' })) ?? '').not.toMatch(/An agent is working/)
+  await openRepoView()
+  await expect(pane.getByTestId('branch-merge')).toBeEnabled()
+  await expect(pane.getByTestId('branch-live')).toHaveCount(0)
+  await setApp({ live: [] })
 })
 
 test('the app not responding: no links, merge goes by Pomade\'s own terminals', async () => {

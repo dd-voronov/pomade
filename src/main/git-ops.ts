@@ -16,7 +16,8 @@
 //   - git never waits for a password or a prompt: GIT_TERMINAL_PROMPT=0, ssh in BatchMode (the
 //     user's own ssh command and ~/.ssh/config are kept), every step bounded in time, stdin closed.
 //     Pomade stores no credentials; the system git uses whatever auth works in a terminal.
-//   - "Get their changes, then push" runs only on a clean working tree, so a conflict can always be
+//   - "Get their changes, then push" waits while an agent is busy in the checkout (git-branches.ts
+//     `agentsWorkingInCheckout`), and runs only on a clean working tree, so a conflict can always be
 //     aborted back to exactly the state before (HEAD, branch, index, status) — and that is checked.
 //   - Discard keeps what it removes as discarded drafts (7 days, E-035's store) BEFORE touching a
 //     file; when keeping fails, nothing is discarded.
@@ -82,7 +83,7 @@ import {
   step,
   withRepoLock
 } from './git-run'
-import { branchesPreview, branchesRun, isBranchRequest } from './git-branches'
+import { agentBlock, agentsWorkingInCheckout, branchesPreview, branchesRun, isBranchRequest } from './git-branches'
 import { commitAll } from '../git-core/commit'
 import { operatorPreview, operatorRun, rebaseOnto } from './git-operator'
 import { gitState, readRemotes } from './git-state'
@@ -136,12 +137,14 @@ async function previewSync(state: RepoState): Promise<SyncPreview> {
   const remotes = await remotesOf(cwd)
   const target = pushTargetOf(state, remotes)
   const push = isBlock(target) ? null : target
-  const token = await repoToken(cwd, state.upstream ?? '')
+  const here = await agentsWorkingInCheckout(cwd)
+  const token = await repoToken(cwd, `${state.upstream ?? ''}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     if (state.error) return { message: state.error, copy: state.error }
     const busy = await inProgress(cwd)
     if (busy) return inProgressBlock(busy)
     if (state.branch === null) return { message: 'This repository is not on a branch (detached HEAD).' }
+    if (here.length > 0) return agentBlock(here, cwd)
     if (isBlock(target)) return target
     if (!push) return { message: 'No remote — there is nothing to get changes from.' }
     if (push.setUpstream) return { message: 'This branch is not on the remote yet — Commit & push puts it there.' }

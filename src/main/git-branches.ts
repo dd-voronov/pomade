@@ -13,8 +13,10 @@
 //     squash-merged exactly that tip and its commit is still on main. The ref is deleted against
 //     that exact tip (`update-ref -d <ref> <tip>`); the worktree with `git worktree remove` — never
 //     --force, so git refuses a dirty one too. An unmerged branch is never deleted.
-//   - Merge, rebase and removal wait while an agent is live in the checkout that holds the branch
-//     (`agents-live.ts`, injected by git-service.ts).
+//   - Merge, rebase and removal wait while an agent is live in the worktree that holds the branch
+//     (`agents-live.ts`, injected by git-service.ts). Merge into main also waits while an agent is
+//     busy in the repository's own checkout, where it lands (`agentsWorkingInCheckout`, which
+//     git-operator.ts and git-ops.ts ask for the operations that rewrite that checkout).
 //
 // Each local row also names the agent session working on it, when the agents app answers
 // (E-043, `agent-sessions.ts`, injected): a worktree by its folder, a branch by the repository's
@@ -41,6 +43,7 @@ import {
   type BranchSession,
   type InProgress,
   type InProgressRow,
+  isBusyAgent,
   type LandMode,
   type LiveAgent,
   type PullRequestLink,
@@ -212,21 +215,34 @@ async function resolveBranch(cwd: string, branch: string): Promise<{ ref: string
   return null
 }
 
-/** Agents live in the repository's own checkout, not counting those inside one of its worktrees
- *  (an agent's worktree under `.claude/worktrees/` is its own place). */
+/** Busy agents (`isBusyAgent`) in the repository's own checkout, not counting those inside one of
+ *  its worktrees (an agent's worktree under `.claude/worktrees/` is its own place) or in a
+ *  repository nested in it (git there is another repository's: its files are not this checkout's).
+ *  An agent whose folder git cannot read any more counts. */
 async function agentsInOwnCheckout(cwd: string, worktrees: readonly WorktreeEntry[]): Promise<LiveAgent[]> {
-  const inside = await liveCheck(cwd)
+  const inside = (await liveCheck(cwd)).filter(isBusyAgent)
   if (inside.length === 0) return inside
+  const own = await realpathOr(cwd)
   const wtReal = await Promise.all(worktrees.map((w) => realpathOr(w.path)))
   const out: LiveAgent[] = []
   for (const a of inside) {
     const cwdReal = await realpathOr(a.cwd)
-    if (!wtReal.some((w) => cwdReal === w || cwdReal.startsWith(`${w}/`))) out.push(a)
+    if (wtReal.some((w) => cwdReal === w || cwdReal.startsWith(`${w}/`))) continue
+    const top = (await readOk(a.cwd, ['rev-parse', '--show-toplevel']))?.trim()
+    if (top && (await realpathOr(top)) !== own) continue
+    out.push(a)
   }
   return out
 }
 
-function agentBlock(agents: readonly LiveAgent[], where: string): GitBlock {
+/** Busy agents in the repository's own checkout at `cwd` — Merge into main, Pull, Get their
+ *  changes then push, Rebase and Switch branch wait while any is (`agentBlock(agents, cwd)`). */
+export async function agentsWorkingInCheckout(cwd: string): Promise<LiveAgent[]> {
+  return agentsInOwnCheckout(cwd, await worktreesOf(cwd))
+}
+
+/** "An agent is working here (…)": an operation waits for the agents in `where`. */
+export function agentBlock(agents: readonly LiveAgent[], where: string): GitBlock {
   const who = agents.map((a) => a.agentId).filter((v, i, all) => all.indexOf(v) === i)
   return {
     message: `An agent is working here (${who.join(', ')} in ${where}) — this waits until it ends, so nothing changes under its feet.`
@@ -308,6 +324,7 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
   const mainRev = main ? await revOf(cwd, `refs/heads/${main}`) : null
   const worktrees = await worktreesOf(cwd)
   const inWorktree = new Set(worktrees.map((w) => w.branch).filter((b): b is string => b !== null))
+  const checkout = await agentsInOwnCheckout(cwd, worktrees)
   const local: InProgressRow[] = []
   const remoteRows: InProgressRow[] = []
 
@@ -371,7 +388,7 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
         subject: r.subject,
         uncommitted: current ? state.changes.length : 0,
         current,
-        agents: current ? await agentsInOwnCheckout(cwd, worktrees) : [],
+        agents: current ? checkout : [],
         session: null,
         upstream: r.upstream,
         pr: main ? await prLink(cwd, name, r.upstream, null, main) : null,
@@ -412,7 +429,7 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
     })
   )
   const newest = (a: InProgressRow, z: InProgressRow): number => z.activity - a.activity
-  return { repo: state.root, main, rows: [...local.sort(newest), ...remoteRows.sort(newest)] }
+  return { repo: state.root, main, checkout, rows: [...local.sort(newest), ...remoteRows.sort(newest)] }
 }
 
 /** The branch tab: `main..branch` and the total change against where it left main. */
@@ -521,6 +538,7 @@ async function previewMerge(state: RepoState, branch: string, mode: LandMode): P
   const wt = target && !target.remote ? await worktreeOf(cwd, branch) : null
   const wtStatus = wt ? await checkoutStatus(wt.path) : ''
   const agents = wt ? await liveCheck(wt.path) : []
+  const here = await agentsWorkingInCheckout(cwd)
   const commits = target && mainRev ? await count(cwd, `${mainRev}..${target.tip}`) : 0
   const subjects =
     target && mainRev
@@ -532,7 +550,7 @@ async function previewMerge(state: RepoState, branch: string, mode: LandMode): P
     target && mainRev
       ? ((await readOk(cwd, ['diff', '--name-only', '-z', `${mainRev}...${target.tip}`])) ?? '').split('\0').filter(Boolean).length
       : 0
-  const token = await repoToken(cwd, `merge\0${branch}\0${mode}\0${target?.tip ?? ''}\0${wt ? await checkoutKey(wt.path) : ''}\0${agents.length}`)
+  const token = await repoToken(cwd, `merge\0${branch}\0${mode}\0${target?.tip ?? ''}\0${wt ? await checkoutKey(wt.path) : ''}\0${agents.length}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     if (state.error) return { message: state.error, copy: state.error }
     const busy = await inProgress(cwd)
@@ -547,6 +565,7 @@ async function previewMerge(state: RepoState, branch: string, mode: LandMode): P
     }
     if (commits === 0) return { message: `“${branch}” has nothing ${main} doesn’t have — nothing to merge.` }
     if (agents.length > 0 && wt) return agentBlock(agents, wt.path)
+    if (here.length > 0) return agentBlock(here, cwd)
     if (wt && wtStatus) {
       const n = countStatusEntries(wtStatus)
       return {
@@ -574,7 +593,7 @@ async function previewMerge(state: RepoState, branch: string, mode: LandMode): P
     subjects,
     files,
     worktree: wt?.path ?? null,
-    agents,
+    agents: [...agents, ...here],
     blocked
   }
 }

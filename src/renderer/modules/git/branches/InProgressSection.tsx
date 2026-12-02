@@ -9,7 +9,7 @@ import { useEffect, useMemo } from 'react'
 
 import { glossaryLines } from '@shared/git-glossary'
 import { relativeTime } from '@shared/git-history'
-import type { BranchSession, InProgressRow } from '@shared/git-branches'
+import type { BranchSession, InProgressRow, LiveAgent } from '@shared/git-branches'
 import type { RepoState } from '@shared/git-state'
 import type { Id, BranchTab } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
@@ -36,9 +36,9 @@ export function countsLabel(row: InProgressRow, main: string | null): string {
   return parts.join(' · ')
 }
 
-/** The live agents' ids, each once. */
-export function agentNames(row: InProgressRow): string {
-  return [...new Set(row.agents.map((a) => a.agentId))].join(', ')
+/** The agents' ids, each once. */
+export function agentNames(agents: readonly LiveAgent[]): string {
+  return [...new Set(agents.map((a) => a.agentId))].join(', ')
 }
 
 function sessionLabel(s: BranchSession): string {
@@ -102,7 +102,7 @@ function rowTip(row: InProgressRow, main: string | null): string[] {
           : 'A branch on this Mac'
   const lines = [kind, `${row.ahead} ${row.ahead === 1 ? 'commit' : 'commits'} ${main ?? 'main'} doesn’t have${row.behind > 0 ? `; ${row.behind} on ${main ?? 'main'} it doesn’t have` : ''}`]
   if (row.uncommitted > 0) lines.push(`${row.uncommitted} uncommitted ${row.uncommitted === 1 ? 'change' : 'changes'} in the worktree`)
-  if (row.agents.length > 0) lines.push(`An agent is working here: ${agentNames(row)}`)
+  if (row.agents.length > 0) lines.push(`An agent is working here: ${agentNames(row.agents)}`)
   if (row.session) {
     lines.push(`Agent session: ${sessionLabel(row.session)} — click it to ${row.session.live !== 'closed' ? 'go to its tab' : 'resume it in a new tab'}`)
   }

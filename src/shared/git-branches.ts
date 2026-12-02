@@ -8,6 +8,7 @@
 //   rowKindLabel / tildePath                  wording shared by the panel and the branch tab
 //   pickBranchSession(sessions)               the session a row links to (E-043)
 //   readAgentState(state)                     a terminal agent's scanner reading as `agents.liveIn` says it
+//   isBusyAgent(agent)                        works, waits for the person, or not known — not idle
 //   joinLiveAgents(app, own)                  "is an agent live here?": the agents app's answer and
 //                                             Pomade's own terminals, each agent and folder once
 
@@ -24,8 +25,9 @@ export type InProgressKind = 'worktree' | 'branch' | 'remote'
 
 /** An agent live in a folder, by its folder at launch (absolute): one running in a Pomade terminal,
  *  or one the agents app reports (an agent tab, a Runner run) — `agents.liveIn`'s entry, with what
- *  it is doing when known and the shells of the Pomade terminals it runs in. The Git panel counts
- *  every one, idle or not; `pomade-git` skips only for one that works or waits. */
+ *  it is doing when known and the shells of the Pomade terminals it runs in. Inside a branch's
+ *  worktree the Git panel counts every one, idle or not; in the repository's own checkout, and for
+ *  `pomade-git`, only a busy one (`isBusyAgent`). */
 export type LiveAgent = LiveAgentEntry
 
 /** E-043 — the agent session behind an In progress row, as the agents app (`sessions.forRepo`)
@@ -72,8 +74,9 @@ export interface InProgressRow {
   uncommitted: number
   /** The repository's own checkout is on this branch. */
   current: boolean
-  /** Agents live in the checkout that holds it (the worktree, or the repository's own checkout
-   *  for `current`) — merge, rebase and removal wait while any is. */
+  /** Agents in the checkout that holds it — every live one in a worktree, the busy ones
+   *  (`InProgress.checkout`) in the repository's own checkout for `current`: merge, rebase and
+   *  removal wait while any is. */
   agents: LiveAgent[]
   /** The agent session working on it (E-043): the live one, else the latest. Null without the
    *  agents app, for a remote row, or when no session worked there. */
@@ -90,6 +93,9 @@ export interface InProgress {
   repo: string
   /** The branch work lands on: `main`, else `master`; null when the repository has neither. */
   main: string | null
+  /** Busy agents (`isBusyAgent`) in the repository's own checkout — not those inside one of its
+   *  worktrees or a repository nested in it. Merge into main, which lands there, waits while any is. */
+  checkout: LiveAgent[]
   /** Local rows (worktrees and branches), then remote rows; each group most recent first. */
   rows: InProgressRow[]
 }
@@ -187,6 +193,13 @@ export function pickBranchSession(sessions: readonly RepoSession[]): RepoSession
 export function readAgentState(state: AgentState | undefined): LiveAgentState | undefined {
   if (!state || state.kind === 'unknown') return undefined
   return state.kind === 'working' ? 'working' : state.kind === 'waiting' ? 'needs-you' : 'idle'
+}
+
+/** An agent that works, waits for the person, or whose state is not known (counted as working) —
+ *  not one read idle at its empty prompt (T-323). Only a busy agent holds the repository's own
+ *  checkout against the Git panel's operations, and a repository against `pomade-git`. */
+export function isBusyAgent(agent: Pick<LiveAgent, 'state'>): boolean {
+  return agent.state !== 'idle'
 }
 
 /** How busy a state is; `unknown` = not known, which counts as working. */

@@ -75,7 +75,7 @@ local, carried, conflicts }` (blocked when the switch would replace uncommitted 
 'rebase' | 'merge', pushes }` · `ContinuePreview { conflicts, commit, remaining, empty, pushes }` (`pushes`: where the
 finished rebase is pushed — Get their changes, then push started it — else null) ·
 `AbortPreview { branch, before, recorded }` · `WorktreeAddPreview { branch, local, path }` ·
-`MergeBranchPreview { branch, mode, into, commits, subjects, files, worktree, agents }` ·
+`MergeBranchPreview { branch, mode, into, commits, subjects, files, worktree, agents /* its worktree's, then the busy ones in the own checkout */ }` ·
 `MergeContinuePreview { branch, mode, conflicts }` · `MergeAbortPreview { branch, recorded }` ·
 `RemoveLandedPreview { branch, worktree, landed: { by: 'reachable' } | { by: 'squash'; commit } | null,
 remoteStays, remoteWhere }` · `RebaseBranchPreview { branch, target, theirs, mine, worktree }`.
@@ -114,7 +114,18 @@ Wording: `previewSentence(preview) → Seg[]` (`Seg = string | { term, text }`) 
   `remove-landed` only after a verified landing (tip reachable from main, or this session's squash
   record of exactly that tip): `worktree remove` without `--force`, then
   `update-ref -d refs/heads/<b> <tip>`. Merge, rebase and remove are blocked while an agent is live
-  in the branch's checkout.
+  in the branch's worktree (any entry, idle included).
+- **The repository's own checkout** (`agentsWorkingInCheckout(cwd)`, main/git-branches.ts): the
+  `agentsLiveIn(cwd)` entries that are busy (`isBusyAgent`: `state` not `idle`, absent included),
+  minus those inside one of the repo's worktrees or inside a repository nested in it (the agent's
+  folder's `rev-parse --show-toplevel` is another folder; a folder git cannot read counts). While any
+  is, the operations that rewrite that checkout are blocked with `agentBlock(agents, cwd)` — "An agent
+  is working here (<agent ids> in <cwd>) — this waits until it ends, so nothing changes under its
+  feet.": `merge-branch` (it lands there), `pull`, `sync-push`, `rebase`, `switch-branch`. Their
+  preview tokens include the count, so an agent starting between preview and run turns the run down
+  (`changed`). Commit, push, publish, fetch, stage/unstage, `create-branch`, undo, discard,
+  `worktree-add`, `rebase-branch` (a temporary worktree) and the Continue / Abort of a stopped
+  operation do not wait.
 - **Repo lock** (`git-core/lock.ts`): `<gitDir>/pomade-operation.lock` (JSON `{ pid, title, at,
   background? }`), stale after `REPO_LOCK_STALE_MS`. A non-background caller asks a background
   holder to give way (`<gitDir>/pomade-operation.yield`) and waits up to 5 s; the holder's
@@ -139,7 +150,7 @@ the merge. `CONFLICT_MARKER_SIZE` 31, `CONFLICT_MAX_BYTES` 2 MB.
 ## In progress and branches (`shared/git-branches.ts`)
 
 ```ts
-interface InProgress { repo; main; rows: InProgressRow[] }    // local rows, then remote; each most recent first
+interface InProgress { repo; main; checkout: LiveAgent[]; rows: InProgressRow[] }    // local rows, then remote; each most recent first
 interface InProgressRow { kind: 'worktree' | 'branch' | 'remote'; branch; tip; path; ahead; behind; activity; subject;
   uncommitted; current; agents: LiveAgent[]; upstream; pr: PullRequestLink | null; landed; session: BranchSession | null }
 type LiveAgent = LiveAgentEntry   // kit: { agentId; cwd; state?: LiveAgentState; terminalPids?: number[] }
@@ -155,7 +166,9 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   nothing while it reads `unknown` or has not read yet (the tab's dot starts idle; this does not). The
   join keeps one entry per agent and folder with the busiest state (working > not known > needs-you >
   idle), takes no `idle` from a run, and lets an app tab without `state` take the terminal's reading.
-  In progress and the blocks count every entry regardless of `state`.
+  A worktree's row and its blocks count every entry regardless of `state`; the repository's own
+  checkout counts only busy ones (`isBusyAgent`, the reading `pomade-git` uses): `InProgress.checkout`,
+  which is also the `current` branch row's `agents`.
 - **Agent sessions** (`main/agent-sessions.ts`): through the broker as the platform client (1500 ms,
   only while `pomade-agents` serves; `app-not-responding` silences the app for 10 s) —
   `sessions.liveIn` and `sessions.forRepo`, validated by the kit (`checkLiveIn`, `checkRepoSessions`);

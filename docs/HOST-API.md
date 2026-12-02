@@ -1431,8 +1431,8 @@ behavior.
     project: string | null;                  // stable project id; null = the Workspace project
     startedAt: string; lastActiveAt: string; // ISO 8601
   }
-  // sessions.liveIn — "is an agent live here?", asked by merge / rebase / remove, the In progress rows and
-  // `pomade-git` (through `agents.liveIn`).
+  // sessions.liveIn — "is an agent live here?", asked by merge / rebase / remove, pull / switch (the
+  // repository's own checkout), the In progress rows and `pomade-git` (through `agents.liveIn`).
   { folder: string }
   { live: boolean; sessions: LiveSession[] } // live === (sessions.length > 0)
   interface LiveSession {

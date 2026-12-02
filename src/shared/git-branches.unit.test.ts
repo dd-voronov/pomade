@@ -4,6 +4,7 @@ import type { LiveSession, RepoSession } from 'pomade-kit/protocol'
 
 import {
   countStatusEntries,
+  isBusyAgent,
   joinLiveAgents,
   parseWorktrees,
   pickBranchSession,
@@ -145,5 +146,22 @@ describe('joinLiveAgents (T-323)', () => {
     expect(joinLiveAgents([run('idle')], [own('idle')])).toEqual([own()])
     expect(joinLiveAgents([run('idle')], [])).toEqual([{ agentId: 'claude', cwd: '/ws/repo' }])
     expect(joinLiveAgents([run('needs-you')], [own('idle')])).toEqual([own('needs-you')])
+  })
+})
+
+describe('isBusyAgent (T-339)', () => {
+  it('works, waits for the person or is not known — not idle', () => {
+    expect(isBusyAgent({ state: 'working' })).toBe(true)
+    expect(isBusyAgent({ state: 'needs-you' })).toBe(true)
+    expect(isBusyAgent({})).toBe(true)
+    expect(isBusyAgent({ state: 'idle' })).toBe(false)
+  })
+
+  it('a Runner run is busy whatever the app says; a tab at its empty prompt is not', () => {
+    const run: LiveSession = { sessionId: null, agent: 'claude', cwd: '/ws/repo', source: 'run', job: 'Nightly' }
+    const tab: LiveSession = { sessionId: 's1', agent: 'codex', cwd: '/ws/repo', source: 'tab', job: null }
+    const idleTerminal: LiveAgent = { agentId: 'codex', cwd: '/ws/repo', state: 'idle', terminalPids: [101] }
+    expect(joinLiveAgents([run, { ...run, state: 'idle' }], []).map(isBusyAgent)).toEqual([true])
+    expect(joinLiveAgents([tab], [idleTerminal]).map(isBusyAgent)).toEqual([false])
   })
 })

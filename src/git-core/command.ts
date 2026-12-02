@@ -36,6 +36,7 @@ import {
   type LiveAgentEntry
 } from 'pomade-kit/protocol'
 
+import { isBusyAgent } from '@shared/git-branches'
 import { identityFailure, remoteHost, targetLabel, type ErrorContext, type PushTarget } from '@shared/git-ops'
 import type { RepoState } from '@shared/git-state'
 import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName } from '@shared/git-runs'
@@ -258,11 +259,11 @@ async function agentCheck(run: Run, agents: AgentProbe): Promise<boolean> {
     agents.pomade(run.repo.path).catch(() => null),
     agents.processes(run.repo.path).catch(() => [])
   ])
-  const idle = (fromPomade ?? []).filter((a) => a.state === 'idle')
+  const idle = (fromPomade ?? []).filter((a) => !isBusyAgent(a))
   const idleShells = new Set(idle.flatMap((a) => a.terminalPids ?? []))
   const perPomade = (a: LiveAgentEntry): string => `${a.agentId} in ${a.cwd} (per Pomade${a.state === 'needs-you' ? ', waits for you' : ''})`
   const who = [
-    ...(fromPomade ?? []).filter((a) => a.state !== 'idle').map(perPomade),
+    ...(fromPomade ?? []).filter(isBusyAgent).map(perPomade),
     ...fromProcesses
       .filter((p) => ![p.pid, ...p.ancestors].some((pid) => idleShells.has(pid)))
       .map((p) => `${p.agent} in ${p.cwd} (pid ${p.pid})`)
