@@ -32,10 +32,8 @@ export async function drainQueueDir(dir: string, warn: (message: string) => void
   for (const name of queueFiles(names)) {
     const path = join(dir, name)
     let parsed: ReturnType<typeof parseQueuedNotice>
-    let raw: unknown
     try {
-      raw = JSON.parse(await fs.readFile(path, 'utf8'))
-      parsed = parseQueuedNotice(raw)
+      parsed = parseQueuedNotice(JSON.parse(await fs.readFile(path, 'utf8')))
     } catch (err) {
       // Vanished meanwhile (another drain took it), or not JSON.
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue
@@ -43,9 +41,10 @@ export async function drainQueueDir(dir: string, warn: (message: string) => void
     }
     if (parsed.ok) {
       await fs.rm(path, { force: true })
-      // The kit's parser keeps only the notice; the command's tab is read from the file itself.
-      const origin = readCommandOrigin(raw)
-      out.push(origin ? { ...parsed.notice, origin } : parsed.notice)
+      // The kit's parser returns the command's tab on the notice; it becomes the notice's `origin`.
+      const { tabId, projectId, ...notice } = parsed.notice
+      const origin = readCommandOrigin({ tabId, projectId })
+      out.push(origin ? { ...notice, origin } : notice)
     } else {
       warn(`notice queue: ${name} is not a valid notice (${parsed.message}); kept as ${name}.invalid`)
       await fs.rename(path, `${path}.invalid`).catch(() => {})
