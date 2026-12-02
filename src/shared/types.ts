@@ -689,10 +689,6 @@ export interface AppSettings {
   // normalized extensions (`.md`). A preference; main applies an edit at once.
   localHistoryAlways: string[]
   localHistoryNever: string[]
-  // T-311 — experimental: when Pomade switches the active project on its own (not a pick in the
-  // Projects panel), a toast names the new project with a "Back to <previous>" action. ON (default);
-  // Settings ▸ General ▸ Experimental. A preference.
-  projectSwitchToast: boolean
   // T-234 — the local-history store's size cap in MB (Settings ▸ General ▸ Local history, one of
   // LOCAL_HISTORY_CAP_CHOICES_MB): above it the oldest local versions go first. A preference; main
   // applies it at once, and a lower cap prunes right away.
@@ -722,7 +718,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   compareChangesOnly: false,
   localHistoryAlways: [...DEFAULT_LOCAL_HISTORY_ALWAYS],
   localHistoryNever: [...DEFAULT_LOCAL_HISTORY_NEVER],
-  projectSwitchToast: true,
   // T-153 — both surfaces default to SF Mono (= font-catalog DEFAULT_FONT_ID 'sf-mono'), so an
   // untouched install looks identical to before this feature.
   terminalFont: 'sf-mono',

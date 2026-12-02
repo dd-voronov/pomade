@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/projects.md
 audience: users
-holds: how to organize work in the Projects panel — the Workspace row, groups and projects, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
+holds: how to organize work in the Projects panel — the Workspace row, groups and projects, when Pomade switches the project for you, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
 kind: reference
 ---
 
@@ -23,6 +23,21 @@ the bottom **Settings** with the app version.
   It cannot be deleted or moved. Click the row to open it; click its icon (or right-click
   the row ▸ **Change icon…**) to change the icon.
 - **Ungrouped** holds projects that are in no group. It appears only when it has projects.
+
+## When Pomade switches the project for you
+
+Sometimes Pomade moves you to another project on its own: a notice you click, an app opening a tab or
+a document in its project, an agent opening a tab, a link into another project's folder. When that
+happens the Projects panel shows you where you landed: it unfolds the collapsed groups around the project,
+scrolls its row into view and flashes the row twice. With the panel collapsed, the project's icon in the
+narrow strip flashes instead.
+
+A toast *Switched to Beta* with **Back to Alpha** appears too; click **Back** to return to the project you
+were in. A newer switch replaces the toast, and there is no toast when the project you left no longer
+exists. The toast is always on; there is no setting for it.
+
+Projects you pick yourself — a click on a row or icon, a project you just created, **Back** — only scroll
+into view, with no flash and no toast.
 
 ## Create a project
 

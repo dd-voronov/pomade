@@ -12,7 +12,7 @@ kind: reference
 `UngroupedSection.tsx`, `ProjectsPanelRail.tsx`, `useProjectsPanelDnd.ts`, `reorder.ts`, `GroupModal.tsx`,
 `ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
 · **e2e:** `projects-panel-tree.spec.ts`, `projects-panel-nesting.spec.ts`, `projects-panel-actions.spec.ts`,
-`projects-panel-highlight.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`,
+`projects-panel-highlight.spec.ts`, `projects-panel-reveal.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`,
 `group-attention-aggregate.spec.ts`, `project-creation.spec.ts`, `project-teardown.spec.ts`,
 `project-visible-agents.spec.ts`, `start-project-from-folder.spec.ts`, `git-ops-new-project.spec.ts`,
 `tab-drag-to-projects-panel.spec.ts`
@@ -212,9 +212,8 @@ with an accent ring twice. The collapsed rail does the same with the launcher. T
 through `pickProject` — a row or launcher click, a project created from the panel, the toast's Back — and
 only scroll into view; so does the workspace's first active project at startup.
 
-While the experimental app setting `projectSwitchToast` is on (default; Settings ▸ General ▸ Experimental),
-the same switch shows a toast *Switched to B* with **Back to A**. A newer switch replaces it; there is none
-when A no longer exists.
+The same switch shows a toast *Switched to B* with **Back to A**; there is no setting for it. A newer switch
+replaces it; there is none when A no longer exists.
 
 ## Startup and workspace switches
 

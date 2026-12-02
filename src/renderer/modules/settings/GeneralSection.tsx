@@ -5,7 +5,6 @@
 //   - Commands in other terminals (E-028): the ~/.zprofile PATH line, on explicit action only.
 //   - Local history (T-274): the two extension lists — every change / never any version; the
 //     store's size cap and Delete versions now (T-234, LocalHistoryLimits).
-//   - Experimental (T-311): features on trial, each one switchable off.
 
 import { normalizeExtension } from '@shared/local-history'
 import { DEFAULT_LOCAL_HISTORY_ALWAYS, DEFAULT_LOCAL_HISTORY_NEVER } from '@shared/types'
@@ -38,8 +37,6 @@ export function GeneralSection(): React.JSX.Element {
   const setLocalHistoryAlways = useAppSettingsStore((s) => s.setLocalHistoryAlways)
   const localHistoryNever = useAppSettingsStore((s) => s.localHistoryNever)
   const setLocalHistoryNever = useAppSettingsStore((s) => s.setLocalHistoryNever)
-  const projectSwitchToast = useAppSettingsStore((s) => s.projectSwitchToast)
-  const setProjectSwitchToast = useAppSettingsStore((s) => s.setProjectSwitchToast)
   const root = useWorkspaceStore((s) => s.root)
   const changeWorkspace = useWorkspaceStore((s) => s.changeWorkspace)
 
@@ -252,22 +249,6 @@ export function GeneralSection(): React.JSX.Element {
           Change workspace…
         </button>
       </div>
-
-      <p className={`${styles.sectionTitle} ${styles.group}`}>Experimental</p>
-      <label className={styles.checkRow}>
-        <input
-          type="checkbox"
-          data-testid="setting-project-switch-toast"
-          checked={projectSwitchToast}
-          onChange={(e) => void setProjectSwitchToast(e.target.checked)}
-        />
-        <span>Say when Pomade switches the project</span>
-      </label>
-      <p className={styles.hint}>
-        When on (default), a switch Pomade makes for you — a notice, an app or an agent opening
-        something in another project — shows a toast naming the project, with a button back to the
-        one you were in.
-      </p>
     </div>
   )
 }

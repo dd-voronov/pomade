@@ -2,9 +2,9 @@
 // T-311 e2e — the Projects panel follows the active project (docs/modules/projects/groups-and-projects.md).
 // A switch Pomade makes on its own (here: the workspace store's setActiveProject, the call a notice, an
 // app or an agent tab call makes) unfolds the collapsed group around the project, scrolls its row into
-// view and flashes it; the experimental toast names the switch and its "Back to …" returns without a
-// flash. A click on a row never flashes; the setting turns the toast off; the collapsed rail flashes the
-// launcher. Set POMADE_TEST_SHOTS=<dir> for screenshots.
+// view and flashes it; the toast names the switch and its "Back to …" returns without a flash. A click
+// on a row never flashes; the collapsed rail flashes the launcher; Settings has no switch for the toast.
+// Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -161,27 +161,12 @@ test.describe('T-311 the Projects panel reveals the project Pomade switched to',
     expect(seen).toEqual({ flashed: [], toasts: [] })
   })
 
-  test('with the experimental setting off, the row still flashes but no toast shows', async () => {
-    await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setProjectSwitchToast(false))
-    try {
-      const seen = await flashesDuring(page, 'jump', fixture.projects.alpha)
-      expect(seen.flashed).toContain(fixture.projects.alpha)
-      expect(seen.toasts).toEqual([])
-    } finally {
-      await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setProjectSwitchToast(true))
-    }
-  })
-
-  test('the setting sits under Settings ▸ General ▸ Experimental', async () => {
+  test('Settings has no switch for the toast and no Experimental section', async () => {
     await page.getByTestId('projects-panel-settings').click()
-    const box = page.getByTestId('setting-project-switch-toast')
-    await expect(box).toBeChecked()
-    await box.uncheck()
-    await expect
-      .poll(() => page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().projectSwitchToast))
-      .toBe(false)
-    await shotOf(page.getByTestId('settings-general'), 'setting.png')
-    await box.check()
+    await expect(page.getByTestId('settings-general')).toBeVisible()
+    await expect(page.getByTestId('setting-project-switch-toast')).toHaveCount(0)
+    await expect(page.getByTestId('settings-general').getByText('Experimental')).toHaveCount(0)
+    await shotOf(page.getByTestId('settings-general'), 'settings-general.png')
     await page.keyboard.press('Escape')
   })
 

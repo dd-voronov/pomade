@@ -226,7 +226,6 @@ interface AppSettings {
   compareChangesOnly: boolean               // false — the comparison tab's Changes only switch, one for every comparison tab
   localHistoryAlways: string[]              // ['.md', '.txt'] — Always keep every change for (DEFAULT_LOCAL_HISTORY_ALWAYS)
   localHistoryNever: string[]               // ['.log', '.jsonl', '.ndjson'] — Never keep versions of (DEFAULT_LOCAL_HISTORY_NEVER)
-  projectSwitchToast: boolean               // true — experimental: a toast with "Back to <previous>" when Pomade switches the project on its own
   localHistoryCapMb: number                 // 256 — Space for local versions (DEFAULT_LOCAL_HISTORY_CAP_MB; choices LOCAL_HISTORY_CAP_CHOICES_MB)
 }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }

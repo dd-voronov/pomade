@@ -50,7 +50,6 @@ interface AppSettingsState extends AppSettings {
   // T-274 — local history's two extension lists (Settings ▸ General ▸ Local history).
   setLocalHistoryAlways: (value: string[]) => Promise<void>
   setLocalHistoryNever: (value: string[]) => Promise<void>
-  setProjectSwitchToast: (value: boolean) => Promise<void>
   setLocalHistoryCapMb: (value: number) => Promise<void>
   // T-153 — per-surface font selections (font ids; see font-catalog.ts).
   setTerminalFont: (value: string) => Promise<void>
@@ -126,8 +125,6 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     setCompareChangesOnly: (value) => persistSetting({ compareChangesOnly: value }),
     setLocalHistoryAlways: (value) => persistSetting({ localHistoryAlways: value }),
     setLocalHistoryNever: (value) => persistSetting({ localHistoryNever: value }),
-    // T-311 — the experimental project-switch toast.
-    setProjectSwitchToast: (value) => persistSetting({ projectSwitchToast: value }),
     // T-234 — the local-history store's size cap (MB).
     setLocalHistoryCapMb: (value) => persistSetting({ localHistoryCapMb: value }),
     // T-153 — per-surface font selections (font ids; see font-catalog.ts).

@@ -43,6 +43,14 @@ describe('preferences and view state', () => {
     expect(s).not.toHaveProperty('bogus')
   })
 
+  it('a settings file that still carries the dropped projectSwitchToast key loads, the key ignored', () => {
+    const s = readAppSettings({ projectSwitchToast: false, terminalAutoCopy: false }, { projectSwitchToast: true })
+    expect(s.terminalAutoCopy).toBe(false)
+    expect(s).not.toHaveProperty('projectSwitchToast')
+    expect(preferencesOf(s)).not.toHaveProperty('projectSwitchToast')
+    expect(mergeAppSettings({ projectSwitchToast: false })).toEqual(DEFAULT_APP_SETTINGS)
+  })
+
   it('missing or unreadable files read as the defaults', () => {
     expect(readAppSettings(null, null)).toEqual(DEFAULT_APP_SETTINGS)
     expect(readAppSettings('garbage', [1, 2])).toEqual(DEFAULT_APP_SETTINGS)

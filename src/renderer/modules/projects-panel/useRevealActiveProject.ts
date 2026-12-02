@@ -2,7 +2,7 @@
 // (a notice, an app opening a tab, an agent tab call, a symlink into another project); when the active
 // project changes by anything but the user's own pick (a row, a launcher, a created project, the
 // toast's Back), the panel reveals the row — unfolds the collapsed groups around it, scrolls it into
-// view and flashes it once — and, while the experimental setting is on, a toast names the switch with
+// view and flashes it once — and a toast names the switch with
 // a "Back to <previous>" action. A pick only scrolls into view; so does the workspace's first active
 // project at startup.
 //
@@ -12,7 +12,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type Id } from '@shared/types'
 import { useToastStore } from '../../hooks/useToast'
-import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { WORKSPACE_PROJECT, useWorkspaceStore } from '../../stores/workspace-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
 import { groupAncestry } from './reorder'
@@ -91,7 +90,7 @@ export function useRevealActiveProject(activeProjectId: Id): Id | null {
     scrollPending(scrollPendingRef)
     // No toast when the previous project is gone (deleted, or another workspace was opened).
     const prevExists = prev === WORKSPACE_PROJECT_ID || projects.some((p) => p.id === prev)
-    if (prevExists && useAppSettingsStore.getState().projectSwitchToast) {
+    if (prevExists) {
       useToastStore.getState().push(`Switched to ${projectName(activeProjectId)}`, 'info', {
         tag: 'project-switch',
         testId: 'project-switch-toast',
