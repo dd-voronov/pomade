@@ -46,7 +46,10 @@ goes, outside the window too; a press of another button does nothing. A capture 
 app's `<iframe>` — a document of its own — so while a drag runs `data-column-resizing` is set on the
 `body` and `ColumnDivider.module.css` turns `pointer-events` off on every `iframe`: an app panel, an app
 tab or the overlay under the pointer never swallows the drag. The drag ends in `lostpointercapture` —
-a release or a cancel alike — which clears the attribute and commits the width once. Every divider shares
+a release or a cancel alike — which clears the attribute and commits the width once. A divider that
+unmounts mid-drag (its column collapses under Cmd+B or Cmd+Shift+B) gets no such event, so its unmount
+clears the attribute, the cursor and the text-selection lock itself and commits nothing: the collapse
+persists the layout, the dragged width included. Every divider shares
 this, so the Projects panel's edge and the side panel's edge resize the same way in both directions in
 one drag. Widths and both
 collapse flags live in `.pomade/state/view.json` (`layout`) ([settings](./settings.md)).

@@ -4,12 +4,14 @@
 // pointer over that panel's frame; widening it with a hello tab in the main area moves the pointer
 // over the tab's frame. Either way the panel tracks the pointer to within a pixel on every step,
 // in one drag. The Projects panel's edge shares the divider: a drag released over an app frame
-// ends there. Set POMADE_TEST_SHOTS=<dir> for screenshots.
+// ends there. Collapsing the side panel mid-drag removes the divider; the drag ends with it and
+// app frames take the pointer again. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { afterFiveFrames, connectedFrame, HELLO_DIR } from './fixtures/hello-app'
+import { toggleSidePanelKeys } from './fixtures/keys'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { saveShot, shotsDir } from './fixtures/shots'
 
@@ -114,5 +116,34 @@ test.describe('T-341 side panel resize over an app frame', () => {
     await dragEdgeBy(DEFAULT_WIDTH)
     expect(await panelWidth()).toBe(2 * DEFAULT_WIDTH)
     await saveShot(SHOTS, page, 'files-wide-over-app-tab.png')
+  })
+
+  test('collapsing the side panel mid-drag ends the drag: app frames take the pointer again', async () => {
+    await expect(page.getByTestId('side-panel')).toBeVisible()
+    const widthBefore = await panelWidth()
+    const start = await edge()
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 20, start.y, { steps: 5 })
+    await expect(page.locator('body[data-column-resizing]')).toHaveCount(1)
+    await expect(page.getByTestId('app-frame-hello')).toHaveCSS('pointer-events', 'none')
+
+    // The shortcut collapses the side panel and takes the divider with it, button still down.
+    await toggleSidePanelKeys(app)
+    await expect(page.getByTestId('side-panel')).toBeHidden()
+    await expect(page.getByTestId(DIVIDER)).toHaveCount(0)
+    await page.mouse.up()
+
+    await expect(page.locator('body[data-column-resizing]')).toHaveCount(0)
+    await expect(page.getByTestId('app-frame-hello')).toHaveCSS('pointer-events', 'auto')
+    expect(await page.evaluate(() => document.body.style.cursor + document.body.style.userSelect)).toBe('')
+    expect(await panelWidth()).toBe(widthBefore + 20)
+
+    // Opened again, the edge drags as before.
+    await toggleSidePanelKeys(app)
+    await expect(page.getByTestId(DIVIDER)).toBeVisible()
+    await afterFiveFrames(page)
+    await dragEdgeBy(-20)
+    expect(await panelWidth()).toBe(widthBefore)
   })
 })

@@ -6,7 +6,7 @@
 // Keyboard-accessible (a11y plus): focusable role="separator"; Left/Right arrows nudge the
 // left column by one step and commit. The caller maps a step delta via onKeyStep.
 
-import type { KeyboardEvent, PointerEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 
 import styles from './ColumnDivider.module.css'
 
@@ -31,9 +31,26 @@ export function ColumnDivider({
   // divider wherever the pointer goes, outside the window too. The capture does not reach into an
   // app's <iframe>, a document of its own, so while the drag runs `data-column-resizing` on the
   // body lets the pointer through every frame (ColumnDivider.module.css).
+  const dragging = useRef(false)
+
+  const clearDragState = (): void => {
+    dragging.current = false
+    delete document.body.dataset.columnResizing
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+  }
+
+  // A divider that unmounts mid-drag (its column collapses under a shortcut) gets no
+  // lost-pointer-capture event, so the drag's body state is cleared here. Whatever collapsed the
+  // column persists the layout, the dragged width included, so nothing is committed here.
+  useEffect(() => (): void => {
+    if (dragging.current) clearDragState()
+  }, [])
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     e.preventDefault()
+    dragging.current = true
     e.currentTarget.setPointerCapture(e.pointerId)
     document.body.dataset.columnResizing = ''
     document.body.style.cursor = 'col-resize'
@@ -44,9 +61,7 @@ export function ColumnDivider({
   }
   // Once per drag, however it ends: a release frees the capture, a cancel loses it.
   const onLostPointerCapture = (): void => {
-    delete document.body.dataset.columnResizing
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
+    clearDragState()
     onCommit()
   }
 
