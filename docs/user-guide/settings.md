@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/settings.md
 audience: users
-holds: every setting in Pomade's Settings window — what it does and where it is kept — settings changed outside it, and notices (notice toasts, the bell, muting)
+holds: every setting in Pomade's Settings window — what it does and where it is kept — settings changed outside it, and notices (notice toasts, which project a notice belongs to, the bell, muting)
 kind: reference
 ---
 
@@ -168,11 +168,14 @@ detail. It disappears after six seconds, but not while the pointer is on it. Two
 - **×** dismisses the notice toast. The notice is still kept in the Notices panel.
 
 **Click the notice toast** to do what the notice offers — open an app's page, open a file, or open a terminal in a
-folder — in the project the notice belongs to, which Pomade switches to. A notice can also be just news,
-and then clicking only dismisses it. If the project or app is gone, an error message says so.
+folder. Clicking a toast never takes you out of the project you are in. If the notice belongs to that
+project, its action runs there. For any other notice — one that belongs to another project, the Workspace
+project's, or one that is just news with nothing to open — the toast closes and the **Notices** panel opens in
+your project, where the notice is listed; click its row there to run the action, which switches to the notice's
+project. If the project or app is gone, an error message says so.
 
 When one source sends several notices in a row, you still get a single notice toast: it shows the newest and adds
-**"N more from <source>"**. Click that line to open the Notices panel, where every notice is listed on its
+**"N more from <source>"**. Click that line to open the Notices panel in your project, where every notice is listed on its
 own.
 
 ### The Notices panel and the bell
@@ -183,7 +186,8 @@ arrived, the title and some detail. The number on the bell counts **unread** not
 marks them all read. The list starts empty at every launch, except for notices that arrived while Pomade
 was closed (below).
 
-- **Click a row** to run its action again.
+- **Click a row** to run its action, or run it again. The action runs in the notice's own project, which
+  Pomade switches to.
 - **Delete one:** hover the row and click **×** (it replaces the time).
 - **Delete several:** Cmd-click rows to pick them one by one, Shift-click to pick a range (Cmd+Shift-click
   adds a range). A bar above the list counts the selection and has a **Delete** button; Delete or
@@ -202,10 +206,19 @@ between launches.
 
 Apps' background services and Pomade's own commands can post notices even when Pomade is not running —
 for example a nightly job, or a scheduled `pomade-git` push that failed. Pomade shows each one when it
-next starts, oldest first, with the time it was posted. These notices belong to the **Workspace project**: they
-read "<app> · Workspace", and clicking one switches to it.
+next starts, oldest first, with the time it was posted. A notice from an app's background service belongs to
+the **Workspace project**: it reads "<app> · Workspace", and its row in the Notices panel switches to it.
 
 Pomade does not send macOS system notifications.
+
+### Which project a notice belongs to
+
+A notice names its project next to its source ("Runner · Workspace"). A notice an app posts from its tab or
+panel belongs to the project that tab or panel is in. A command you run in a project's **terminal tab** (or
+an agent tab) — for example `pomade-git` — posts the notice of the project that holds the tab at that moment, even if you dragged
+the tab there from another project. A command run anywhere else — Terminal.app, an app's attached terminal, a
+background service — posts a Workspace notice, even from a folder inside a project. A notice a command queued
+while Pomade was closed keeps the project of the terminal tab it ran in.
 
 ### Other badges
 

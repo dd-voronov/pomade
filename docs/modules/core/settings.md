@@ -10,7 +10,7 @@ kind: reference
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
 `src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`, `GeneralSection`,
 `FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`
+`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
 
 ## What it does
 
@@ -184,9 +184,13 @@ These live in the same settings files (view state in `state/view.json`) but are 
   File tree = workspace-level (`workspace.json`, shared). Per-project state (tabs, properties-panel state, side
   panel, mounts) is not a setting and never appears here.
 - No dark-theme or language setting exists; Pomade has one light theme.
+- The toast that names a project switch Pomade makes for you has no setting and no section of its own: it is
+  always on ([groups and projects](../projects/groups-and-projects.md) "Following the active project").
+  General has no "Experimental" section; a settings file that still carries a key for it loads, the key
+  ignored and left out at the next write (`readAppSettings` in `app-settings-files.ts`; `app-settings-files.unit.test.ts`).
 - Standalone settings modals do not exist; new settings register in `SETTINGS_SECTIONS`.
 
 - `Esc` closes only the topmost modal: a confirm opened over Settings closes alone, Settings stays
   (`Modal.tsx`, the open-modal stack).
 
-Tickets: T-267, T-274, T-313, T-315, T-234.
+Tickets: T-267, T-274, T-313, T-315, T-234, T-311.

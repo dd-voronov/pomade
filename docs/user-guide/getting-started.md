@@ -127,7 +127,8 @@ the bulk actions.
 ## Resizing and hiding
 
 Drag the thin dividers to resize the Projects panel and the side panel; with a divider focused, `←` and `→`
-resize in small steps. Pomade keeps the working area from shrinking below a usable width. Sizes and the
+resize in small steps. A drag follows the pointer all the way, in either direction, even across an app's panel
+or tab. Pomade keeps the working area from shrinking below a usable width. Sizes and the
 collapsed or expanded state of both columns are remembered across restarts.
 
 ## If Pomade feels slow

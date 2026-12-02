@@ -12,7 +12,7 @@ kind: reference
 `builtin-panels.tsx`, `app-panel-routes.ts`), `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
 `src/main/app-icon-tint.ts`, `src/renderer/stores/side-panel-store.ts`, badges in
 `src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`) · **unit:** `strip-model.unit.test.ts`,
-`backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`,
+`backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`,
 `git-panel.spec.ts`, `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §3 `welcome`, §4 `strip`, §4 `panel`
 
@@ -114,7 +114,9 @@ Notices icon counts unread notices; Pomade's own producers mark Files and Git th
 app frame sees it), the `«` in the Files, Git, Notices or app-panel header ("Collapse side panel"),
 or the `»` at the bottom of the collapsed strip ("Expand side panel") toggle the side panel. Collapsed, only the strip remains
 (`LAYOUT_LIMITS.stripWidth`, 44 px). Expanded, the side panel takes the
-stored file-tree width beside the strip; the divider resizes the panel. Collapsing is a pure width change — panes,
+stored file-tree width beside the strip; the divider resizes the panel, following the pointer in both
+directions in one drag even over an app's frame (an app's panel or tab under the pointer does not take the
+drag; [app shell](./app-shell.md) "Layout"). Collapsing is a pure width change — panes,
 terminals and app frames are untouched.
 
 ## Persistence
@@ -132,4 +134,4 @@ and collapse are layout settings in `.pomade/state/view.json`.
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, T-244, T-268, T-269, T-275, T-325.
+Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341.

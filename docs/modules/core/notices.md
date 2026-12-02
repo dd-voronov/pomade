@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/notices.md
 audience: engineers, product
-holds: notices (notice toasts, the Notices panel, muting, coalescing, the closed-Pomade queue) and the unread dots, counters and badges on strip icons and project rows; how it is built
+holds: notices (notice toasts and what a click does, the project a notice belongs to — a command's included — the Notices panel, muting, coalescing, the closed-Pomade queue) and the unread dots, counters and badges on strip icons and project rows; how it is built
 kind: reference
 ---
 
@@ -11,9 +11,10 @@ kind: reference
 **Code:** `src/renderer/modules/notices/` (`notice-model.ts`, `NoticeToasts.tsx`, `NoticesPanel.tsx`,
 `notice-actions.ts`, `source-name.ts`), `src/renderer/stores/notices-store.ts`,
 `src/renderer/stores/marks-store.ts`, `src/renderer/modules/side-panels/builtin-panels.tsx`,
-`src/renderer/modules/apps/delegated-calls.ts`, `src/main/host-api.ts` (`notices.post`),
+`src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`),
+`src/main/host-socket.ts`, `src/main/command-origin.ts`,
 `src/main/notice-queue.ts`, `src/main/notice-queue-core.ts` · **unit:** `notice-model.unit.test.ts`,
-`marks-store.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-project-label.spec.ts`, `no-project-workspace.spec.ts` ·
+`marks-store.unit.test.ts`, `notice-queue-core.unit.test.ts`, `command-origin.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 `notices` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md)
 
@@ -22,11 +23,12 @@ kind: reference
 A notice is a short message from Pomade or an app — a title, an optional body and what clicking it
 does. It pops up as a notice toast in the bottom-right corner, in the same stack and with the same look as
 Pomade's other toasts: the source (an app's name, "Pomade" for Pomade's own, else the id) and, muted beside it, the project the notice
-belongs to ("Hello · Beta"; always, so a click that switches project is never a surprise), the title in bold (a long one wraps to two lines, then an ellipsis), up to two lines of body, and
+belongs to ("Hello · Beta"; always, so which project a notice belongs to is never a surprise), the title in bold (a long one wraps to two lines, then an ellipsis), up to two lines of body, and
 a × to dismiss it (beside the bell-slash that mutes its source; both are full-size icon buttons). It
 leaves after six seconds, but not while the pointer rests on it.
 
-Clicking a notice runs its action and dismisses the notice toast:
+Clicking a notice toast dismisses it and, when the notice is the project in front's own and has an
+action, runs the action; clicking a notice's row in the Notices panel always runs it. The actions:
 
 - **Open the app's tab** at a route — exactly what the app's own `tabs.openApp` (without a `key`)
   does: the strip icon's tab for that route, else the app's plain tab, navigated to the route when the
@@ -36,24 +38,49 @@ Clicking a notice runs its action and dismisses the notice toast:
   capability the app lacks (`capability-denied`).
 - **Nothing** — a notice can be just news.
 
-The notice's project becomes active and the target opens there. A notice belongs to the project it
-was posted from: an app that names a project gets that one; otherwise it is the project of the app
-tab that posted it, or the project in front when a panel or an overlay posted it. A backend or a
-command is in no project, so its notice — sent while Pomade runs or queued while it was closed —
-belongs to the Workspace project: it reads "Runner · Workspace", and clicking it switches to the Workspace project
-([PLATFORM](../../PLATFORM.md) rule 9). Clicking it
-later — from the notice toast or from its row in the Notices panel — switches back to that project, whichever
-one is in front by then. A notice whose project has since been removed shows no project name. When the click cannot run — the project or the app is gone — an error
+**A click on a notice toast never leaves the project in front** (`toastRunsAction`). The toast runs
+the notice's action only when the notice belongs to the project in front and has an action. Any other
+click — a notice with no action, one that belongs to another project, the Workspace project's included —
+shows the Notices panel in the project in front (the side panel expanded, Notices selected; showing it
+reads every notice) and selects or scrolls to no row. A click on the notice's row in the panel runs the action in the notice's own project,
+switching to it.
+
+A notice belongs to the project it was posted from: an app that names a project gets that one; otherwise
+it is the project of the app tab that posted it, or the project in front when a panel or an overlay
+posted it. A backend is in no project, so its notice — sent while Pomade runs or queued while it was
+closed — belongs to the Workspace project: it reads "Runner · Workspace", and its row switches to the
+Workspace project ([PLATFORM](../../PLATFORM.md) rule 9). A notice's row switches back to its project
+whichever one is in front by then. A notice whose project has since been removed shows no project name. When the click cannot run — the project or the app is gone — an error
 toast says so.
+
+### A command's notice
+
+A command run in a terminal tab of a project — a terminal or an agent tab — posts that project's notice;
+anything else a command runs in (Terminal.app, an app's attached terminal, a keeper) posts a Workspace
+notice, even when its folder sits inside a project. The command names its tab in its socket `hello`
+(`client.tabId`, `client.projectId`, from `POMADE_TAB_ID` and `POMADE_PROJECT_ID`, which only Pomade's
+pty sets) and in the file it queues (`tabId`, `projectId`). Main reads both off the raw message with
+`readCommandOrigin` (`command-origin.ts`) because the kit's parser keeps only the identity; a missing
+or malformed `tabId` means no origin, a malformed `projectId` is dropped, a backend's origin is never
+kept. `host-socket.ts` hands the origin to the renderer with the `notices.post` call, and
+`notices-store.ts` resolves it with `commandProject` (`notice-model.ts`):
+
+1. the tab is held by some project's tabs → that project when the tab is a terminal or agent tab (a tab
+   dragged to another project belongs to the new one), else the Workspace project;
+2. the tab is not held (closed, or its project's tabs not loaded yet) → `origin.projectId` while that
+   project exists, else the Workspace project.
+
+A queued notice that carries a tab waits for the workspace's projects to load before it shows (the queue
+is drained at launch); a batch keeps its order, and notices with no tab show at once. A tab a command
+opens (`tabs.openTerminal` …) still goes to the Workspace project.
 
 ## No storms, and muting
 
 A burst from one source never stacks up: while a source's notice toast is on screen, each new notice from
 it takes that notice toast over — it shows the newest, restarts its timer and counts the rest, "5 more
-from Runner". Clicking that line opens the Notices panel, where each notice is listed on its own:
-when every notice of the burst belongs to one project, Pomade switches to that project first; when
-they span several, the panel opens in the project in front and each row names its own. Different
-sources keep separate notice toasts.
+from Runner". Clicking that line opens the Notices panel in the project in front, where each notice is listed on its
+own and each row names its project; Pomade never switches project for it. Different sources keep
+separate notice toasts.
 
 The bell-slash on a notice toast mutes its source: its notices no longer pop up, but they are still listed
 in the panel and still counted on the Notices icon — in grey while every unread notice is from a
@@ -67,7 +94,7 @@ dev and the stable Pomade opened on it.
 
 Every notice of this run stays in the **Notices** side panel (the bell in the icon strip, after
 Files and Git), newest first (the 200 newest are kept), with its source, the project it belongs to (muted, "Hello · Beta") and how long ago it came, then the title (up to two lines, then an ellipsis) and up to three lines of body. Clicking a row runs the
-notice's action again. Looking at the panel reads them all. The list starts empty at each launch.
+notice's action again, in the notice's own project. Looking at the panel reads them all. The list starts empty at each launch.
 
 Deleting: a row shows a × in place of its time while the pointer is on it — it deletes that notice.
 Cmd-click selects or unselects a row, Shift-click selects the rows from the last one clicked to this
@@ -99,7 +126,9 @@ file in Pomade's user data (`notices/queue/`); Pomade shows every waiting notice
 oldest first, each keeping the time it was posted, and while it runs shows a new one within moments
 (the queue folder is watched, drains debounced 100 ms). Each file is removed once shown; a
 file that is not a valid notice is renamed `.invalid` and never shown. A dev Pomade and the stable
-one have separate queues, like everything else in their user data. Pomade posts no macOS system
+one have separate queues, like everything else in their user data. A command's queued notice carries its tab like a live one (see "A command's notice"). A notice
+queued while Pomade was closed, from a tab since dragged to another project, belongs to the project the
+tab was opened in when that project's tabs are not loaded yet at launch. Pomade posts no macOS system
 notifications — Runner shows its own when the user is away.
 
-Tickets: T-313.
+Tickets: T-313, T-332, T-337.

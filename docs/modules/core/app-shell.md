@@ -11,7 +11,7 @@ kind: reference
 `src/main/window-shortcuts.ts`, `src/main/windows.ts`, `src/main/theme.ts`, `src/renderer/App.tsx`
 (layout), `src/renderer/layout/` (`ColumnDivider`, `QuitConfirm`, `WorkspacePicker`),
 `src/renderer/tokens.css`, `src/renderer/hooks/use-clamped-position.ts` · **e2e:** `smoke.spec.ts`,
-`layout.spec.ts`, `layout-scrollbar-gutter.spec.ts`, `tab-hotkeys.spec.ts`, `quit-confirm.spec.ts`,
+`layout.spec.ts`, `side-panel-resize-over-app.spec.ts`, `layout-scrollbar-gutter.spec.ts`, `tab-hotkeys.spec.ts`, `quit-confirm.spec.ts`,
 `quit-dirty-docs.spec.ts`, `window-recreate.spec.ts`, `density.spec.ts`, `menu-clamp.spec.ts`,
 `app-version-spellcheck.spec.ts`
 
@@ -35,10 +35,20 @@ persistence](./workspaces-and-persistence.md)); with one it shows four regions s
 | Main | the rest, never below 320 px | tab strip above, pane host below |
 
 A 30 px title bar above the body (a window drag region) carries only the word "Pomade". The two
-`ColumnDivider`s (`role="separator"`) resize by pointer drag (live, committed on pointer-up) or by
+`ColumnDivider`s (`role="separator"`) resize by pointer drag (live, committed once at the drag's end) or by
 `←`/`→` in 16 px steps while focused. Each divider clamps against its own limits **and** against the
 other columns so the main area keeps its 320 px (`clampProjectsPanel` / `clampFileTree` in `App.tsx`).
-Widths change through CSS variables only, so a resize never remounts a pane. Widths and both
+Widths change through CSS variables only, so a resize never remounts a pane.
+
+**A column drag holds the pointer.** A press of the main mouse button on a divider captures the pointer
+on it (`setPointerCapture`), so the drag's moves and its release reach the divider wherever the pointer
+goes, outside the window too; a press of another button does nothing. A capture does not reach into an
+app's `<iframe>` — a document of its own — so while a drag runs `data-column-resizing` is set on the
+`body` and `ColumnDivider.module.css` turns `pointer-events` off on every `iframe`: an app panel, an app
+tab or the overlay under the pointer never swallows the drag. The drag ends in `lostpointercapture` —
+a release or a cancel alike — which clears the attribute and commits the width once. Every divider shares
+this, so the Projects panel's edge and the side panel's edge resize the same way in both directions in
+one drag. Widths and both
 collapse flags live in `.pomade/state/view.json` (`layout`) ([settings](./settings.md)).
 
 The app-level overlays — settings modal, startup prompt, git overlays, quit dialogs, toast host —
@@ -186,4 +196,4 @@ rail stays gear-only. The version is `pomadeVersion()` in `config-store.ts`: it 
 - One light theme; the token structure allows another, no setting selects it.
 - Window close and quit are one action: there is no "keep running without a window" state in real use.
 
-Tickets: T-312, T-313.
+Tickets: T-312, T-313, T-341.

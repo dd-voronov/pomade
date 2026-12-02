@@ -84,8 +84,8 @@ which view a tab was on across restarts, including a view the app moved to by it
 icon in the strip again only brings the tab forward and leaves it on that view.
 
 An app can also open its own tab for you — a panel's "Open in full tab", a chooser that jumps to a
-project's board — and a notice's click can open an app at a view (below). Pomade switches to the right
-project when that happens. An app can also take you to a project without opening anything in it; you see
+project's board — and a click on a notice's row in the Notices panel can open an app at a view (below).
+Pomade switches to the right project when that happens. An app can also take you to a project without opening anything in it; you see
 that project's own active tab, and the Projects panel scrolls to its row.
 
 **More tabs from one app.** An app can open several tabs of its own, one per thing it shows — Runner's
@@ -148,7 +148,9 @@ does not handle — the Cmd chords you know — reach Pomade as usual, once.
 ## Notices from apps
 
 An app, or its background service, can post a **notice**: it pops up as a notice toast in the bottom-right corner with the
-app's name and the project it belongs to, and a click action — often "open this view". Every notice stays
+app's name and the project it belongs to, and a click action — often "open this view". Clicking the toast
+runs the action only when the notice belongs to the project you are in; otherwise the Notices panel opens
+there, and the notice's row runs the action in its own project. Every notice stays
 in the **Notices** panel (the bell in the strip), and the bell counts the unread ones. The bell-slash on a
 notice toast mutes that app; muted apps still list their notices. Notices posted while Pomade is closed wait
 and show at the next start. Details, muting and deleting: see [Settings](settings.md) "Notices".
