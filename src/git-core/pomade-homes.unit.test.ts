@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { commandHome, commandUserData, flavorHome, flavorUserData, isFlavorsPlace } from './pomade-homes'
+import { builtFlavor, commandHome, commandUserData, flavorHome, flavorUserData, isFlavorsPlace } from './pomade-homes'
 
 const HOME = '/Users/u'
 const APP_DATA = '/Users/u/Library/Application Support'
@@ -50,5 +50,18 @@ describe('the folder a command targets', () => {
     ['/var/folders/x/T/ud', false, '/var/folders/x/T/ud']
   ] as const)('POMADE_USER_DATA=%s, stable %s → %s', (inherited, stable, want) => {
     expect(commandUserData({ POMADE_USER_DATA: inherited }, stable ? 'stable' : 'dev', HOME, APP_DATA)).toBe(want)
+  })
+})
+
+describe('the Pomade a built command belongs to', () => {
+  it.each([
+    ['/Applications/Pomade.app/Contents/Resources/app.asar/out/main', 'stable'],
+    ['/Users/u/Apps/Pomade.app/Contents/Resources/app/out/main', 'stable'],
+    ['/Users/u/src/Pomade/out/main', 'dev'],
+    // A checkout under a folder that only looks like a bundle's resources.
+    ['/Users/u/Resources/apps/Pomade/out/main', 'dev'],
+    ['/Users/u/Resources/app.asar-notes/out/main', 'dev']
+  ] as const)('%s → %s', (dir, want) => {
+    expect(builtFlavor(dir)).toBe(want)
   })
 })

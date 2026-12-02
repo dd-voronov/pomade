@@ -86,8 +86,10 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
 - **Bundled apps** (`bundled-apps.ts`, awaited before the registry's first scan): source
   `POMADE_BUNDLED_APPS`, else `<resourcesPath>/bundled-apps` when packaged. Per app: install,
   update, keep, or skip-removed (semver order); the notice is queued with source `pomade`.
-- `bin/pomade apps install|remove|link|unlink|list [--stable]` — Node ≥ 22.18, no Pomade running;
-  `pomade-dev` user data by default, `--stable` the packaged app, `POMADE_USER_DATA` overrides.
+- `pomade apps install|remove|link|unlink|list [--stable]` — no Pomade running; the command
+  folder's `pomade` (Pomade's runtime) or a source checkout's `bin/pomade` (Node ≥ 22.18). The dev
+  `pomade-dev` user data by default — the packaged Pomade's own `pomade` its own — `--stable` the
+  packaged app, `POMADE_USER_DATA` overrides.
   App-shipped skills (`AppSkill { name, path }`) are checked for `SKILL.md` and reported as paths;
   nothing is linked anywhere.
 - Theme: `main/theme.ts#pomadeTheme()` (`'light'`) feeds every `welcome.theme`; `setPomadeTheme`

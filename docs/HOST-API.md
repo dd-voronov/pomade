@@ -213,8 +213,9 @@ reload; a removed app's frames show "unavailable").
   bundled app (§8) the user removed is not put back by the same build; installing it again clears the
   record.
 
-**The `pomade` command** (shipped in the Pomade repo as `bin/pomade`; a Pomade run from a source
-checkout puts it in its command folder, "Commands" below, aimed at its own user data and home):
+**The `pomade` command** (every Pomade, packaged or run from a source checkout, puts it in its command
+folder, "Commands" below, aimed at its own user data and home, and run with Pomade's own runtime — no
+Node needed; a source checkout also has `bin/pomade`, run by Node ≥ 22.18):
 
 | Command | Effect |
 |---|---|
@@ -225,10 +226,11 @@ checkout puts it in its command folder, "Commands" below, aimed at its own user 
 | `pomade apps list` | installed apps and dev links, with versions |
 | `pomade projects [--json]` | the open workspace's projects — stable id, name, folder — read from `<workspace>/.pomade/workspace.json`, with Pomade running or closed. The workspace is `POMADE_WORKSPACE`, else the home's `workspace` pointer, else the one recorded in `<userData>/app.json`. `--json`: `{ workspace, projects: [{ id, name, root, path }] }` (`root` workspace-relative, `""` = the workspace root; `path` absolute), by name |
 
-**Which Pomade.** The command targets the **dev** Pomade's user data (`pomade-dev`) by default.
-`--stable` targets the stable Pomade and is used only on the Owner's explicit word (the app release
-ritual, §8). `POMADE_USER_DATA` overrides both (tests, a Pomade's `pomade` shim) — unless it is the
-other Pomade's folder: without `--stable` an inherited stable folder is ignored, and with it a dev one.
+**Which Pomade.** The `pomade` in a Pomade's command folder targets that Pomade. A source checkout's
+`bin/pomade` targets the **dev** Pomade's user data (`pomade-dev`) by default; `--stable` targets the
+stable Pomade and is used only on the Owner's explicit word (the app release ritual, §8).
+`POMADE_USER_DATA` overrides both (tests, a Pomade's `pomade` shim) — unless it is the other Pomade's
+folder: the dev Pomade's command ignores an inherited stable folder, and the stable one's a dev one.
 
 **Skills.** Pomade links an app's skills nowhere. Install (and `link` for a build folder) refuses
 a skill folder without `SKILL.md`, lists the skills in the summary (`Skills: <name> (<path>)`), and
@@ -297,14 +299,15 @@ In it:
 
 | Path | What |
 |---|---|
-| `bin/` | the command folder: one shim per command of every hosted app with a local build folder, plus `pomade` from a source checkout |
+| `bin/` | the command folder: one shim per command of every hosted app with a local build folder, plus Pomade's own `pomade` and `pomade-git` |
 | `workspace` | the current workspace root (one absolute path), rewritten on every workspace switch |
 | `host.json` | `{ socket, launch: { argv, env } }` — the socket, and how to start this Pomade (§2 "Backends", always-on) |
 
 - A shim runs the command's `entry` with Pomade's runtime (`ELECTRON_RUN_AS_NODE=1`) and sets
   `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
   `POMADE_APP_STATE` (the app's state folder, "Backends" above); the user's arguments follow. The
-  `pomade` shim sets `POMADE_HOME` and `POMADE_USER_DATA` to its own Pomade's. Shims are rewritten whenever the hosted apps change and removed with their app;
+  `pomade` and `pomade-git` shims run the commands built into Pomade the same way and set
+  `POMADE_HOME` and `POMADE_USER_DATA` to their own Pomade's. Shims are rewritten whenever the hosted apps change and removed with their app;
   Pomade replaces or removes only files carrying its shim marker line. When two apps name the same
   command, the app whose id sorts first has it.
 - **On `PATH`.** Pomade's own terminals get `<home>/bin` first on `PATH`, plus `POMADE_HOME` and
@@ -316,7 +319,8 @@ In it:
   moved to another project keeps the old project id in its running shell until it is relaunched or
   revived. A command run there names its tab to Pomade — in its socket `hello` and in a notice it
   queues (§3 "Socket", §4 `notices`) — so its notice belongs to the project that holds the tab now.
-  Outside Pomade's terminals, and with Pomade closed, `pomade projects` lists the ids. Other shells get it from one line in `${ZDOTDIR:-$HOME}/.zprofile` (login
+  Outside Pomade's terminals, and with Pomade closed, `pomade projects` lists the ids — a process
+  that is not in Pomade's terminals (an app's backend) runs it as `<home>/bin/pomade`. Other shells get it from one line in `${ZDOTDIR:-$HOME}/.zprofile` (login
   shells), marked `# Pomade: its commands on PATH — delete this line to remove them`; the line steps
   aside where `POMADE_HOME` is already set (Pomade's terminals). **Pomade never writes the file on
   its own:** the line is added or removed only by an explicit action — Settings ▸ General ▸ Commands

@@ -57,12 +57,13 @@ stderr, exit 1, before the workspace is claimed — unless `POMADE_ALLOW_STABLE_
 | `POMADE_TEST_EVENT_LOG=<file>` | With `NODE_ENV=test`: every platform event appended as one JSON line, synchronously (the only witness of events published while Pomade quits). |
 | `POMADE_TEST_WATCH_LOSS_MS=<n>` | Simulated native watcher loss: every in-workspace watch descriptor hears nothing for its first N ms and drops an event for a path it heard less than N ms before. Per launch only, never suite-wide. |
 
-**Read by `bin/pomade` and `pomade-git`** — the variables a Pomade's terminal or command shim sets,
+**Read by `pomade` and `pomade-git`** — the variables a Pomade's terminal or command shim sets,
 which a command reads as the Pomade it serves (`src/git-core/pomade-homes.ts#commandHome` /
 `commandUserData`): `POMADE_HOME` (the home), `POMADE_USER_DATA` (the user data), `POMADE_WORKSPACE`
-(the workspace) and, for `bin/pomade path`, `POMADE_SHELL_RC` (the rc file). A home or user-data folder
-that is the other flavor's is ignored: without `--stable` an inherited `~/.pomade` targets the dev
-Pomade all the same, with it an inherited `~/.pomade-dev` the stable one. Under test `bin/pomade` takes
+(the workspace) and, for `pomade path`, `POMADE_SHELL_RC` (the rc file). A home or user-data folder
+that is the other flavor's is ignored: a source checkout's command without `--stable` targets the dev
+Pomade even with an inherited `~/.pomade`; with `--stable`, and the commands a packaged Pomade ships
+(`pomade-homes.ts#builtFlavor`), the stable one even with an inherited `~/.pomade-dev`. Under test `pomade` takes
 `POMADE_USER_DATA`, `POMADE_HOME` and `POMADE_SHELL_RC` only as set, never the Owner's real place,
 and refuses a command that needs one without it.
 

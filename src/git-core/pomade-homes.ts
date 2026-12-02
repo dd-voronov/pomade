@@ -60,6 +60,14 @@ export function commandUserData(env: Env, flavor: Flavor, home: string, appData:
   return commandPlace(env, 'POMADE_USER_DATA', flavor, home, appData, flavorUserData(flavor, appData))
 }
 
+/** The Pomade a built command belongs to, by where its file is (`__dirname`): inside a packaged
+ *  Pomade's app archive (`…/Resources/app.asar`, or an unpacked `…/Resources/app`) it is the
+ *  stable one, so its shim in `~/.pomade/bin` targets that Pomade without `--stable`; anywhere else
+ *  (a source checkout's `out/main`) the dev one — the packaged test of `app.isPackaged`. */
+export function builtFlavor(dir: string): Flavor {
+  return /[\\/]Resources[\\/]app(\.asar)?([\\/]|$)/.test(dir) ? 'stable' : 'dev'
+}
+
 /** Electron's `appData` on macOS, for a process that has no Electron (the commands). */
 export function macAppData(home: string): string {
   return join(home, 'Library', 'Application Support')

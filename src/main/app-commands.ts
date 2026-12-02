@@ -3,8 +3,8 @@
 // This Pomade's home (`app-commands-core.ts#resolvePomadeHome`: `~/.pomade`, a dev Pomade's
 // `~/.pomade-dev`, or `POMADE_MAIN_HOME`) holds:
 //   bin/        — one shim per command: every hosted app's manifest `commands` and the platform's
-//                 own — `pomade-git` (always; it ships in the app bundle) and `pomade` (from a
-//                 source checkout); rewritten on every registry change
+//                 own — `pomade` and `pomade-git` (always; built next to the main bundle, inside
+//                 the app bundle when packaged); rewritten on every registry change
 //   workspace   — the current workspace root, for commands run with Pomade closed
 //   host.json   — the socket and how to launch this Pomade (`HostRecord`)
 // A shim sets the command's identity (app id, key file, role `command`, the home, its state folder) and execs the
@@ -16,7 +16,7 @@
 
 import { promises as fs, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { app, type IpcMain } from 'electron'
 
@@ -69,16 +69,12 @@ async function writeIfChanged(path: string, text: string, mode: number): Promise
   if (current !== text) await writeAtomic(path, text, mode)
 }
 
-/** The source checkout's `bin/pomade` (dev and test builds); a packaged Pomade has none. */
-function platformPomadeBin(): string | null {
-  const bin = resolve(__dirname, '../../bin/pomade')
-  return existsSync(bin) ? bin : null
-}
-
-/** The built `pomade-git` command next to the main bundle (out/main/pomade-git.js; inside the app
+/** Pomade's own commands: each built next to the main bundle (out/main/<name>.js; inside the app
  *  bundle when packaged). */
-function platformPomadeGit(): string | null {
-  const entry = join(__dirname, 'pomade-git.js')
+const PLATFORM_COMMANDS = ['pomade', 'pomade-git'] as const
+
+function platformCommandEntry(name: string): string | null {
+  const entry = join(__dirname, `${name}.js`)
   return existsSync(entry) ? entry : null
 }
 
@@ -108,17 +104,14 @@ async function wantedShims(homeDir: string): Promise<Map<string, ShimSpec>> {
       })
     }
   }
-  const pomadeGit = platformPomadeGit()
-  if (pomadeGit && !out.has('pomade-git')) {
-    out.set('pomade-git', {
-      label: "pomade-git, Pomade's own command",
+  for (const name of PLATFORM_COMMANDS) {
+    const entry = platformCommandEntry(name)
+    if (!entry || out.has(name)) continue
+    out.set(name, {
+      label: `${name}, Pomade's own command`,
       env: { [POMADE_ENV.home]: homeDir, POMADE_USER_DATA: userData, ELECTRON_RUN_AS_NODE: '1' },
-      argv: [process.execPath, pomadeGit]
+      argv: [process.execPath, entry]
     })
-  }
-  const pomadeBin = platformPomadeBin()
-  if (pomadeBin && !out.has('pomade')) {
-    out.set('pomade', { label: "pomade, Pomade's own command", env: { [POMADE_ENV.home]: homeDir, POMADE_USER_DATA: userData }, argv: [pomadeBin] })
   }
   return out
 }

@@ -144,8 +144,9 @@ src/
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
 │                            #   pomade-homes (each Pomade's home and user data; what a command targets — also bin/pomade's)
-├── cli/                     # run by bin/pomade under Node type stripping:
-│   ├── pomade.ts            #   `pomade apps … / path … / projects`
+├── cli/                     # the `pomade` command: bin/pomade runs it under Node type stripping, the built
+│   │                        #   out/main/pomade.js (pomade-entry.ts) under Pomade's runtime
+│   ├── pomade.ts · pomade-entry.ts   #   `pomade apps … / path … / projects`; the built entry
 │   ├── app-skills.ts        #   app-shipped skills: SKILL.md check, install summary lines
 │   └── projects.ts          #   `pomade projects`, Pomade running or closed
 ├── preload/index.ts         # exposes window.pomade (invoke / makeEvent / makeTermEvent helpers)
@@ -168,7 +169,7 @@ src/
         ├── notices/         # notices panel, notice toasts, actions
         ├── perf/            # the window's half of the performance log; live terminal views
         └── settings/        # the Settings modal
-bin/pomade · bin/pomade-git  # Node entry points (CLI; the built pomade-git command)
+bin/pomade · bin/pomade-git  # a source checkout's Node entry points (CLI; the built pomade-git command)
 scripts/                     # smoke-scale, bundle-apps, kit-tokens, perf-report and other build/check scripts
 e2e/                         # Playwright specs (e2e/<feature>.spec.ts) + fixtures (workspace, apps, timing)
 ```

@@ -136,8 +136,10 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   inputs, test hooks and `NODE_ENV`, without `-r` / `--inspect` / `--remote-debugging-port`), and `<home>/bin/<name>`
   shims (0755, atomic, only when changed): every available app's commands by id order (first name
   wins; env `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
-  `POMADE_APP_STATE`), `pomade` → `<repo>/bin/pomade` (source checkout), `pomade-git` → the built
-  `out/main/pomade-git.js` under `ELECTRON_RUN_AS_NODE=1`. A `bin/` file carrying the shim marker that
+  `POMADE_APP_STATE`), and Pomade's own `pomade` and `pomade-git` → the built `out/main/pomade.js` /
+  `out/main/pomade-git.js` next to the main bundle (inside `app.asar` when packaged), run by
+  `process.execPath` under `ELECTRON_RUN_AS_NODE=1` with `POMADE_HOME` and `POMADE_USER_DATA` set to
+  this Pomade's — no Node or source checkout needed. A `bin/` file carrying the shim marker that
   is not wanted is removed; anything else is left alone. Command names: the app id or `<id>-…`;
   `pomade` and `pomade-git` are reserved.
 - Manifest `outsideWorkspace: string[]` (absolute or `~/…` paths an app uses) is shown at install and
@@ -155,9 +157,11 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   under test, else `${ZDOTDIR:-~}/.zprofile`. One marked line
   `[ -n "$POMADE_HOME" ] || export PATH='<bin>'":$PATH" # Pomade: …`; written only when changed.
   `pomade path install | remove | status [--stable]` uses the same functions.
-- **Commands' target** (`src/git-core/pomade-homes.ts`, shared by `bin/pomade` and `pomade-git`):
-  home = `POMADE_HOME`, user data = `POMADE_USER_DATA`, unless the value is the other flavor's home
-  or user data — then, like when unset, the flavor's own (`~/.pomade-dev` / `pomade-dev`, `--stable`:
+- **Commands' target** (`src/git-core/pomade-homes.ts`, shared by `pomade` and `pomade-git` in
+  every form): the flavor is stable with `--stable` or when the running file is inside a packaged
+  Pomade (`builtFlavor`: under `…/Resources/app.asar` or `…/Resources/app`), else dev; home =
+  `POMADE_HOME`, user data = `POMADE_USER_DATA`, unless the value is the other flavor's home or user
+  data — then, like when unset, the flavor's own (dev: `~/.pomade-dev` / `pomade-dev`; stable:
   `~/.pomade` / `Pomade`).
 - **`pomade projects [--json]`** (`src/cli/projects.ts`): workspace = `POMADE_WORKSPACE`, else
   `<home>/workspace`, else `app.json`'s `workspaceRoot`; lists `.pomade/workspace.json` projects

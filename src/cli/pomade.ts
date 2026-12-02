@@ -1,10 +1,11 @@
 // Pomade — the `pomade` command (docs/HOST-API.md §2): install, remove and dev-link hosted apps;
 // add or remove the PATH line that puts a Pomade's command folder on PATH in other terminals; list
 // the workspace's projects with their stable ids.
-// Runs under plain Node (type stripping, no build, no Pomade running): `bin/pomade` imports this
-// file directly, so it and everything it imports use erasable TypeScript and explicit `.ts`
-// import paths. A running Pomade picks every change up through its watcher on the user-data
-// folder — nothing here talks to Pomade.
+// Two ways in: a source checkout's `bin/pomade` imports this file under plain Node (type
+// stripping, no build), so it and everything it imports use erasable TypeScript and explicit `.ts`
+// import paths; and the built `out/main/pomade.js` (`pomade-entry.ts`), which a Pomade's command
+// shim runs with Pomade's runtime — no Node needed. Neither needs Pomade running: a running Pomade
+// picks every change up through its watcher on the user-data folder — nothing here talks to Pomade.
 
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
@@ -32,7 +33,7 @@ import { projectLines, projectsWorkspace, readProjects } from './projects.ts'
 import { ensureAppKey, removeAppKey } from '../main/app-keys.ts'
 import { clearRemoval, collectRetiredBuilds, installBuild, installedIds, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
 import { refusedUnderTest, resolveShellRc } from '../main/owner-paths.ts'
-import { commandHome, commandUserData } from '../git-core/pomade-homes.ts'
+import { commandHome, commandUserData, type Flavor } from '../git-core/pomade-homes.ts'
 import { installPathLine, readPathLine, removePathLine, type PathLineState } from '../main/shell-path-line.ts'
 
 const USAGE = `Usage: pomade apps <command> [--stable]
@@ -58,8 +59,9 @@ Projects (works with Pomade closed):
                                            (read from <workspace>/.pomade/workspace.json); --json
                                            prints { workspace, projects: [{ id, name, root, path }] }
 
-Targets the dev Pomade (user data pomade-dev, home ~/.pomade-dev) by default. --stable targets the
-stable Pomade (~/.pomade) — apps only on the Owner's explicit word (HOST-API.md §8). POMADE_USER_DATA and
+Targets the dev Pomade (user data pomade-dev, home ~/.pomade-dev) by default — the pomade a packaged
+Pomade ships (~/.pomade/bin) targets that Pomade. --stable targets the stable Pomade (~/.pomade) —
+apps only on the Owner's explicit word (HOST-API.md §8). POMADE_USER_DATA and
 POMADE_HOME override them (a Pomade terminal, and the pomade shim in a Pomade's command folder, set
 them to that Pomade's) — except the other Pomade's: without --stable an inherited ~/.pomade is
 ignored, and with it ~/.pomade-dev. The workspace is POMADE_WORKSPACE (a Pomade terminal sets it), else the one
@@ -328,13 +330,15 @@ async function projectsCommand(stable: boolean, json: boolean, print: Print): Pr
   else for (const line of projectLines(root, projects)) print(line)
 }
 
-/** Run the command; returns the process exit code. */
+/** Run the command; returns the process exit code. `own` is the Pomade the command belongs to
+ *  (`pomade-homes.ts#builtFlavor`): a packaged Pomade's targets the stable Pomade without `--stable`. */
 export async function main(
   argv: string[],
   print: Print = (l) => console.log(l),
-  printErr: Print = (l) => console.error(l)
+  printErr: Print = (l) => console.error(l),
+  own: Flavor = 'dev'
 ): Promise<number> {
-  const stable = argv.includes('--stable')
+  const stable = own === 'stable' || argv.includes('--stable')
   const json = argv.includes('--json')
   const args = argv.filter((a) => a !== '--stable' && a !== '--json')
   if (args.length === 0 || args.includes('--help') || args.includes('-h')) {

@@ -198,8 +198,9 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   `agent-processes.ts` (agent processes in a folder via `ps` + `lsof`, each with its ancestors' pids),
   `run-log.ts`,
   `command.ts` (`parseArgs`, `resolveRepos`, `runOne`, `main(argv, deps)`), `pomade-git.ts` (entry).
-- Build: electron-vite's main build has two entries, `out/main/index.js` and `out/main/pomade-git.js`.
-  `bin/pomade-git` runs the built entry under Node. The command folder's `pomade-git` shim sets
+- Build: electron-vite's main build has three entries, `out/main/index.js`, `out/main/pomade-git.js`
+  and `out/main/pomade.js` (the `pomade` command). `bin/pomade-git` runs the built entry under Node and
+  targets the dev Pomade unless `--stable`; the entry inside a packaged Pomade targets that Pomade. The command folder's `pomade-git` shim sets
   `POMADE_HOME`, `POMADE_USER_DATA`, `ELECTRON_RUN_AS_NODE=1` and execs `process.execPath` on it
   ([host-api-socket](./host-api-socket.md) §"Commands").
 - A result's `GitRunStep` has an optional `commits: number`, set only on a `pull` step whose outcome is

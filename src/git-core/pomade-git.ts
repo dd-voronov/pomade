@@ -16,7 +16,7 @@ import type { HostClient } from 'pomade-kit/sdk'
 
 import { agentProcessesIn } from './agent-processes'
 import { main, type AgentProbe, type CommandDeps } from './command'
-import { commandHome, commandUserData, macAppData } from './pomade-homes'
+import { builtFlavor, commandHome, commandUserData, macAppData, type Flavor } from './pomade-homes'
 
 /** How long the command waits for a running Pomade to answer before treating it as closed. */
 const SOCKET_TIMEOUT_MS = 1500
@@ -48,6 +48,9 @@ function probe(userData: string): AgentProbe {
 
 export function run(argv: readonly string[]): Promise<number> {
   const env = process.env
+  // A packaged Pomade's command targets that Pomade; `--stable` picks the stable one from anywhere.
+  const own = builtFlavor(__dirname)
+  const flavor = (stable: boolean): Flavor => (stable ? 'stable' : own)
   const deps: CommandDeps = {
     env,
     cwd: process.cwd(),
@@ -55,8 +58,8 @@ export function run(argv: readonly string[]): Promise<number> {
     stdout: (t) => process.stdout.write(t),
     stderr: (t) => process.stderr.write(t),
     agents: probe,
-    userData: (stable) => commandUserData(env, stable ? 'stable' : 'dev', homedir(), macAppData(homedir())),
-    home: (stable) => commandHome(env, stable ? 'stable' : 'dev', homedir(), macAppData(homedir()))
+    userData: (stable) => commandUserData(env, flavor(stable), homedir(), macAppData(homedir())),
+    home: (stable) => commandHome(env, flavor(stable), homedir(), macAppData(homedir()))
   }
   return main(argv, deps)
 }
