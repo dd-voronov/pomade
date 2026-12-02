@@ -248,6 +248,44 @@ test.describe('E-034 attached terminals', () => {
     await page.getByTestId(`close-${tab.id}`).click()
   })
 
+  test('Ctrl+C reaches the program even with a selection; only Cmd+C copies it', async () => {
+    // `$((6*7))` is expanded only when the program runs, so the typed command never contains the reports.
+    await owner.spawn({
+      id: 'sel',
+      title: 'Selection',
+      command: 'trap "echo INT-\\$((6*7)); exit" INT; echo SELECTED-LINE; while :; do sleep 1; done',
+      cwd: fixture.workspaceRoot
+    })
+    await viewer.tabs.openAttached({ session: { app: OWNER, session: 'sel' }, projectId: alpha })
+    const tab = await tabFor(page, alpha, 'sel')
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Running')
+    await expect.poll(() => buffer(page, tab.id)).toContain('SELECTED-LINE')
+
+    const row = page.locator(`[data-testid="attached-xterm-${tab.id}"] .xterm-rows > div`).filter({ hasText: 'SELECTED-LINE' })
+    const select = (width: number): Promise<void> =>
+      row.first().dragTo(row.first(), { sourcePosition: { x: 1, y: 6 }, targetPosition: { x: width, y: 6 } })
+    const clipboard = (): Promise<string> => page.evaluate(() => window.pomade.app.clipboardRead())
+    const setClipboard = (text: string): Promise<void> => page.evaluate((t) => window.pomade.app.clipboardWrite(t), text)
+
+    await setClipboard('')
+    await select(120)
+    // Auto-copy fires when the drag commits; only then is the clipboard parked on the sentinel.
+    await expect.poll(clipboard, { timeout: 5_000 }).toContain('SELECTED')
+    await setClipboard('SENTINEL')
+    await page.keyboard.press('Control+c')
+    await expect.poll(() => buffer(page, tab.id)).toContain('INT-42')
+    expect(await clipboard()).toBe('SENTINEL')
+
+    // Cmd+C is the copy chord. A different span: an unchanged selection is not auto-copied again.
+    await setClipboard('')
+    await select(70)
+    await expect.poll(clipboard, { timeout: 5_000 }).toContain('SELECTED')
+    await setClipboard('SENTINEL')
+    await page.keyboard.press('Meta+c')
+    await expect.poll(clipboard, { timeout: 5_000 }).toContain('SELECTED')
+    await page.getByTestId(`close-${tab.id}`).click()
+  })
+
   test('a session that is not there, a keeper that is not running: a clear state, attached once it appears', async () => {
     await viewer.tabs.openAttached({ session: { app: OWNER, session: 'later' }, projectId: alpha })
     const later = await tabFor(page, alpha, 'later')

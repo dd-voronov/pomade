@@ -329,13 +329,14 @@ export function attachCopyOnSelect(
 
   // T-084 — Cmd+C copies the selection whatever the auto-copy setting says. Handled here
   // because xterm paints to a canvas: there is no DOM selection for the platform's own Copy
-  // command to pick up. With NO selection the key is passed straight through, so Ctrl+C still
-  // sends SIGINT to the foreground process. Cmd+V is deliberately NOT intercepted — the
+  // command to pick up. With NO selection the key is passed straight through. Ctrl+C is never
+  // intercepted — selection or not, it reaches the shell as SIGINT (T-305); on macOS the copy
+  // chord is Cmd only. Cmd+V is deliberately NOT intercepted — the
   // browser's paste event already reaches xterm's textarea, which writes it to the pty.
   // (No dispose: the handler dies with `xterm.dispose()`, exactly as pre-T-171.)
   xterm.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+    if (e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
       const selection = xterm.getSelection()
       if (!selection) return true
       copyTextRef.current(selection)

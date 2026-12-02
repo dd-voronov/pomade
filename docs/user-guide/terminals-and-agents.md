@@ -104,8 +104,8 @@ right-click menu puts the dot back by hand.
 
 - **Select with the mouse to copy.** Finishing a selection copies it and flashes `Copied N chars` in
   the corner. Turn this off in **Settings ▸ General ▸ Terminal ▸ Copy on select**.
-- **Cmd+C** copies the selection. With nothing selected, the key goes to the program, so **Ctrl+C**
-  still interrupts (with text selected, Ctrl+C copies instead).
+- **Cmd+C** copies the selection. **Ctrl+C** always goes to the program and interrupts it, with text
+  selected or not.
 - **Cmd+V** pastes into the shell or agent input.
 - **Right-click** opens **Copy · Paste to input · Select all · Clear**. Right-clicking never changes
   your selection, so select output, right-click and choose **Paste to input** to send it to the prompt.

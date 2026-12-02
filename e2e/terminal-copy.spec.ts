@@ -295,6 +295,37 @@ test.describe('terminal copy-out (T-084)', () => {
     await page.getByTestId('modal-close').click()
     await expect.poll(() => savedPreferences().then((s) => s.terminalAutoCopy), { timeout: 5_000 }).toBe(true)
   })
+
+  test('Ctrl+C interrupts the running command even with a selection; only Cmd+C copies it (T-305)', async () => {
+    const termId = await terminalWith(fixture.projects.alpha, 'CTRLC-SELECTED')
+    // A foreground program that reports a SIGINT. `$((6*7))` is expanded only when the program
+    // runs, so the typed command echo never contains the reports ("ARMED-42", "INT-42").
+    await writePty(
+      termId,
+      'sh -c \'trap "echo INT-\\$((6*7)); exit" INT; echo ARMED-$((6*7)); while :; do sleep 1; done\'\r'
+    )
+    await expect.poll(() => readBuffer(termId), { timeout: 10_000 }).toContain('ARMED-42')
+
+    await setClipboard('')
+    await dragSelect(termId, 'CTRLC-SELECTED')
+    // Auto-copy fires when the drag commits; only then is the clipboard parked on the sentinel.
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toContain('CTRLC-SELECTED')
+    await setClipboard('SENTINEL')
+    await page.keyboard.press('Control+c')
+
+    // The program got the interrupt although text was selected …
+    await expect.poll(() => readBuffer(termId), { timeout: 10_000 }).toContain('INT-42')
+    // … and the key copied nothing.
+    expect(await clipboard()).toBe('SENTINEL')
+
+    // Cmd+C is the copy chord. A different span: an unchanged selection is not auto-copied again.
+    await setClipboard('')
+    await dragSelect(termId, 'CTRLC-SEL')
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toBe('CTRLC-SEL')
+    await setClipboard('SENTINEL')
+    await page.keyboard.press('Meta+c')
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toBe('CTRLC-SEL')
+  })
 })
 
 test.describe('Option+click moves the shell cursor (T-085)', () => {

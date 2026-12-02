@@ -60,7 +60,7 @@ blockquote.
 | Keys | What it does |
 |---|---|
 | Cmd+C | Copy the selection; with nothing selected the key goes to the shell |
-| Ctrl+C | With a selection: copy. Without one: interrupt the running command |
+| Ctrl+C | Interrupt the running command, even with text selected |
 | Cmd+V | Paste |
 | Option+click | Move the shell's cursor to the clicked spot |
 | Cmd+hover · Cmd+click | Underline · open a file or URL in the output (a picker when several files match) |

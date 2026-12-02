@@ -45,10 +45,11 @@ column. Cmd+C and Cmd+V behave as you would expect, with the terminal-specific n
 
 ## Keyboard nuances
 
-- **Cmd+C (or Ctrl+C) with a selection** copies it and does not reach the shell (the terminal paints
-  to a canvas, so there is no DOM selection for the OS Copy command — Pomade handles the key
-  itself). **With no selection the key passes through**, so Ctrl+C sends SIGINT to the foreground
-  process.
+- **Cmd+C with a selection** copies it and does not reach the shell (the terminal paints to a
+  canvas, so there is no DOM selection for the OS Copy command — Pomade handles the key itself).
+  With no selection Cmd+C passes through.
+- **Ctrl+C is never intercepted:** selection or not, it sends SIGINT to the foreground process. The
+  ordinary terminal and the attached pane share this key handler.
 - **Cmd+V is not intercepted.** The Edit menu's native paste reaches xterm's input and is written to
   the shell (xterm wraps it in bracketed paste when the program asked for it). Intercepting it too
   would double-paste.
