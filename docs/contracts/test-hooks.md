@@ -31,7 +31,6 @@ in `e2e/fixtures/globals.ts` — a hook added here is declared there too.
 | `POMADE_LAUNCH_AGENTS=<abs>` + `POMADE_LAUNCHD_PREFIX=io.github.dd-voronov.pomade.test.<random>.` | Where always-on backends' plists go and their label prefix. Under test both are required and the prefix must start with `io.github.dd-voronov.pomade.test.`, else always-on backends are off. A spec boots its label out in teardown. A launchd job cannot read `~/Documents`, so the always-on spec runs Pomade from a temp copy. |
 | `POMADE_DEV_APPS=<path-or-url>[;…]` | Dev-link apps for one run without touching `app-links.json`: a build folder (absolute, or relative to the launch cwd) or `http://localhost:PORT`; the id comes from the manifest. Highest precedence. Conformance fixture: `e2e/fixtures/apps/hello/`. |
 | `POMADE_BUNDLED_APPS=<abs>` | The bundled-apps folder (a packaged Pomade uses `<resourcesPath>/bundled-apps`). |
-| `POMADE_WORKTREES_DIR=<abs>` | Where `worktree-add` makes folders. Under test without it (and without a home): `<userData>/worktrees`. |
 | `POMADE_TEST_EVENT_LOG=<file>` | With `NODE_ENV=test`: every platform event appended as one JSON line, synchronously (the only witness of events published while Pomade quits). |
 | `POMADE_TEST_WATCH_LOSS_MS=<n>` | Simulated native watcher loss: every in-workspace watch descriptor hears nothing for its first N ms and drops an event for a path it heard less than N ms before. Per launch only, never suite-wide. |
 

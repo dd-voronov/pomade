@@ -174,8 +174,14 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   `sessions.liveIn` and `sessions.forRepo`, validated by the kit (`checkLiveIn`, `checkRepoSessions`);
   `pickBranchSession` prefers a live session, then the latest. Folders are sent real-pathed; remote
   rows get `session: null`.
-- **Worktree folders**: `POMADE_WORKTREES_DIR`, else `<pomadeHome>/worktrees`, else (tests)
-  `<userData>/worktrees` — a test run never uses the Owner's real home (`owner-paths.ts`); one folder per branch: `<root>/<repo>/<worktreeSlug(branch)>` (`-2`, `-3` when taken).
+- **Worktree folders** (`shared/worktree-folders.ts`): `<project>/.pomade/worktrees/<repo>/<worktreeSlug(branch)>`
+  (`-2`, `-3` when taken). `<project>` = the innermost project (`configStore.projectRoots()`, injected as
+  `setProjectRoots`) whose folder holds the repo root, else the workspace root; `<repo>` = the repo root relative
+  to it, or the repo's folder name when they are one. Before `worktree add`, the repository holding the project
+  folder (`rev-parse --show-toplevel` there) gets `/<project rel to it>/.pomade/worktrees/` in its
+  `info/exclude` (`--git-path`), once; nothing committed changes. `isWorktreesPath` joins `isPomadeDataPath`
+  (`shared/skipped-paths.ts`): the tree shows the folder only with ignored items, dimmed; the watcher and the
+  name index skip it.
 - `BRANCH_COMMITS_LIMIT` 200. `pullRequestUrl(remoteUrl, branch, base)` builds the GitHub / GitLab
   link.
 

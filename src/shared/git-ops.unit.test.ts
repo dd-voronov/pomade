@@ -254,11 +254,12 @@ describe('previewSentence — the operator layer (E-040)', () => {
     )
   })
   it('E-041: worktree, merge into main, finish / abort, remove, rebase a branch', () => {
-    expect(say({ ...base, op: 'worktree-add', branch: 'origin/fix', local: 'fix', path: '/w/alpha/fix' })).toBe(
-      'This will make a local “fix” from origin/fix (it follows it) and check it out in a new worktree folder, /w/alpha/fix. This checkout stays exactly as it is.'
+    const wt = '/w/alpha/.pomade/worktrees/alpha'
+    expect(say({ ...base, op: 'worktree-add', branch: 'origin/fix', local: 'fix', path: `${wt}/fix` })).toBe(
+      `This will make a local “fix” from origin/fix (it follows it) and check it out in a new worktree folder, ${wt}/fix — Files shows it only with ignored items, and git status leaves it out. This checkout stays exactly as it is.`
     )
-    expect(say({ ...base, op: 'worktree-add', branch: 'feature', local: null, path: '/w/alpha/feature' })).toBe(
-      'This will check out “feature” in a new worktree folder, /w/alpha/feature. This checkout stays exactly as it is.'
+    expect(say({ ...base, op: 'worktree-add', branch: 'feature', local: null, path: `${wt}/feature` })).toBe(
+      `This will check out “feature” in a new worktree folder, ${wt}/feature — Files shows it only with ignored items, and git status leaves it out. This checkout stays exactly as it is.`
     )
     const merge = { ...base, op: 'merge-branch' as const, branch: 'feature', into: 'main', commits: 4, subjects: [], files: 2, worktree: null, agents: [] }
     expect(say({ ...merge, mode: 'squash' })).toMatch(/^This lands 4 commits from “feature” as 1 commit on main \(squash merge\)\. If its changes conflict with main’s, a conflict tab opens/)

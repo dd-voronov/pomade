@@ -1,9 +1,11 @@
 // Pomade — the workspace paths Pomade's watcher and index walks skip by path, never by name: the
-// local-history stores and the perf folders (Pomade's own data) and the workspace's unwatched
-// folders (Settings ▸ File tree). Pure: the caller passes the unwatched folders it holds.
+// local-history stores, the perf folders and the projects' worktrees folders (Pomade's own data) and
+// the workspace's unwatched folders (Settings ▸ File tree). Pure: the caller passes the unwatched
+// folders it holds.
 
 import { isLocalHistoryStorePath } from './local-history'
 import { isPerfLogPath } from './perf-log'
+import { isWorktreesPath } from './worktree-folders'
 
 const within = (rel: string, folder: string): boolean => rel === folder || rel.startsWith(`${folder}/`)
 
@@ -12,10 +14,10 @@ export function isInFolders(rel: string, folders: readonly string[]): boolean {
   return folders.some((f) => within(rel, f))
 }
 
-/** Is the workspace-relative `rel` Pomade's own data in the workspace — a local-history store or
- *  a perf folder, or inside one? */
+/** Is the workspace-relative `rel` Pomade's own data in the workspace — a local-history store, a
+ *  perf folder or a project's worktrees folder, or inside one? */
 export function isPomadeDataPath(rel: string): boolean {
-  return isLocalHistoryStorePath(rel) || isPerfLogPath(rel)
+  return isLocalHistoryStorePath(rel) || isPerfLogPath(rel) || isWorktreesPath(rel)
 }
 
 /** Is the workspace-relative `rel` skipped — Pomade's own data or an unwatched folder, or inside

@@ -30,7 +30,7 @@
 import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 import {
   BRANCH_COMMITS_LIMIT,
@@ -69,6 +69,7 @@ import {
   type WorktreeAddPreview
 } from '@shared/git-ops'
 import { joinRel, type RepoState } from '@shared/git-state'
+import { worktreesExcludeLine, worktreesParent, worktreesProject } from '@shared/worktree-folders'
 
 import {
   CHANGED,
@@ -102,7 +103,7 @@ export const BRANCH_OPS: ReadonlySet<string> = new Set(['worktree-add', 'merge-b
 
 let liveCheck: (folder: string) => Promise<LiveAgent[]> = async () => []
 let sessionLookup: (folder: string, branch: string | null) => Promise<BranchSession | null> = async () => null
-let worktreesRoot: () => string = () => join(tmpdir(), 'pomade-worktrees')
+let projectRoots: () => Promise<readonly string[]> = async () => []
 
 /** "Is an agent live in this folder?" — `agents-live.ts` `agentsLiveIn`. */
 export function setLiveAgentsCheck(fn: (folder: string) => Promise<LiveAgent[]>): void {
@@ -114,9 +115,10 @@ export function setSessionLookup(fn: (folder: string, branch: string | null) => 
   sessionLookup = fn
 }
 
-/** Where Check out to a worktree makes its folders: `<root>/<repo name>/<branch>`. */
-export function setWorktreesRoot(fn: () => string): void {
-  worktreesRoot = fn
+/** The workspace's project folders (workspace-relative): Check out to a worktree makes its folder in
+ *  the project that holds the repository (`@shared/worktree-folders`). */
+export function setProjectRoots(fn: () => Promise<readonly string[]>): void {
+  projectRoots = fn
 }
 
 // ── Records kept in memory ─────────────────────────────────────────────────────
@@ -473,9 +475,15 @@ export async function readBranch(repo: unknown, branch: unknown): Promise<Branch
 
 // ── Check out to a worktree ────────────────────────────────────────────────────
 
-/** A folder that does not exist yet: `<root>/<repo>/<slug>`, `-2`, `-3`… when taken. */
-async function freeFolder(repoName: string, branch: string): Promise<string> {
-  const parent = join(worktreesRoot(), worktreeSlug(repoName))
+/** The workspace's root folder, from a repo's absolute and workspace-relative roots. */
+function workspaceOf(state: RepoState): string {
+  return state.root === '' ? state.absPath : state.absPath.slice(0, state.absPath.length - state.root.length - 1)
+}
+
+/** A folder that does not exist yet: `<project>/.pomade/worktrees/<repo>/<slug>`, `-2`, `-3`… when
+ *  taken. */
+async function freeFolder(state: RepoState, branch: string): Promise<string> {
+  const parent = join(workspaceOf(state), ...worktreesParent(await projectRoots(), state.root, state.name).split('/'))
   const slug = worktreeSlug(branch)
   for (let i = 1; ; i++) {
     const p = join(parent, i === 1 ? slug : `${slug}-${i}`)
@@ -494,7 +502,7 @@ async function previewWorktreeAdd(state: RepoState, branch: string): Promise<Wor
       .sort((a, z) => z.length - a.length)[0]
     local = remote ? branch.slice(remote.length + 1) : null
   }
-  const path = await freeFolder(state.name, local ?? branch)
+  const path = await freeFolder(state, local ?? branch)
   const token = await repoToken(cwd, `worktree\0${branch}\0${target?.tip ?? ''}\0${path}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     if (state.error) return { message: state.error, copy: state.error }
@@ -515,12 +523,28 @@ async function runWorktreeAdd(state: RepoState, branch: string, opts: GitOpRun):
   if (p.token !== opts.token) return { ok: false, failure: CHANGED }
   if (p.blocked) return { ok: false, failure: { kind: 'blocked', ...p.blocked } }
   const cwd = state.absPath
+  await excludeWorktrees(join(workspaceOf(state), ...worktreesProject(await projectRoots(), state.root).split('/')))
   await fsp.mkdir(dirname(p.path), { recursive: true })
   const env = await opsEnv(cwd)
   if (p.local) await step(cwd, env, ['worktree', 'add', '-q', '--track', '-b', p.local, p.path, `refs/remotes/${p.branch}`])
   else await step(cwd, env, ['worktree', 'add', '-q', p.path, p.branch])
   const name = p.local ?? p.branch
   return { ok: true, message: `Checked out “${name}” in ${p.path}.`, worktree: p.path }
+}
+
+/** Keep `<project>/.pomade/worktrees/` out of `git status` of the repository holding the project's
+ *  folder (the repo itself, or an enclosing one such as the workspace's): one line in its local
+ *  `info/exclude`, added once. Nothing committed changes. No repository holds it: nothing to do. */
+async function excludeWorktrees(projectAbs: string): Promise<void> {
+  const top = (await readOk(projectAbs, ['rev-parse', '--show-toplevel']))?.trim()
+  const file = (await readOk(projectAbs, ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude']))?.trim()
+  if (!top || !file) return
+  const rel = relative(await realpathOr(top), await realpathOr(projectAbs)).split(sep).join('/')
+  const line = worktreesExcludeLine(rel)
+  const text = await fsp.readFile(file, 'utf8').catch(() => '')
+  if (text.split(/\r?\n/).includes(line)) return
+  await fsp.mkdir(dirname(file), { recursive: true })
+  await fsp.appendFile(file, `${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`)
 }
 
 // ── Merge into main ────────────────────────────────────────────────────────────

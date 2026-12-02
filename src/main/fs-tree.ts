@@ -57,9 +57,9 @@ export async function buildTree(
     const children: FileNode[] = []
     for (const entry of entries) {
       const childAbs = join(absPath, entry.name)
-      // Pomade's own data (a local-history store, a perf folder) is shown only with the ignored
-      // items, dimmed, like node_modules — matched by its workspace-relative path (an outside
-      // mount's absolute paths never match).
+      // Pomade's own data (a local-history store, a perf folder, a project's worktrees folder) is
+      // shown only with the ignored items, dimmed, like node_modules — matched by its
+      // workspace-relative path (an outside mount's absolute paths never match).
       const ignored = opts.ignoreSet.has(entry.name) || isPomadeDataPath(toPath(childAbs))
       if (ignored && !opts.includeIgnored) continue
       const child = await buildTree(root, childAbs, depth - 1, opts, false, toPath)

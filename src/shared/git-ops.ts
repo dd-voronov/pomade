@@ -52,8 +52,8 @@ export type GitOpRequest =
   | { op: 'resolve-file'; path: string; resolution?: ConflictResolution }
   | { op: 'rebase-continue' }
   | { op: 'rebase-abort' }
-  /** A local branch, or a remote-only one (`origin/feature`), checked out in a new folder outside
-   *  the repository; the repository's own checkout is untouched. */
+  /** A local branch, or a remote-only one (`origin/feature`), checked out in a new folder in the
+   *  project's `.pomade/worktrees/`; the repository's own checkout is untouched. */
   | { op: 'worktree-add'; branch: string }
   /** Land a local or remote branch on main from the repository's own checkout (which must be on
    *  main); run takes `message`. A conflict stops the merge for the conflict tab. */
@@ -931,7 +931,11 @@ export function previewSentence(p: GitOpPreview): Seg[] {
       const what: Seg[] = p.local
         ? [`This will make a local “${p.local}” from `, { term: 'upstream', text: p.branch }, ' (it follows it) and check it out in a new ']
         : [`This will check out “${p.branch}” in a new `]
-      return [...what, { term: 'worktree', text: 'worktree' }, ` folder, ${p.path}. This checkout stays exactly as it is.`]
+      return [
+        ...what,
+        { term: 'worktree', text: 'worktree' },
+        ` folder, ${p.path} — Files shows it only with ignored items, and git status leaves it out. This checkout stays exactly as it is.`
+      ]
     }
     case 'merge-branch': {
       if (!p.into) return ['There is no main branch to land on.']

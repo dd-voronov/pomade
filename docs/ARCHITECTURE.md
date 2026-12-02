@@ -262,6 +262,7 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 │   ├── workspace-ui.json # collapsed groups, last active project, overlay positions
 │   ├── view.json         # app settings: the view state — column widths and collapses, folds, view switches
 │   └── scrollback/<tabId>  # a plain terminal's scrollback snapshot
+├── worktrees/<repo>/<branch>  # Check out to a worktree, for repos no project holds (see below)
 └── .gitignore            # written by Pomade: "state/"
 
 <workspace>/Apps/Pomade/
@@ -271,6 +272,10 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 │                         #   (30 days; its own .gitignore "*"; skipped by path like local-history)
 └── dev/local-history/ · dev/perf/   # the same, for a dev build
 ```
+
+A project's folder gets `<project>/.pomade/worktrees/<repo>/<branch>` — Check out to a worktree's folders for
+the repos it holds; kept out of `git status` by the holding repository's `info/exclude`, skipped by path like
+local-history ([git-operations](contracts/git-operations.md) "In progress and branches").
 
 Writes are atomic (tmp + rename) and debounced 500 ms, flushed on quit and workspace switch;
 `settings.json` and `view.json` are written at once, one file per change, never the other.

@@ -15,11 +15,10 @@
 //                                               (E-041, git-branches.ts)
 // Repo discovery and per-repo status live in git-state.ts (E-036).
 
-import { app, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { promises as fs } from 'node:fs'
-import { homedir } from 'node:os'
 import { relative, isAbsolute, join, dirname, sep, basename } from 'node:path'
 
 import { CH, type DiffMode, type FileDiff } from '@shared/ipc-api'
@@ -30,11 +29,10 @@ import { defineHandler } from './ipc'
 import { GIT_READ_ENV, gitState, registerGitState, runGit, runGitBuffer } from './git-state'
 import { folderInfo, initRepo, preview, runOp } from './git-ops'
 import { readConflictFile, readRebase } from './git-operator'
-import { readBranch, readInProgress, setLiveAgentsCheck, setSessionLookup, setWorktreesRoot } from './git-branches'
+import { readBranch, readInProgress, setLiveAgentsCheck, setProjectRoots, setSessionLookup } from './git-branches'
 import { agentsLiveIn } from './agents-live'
 import { branchSession } from './agent-sessions'
-import { pomadeHome } from './app-commands'
-import { refusedUnderTest } from './owner-paths'
+import { configStore } from './config-store'
 import { readCommit, readFileLog, readLog, readMergeInner, readRefs, readRevisionFile, readUnpushed } from './git-history'
 
 const execFileP = promisify(execFile)
@@ -191,23 +189,10 @@ async function repoCwd(repo: unknown): Promise<string> {
   return join(requireRoot(), repo)
 }
 
-/** Where Check out to a worktree puts its folders: `POMADE_WORKTREES_DIR`, else `worktrees/` in
- *  this Pomade's home (`~/.pomade`, `~/.pomade-dev`) — outside every repository and outside the
- *  workspace. A test run never uses the Owner's real home (`owner-paths.ts`): without a test home
- *  its worktrees go in the test's user data folder, which the test removes. */
-export function worktreesRoot(): string {
-  const env = process.env.POMADE_WORKTREES_DIR?.trim()
-  if (env && !refusedUnderTest(process.env, 'POMADE_WORKTREES_DIR', env, homedir())) return env
-  const home = pomadeHome()
-  if (home) return join(home, 'worktrees')
-  if (process.env.NODE_ENV === 'test') return join(app.getPath('userData'), 'worktrees')
-  return join(homedir(), '.pomade', 'worktrees')
-}
-
 export function registerGitService(ipc: typeof ipcMain): void {
   setLiveAgentsCheck(agentsLiveIn)
   setSessionLookup(branchSession)
-  setWorktreesRoot(worktreesRoot)
+  setProjectRoots(() => configStore.projectRoots())
   defineHandler(ipc, CH.git.isRepo, (_e, rel) => gitService.isRepo(rel))
   defineHandler(ipc, CH.git.fileDiff, (_e, rel, mode) => gitService.fileDiff(rel, mode))
   defineHandler(ipc, CH.git.state, () => gitState.current())

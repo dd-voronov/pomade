@@ -3,8 +3,8 @@
 // (e2e/fixtures/git-branch-repos.ts): In progress lists an agent-like worktree, local branches and a
 // remote-only branch (fetched in the background when the panel opens) with correct counts; a row
 // opens its branch tab (commits, total change, a file opens the comparison); Check out to a
-// worktree puts a remote branch in a new folder and leaves the repo's own checkout exactly as it
-// was; Merge into main stopping on a conflict opens the conflict tab, Abort puts everything back
+// worktree puts a remote branch in a new folder in its project (.pomade/worktrees, hidden in Files,
+// kept out of git status) and leaves the repo's own checkout exactly as it was; Merge into main stopping on a conflict opens the conflict tab, Abort puts everything back
 // exactly, and combining it there lands it; Squash-merge lands one commit with the typed message,
 // History shows one row and the offer removes the branch and its worktree; Rebase a branch not
 // checked out (a temporary worktree); Open on GitHub hands the compare URL to the browser (stubbed
@@ -130,13 +130,13 @@ test('A row opens its branch tab: commits main lacks, the total change, a file o
   await expect(page.locator('[data-testid="compare-pane"]:visible')).toContainText('The feature’s first line.')
 })
 
-test('Check out the remote branch to a worktree: a new folder on that branch; the repo’s own checkout untouched', async () => {
+test('Check out the remote branch to a worktree: a new folder in the project on that branch; the repo’s own checkout untouched', async () => {
   const before = await exactState(fx.alpha)
   await openBranch('origin/colleague')
   await branchPane().getByTestId('branch-worktree').click()
-  const folder = join(fx.worktrees, 'alpha', 'colleague')
+  const folder = join(fx.worktrees, 'colleague')
   await expect(dialog().getByTestId('git-op-preview')).toHaveText(
-    `This will make a local “colleague” from origin/colleague (it follows it) and check it out in a new worktree folder, ${folder}. This checkout stays exactly as it is.`
+    `This will make a local “colleague” from origin/colleague (it follows it) and check it out in a new worktree folder, ${folder} — Files shows it only with ignored items, and git status leaves it out. This checkout stays exactly as it is.`
   )
   await shot('e041-worktree-dialog')
   await runDialog()
@@ -145,10 +145,39 @@ test('Check out the remote branch to a worktree: a new folder on that branch; th
   expect(g(folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('colleague')
   expect(g(folder, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/colleague')
   expect(await exists(join(folder, 'colleague-3.md'))).toBe(true)
-  expect(await exactState(fx.alpha)).toBe(before)
+  // T-340 — the folder is in the project; git lists it only among the ignored (the repo's local
+  // exclude, one line; nothing committed changed), so plain git status stays clean.
+  expect((await exactState(fx.alpha)).replace('\n! .pomade/worktrees/\n', '\n')).toBe(before)
+  expect(g(fx.alpha, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+  const exclude = await fs.readFile(join(fx.alpha, '.git/info/exclude'), 'utf8')
+  expect(exclude.split('\n').filter((l) => l === '/.pomade/worktrees/')).toHaveLength(1)
   // It is a worktree now; the remote row went (a local branch follows it).
   await expect(row('colleague')).toHaveAttribute('data-kind', 'worktree')
   await expect(row('origin/colleague')).toHaveCount(0)
+})
+
+test('T-340 the project’s worktrees folder: hidden in Files, dimmed under Show ignored items', async () => {
+  await page.getByTestId('strip-files').click()
+  await expect(page.getByTestId('tree-node-Projects/alpha/README.md')).toBeVisible()
+  const worktrees = page.getByTestId('tree-node-Projects/alpha/.pomade/worktrees')
+  const toggleIgnored = async (): Promise<void> => {
+    await page.getByTestId('tree-section-kebab').click()
+    await page.getByTestId('menu-toggle-ignored').click()
+  }
+  // The watcher skips `.pomade` by name, so the new folder shows once the tree reads its parent
+  // again — Show ignored items rereads it. In the open `.pomade`, the worktrees folder is dimmed.
+  await toggleIgnored()
+  await page.getByTestId('tree-node-Projects/alpha/.pomade').click()
+  await expect(worktrees).toBeVisible()
+  await expect(worktrees).toHaveAttribute('data-ignored', 'true')
+  await shot('t340-tree-show-ignored')
+  // Without the ignored items `.pomade` stays, its worktrees folder goes.
+  await toggleIgnored()
+  await expect(page.getByTestId('tree-node-Projects/alpha/.pomade')).toBeVisible()
+  await expect(page.getByTestId('tree-node-Projects/alpha/README.md')).toBeVisible()
+  await expect(worktrees).toHaveCount(0)
+  await shot('t340-tree-hidden')
+  await showGitPanel(page)
 })
 
 test('Merge into main stopping on a conflict: the conflict tab, then Abort — everything exactly as before', async () => {

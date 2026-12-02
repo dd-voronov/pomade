@@ -88,14 +88,14 @@ test('Enabled actions: Merge, Rebase and Check out to a worktree explain themsel
   await expect(page.getByRole('tooltip').locator('span')).toHaveCount(3)
   await leave()
   const worktree = await hoverTip('branch-worktree', true)
-  expect(worktree[0]).toBe('Check it out in its own folder, outside the repository — this checkout stays as it is')
+  expect(worktree[0]).toBe('Check it out in its own folder, in the project’s .pomade/worktrees — this checkout stays as it is')
   expect(worktree).toHaveLength(3)
   await leave()
 })
 
 test('Open folder and Open terminal there have tips', async () => {
   await openBranch('agent/t1')
-  expect(await hoverTip('branch-open-folder', true)).toEqual(['Show its folder — in Files when it is inside this project, otherwise in Finder'])
+  expect(await hoverTip('branch-open-folder', true)).toEqual(['Show its folder — in Files when this project’s tree shows it, otherwise in Finder'])
   await shot('t255-open-folder')
   await leave()
   expect(await hoverTip('branch-open-terminal', true)).toEqual(['Open a terminal in its folder'])

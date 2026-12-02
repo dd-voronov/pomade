@@ -106,9 +106,9 @@ type WriteFileResult = { ok: true } | { ok: false; code: 'EEXIST' }
 ```
 
 - `tree` — depth-bounded walk. Entries matching `WorkspaceConfig.fileTree.ignore`, and the
-  local-history stores and the perf folders matched by workspace-relative path (`isPomadeDataPath`:
-  `Apps/Pomade/local-history`, `Apps/Pomade/dev/local-history`, `Apps/Pomade/perf`,
-  `Apps/Pomade/dev/perf` — never a folder merely named so), are
+  local-history stores, the perf folders and the projects' worktrees folders matched by workspace-relative
+  path (`isPomadeDataPath`: `Apps/Pomade/local-history`, `Apps/Pomade/dev/local-history`, `Apps/Pomade/perf`,
+  `Apps/Pomade/dev/perf`, any `<project>/.pomade/worktrees` — never a folder merely named so), are
   omitted, or with `includeIgnored` returned with `ignored: true`. A folder listed in
   `fileTree.unwatched` is listed as usual, with `unwatched: true`; the renderer re-reads it (and
   anything inside it) on every expand, since no `fs:changed` names it. A symlink is detected by `lstat`
@@ -187,8 +187,8 @@ onDocChanged(cb: (path: string) => void): () => void
 - **One native recursive `fs.watch` per watched root** (FSEvents: one descriptor whatever the tree
   size). Per-directory watchers are forbidden. Events are filtered by `WATCH_IGNORE_NAMES`
   (`shared/ignore-names.ts`, broader than the tree's display list) and, by workspace-relative path,
-  by the skipped paths (`main/skipped-paths.ts#isSkippedRel`: the local-history stores and the perf
-  folders plus the live
+  by the skipped paths (`main/skipped-paths.ts#isSkippedRel`: the local-history stores, the perf
+  folders and the projects' worktrees folders plus the live
   `fileTree.unwatched` list, `shared/skipped-paths.ts#isSkippedPath`) — a write there reaches no tap
   (git state and git metadata, app watches, local history) and no `fs:changed` — and batched per root
   (`shared/change-batch.ts`): the batch closes 180 ms after its last event and never later than

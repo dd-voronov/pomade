@@ -36,6 +36,7 @@ import { useGitOpsStore } from '../ops/git-ops-store'
 import commitStyles from '../commit/CommitPane.module.css'
 import { agentNames, countsLabel, rowName } from './InProgressSection'
 import { useAgentsKey, useBranchesStore } from './branches-store'
+import { openFolderInFiles } from './open-folder'
 import styles from './BranchPane.module.css'
 
 const LETTER: Record<CommitFileStatus, string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R' }
@@ -170,13 +171,14 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
   const openFolder = (): void => {
     const path = row?.path
     if (!path) return
-    // Inside the active project's tree: reveal it in Files; anywhere else: in Finder.
+    // Shown in the active project's tree: reveal it in Files; anywhere else — a project's hidden
+    // `.pomade/worktrees/` included — in Finder.
     const projectId = t.projectId
     const project = buildAllProjects(projects).find((p) => p.id === projectId)
-    const projectAbs = wsRoot ? (project?.rootPath ? `${wsRoot}/${project.rootPath}` : wsRoot) : null
-    if (wsRoot && projectAbs && (path === projectAbs || path.startsWith(`${projectAbs}/`))) {
+    const rel = openFolderInFiles(path, wsRoot, project?.rootPath ?? '')
+    if (rel !== null) {
       useSidePanelStore.getState().select(projectId, FILES_PANEL)
-      useRevealStore.getState().reveal(path.slice(wsRoot.length + 1), projectId)
+      useRevealStore.getState().reveal(rel, projectId)
       return
     }
     void window.pomade.app.showItemInFolder(path)
@@ -322,7 +324,7 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
               </Tooltip>
             )}
             {row?.kind !== 'worktree' && !isCurrent && (
-              <Tooltip lines={blockedRunning ? [blockedRunning] : ['Check it out in its own folder, outside the repository — this checkout stays as it is', ...glossaryLines('worktree')]}>
+              <Tooltip lines={blockedRunning ? [blockedRunning] : ['Check it out in its own folder, in the project’s .pomade/worktrees — this checkout stays as it is', ...glossaryLines('worktree')]}>
                 <Button
                   data-testid="branch-worktree"
                   disabled={!!running}
@@ -334,7 +336,7 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
             )}
             {row?.path && (
               <>
-                <Tooltip lines={['Show its folder — in Files when it is inside this project, otherwise in Finder']}>
+                <Tooltip lines={['Show its folder — in Files when this project’s tree shows it, otherwise in Finder']}>
                   <Button data-testid="branch-open-folder" onClick={openFolder}>
                     Open folder
                   </Button>

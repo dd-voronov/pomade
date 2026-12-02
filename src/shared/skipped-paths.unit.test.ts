@@ -19,9 +19,11 @@ describe('isInFolders', () => {
 })
 
 describe('isSkippedPath', () => {
-  it('is the local-history stores plus the unwatched folders', () => {
+  it('is the local-history stores and the worktrees folders plus the unwatched folders', () => {
     expect(isSkippedPath('Apps/Pomade/local-history/blobs/x.txt', [])).toBe(true)
     expect(isSkippedPath('Apps/Pomade/dev/local-history', [])).toBe(true)
+    expect(isSkippedPath('Projects/x/.pomade/worktrees/x/fix/a.md', [])).toBe(true)
+    expect(isSkippedPath('Projects/x/.pomade/other.json', [])).toBe(false)
     expect(isSkippedPath('logs/a.log', ['logs'])).toBe(true)
     expect(isSkippedPath('logs/a.log', [])).toBe(false)
     expect(isSkippedPath('docs/a.md', ['logs'])).toBe(false)

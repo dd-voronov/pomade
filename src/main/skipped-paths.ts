@@ -1,8 +1,8 @@
-// Pomade — the open workspace's skipped paths, live: the local-history stores and the unwatched
-// folders (`WorkspaceConfig.fileTree.unwatched`). config-store sets the list when a workspace
-// activates and on every save of its config; the watcher, the name index and the index walks read
-// it on each event, so an edit in Settings applies at once. No imports beyond `@shared`: every
-// fs module can read it without an import cycle.
+// Pomade — the open workspace's skipped paths, live: Pomade's own data (`@shared/skipped-paths`
+// `isPomadeDataPath`) and the unwatched folders (`WorkspaceConfig.fileTree.unwatched`). config-store
+// sets the list when a workspace activates and on every save of its config; the watcher, the name
+// index and the index walks read it on each event, so an edit in Settings applies at once. No
+// imports beyond `@shared`: every fs module can read it without an import cycle.
 
 import { isInFolders, isSkippedPath } from '@shared/skipped-paths'
 
@@ -46,7 +46,7 @@ export function isUnwatchedRel(rel: string): boolean {
 }
 
 /** Is the workspace-relative `rel` skipped by path — Pomade's own data (a local-history store, a perf
- *  folder) or an unwatched folder, or inside one? */
+ *  folder, a project's worktrees folder) or an unwatched folder, or inside one? */
 export function isSkippedRel(rel: string): boolean {
   return isSkippedPath(rel, unwatched)
 }

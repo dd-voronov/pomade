@@ -410,6 +410,14 @@ class ConfigStore {
     return projects.map((p) => p.id)
   }
 
+  /** T-340 — the workspace's project folders (workspace-relative, `''` = the workspace root), a
+   *  queued `workspace.json` save counted, as `projectIds` does. */
+  async projectRoots(): Promise<string[]> {
+    const queued = pending.get(join(this.pomadeDir(), 'workspace.json'))?.data as WorkspaceConfig | undefined
+    const projects = queued?.projects ?? (await this.getWorkspace()).config.projects
+    return projects.map((p) => p.rootPath)
+  }
+
   saveConfig(config: WorkspaceConfig): void {
     scheduleWrite(join(this.pomadeDir(), 'workspace.json'), config)
     setUnwatchedFolders(config.fileTree.unwatched)

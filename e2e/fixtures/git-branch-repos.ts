@@ -10,7 +10,8 @@
 //                      origin/colleague   3 commits — someone else's branch
 //   Apps/gamma       a github.com remote: feature-x, "published" (its tracking ref set by hand)
 //
-// Check out to a worktree makes its folders under `worktrees` (POMADE_WORKTREES_DIR).
+// Check out to a worktree makes alpha's folders in its project, under `worktrees`
+// (Projects/alpha/.pomade/worktrees/alpha).
 
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
@@ -21,7 +22,7 @@ import { createGitOpsFixture, write, type GitOpsFixture } from './git-ops-repos'
 export interface BranchFixture extends GitOpsFixture {
   /** The agent-like worktree (agent/t1). */
   agentWt: string
-  /** Where Check out to a worktree puts folders. */
+  /** Where Check out to a worktree puts alpha's folders. */
   worktrees: string
 }
 
@@ -85,7 +86,7 @@ export async function createBranchFixture(): Promise<BranchFixture> {
   g(gamma, 'config', 'branch.feature-x.merge', 'refs/heads/feature-x')
   g(gamma, 'switch', '-q', 'main')
 
-  const worktrees = join(fx.scratch, 'worktrees')
+  const worktrees = join(alpha, '.pomade/worktrees/alpha')
   // git names worktrees by their real path (/private/var/…, not /var/…).
-  return { ...fx, agentWt: realpathSync(agentWt), worktrees, env: { ...fx.env, POMADE_WORKTREES_DIR: worktrees } }
+  return { ...fx, agentWt: realpathSync(agentWt), worktrees }
 }
