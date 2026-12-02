@@ -1441,7 +1441,9 @@ behavior.
 - **Agent sessions — `pomade-agents`' `sessions.forRepo` and `sessions.liveIn`** (the app's ARCHITECTURE §5).
   The app declares both in its manifest's `api`; the contract is in `pomade-kit/protocol` (`SESSIONS_APP_ID`,
   `SESSIONS_FOR_REPO_METHOD`, `SESSIONS_LIVE_IN_METHOD`, `checkRepoSessions`, `checkLiveIn`). Folders are absolute
-  with symlinks resolved. 1500 ms each; an app that let a call time out is not asked again for 10 s.
+  with symlinks resolved. 1500 ms each; an app that let a call time out is not asked again for 10 s — until it
+  starts serving again. The Git panel reads these again when the app starts or stops serving and on its
+  `sessions.changed` and `liveNow.changed` events (the app declares both in `events.publish`).
 
   ```ts
   // sessions.forRepo — asked for each local In progress row whenever the list is read: a worktree by its

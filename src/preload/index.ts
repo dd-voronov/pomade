@@ -377,6 +377,7 @@ const api: PomadeApi = {
     onState: makeEvent<[snapshot: GitSnapshot]>(EV.gitState),
     onRuns: makeEvent<[runs: Record<string, GitRunSummary>]>(EV.gitRuns),
     onJobs: makeEvent(EV.gitJobs),
+    onSessions: makeEvent(EV.gitSessions),
     // T-338 — History's ref chips.
     refs: invoke(CH.git.refs)
   },

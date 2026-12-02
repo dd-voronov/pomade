@@ -7,6 +7,7 @@
   "capabilities": ["project.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
   "api": ["roster.list", "sessions.forRepo", "sessions.liveIn"],
   "events": {
+    "publish": ["sessions.changed", "liveNow.changed"],
     "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.exited"]
   }
 }

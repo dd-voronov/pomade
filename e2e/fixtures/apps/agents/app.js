@@ -9,7 +9,10 @@
 // Plain JS, raw postMessage protocol, no kit. `window.__agents` is the e2e surface: `roster` (what
 // `roster.list` answers; `null` = answer an error, so Pomade keeps its own roster; a spec sets it),
 // `sessions`, `live`, `silent` (true = never answer, to play "not responding"), `events`,
-// `requests` (with their params), and a raw `call(method, params)`.
+// `requests` (with their params), and a raw `call(method, params)`. A frame that opens finds the
+// `sessions` / `live` a spec kept in `localStorage['agents-seed']` (JSON `{ sessions, live }`), so a
+// reopened app answers what the closed one did; `call('events.publish', { name })` publishes
+// `sessions.changed` / `liveNow.changed`.
 ;(function () {
   'use strict'
 
@@ -28,6 +31,15 @@
     call: call
   }
   window.__agents = state
+  try {
+    var seed = JSON.parse(localStorage.getItem('agents-seed') || 'null')
+    if (seed) {
+      state.sessions = seed.sessions === undefined ? null : seed.sessions
+      state.live = seed.live === undefined ? null : seed.live
+    }
+  } catch (e) {
+    // No seed: the app answers an error until a spec sets its state.
+  }
 
   var host = window.parent !== window ? window.parent : null
   var seq = 0

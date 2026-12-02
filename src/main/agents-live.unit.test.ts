@@ -17,11 +17,14 @@ const h = vi.hoisted(() => ({
 
 vi.mock('./app-broker', () => ({
   isServing: () => h.serving,
+  onServingChange: () => () => undefined,
   callFromPlatform: async (params: { params: unknown }) => {
     h.asked.push(params.params)
     return { ok: true, value: h.answer }
   }
 }))
+vi.mock('./event-bus', () => ({ openBusConnection: () => undefined }))
+vi.mock('./windows', () => ({ safeBroadcast: () => undefined }))
 vi.mock('./agent-service', () => ({ rosterName: async (id: string) => id }))
 vi.mock('./pty-manager', () => ({ ptyManager: { liveAgents: () => h.terminals } }))
 

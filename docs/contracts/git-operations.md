@@ -24,6 +24,7 @@ git.rebase(repo): Promise<RebaseState | null>          // the rebase or merge st
 git.conflictFile(repo, path): Promise<ConflictFile>    // rejects when `path` has no open conflict
 git.inProgress(repo): Promise<InProgress>              // read-only
 git.branch(repo, branch: string): Promise<BranchDetails>   // `feature` or `origin/feature`; rejects when gone
+git.onSessions(cb): () => void                         // EV 'git:sessions', no payload: read In progress again
 
 interface GitOpRun { token: string; message?: string; background?: boolean }
 ```
@@ -173,7 +174,12 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   only while `pomade-agents` serves; `app-not-responding` silences the app for 10 s) —
   `sessions.liveIn` and `sessions.forRepo`, validated by the kit (`checkLiveIn`, `checkRepoSessions`);
   `pickBranchSession` prefers a live session, then the latest. Folders are sent real-pathed; remote
-  rows get `session: null`.
+  rows get `session: null`. The first ask opens one watch for the whole panel: `pomade-agents` starting or
+  stopping to serve (`app-broker.onServingChange`, which also lifts the 10 s silence) or publishing
+  `pomade-agents:sessions.changed` or `pomade-agents:liveNow.changed` (a platform bus connection; no payload is
+  read) fires `git:sessions` (`EV.gitSessions`, `window.pomade.git.onSessions`). The renderer's `branches-store`
+  counts them in `sessionsEpoch` (`startBranchSessions()`, mounted once in `App`); `useAgentsKey()` carries it,
+  so every In progress section and branch tab reads again.
 - **Worktree folders** (`shared/worktree-folders.ts`): `<project>/.pomade/worktrees/<repo>/<worktreeSlug(branch)>`
   (`-2`, `-3` when taken). `<project>` = the innermost project (`configStore.projectRoots()`, injected as
   `setProjectRoots`) whose folder holds the repo root, else the workspace root; `<repo>` = the repo root relative

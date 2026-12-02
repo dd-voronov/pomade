@@ -453,6 +453,8 @@ export const EV = {
   gitRuns: 'git:runs',
   // E-042 — Runner's jobs may have changed (it started or stopped serving, or published `jobs.changed` or `runs.changed`): no payload.
   gitJobs: 'git:jobs',
+  // E-043 — the Agents app started or stopped serving, or published `sessions.changed` / `liveNow.changed`: no payload.
+  gitSessions: 'git:sessions',
   // E-027 — another frame of the same app set a state key: AppStateChanged (to that frame's webContents).
   appsStateChanged: 'apps:state-changed',
   // E-031 — a bus event for one app frame: AppBusEvent (to that frame's webContents).
@@ -934,6 +936,9 @@ export interface PomadeApi {
     onRuns(cb: (runs: Record<string, GitRunSummary>) => void): () => void
     /** E-042 — Runner started or stopped serving, or published `jobs.changed` or `runs.changed`: ask `scheduled` again. */
     onJobs(cb: () => void): () => void
+    /** E-043 — the Agents app started or stopped serving, or published `sessions.changed` or `liveNow.changed`:
+     *  read In progress again. */
+    onSessions(cb: () => void): () => void
     /** T-338 — the local branches, remote-tracking branches and tags at each commit of `repo`, by
      *  full hash (`REFS_LIMIT` names at most, newest first); none when they cannot be read. */
     refs(repo: string): Promise<RefMap>

@@ -97,4 +97,5 @@ its connection ends with its socket. Every transport joins the bus by opening it
 the same way (`openBusConnection`) and serving the `events.*` methods through `callEvents`; the bus
 itself does not change. Pomade's own main process joins the same way when it listens to an app's
 event (the Git panel listens to `pomade-runner:jobs.changed` and `pomade-runner:runs.changed`, and
-asks Runner again for each repo row's scheduled jobs when either arrives).
+asks Runner again for each repo row's scheduled jobs when either arrives; In progress listens to
+`pomade-agents:sessions.changed` and `pomade-agents:liveNow.changed` and reads its rows again).

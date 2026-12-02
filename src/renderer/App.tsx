@@ -41,6 +41,7 @@ import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
 import { startNoticeQueue } from './stores/notices-store'
+import { startBranchSessions } from './modules/git/branches/branches-store'
 import { startGitRuns } from './modules/git/ops/git-runs-store'
 import { startPerfSampler } from './modules/perf/perf-sampler'
 import { startStrayPressGuard } from './stores/stray-press-guard'
@@ -171,6 +172,9 @@ export function App(): React.JSX.Element {
   // E-042 — `pomade-git` runs (Runner's scheduled jobs, terminals, agents): each repo's last run, and
   // the mark of one that failed — including while Pomade was closed.
   useEffect(() => startGitRuns(), [])
+
+  // E-043 — In progress follows the Agents app: it starts or stops serving, or says its sessions changed.
+  useEffect(() => startBranchSessions(), [])
 
   // T-334 — the window's half of the performance log (typing delay, long tasks, heap, tabs) and the
   // profile capture's toasts.

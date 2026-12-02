@@ -20,6 +20,9 @@ interface ListState {
 
 interface BranchesState {
   lists: Record<string, ListState | undefined>
+  /** Counts the times the Agents app's answers may have changed (it started or stopped serving, or
+   *  published `sessions.changed` / `liveNow.changed`); the lists read again when it moves. */
+  sessionsEpoch: number
   load: (repo: string) => void
 }
 
@@ -28,6 +31,7 @@ const again = new Set<string>()
 
 export const useBranchesStore = create<BranchesState>((set, get) => ({
   lists: {},
+  sessionsEpoch: 0,
   load: (repo) => {
     if (inflight.has(repo)) {
       again.add(repo)
@@ -44,6 +48,11 @@ export const useBranchesStore = create<BranchesState>((set, get) => ({
     })
   }
 }))
+
+/** Follow the Agents app (from main) for the whole panel; returns the unsubscribe. */
+export function startBranchSessions(): () => void {
+  return window.pomade.git.onSessions(() => useBranchesStore.setState((s) => ({ sessionsEpoch: s.sessionsEpoch + 1 })))
+}
 
 const lastFetch = new Map<string, number>()
 
@@ -64,14 +73,17 @@ export async function backgroundFetch(repo: string): Promise<void> {
 }
 
 /** Changes whenever an agent starts or ends in any of Pomade's terminals (an agent tab appears,
- *  goes, or its process ends) or a tab's session changes: In progress and the branch tab re-read
- *  "is an agent live here" and the session behind each row. */
+ *  goes, or its process ends), a tab's session changes, or the Agents app's answers may have
+ *  changed: In progress and the branch tab re-read "is an agent live here" and the session behind
+ *  each row. */
 export function useAgentsKey(): string {
-  return useTabsStore((s) => {
+  const tabs = useTabsStore((s) => {
     const parts: string[] = []
-    for (const tabs of Object.values(s.tabsByProject)) {
-      for (const t of tabs) if (t.kind === 'agent') parts.push(`${t.id}:${t.status}:${t.resumeSessionId ?? ''}`)
+    for (const list of Object.values(s.tabsByProject)) {
+      for (const t of list) if (t.kind === 'agent') parts.push(`${t.id}:${t.status}:${t.resumeSessionId ?? ''}`)
     }
     return parts.sort().join(',')
   })
+  const epoch = useBranchesStore((s) => s.sessionsEpoch)
+  return `${epoch}|${tabs}`
 }

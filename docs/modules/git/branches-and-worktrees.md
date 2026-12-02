@@ -45,7 +45,8 @@ has none or that project is gone — PLATFORM rule 9) — the same as `agentTabs
 responding, a malformed answer) there is no line and nothing else changes.
 
 The list is read when the repo view shows and again whenever the repo's git state moves, an agent starts or
-ends, or an agent tab's session changes. **Opening the repo view fetches in the background** (the remote the branch follows, else `origin`), at most
+ends, an agent tab's session changes, or the Agents app starts or stops serving or says its sessions or what is
+live changed (`sessions.changed`, `liveNow.changed` — the panel listens once for all repos). **Opening the repo view fetches in the background** (the remote the branch follows, else `origin`), at most
 once every 5 minutes per repository, quietly: a failure or a busy repository is left to the Fetch button. It runs
 as a background operation, so it never makes the user's own operations wait or refuses them — it gives way
 ([operations and safety rails](./operations-and-safety-rails.md) "The rails").
@@ -192,4 +193,4 @@ GitHub `https://<host>/<owner>/<repo>/compare/<main>...<branch>?expand=1`, GitLa
 The remote is the branch's upstream's, else `origin`. Hidden for any other host or a local remote. No in-app
 review (P-034).
 
-Tickets: E-041, E-043, T-225, T-339, T-340.
+Tickets: E-041, E-043, T-225, T-252, T-339, T-340.

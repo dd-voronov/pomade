@@ -7,7 +7,7 @@
 // `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323); a Runner run in the repository's
 // own checkout holds Merge into main and Pull, an idle tab there does not (T-339). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
-// responding): no link, and the platform's own answer stands. A real zsh — heavy partition.
+// responding): no link, and the platform's own answer stands. The rows follow the app starting or stopping to serve and its `sessions.changed` / `liveNow.changed` notices with no git change (T-252). A real zsh — heavy partition.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
@@ -296,6 +296,53 @@ test("T-339 a Runner run in the repository's own checkout: Merge into main of a 
   await expect(pane.getByTestId('branch-merge')).toBeEnabled()
   await expect(pane.getByTestId('branch-live')).toHaveCount(0)
   await setApp({ live: [] })
+})
+
+test('T-252 the app stops and starts serving, and publishes its notices, while the panel is open: the rows follow without a git change', async () => {
+  const session = (name: string, live: string): Record<string, unknown> => ({
+    id: SESSION,
+    agent: 'claude-test',
+    status: 'active',
+    project: fx.projects.alpha,
+    startedAt: '2026-11-09T14:00:00Z',
+    name,
+    live,
+    cwd: fx.agentWt,
+    branch: 'agent/t1',
+    lastActiveAt: '2026-11-09T14:30:00Z'
+  })
+  // The answers live in the app's own storage, so the app opened again answers what the closed one did.
+  const seed = { sessions: [session('Notes pass', 'closed')], live: [] }
+  await setApp(seed)
+  await agents.evaluate((s) => localStorage.setItem('agents-seed', JSON.stringify(s)), seed)
+  await openRepoView()
+  await expect(link('agent/t1')).toHaveText('claude-test·Notes pass')
+
+  // The app's tab closes: it serves no more, and the link goes with it — nothing in git moved.
+  const appTab = (await tabsOf(page, fx.projects.alpha)).find((t) => t.kind === 'app' && t.appId === 'pomade-agents')!
+  await page.evaluate(([p, id]) => window.__pomadeStores.useTabsStore.getState().closeTab(p, id), [fx.projects.alpha, appTab.id])
+  await expect(link('agent/t1')).toHaveCount(0)
+  await shot('t252-app-stopped')
+
+  // The app opens again and serves: the link comes back on its own, with no focus or git change.
+  await openHelloFromMenu(page, 'pomade-agents')
+  agents = await agentsFrame()
+  await expect(link('agent/t1')).toHaveText('claude-test·Notes pass')
+  await shot('t252-app-serving')
+
+  // sessions.changed: the session was renamed in the app.
+  const publish = (name: string): Promise<unknown> =>
+    agents.evaluate((n) => window.__agents.call('events.publish', { name: n, payload: { epoch: 'e', revision: 1 } }), name)
+  await setApp({ sessions: [session('Second pass', 'closed')] })
+  await publish('sessions.changed')
+  await expect(link('agent/t1')).toHaveText('claude-test·Second pass')
+  await expect(link('agent/t1')).not.toHaveAttribute('data-live', /.*/)
+
+  // liveNow.changed: its tab is live now (the row's link goes to the tab instead of resuming).
+  await setApp({ sessions: [session('Second pass', 'working')] })
+  await publish('liveNow.changed')
+  await expect(link('agent/t1')).toHaveAttribute('data-live', 'true')
+  await setApp({ sessions: [session('Notes pass', 'closed')] })
 })
 
 test('the app not responding: no links, merge goes by Pomade\'s own terminals', async () => {

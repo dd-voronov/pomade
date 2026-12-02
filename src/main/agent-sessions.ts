@@ -8,10 +8,15 @@
 //
 // An app that let a call time out is not asked again for QUIET_MS, so a hung app costs one
 // timeout, not one per row.
+//
+// The first ask opens one watch for the whole panel: the app starting or stopping to serve, or
+// publishing `sessions.changed` or `liveNow.changed`, broadcasts `git:sessions` — In progress and
+// the branch tab read again.
 
 import { promises as fsp } from 'node:fs'
 
 import {
+  PLATFORM_CLIENT_ID,
   SESSIONS_APP_ID,
   SESSIONS_FOR_REPO_METHOD,
   SESSIONS_LIVE_IN_METHOD,
@@ -21,18 +26,41 @@ import {
   type LiveSession
 } from 'pomade-kit/protocol'
 
+import { EV } from '@shared/ipc-api'
 import { pickBranchSession, type BranchSession } from '@shared/git-branches'
 import { rosterName } from './agent-service'
-import { callFromPlatform, isServing } from './app-broker'
+import { callFromPlatform, isServing, onServingChange } from './app-broker'
+import { openBusConnection } from './event-bus'
+import { safeBroadcast } from './windows'
 
 /** How long a platform read waits for the agents app. */
 const TIMEOUT_MS = 1500
 /** How long an app that timed out is left alone. */
 const QUIET_MS = 10_000
 
+/** The app's own notices (`<appId>:<event>` on the bus): which sessions exist and what they are
+ *  doing, and what is live now — each moves what a row shows. */
+const SESSION_EVENTS = [`${SESSIONS_APP_ID}:sessions.changed`, `${SESSIONS_APP_ID}:liveNow.changed`]
+
 let quietUntil = 0
+let watching = false
+
+/** One listener for the whole panel. An app that comes back is asked at once, whatever its last
+ *  timeout was. */
+function startWatching(): void {
+  if (watching) return
+  watching = true
+  const changed = (): void => safeBroadcast(EV.gitSessions)
+  openBusConnection({ appId: PLATFORM_CLIENT_ID, deliver: (name) => SESSION_EVENTS.includes(name) && changed() }, SESSION_EVENTS)
+  onServingChange((appId) => {
+    if (appId !== SESSIONS_APP_ID) return
+    quietUntil = 0
+    changed()
+  })
+}
 
 async function ask(method: string, params: JsonValue): Promise<unknown> {
+  startWatching()
   if (!isServing(SESSIONS_APP_ID) || Date.now() < quietUntil) return null
   const outcome = await callFromPlatform({ app: SESSIONS_APP_ID, method, params, timeoutMs: TIMEOUT_MS })
   if (outcome.ok) return outcome.value
