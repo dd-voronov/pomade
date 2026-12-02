@@ -173,7 +173,8 @@ validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boo
   from an interactive login-zsh `whence` of the command's first word. The pty data path uses the
   remembered roster and never waits on an app.
 - `sessions` — session scan (for Session history), read-only. `validateSession` — the transcript exists for that cwd
-  (claude: one stat; codex: bounded walk matching id + cwd).
+  (claude: one stat; codex: bounded walk matching id + cwd). Both match `cwdAbs` under its realpath and
+  under its logical path.
 
 ## Agent tabs on the Host API
 

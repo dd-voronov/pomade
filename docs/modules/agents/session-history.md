@@ -45,11 +45,13 @@ is the roster agent's session folder (`~/.claude` or `$CLAUDE_CONFIG_DIR` for th
 test is structural — "does `<configDir>/projects/` exist?" — not the roster kind, which is what lets
 custom folder agents surface their sessions exactly like the built-in. `<encoded-cwd>` is claude's own
 scheme: the project's absolute path with every non-alphanumeric character replaced by `-` (verified
-against real `~/.claude/projects` directories).
+against real `~/.claude/projects` directories). The CLI encodes its **physical** cwd, so a project
+reached through a symlink (a workspace under `/var` → `/private/var`) is stored under its realpath:
+the scan reads the realpath's folder, then the logical path's, and lists each session id once.
 
 **Codex.** Codex writes session JSONLs under `<configDir>/sessions/` (`~/.codex` or `$CODEX_HOME`) in
 nested date folders, not keyed by cwd — so Pomade walks the whole tree and keeps files whose line 0
-(`session_meta`) records `cwd` equal to the project root. The session id is line 0's `payload.id`, and
+(`session_meta`) records `cwd` equal to the project root — its realpath or its logical path. The session id is line 0's `payload.id`, and
 a sub-agent's rollout is not listed — it is part of its parent's session ([session-stores](./session-stores.md)).
 
 **Preview & timestamp.** The preview is the first *real* user message in the transcript (skipping
@@ -76,7 +78,8 @@ the full attribution design in [session-attribution](./session-attribution.md).
 
 ## Boundaries worth knowing
 
-- **Exact-cwd matching.** Sessions are keyed by the directory the agent ran in. Pomade launches
+- **Exact-cwd matching.** Sessions are keyed by the directory the agent ran in (a symlinked folder
+  matches under either its realpath or its logical path). Pomade launches
   agents at the project root, so those match; a session someone started in a *subfolder* of the
   project is stored under a different cwd and is not listed.
 - **Scan cost.** Claude-style scans read one directory per project. The codex scan walks all of the

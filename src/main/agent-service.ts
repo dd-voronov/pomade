@@ -304,21 +304,25 @@ export async function validateSession(
   if (!sessionId || !cwdAbs) return false
   const store = await agentSessionStore(agentId)
   if (!store) return false
+  const keys = await cwdKeys(cwdAbs)
   if (store.kind === 'codex') {
     const files: string[] = []
     await walkJsonl(join(store.configDir, 'sessions'), files)
     for (const file of files) {
       const meta = await readCodexMeta(file)
-      if (meta && meta.sessionId === sessionId && meta.cwd === cwdAbs) return true
+      if (meta && meta.sessionId === sessionId && keys.includes(meta.cwd)) return true
     }
     return false
   }
-  try {
-    await fs.access(join(store.configDir, 'projects', encodeCwd(cwdAbs), `${sessionId}.jsonl`))
-    return true
-  } catch {
-    return false
+  for (const key of keys) {
+    try {
+      await fs.access(join(store.configDir, 'projects', encodeCwd(key), `${sessionId}.jsonl`))
+      return true
+    } catch {
+      /* not stored under this key */
+    }
   }
+  return false
 }
 
 // ─── Session history ───────────────────────────────────────────────────────────
@@ -328,6 +332,14 @@ export async function validateSession(
  *  Exported since T-113: the session watcher needs the same encoding to find a live store. */
 export function encodeCwd(abs: string): string {
   return abs.replace(/[^a-zA-Z0-9]/g, '-')
+}
+
+/** The keys a session store may file a folder's sessions under: its realpath first — the CLIs key
+ *  their stores on the physical `process.cwd()` — then the logical path, for a session written
+ *  under that form. One entry when the folder is not reached through a symlink or is gone. */
+async function cwdKeys(cwdAbs: string): Promise<string[]> {
+  const real = await fs.realpath(cwdAbs).catch(() => cwdAbs)
+  return real === cwdAbs ? [cwdAbs] : [real, cwdAbs]
 }
 
 function firstTimestamp(lines: string[]): string | null {
@@ -406,31 +418,35 @@ async function readLines(file: string): Promise<string[]> {
 
 async function claudeSessions(agent: RosterEntry, cwdAbs: string): Promise<SessionRecord[]> {
   if (!agent.configDir) return []
-  const dir = join(agent.configDir, 'projects', encodeCwd(cwdAbs))
-  let files: string[]
-  try {
-    files = (await fs.readdir(dir)).filter((f) => f.endsWith('.jsonl'))
-  } catch {
-    return []
-  }
-  const records: SessionRecord[] = []
-  for (const file of files) {
-    const full = join(dir, file)
+  const records = new Map<string, SessionRecord>()
+  for (const key of await cwdKeys(cwdAbs)) {
+    const dir = join(agent.configDir, 'projects', encodeCwd(key))
+    let files: string[]
     try {
-      const lines = await readLines(full)
-      const stat = await fs.stat(full)
-      records.push({
-        sessionId: basename(file, '.jsonl'),
-        agentId: agent.id,
-        startedAt: firstTimestamp(lines) ?? stat.mtime.toISOString(),
-        preview: claudePreview(lines),
-        cwd: cwdAbs
-      })
+      files = (await fs.readdir(dir)).filter((f) => f.endsWith('.jsonl'))
     } catch {
-      /* unreadable file — skip */
+      continue
+    }
+    for (const file of files) {
+      const sessionId = basename(file, '.jsonl')
+      if (records.has(sessionId)) continue
+      const full = join(dir, file)
+      try {
+        const lines = await readLines(full)
+        const stat = await fs.stat(full)
+        records.set(sessionId, {
+          sessionId,
+          agentId: agent.id,
+          startedAt: firstTimestamp(lines) ?? stat.mtime.toISOString(),
+          preview: claudePreview(lines),
+          cwd: cwdAbs
+        })
+      } catch {
+        /* unreadable file — skip */
+      }
     }
   }
-  return records
+  return [...records.values()]
 }
 
 /** A claude-style store is any agent whose configDir holds a `projects/` directory
@@ -464,6 +480,7 @@ async function codexSessions(agent: RosterEntry, cwdAbs: string): Promise<Sessio
   const base = agent.configDir ? join(agent.configDir, 'sessions') : join(homedir(), '.codex', 'sessions')
   const files: string[] = []
   await walkJsonl(base, files)
+  const keys = await cwdKeys(cwdAbs)
   const records: SessionRecord[] = []
   for (const file of files) {
     try {
@@ -472,7 +489,7 @@ async function codexSessions(agent: RosterEntry, cwdAbs: string): Promise<Sessio
       // Line 0 is the rollout's own identity (`codex-rollout.ts`); a sub-agent's rollout is part
       // of its parent's session, not one of its own.
       const meta = parseCodexMeta(lines[0])
-      if (!meta || meta.subagent || meta.cwd !== cwdAbs) continue
+      if (!meta || meta.subagent || !keys.includes(meta.cwd)) continue
       records.push({
         sessionId: meta.sessionId,
         agentId: agent.id,

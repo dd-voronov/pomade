@@ -55,8 +55,9 @@ test.describe('session history (S6)', () => {
     )
 
     // Seed a claude-style session store under the folder agent's own config dir
-    // (Agents/claude-test/), keyed by the encoded absolute cwd of Projects/alpha.
-    const alphaAbs = join(root, 'Projects/alpha')
+    // (Agents/claude-test/), keyed by the encoded PHYSICAL cwd of Projects/alpha — what claude
+    // writes (the fixture workspace is under a symlinked tmpdir on macOS).
+    const alphaAbs = await fs.realpath(join(root, 'Projects/alpha'))
     const storeDir = join(root, 'Agents/claude-test/projects', encodeCwd(alphaAbs))
     await fs.mkdir(storeDir, { recursive: true })
     const lines = [
@@ -99,7 +100,7 @@ test.describe('session history (S6)', () => {
   })
 
   test('deleting the session file removes it from the list', async () => {
-    const alphaAbs = join(fixture.workspaceRoot, 'Projects/alpha')
+    const alphaAbs = await fs.realpath(join(fixture.workspaceRoot, 'Projects/alpha'))
     const file = join(fixture.workspaceRoot, 'Agents/claude-test/projects', encodeCwd(alphaAbs), `${SESSION_ID}.jsonl`)
     await fs.rm(file)
 
@@ -110,6 +111,112 @@ test.describe('session history (S6)', () => {
     // Escape dismisses the dialog (consistency with other modals).
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('session-history')).toHaveCount(0)
+  })
+})
+
+// ─── T-307: a workspace reached through a symlink ────────────────────────────────
+// The fixture workspace is under the OS temp dir, a symlink on macOS (/var → /private/var). The
+// CLIs key their stores on the physical cwd (claude: `projects/<encoded realpath>`, codex:
+// `session_meta.cwd`), so the dialog must list sessions stored under the realpath, and still the
+// ones stored under the logical path.
+test.describe('session history, workspace through a symlink (T-307)', () => {
+  let fixture: Fixture
+  let app: ElectronApplication
+  let page: Page
+  let alphaLogical = ''
+  let alphaReal = ''
+  const CLAUDE_REAL = 'claude-real-01'
+  const CLAUDE_LOGICAL = 'claude-logical-01'
+  const CODEX_REAL = 'cccccccc-0000-4000-8000-00000000000a'
+  const CODEX_LOGICAL = 'cccccccc-0000-4000-8000-00000000000b'
+  const CODEX_ELSEWHERE = 'cccccccc-0000-4000-8000-00000000000c'
+
+  async function writeClaude(cwdKey: string, id: string, text: string): Promise<void> {
+    const dir = join(fixture.workspaceRoot, 'Agents/claude-test/projects', encodeCwd(cwdKey))
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(
+      join(dir, `${id}.jsonl`),
+      [
+        JSON.stringify({ type: 'user', message: { role: 'user', content: text }, timestamp: '2026-05-01T09:00:00.000Z' }),
+        JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } })
+      ].join('\n') + '\n'
+    )
+  }
+
+  /** A real-shape codex rollout: `session_meta` on line 0 carries id, timestamp and cwd. */
+  async function writeCodex(sessionsRoot: string, id: string, cwd: string, text: string, day: string): Promise<void> {
+    const dir = join(sessionsRoot, '2026', '08', day)
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(
+      join(dir, `rollout-2026-08-${day}T09-00-00-${id}.jsonl`),
+      [
+        JSON.stringify({
+          timestamp: '2026-08-01T09:00:00.000Z',
+          type: 'session_meta',
+          payload: { id, timestamp: '2026-08-01T09:00:00.000Z', cwd, originator: 'codex_cli_rs', source: 'cli' }
+        }),
+        JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: text } })
+      ].join('\n') + '\n'
+    )
+  }
+
+  test.beforeAll(async () => {
+    fixture = await createFixtureWorkspace()
+    const root = fixture.workspaceRoot
+    alphaLogical = join(root, 'Projects/alpha')
+    alphaReal = await fs.realpath(alphaLogical)
+    // The scenario exists only when the workspace is reached through a symlink.
+    expect(alphaReal).not.toBe(alphaLogical)
+
+    const scriptPath = await seedFakeAgentScript(root, { script: FAKE_AGENT_ECHO })
+    await fs.writeFile(
+      join(root, '.pomade/agents.json'),
+      JSON.stringify({ commands: { 'claude-test': scriptPath, codex: scriptPath }, hidden: [] }, null, 2)
+    )
+
+    await writeClaude(alphaReal, CLAUDE_REAL, 'Claude, physical key')
+    await writeClaude(alphaLogical, CLAUDE_LOGICAL, 'Claude, logical key')
+
+    const codexHome = join(root, 'codex-home')
+    const sessionsRoot = join(codexHome, 'sessions')
+    await writeCodex(sessionsRoot, CODEX_REAL, alphaReal, 'Codex, physical cwd', '01')
+    await writeCodex(sessionsRoot, CODEX_LOGICAL, alphaLogical, 'Codex, logical cwd', '02')
+    await writeCodex(sessionsRoot, CODEX_ELSEWHERE, join(alphaReal, 'sub'), 'Codex, other folder', '03')
+
+    app = await launchApp(fixture, { CODEX_HOME: codexHome })
+    page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.getByTestId(`project-${fixture.projects.alpha}`).click()
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    await fixture?.cleanup()
+  })
+
+  test('lists claude and codex sessions stored under the realpath and under the logical path', async () => {
+    await page.getByTestId('session-history-open').click()
+    await expect(page.getByTestId('session-history')).toBeVisible()
+    for (const [id, text] of [
+      [CLAUDE_REAL, 'Claude, physical key'],
+      [CLAUDE_LOGICAL, 'Claude, logical key'],
+      [CODEX_REAL, 'Codex, physical cwd'],
+      [CODEX_LOGICAL, 'Codex, logical cwd']
+    ]) {
+      await expect(page.getByTestId(`session-${id}`)).toContainText(text)
+    }
+    // Exact folder match still holds: a session of a subfolder is not this project's.
+    await expect(page.getByTestId(`session-${CODEX_ELSEWHERE}`)).toHaveCount(0)
+  })
+
+  test('session validation finds a session stored under either form of the folder', async () => {
+    const valid = (agent: string, id: string): Promise<boolean> =>
+      page.evaluate(([a, c, i]) => window.pomade.agents.validateSession(a, c, i), [agent, alphaLogical, id])
+    expect(await valid('claude-test', CLAUDE_REAL)).toBe(true)
+    expect(await valid('claude-test', CLAUDE_LOGICAL)).toBe(true)
+    expect(await valid('codex', CODEX_REAL)).toBe(true)
+    expect(await valid('codex', CODEX_LOGICAL)).toBe(true)
+    expect(await valid('codex', CODEX_ELSEWHERE)).toBe(false)
   })
 })
 
