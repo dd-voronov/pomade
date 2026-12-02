@@ -23,6 +23,31 @@ export interface CommitSummary {
   subject: string
   /** E-042 — the `Pomade-Job:` trailer: the Runner job that made this commit (History rows only). */
   job?: string
+  /** T-338 — the branch the merge that brought this commit onto the current branch's line names
+   *  (`mergedBranch`). Absent for a commit made straight on the current branch, when that merge
+   *  names no branch, and where the reader does not look (first-parent pages, a detached HEAD). */
+  on?: string
+  /** T-338 — a merge whose message names the branch it brought in (`mergedBranch`): that branch,
+   *  and the one it landed on (the message's `into`, else the branch the merge itself is on);
+   *  `into` is absent only when neither is known (a detached HEAD). */
+  merged?: { branch: string; into?: string }
+}
+
+/** T-338 — a name pointing at a commit, as History's ref chips show it. `branch` = a local branch
+ *  (`feat`), `remote` = a remote-tracking branch (`origin/feat`), `tag` = a tag (`v1.0`). */
+export interface CommitRef {
+  kind: 'branch' | 'remote' | 'tag'
+  name: string
+}
+
+/** T-338 — the names at each commit, by full hash. */
+export type RefMap = Record<string, CommitRef[]>
+
+/** T-338 — where a commit-details tab says the commit is: `name`, the current branch when the
+ *  commit is on it (else a local branch that has it); `via`, the branch a merge brought it in on. */
+export interface CommitBranch {
+  name: string
+  via?: string
 }
 
 /** One page of a log. `more` = there are older commits past this page. */
@@ -52,6 +77,8 @@ export interface CommitDetails extends CommitSummary {
   files: CommitFile[]
   /** Set when the file list was cut at `COMMIT_FILES_LIMIT`: the real count. */
   totalFiles?: number
+  /** T-338 — the branch the commit is on; absent when no local branch has it. */
+  branch?: CommitBranch
 }
 
 /** A commit that touched one file, with where the file was at that commit (renames followed). */
@@ -247,6 +274,104 @@ export function remoteLabel(url: string): string {
   const proto = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/]+)(\/.*)?$/i.exec(u)
   if (proto && !/^file:/i.test(u)) return strip(`${proto[1]}${proto[2] ?? ''}`)
   return strip(u.replace(/^file:\/\//i, ''))
+}
+
+/** T-338 — the most names `REFS_ARGS` lists, newest first: a repository with thousands of tags
+ *  sends no more than this. */
+export const REFS_LIMIT = 1000
+
+/** T-338 — `git for-each-ref` arguments for `parseRefs`: the object, the commit an annotated tag
+ *  points at, and the full name, for local branches, remote-tracking branches and tags. */
+export const REFS_ARGS: readonly string[] = [
+  'for-each-ref',
+  `--format=%(objectname)${US}%(*objectname)${US}%(refname)`,
+  '--sort=-creatordate',
+  `--count=${REFS_LIMIT}`,
+  'refs/heads',
+  'refs/remotes',
+  'refs/tags'
+]
+
+const REF_ORDER: Record<CommitRef['kind'], number> = { branch: 0, remote: 1, tag: 2 }
+
+/** Parse `git for-each-ref REFS_ARGS` output into the names at each commit: local branches, then
+ *  remote-tracking branches, then tags, each by name. A remote's `HEAD` is left out, and so is a
+ *  remote-tracking branch at the same commit as the local branch of its name — the local chip says
+ *  it. */
+export function parseRefs(stdout: string): RefMap {
+  const byHash = new Map<string, CommitRef[]>()
+  for (const line of stdout.split('\n')) {
+    const [obj, peeled, refname] = line.split(US)
+    if (!refname) continue
+    const hash = peeled || obj
+    if (!hash || !/^[0-9a-f]{7,64}$/.test(hash)) continue
+    let ref: CommitRef | null = null
+    if (refname.startsWith('refs/heads/')) ref = { kind: 'branch', name: refname.slice('refs/heads/'.length) }
+    else if (refname.startsWith('refs/tags/')) ref = { kind: 'tag', name: refname.slice('refs/tags/'.length) }
+    else if (refname.startsWith('refs/remotes/') && !refname.endsWith('/HEAD')) ref = { kind: 'remote', name: refname.slice('refs/remotes/'.length) }
+    if (!ref || !ref.name) continue
+    const list = byHash.get(hash) ?? []
+    list.push(ref)
+    byHash.set(hash, list)
+  }
+  const out: RefMap = {}
+  for (const [hash, list] of byHash) {
+    const locals = new Set(list.filter((r) => r.kind === 'branch').map((r) => r.name))
+    out[hash] = list
+      .filter((r) => r.kind !== 'remote' || !locals.has(r.name.slice(r.name.indexOf('/') + 1)))
+      .sort((a, b) => REF_ORDER[a.kind] - REF_ORDER[b.kind] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  }
+  return out
+}
+
+/** The chips a History row shows: its names minus the current branch (the repo head names it)
+ *  and minus the branch the row's "on <branch>" already names. */
+export function chipRefs(refs: readonly CommitRef[] | undefined, current: string | null, on: string | undefined): CommitRef[] {
+  if (!refs) return []
+  return refs.filter((r) => r.kind !== 'branch' || (r.name !== current && r.name !== on))
+}
+
+/** A branch name as a merge message spells it: no spaces, none of git's forbidden characters. */
+const BRANCH_NAME = /^(?!-)(?!.*\.\.)(?!.*\/\/)[^\s~^:?*[\\]+(?<![./]|\.lock)$/
+
+/** T-338 — the branch a merge brought in, read from its subject: git's `Merge branch 'feat'`
+ *  (with `of <url>` and `into <branch>` as git adds them), `Merge remote-tracking branch
+ *  'origin/feat'` (the remote dropped), GitHub's `Merge pull request #12 from owner/feat`, and the
+ *  messages Pomade's Merge into main writes or prefills: the branch name alone, or `Merge <branch>`.
+ *  Null when the subject names no branch. */
+export function mergedBranch(subject: string): { branch: string; into?: string } | null {
+  const s = subject.trim()
+  const into = (rest: string): string | undefined => {
+    const m = /^\s+into\s+(\S+)\s*$/.exec(rest)
+    return m && BRANCH_NAME.test(m[1]) ? m[1] : undefined
+  }
+  const git = /^Merge (remote-tracking )?branch '([^']+)'(?: of \S+)?(.*)$/.exec(s)
+  if (git) {
+    const branch = git[1] ? git[2].slice(git[2].indexOf('/') + 1) : git[2]
+    if (!BRANCH_NAME.test(branch)) return null
+    const target = into(git[3])
+    return target ? { branch, into: target } : { branch }
+  }
+  const pr = /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/.exec(s)
+  if (pr) return BRANCH_NAME.test(pr[1]) ? { branch: pr[1] } : null
+  const own = /^(?:Merge )?(\S+)$/.exec(s)
+  if (own && own[1] !== 'Merge' && BRANCH_NAME.test(own[1])) return { branch: own[1] }
+  return null
+}
+
+/** T-338 — the merge that brought a commit onto a branch's line, from the commit's `git name-rev`
+ *  name: `main~1^2~1` → `main~1` (the commit is that merge's second parent's line). Null for a
+ *  commit on the branch's own first-parent line (`main~3`) or an unnamed one. */
+export function landingMergeRev(name: string): string | null {
+  let cut = -1
+  const re = /\^(\d+)/g
+  for (let m = re.exec(name); m; m = re.exec(name)) if (Number(m[1]) >= 2) cut = m.index
+  return cut > 0 ? name.slice(0, cut) : null
+}
+
+/** T-338 — the branch a `git name-rev` name starts from: `feat~2^2` → `feat`. */
+export function nameRevBranch(name: string): string {
+  return name.replace(/[~^].*$/, '')
 }
 
 /** True for a merge commit (2+ parents): its History row expands to the commits it brought in. */

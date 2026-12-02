@@ -376,7 +376,9 @@ const api: PomadeApi = {
     scheduled: invoke(CH.git.scheduled),
     onState: makeEvent<[snapshot: GitSnapshot]>(EV.gitState),
     onRuns: makeEvent<[runs: Record<string, GitRunSummary>]>(EV.gitRuns),
-    onJobs: makeEvent(EV.gitJobs)
+    onJobs: makeEvent(EV.gitJobs),
+    // T-338 — History's ref chips.
+    refs: invoke(CH.git.refs)
   },
   // E-027 — app hosting.
   apps: {

@@ -311,6 +311,16 @@
   font-size: var(--fs-base);
 }
 
+/* T-338 — a commit's ref chips, at the title line's right end; the title gives way to them down to a
+   few letters. */
+.refs {
+  margin-left: auto;
+}
+
+.titleLine:has(.refs) .title {
+  min-width: 48px;
+}
+
 .meta {
   color: var(--text-faint);
   font-size: var(--fs-xs);

@@ -54,6 +54,22 @@
   line-height: 24px;
 }
 
+/* T-338 — the branch the commit is on, "main · via feat". */
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.branch svg {
+  flex: none;
+}
+
+.branchName {
+  white-space: nowrap;
+}
+
 .author {
   color: var(--text);
   font-weight: var(--fw-medium);

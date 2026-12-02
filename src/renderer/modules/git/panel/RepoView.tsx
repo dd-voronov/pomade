@@ -12,11 +12,13 @@
 // and the bar while a merge into main is stopped on a conflict.
 // T-231: Not pushed under Changes — the commits the upstream lacks, shown only while there are any;
 // History leaves them out.
+// T-338: every commit row names branches — ref chips on its subject line, the Merge tag on a
+// merge, and "feat → main" / "on feat" leading its second line (RefChips.tsx).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { glossaryLines } from '@shared/git-glossary'
-import { isMerge, relativeTime, type CommitSummary } from '@shared/git-history'
+import { chipRefs, isMerge, relativeTime, type CommitSummary } from '@shared/git-history'
 import { jobCommitLabel } from '@shared/git-runs'
 import { type GitFileChange, type RepoState } from '@shared/git-state'
 import type { Id } from '@shared/types'
@@ -32,6 +34,8 @@ import { GIT_LETTER, gitHint, gitTintClass } from '../tree-marks'
 import { openCommitTab, openConflictTab } from '../open-git-tabs'
 import { openChange } from '../open-change'
 import { openInNewTabItem, SHOW_IN_FILE_TREE_LABEL, useRowMenu, VIEW_LAST_VERSION_LABEL } from '../row-menu'
+import { BranchNote, MergeTag, RefChips } from '../RefChips'
+import { useCommitRefs, useRefsStore } from '../refs-store'
 import { BranchMark } from './BranchMark'
 import { branchStamp, historyKey, mergeKey, useGitPanelStore } from './git-panel-store'
 import { RemoteLine, RepoCounts, branchLabel, repoKey } from './RepoStatus'
@@ -247,6 +251,7 @@ function useActiveCommit(projectId: Id, repo: string): string | null {
 
 function CommitRow({
   repo,
+  branch,
   commit,
   now,
   projectId,
@@ -254,15 +259,20 @@ function CommitRow({
   selected
 }: {
   repo: string
+  /** The checked-out branch (no chip of its own); null on a detached HEAD. */
+  branch: string | null
   commit: CommitSummary
   now: number
   projectId: Id
-  /** A row in a flat list (a merge's inner commits, Not pushed): a merge has no chevron. */
+  /** A row in a flat list (a merge's inner commits, Not pushed, Every commit): a merge has no
+   *  chevron — its commits are rows of their own. */
   nested?: boolean
   selected: boolean
 }): React.JSX.Element {
   const expanded = useGitPanelStore((s) => s.expanded[mergeKey(repo, commit.hash)] === true)
   const toggleMerge = useGitPanelStore((s) => s.toggleMerge)
+  const refs = useRefsStore((s) => s.byRepo[repo]?.[commit.hash])
+  const chips = useMemo(() => chipRefs(refs, branch, commit.on), [refs, branch, commit.on])
   const merge = !nested && isMerge(commit)
   const short = commit.hash.slice(0, 7)
   const open = (preview: boolean): void => openCommitTab(projectId, repo, commit, { preview })
@@ -305,15 +315,20 @@ function CommitRow({
         )}
       </span>
       <span className={styles.commitText}>
-        <span
-          className={styles.commitSubject}
-          data-testid={`git-commit-subject-${short}`}
-          data-job={commit.job}
-          title={commit.job ? commit.subject : undefined}
-        >
-          {commit.job ? jobCommitLabel(commit.job, commit.date) : commit.subject}
+        <span className={styles.commitLine}>
+          {isMerge(commit) && <MergeTag />}
+          <span
+            className={styles.commitSubject}
+            data-testid={`git-commit-subject-${short}`}
+            data-job={commit.job}
+            title={commit.job ? commit.subject : undefined}
+          >
+            {commit.job ? jobCommitLabel(commit.job, commit.date) : commit.subject}
+          </span>
+          <RefChips refs={chips} />
         </span>
-        <span className={styles.commitMeta}>
+        <span className={styles.commitMeta} data-testid={`git-commit-meta-${short}`}>
+          <BranchNote commit={commit} />
           {relativeTime(commit.date, now)} · {commit.author}
         </span>
       </span>
@@ -323,12 +338,14 @@ function CommitRow({
 
 function MergeInnerRows({
   repo,
+  branch,
   hash,
   now,
   projectId,
   activeHash
 }: {
   repo: string
+  branch: string | null
   hash: string
   now: number
   projectId: Id
@@ -347,6 +364,7 @@ function MergeInnerRows({
             <CommitRow
               key={c.hash}
               repo={repo}
+              branch={branch}
               commit={c}
               now={now}
               projectId={projectId}
@@ -409,9 +427,9 @@ function History({
     <div className={styles.history} data-testid="git-history" data-mode={all ? 'all' : 'first-parent'}>
       {history.commits.map((c) => (
         <div key={c.hash}>
-          <CommitRow repo={repo.root} commit={c} now={now} projectId={projectId} selected={c.hash === activeHash} />
+          <CommitRow repo={repo.root} branch={repo.branch} commit={c} now={now} projectId={projectId} nested={all} selected={c.hash === activeHash} />
           {!all && isMerge(c) && expanded[mergeKey(repo.root, c.hash)] && (
-            <MergeInnerRows repo={repo.root} hash={c.hash} now={now} projectId={projectId} activeHash={activeHash} />
+            <MergeInnerRows repo={repo.root} branch={repo.branch} hash={c.hash} now={now} projectId={projectId} activeHash={activeHash} />
           )}
         </div>
       ))}
@@ -477,7 +495,16 @@ function NotPushedSection({
         ) : (
           <div className={styles.history} data-testid="git-unpushed-list">
             {list.page.commits.map((c) => (
-              <CommitRow key={c.hash} repo={repo.root} commit={c} now={now} projectId={projectId} nested selected={c.hash === activeHash} />
+              <CommitRow
+                key={c.hash}
+                repo={repo.root}
+                branch={repo.branch}
+                commit={c}
+                now={now}
+                projectId={projectId}
+                nested
+                selected={c.hash === activeHash}
+              />
             ))}
             {list.page.more && <div className={styles.note}>Only the newest {list.page.commits.length} are listed.</div>}
           </div>
@@ -521,6 +548,7 @@ export function RepoView({
   const commitLabel = repo.changes.length > 0 ? (repo.remoteUrl === null ? 'Commit…' : 'Commit & push…') : 'Push…'
   const openDialog = useGitOpsStore((s) => s.openDialog)
   const now = useNow(visible)
+  useCommitRefs(repo, visible)
 
   // Opening the repo (its view shown) is seeing its failures: the marks go.
   useEffect(() => {

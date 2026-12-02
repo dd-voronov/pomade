@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { COMMIT_FILES_LIMIT, LOG_PAGE_SIZE, UNPUSHED_LIMIT } from '@shared/git-history'
-import { isCommitHash, readCommit, readFileLog, readLog, readMergeInner, readRevisionFile, readUnpushed, type GitBufferRunner, type GitRunner } from './git-history'
+import { isCommitHash, readCommit, readFileLog, readLog, readMergeInner, readRefs, readRevisionFile, readUnpushed, type GitBufferRunner, type GitRunner } from './git-history'
 import { COMPARE_MAX_BYTES } from '@shared/compare'
 
 const US = '\x1f'
@@ -311,5 +311,88 @@ describe('readFileLog', () => {
       expect(page.commits).toHaveLength(2)
       expect(r.calls).toHaveLength(1)
     })
+  })
+})
+
+describe('T-338 — which branch a commit came in on', () => {
+  // main: 4 ← M(3; merges feat: 2 ← 1) ← 5. name-rev against main names 2 and 1 through M's second
+  // parent; M's subject names `feat`.
+  const rec = (i: number, parents: string[], subject: string): string =>
+    [hash(i), parents.join(' '), 'A', 'a@x', String(1_700_000_000 - i), subject].join(US) + RS + '\n'
+  const merge = rec(3, [hash(5), hash(2)], "Merge branch 'feat'")
+  const repo = (opts: { head?: string | null; log: string }): ReturnType<typeof fake> =>
+    fake((args) => {
+      if (args[0] === 'symbolic-ref') {
+        if (opts.head === null) throw new Error('fatal: ref HEAD is not a symbolic ref')
+        return `${opts.head ?? 'main'}\n`
+      }
+      if (args[0] === 'rev-parse' && args[1] === '--verify') throw new Error('no upstream')
+      if (args[0] === 'name-rev') {
+        const names: Record<string, string> = { [hash(4)]: 'main', [hash(3)]: 'main~1', [hash(2)]: 'main~1^2', [hash(1)]: 'main~1^2~1', [hash(5)]: 'main~2' }
+        const refs = args.find((a) => a.startsWith('--refs='))
+        return args.filter((a) => /^[0-9a-f]{40}$/.test(a)).map((h) => (refs === '--refs=refs/heads/main' ? (names[h] ?? 'undefined') : 'undefined')).join('\n') + '\n'
+      }
+      if (args[0] === 'rev-parse') return args.slice(1).map((r) => (r === 'main~1' ? hash(3) : 'x')).join('\n') + '\n'
+      if (args[0] === 'log' && args.includes('--no-walk')) return merge
+      return opts.log
+    })
+
+  it('every commit: a merge says what it brought in and where; its commits say "on feat"; main\'s own nothing', async () => {
+    const f = repo({ log: rec(4, [hash(3)], 'four') + merge + rec(2, [hash(1)], 'two') + rec(1, [hash(5)], 'one') + rec(5, [], 'five') })
+    const page = await readLog(f.run, '/r', { all: true, skip: 0 })
+    expect(page.commits.map((c) => [c.on, c.merged])).toEqual([
+      [undefined, undefined],
+      [undefined, { branch: 'feat', into: 'main' }],
+      ['feat', undefined],
+      ['feat', undefined],
+      [undefined, undefined]
+    ])
+  })
+
+  it('first-parent: no name-rev; a merge lands on the current branch unless its message says where', async () => {
+    const f = repo({ log: rec(4, [hash(3)], 'four') + merge + rec(6, [hash(5), hash(7)], "Merge branch 'fix' into release") + rec(5, [], 'five') })
+    const page = await readLog(f.run, '/r', { all: false, skip: 0 })
+    expect(page.commits.map((c) => c.merged)).toEqual([undefined, { branch: 'feat', into: 'main' }, { branch: 'fix', into: 'release' }, undefined])
+    expect(f.calls.some((a) => a[0] === 'name-rev')).toBe(false)
+  })
+
+  it('first-parent with no merge that names a branch: no extra git call', async () => {
+    const f = repo({ log: rec(4, [hash(3)], 'four') + rec(5, [], 'five') })
+    await readLog(f.run, '/r', { all: false, skip: 0 })
+    expect(f.calls.map((a) => a[0])).toEqual(['rev-parse', 'log'])
+  })
+
+  it('a merge\'s inner commits say "on feat"', async () => {
+    const f = repo({ log: rec(2, [hash(1)], 'two') + rec(1, [hash(5)], 'one') })
+    const page = await readMergeInner(f.run, '/r', hash(3))
+    expect(page.commits.map((c) => c.on)).toEqual(['feat', 'feat'])
+  })
+
+  it('a detached HEAD names no branch', async () => {
+    const f = repo({ head: null, log: rec(2, [hash(1)], 'two') + merge })
+    const page = await readLog(f.run, '/r', { all: true, skip: 0 })
+    expect(page.commits.map((c) => [c.on, c.merged])).toEqual([
+      [undefined, undefined],
+      [undefined, { branch: 'feat' }]
+    ])
+  })
+
+  it('a commit tab: "main · via feat", "main" for main\'s own, nothing off every branch', async () => {
+    const files = (args: readonly string[]): string | null => (args[0] === 'diff-tree' ? '' : args[0] === 'show' ? rec(Number.parseInt(args[3], 16), [hash(5)], 'c') : null)
+    const base = repo({ log: '' })
+    const run: GitRunner = async (cwd, args) => files(args) ?? base.run(cwd, args)
+    expect((await readCommit(run, '/r', hash(1))).branch).toEqual({ name: 'main', via: 'feat' })
+    expect((await readCommit(run, '/r', hash(4))).branch).toEqual({ name: 'main' })
+    expect((await readCommit(run, '/r', hash(9))).branch).toBeUndefined()
+  })
+
+  it('readRefs reads for-each-ref; a failure is no names', async () => {
+    const f = fake(() => `${hash(1)}${US}${US}refs/tags/v1.0\n`)
+    expect(await readRefs(f.run, '/r')).toEqual({ [hash(1)]: [{ kind: 'tag', name: 'v1.0' }] })
+    expect(f.calls[0][0]).toBe('for-each-ref')
+    const failing: GitRunner = async () => {
+      throw new Error('fatal')
+    }
+    expect(await readRefs(failing, '/r')).toEqual({})
   })
 })

@@ -92,11 +92,15 @@ git.mergeCommits(repo, hash): Promise<LogPage>
 git.commit(repo, hash): Promise<CommitDetails>
 git.fileLog(repo, path, opts: { all: boolean; skip: number; via?: string; candidates?: string[] }): Promise<FileLogPage>
 git.fileAt(repo, rev, path): Promise<RevisionFile>     // RevisionFile: see documents.md
+git.refs(repo): Promise<RefMap>
 
-interface CommitSummary { hash; parents: string[]; author; authorEmail; date /* ms */; subject; job?: string }
+interface CommitSummary { hash; parents: string[]; author; authorEmail; date /* ms */; subject; job?: string; on?: string; merged?: { branch: string; into?: string } }
 interface LogPage { commits: CommitSummary[]; more: boolean }
 interface CommitFile { path /* repo-relative */; status: 'added' | 'modified' | 'deleted' | 'renamed'; from?; added: number | null; removed: number | null /* null = binary */ }
-interface CommitDetails extends CommitSummary { message; files: CommitFile[]; totalFiles?: number }
+interface CommitDetails extends CommitSummary { message; files: CommitFile[]; totalFiles?: number; branch?: CommitBranch }
+interface CommitBranch { name: string; via?: string }
+interface CommitRef { kind: 'branch' | 'remote' | 'tag'; name: string }
+type RefMap = Record<string /* full hash */, CommitRef[]>
 interface FileCommit extends CommitSummary { path /* ws-relative at that commit */ }
 interface FileLogPage { commits: FileCommit[]; more: boolean; renamedFrom?: string }
 ```
@@ -117,8 +121,25 @@ interface FileLogPage { commits: FileCommit[]; more: boolean; renamedFrom?: stri
   bytes), over 2 MB (`COMPARE_MAX_BYTES`, answered from the size without reading) or an unknown
   revision come back as kinds, never as errors.
 - `LOG_FORMAT`'s seventh field is the `Pomade-Job` trailer → `CommitSummary.job`.
+- Branches (T-338). `merged` — on a merge whose subject names the branch it brought in
+  (`mergedBranch`: `Merge branch '<x>'` with git's `of …` / `into <y>`, `Merge remote-tracking branch
+  '<remote>/<x>'`, `Merge pull request #n from <owner>/<x>`, and Pomade's own `<x>` / `Merge <x>`);
+  `into` is the message's, else the branch the merge itself is on, else the current branch (absent on
+  a detached HEAD). `on` — on a commit a merge brought onto the current branch's line: the branch
+  that merge names, absent when it equals the current branch or the merge names none. It is set by
+  `log` with `all`, `unpushed`, `mergeCommits` and `fileLog` with `all` (one `git name-rev
+  --refs=refs/heads/<current>` per page: `main~1^2~1` → the merge `main~1`); a first-parent page
+  needs none. `commit`'s `branch` — the current branch when it has the commit, else a local branch
+  that has it, with `via` the branch the bringing merge names.
+- `refs` — `git for-each-ref` over `refs/heads`, `refs/remotes`, `refs/tags` (`REFS_ARGS`, newest
+  `REFS_LIMIT` = 1000), annotated tags at their commit; per commit local branches, then remotes, then
+  tags; a remote's `HEAD` and a remote at the same commit as the local branch of its name are left
+  out. `{}` when it cannot be read. The renderer's `refs-store` reads it apart from the pages and
+  re-reads it (150 ms debounce) on every git-state change while a list shows chips; `chipRefs(refs,
+  current, on)` drops the current branch and the row's `on`.
 - Pure helpers (`shared/git-history.ts`): `parseLog`, `parseCommitHeader`, `parseCommitFiles`,
-  `parseFileLog`, `remoteLabel(url)` (`host/owner/name`, credentials dropped), `isMerge`,
+  `parseFileLog`, `remoteLabel(url)` (`host/owner/name`, credentials dropped), `isMerge`, `parseRefs`,
+  `chipRefs`, `mergedBranch`, `landingMergeRev`, `nameRevBranch`,
   `relativeTime`, `commitDateLabel`, `textSimilarity`.
 
 ## pomade-git runs and Runner's jobs

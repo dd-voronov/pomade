@@ -10,6 +10,8 @@
 // workspace's own rename (tabs, tree and local history follow), then its text goes in. A
 // right-click opens the row's menu (T-226): open the version in its own tab, compare, restore,
 // copy a commit's hash.
+// T-338: a commit row carries the Git panel's ref chips and, for a commit a merge brought in, "on
+// <branch>" leading its second line (RefChips.tsx).
 
 import { useEffect, useMemo, useState } from 'react'
 
@@ -28,7 +30,7 @@ import {
   versionTime,
   type HistoryRow
 } from '@shared/doc-history'
-import { relativeTime } from '@shared/git-history'
+import { chipRefs, relativeTime } from '@shared/git-history'
 import { formatBytes, originLabel } from '@shared/local-history'
 import type { Id } from '@shared/types'
 import { ContextMenu, type MenuItem } from '../../../components/ContextMenu'
@@ -39,6 +41,9 @@ import { cleanIpcError } from '../../../lib/ipc-errors'
 import { useAppSettingsStore } from '../../../stores/app-settings-store'
 import { statPath } from '../../editor/doc-io'
 import { useGitOpsStore } from '../ops/git-ops-store'
+import { useGitStateStore } from '../git-state-store'
+import { BranchNote, RefChips } from '../RefChips'
+import { useCommitRefs } from '../refs-store'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { Chevron } from '../icons'
 import { openPair, openRow, readRowText, rowVersion } from './history-actions'
@@ -136,6 +141,8 @@ export function DocHistoryPanel({
   const [menu, setMenu] = useState<{ x: number; y: number; row: HistoryRow } | null>(null)
   const history = useDocHistory({ path, dirty, all, draftsNonce })
   const { rows, repo } = history
+  const repoState = useGitStateStore((s) => (repo === null ? undefined : s.snapshot.repos.find((r) => r.root === repo)))
+  const refs = useCommitRefs(repoState, true)
   const ctx = useMemo(() => ({ path, repo }), [path, repo])
   const now = Date.now()
 
@@ -306,8 +313,12 @@ export function DocHistoryPanel({
                 current
               </span>
             )}
+            {row.kind === 'commit' && (
+              <RefChips className={styles.refs} refs={chipRefs(refs?.[row.commit.hash], repoState?.branch ?? null, row.commit.on)} />
+            )}
           </span>
           <span className={styles.meta} data-testid={`history-meta-${id}`}>
+            {row.kind === 'commit' && <BranchNote commit={{ on: row.commit.on }} />}
             {meta}
           </span>
         </span>

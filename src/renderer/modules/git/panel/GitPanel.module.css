@@ -582,7 +582,18 @@
   white-space: nowrap;
 }
 
+/* The subject line: the Merge tag, the subject, the ref chips at its right end (RefChips). The
+   subject gives way to the chips down to a few letters. */
+.commitLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .commitSubject {
+  flex: 1 1 0;
+  min-width: 48px;
   color: var(--text);
   font-size: var(--fs-base);
 }

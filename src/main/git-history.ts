@@ -7,11 +7,20 @@
 //                                      meets its upstream, so commits not pushed yet are left out
 //   readUnpushed(run, cwd)             the commits the upstream lacks (`@{upstream}..HEAD`), capped
 //   readMergeInner(run, cwd, hash)     the commits a merge brought in (`<hash>^@ ^<hash>^1`)
-//   readCommit(run, cwd, hash)         header, full message and changed files vs the first parent
+//   readCommit(run, cwd, hash)         header, full message, changed files vs the first parent, and
+//                                      the branch it is on
 //   readFileLog(run, cwd, path, opts) one file's history for Document history: the commits that touched
 //                                      it (renames followed), first-parent or every commit
 //   readRevisionFile(run, runBuf, …)   a file at a revision for the comparison tab — absent, binary
 //                                      and over-2-MB answered without reading the content
+//   readRefs(run, cwd)                 the names at each commit (branches, remotes, tags) for the
+//                                      rows' ref chips — read apart from the pages, so a branch or
+//                                      tag made later shows without reloading History
+//
+// T-338 — which branch a commit came in on. Git records no branch per commit; the readers name the
+// one the merge that brought a commit onto the current branch's line names (`mergedBranch`). That
+// merge comes from `git name-rev` against the current branch (`main~1^2~1` → the merge `main~1`),
+// one call per page; a first-parent page needs none (every row is the branch's own).
 
 import { COMPARE_MAX_BYTES, type RevisionFile } from '@shared/compare'
 import {
@@ -26,11 +35,19 @@ import {
   parseCommitHeader,
   parseFileLog,
   parseLog,
+  parseRefs,
+  landingMergeRev,
+  mergedBranch,
+  nameRevBranch,
+  REFS_ARGS,
   RENAME_SIMILARITY,
   textSimilarity,
+  type CommitBranch,
   type CommitDetails,
+  type CommitSummary,
   type FileLogPage,
-  type LogPage
+  type LogPage,
+  type RefMap
 } from '@shared/git-history'
 
 export type GitRunner = (cwd: string, args: readonly string[]) => Promise<string>
@@ -48,6 +65,100 @@ export function isCommitHash(s: unknown): s is string {
 async function page(run: GitRunner, cwd: string, args: readonly string[], limit: number): Promise<LogPage> {
   const commits = parseLog(await run(cwd, ['log', LOG_FORMAT, '-n', String(limit + 1), ...args]))
   return { commits: commits.slice(0, limit), more: commits.length > limit }
+}
+
+/** The checked-out branch; null on a detached HEAD. */
+async function currentBranch(run: GitRunner, cwd: string): Promise<string | null> {
+  try {
+    return (await run(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim() || null
+  } catch {
+    return null
+  }
+}
+
+/** A branch name as a `name-rev --refs` pattern that matches only that branch. */
+function exactRef(branch: string): string {
+  return `refs/heads/${branch.replace(/[\\*?[]/g, (c) => `\\${c}`)}`
+}
+
+/** `git name-rev` names of `hashes` against the refs `pattern` matches, in order; null where a
+ *  commit has none. A failure names nothing. */
+async function nameRevs(run: GitRunner, cwd: string, hashes: readonly string[], pattern: string): Promise<(string | null)[]> {
+  if (hashes.length === 0) return []
+  let out: string
+  try {
+    out = await run(cwd, ['name-rev', '--name-only', `--refs=${pattern}`, ...hashes])
+  } catch {
+    return hashes.map(() => null)
+  }
+  const lines = out.split('\n')
+  return hashes.map((_, i) => {
+    const name = (lines[i] ?? '').trim()
+    return name && name !== 'undefined' ? name : null
+  })
+}
+
+/** The subjects of the commits at `revs` (name-rev names), by rev. A failure answers none. */
+async function subjectsOf(run: GitRunner, cwd: string, revs: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const unique = [...new Set(revs)]
+  if (unique.length === 0) return out
+  try {
+    const hashes = (await run(cwd, ['rev-parse', ...unique])).split('\n').map((l) => l.trim())
+    const subjects = new Map(
+      parseLog(await run(cwd, ['log', LOG_FORMAT, '--no-walk', ...new Set(hashes.filter((h) => isCommitHash(h))), '--'])).map((c) => [c.hash, c.subject])
+    )
+    unique.forEach((rev, i) => {
+      const subject = subjects.get(hashes[i] ?? '')
+      if (subject !== undefined) out.set(rev, subject)
+    })
+  } catch {
+    /* unnamed: the rows keep their plain line */
+  }
+  return out
+}
+
+/** T-338 — `on` and `merged` for commits of the current branch's history. `walk` = the page may
+ *  hold commits a merge brought in (every commit, a merge's inner commits): their merges are found
+ *  with `name-rev`; without it every commit is the branch's own and only merges are read. */
+async function withBranches<T extends CommitSummary>(run: GitRunner, cwd: string, commits: T[], walk: boolean): Promise<T[]> {
+  if (commits.length === 0 || (!walk && !commits.some((c) => c.parents.length > 1 && mergedBranch(c.subject)))) return commits
+  const head = await currentBranch(run, cwd)
+  const names = walk && head ? await nameRevs(run, cwd, commits.map((c) => c.hash), exactRef(head)) : commits.map(() => null)
+  const landing = names.map((n) => (n === null ? null : landingMergeRev(n)))
+  const subjects = await subjectsOf(run, cwd, landing.filter((r): r is string => r !== null))
+  return commits.map((c, i) => {
+    const rev = landing[i]
+    const came = rev === null ? undefined : mergedBranch(subjects.get(rev) ?? '')?.branch
+    let next: T = came !== undefined && came !== head ? { ...c, on: came } : c
+    const merged = c.parents.length > 1 ? mergedBranch(c.subject) : null
+    if (merged) {
+      const into = merged.into ?? came ?? head ?? undefined
+      next = { ...next, merged: into === undefined ? { branch: merged.branch } : { branch: merged.branch, into } }
+    }
+    return next
+  })
+}
+
+/** T-338 — the branch a commit-details tab names: the current branch when it has the commit, else
+ *  a local branch that has it; `via` the branch the merge that brought it there names. */
+async function commitBranch(run: GitRunner, cwd: string, hash: string): Promise<CommitBranch | undefined> {
+  const head = await currentBranch(run, cwd)
+  const name = (head === null ? null : (await nameRevs(run, cwd, [hash], exactRef(head)))[0]) ?? (await nameRevs(run, cwd, [hash], 'refs/heads/*'))[0]
+  if (name === null) return undefined
+  const branch = nameRevBranch(name)
+  const rev = landingMergeRev(name)
+  const via = rev === null ? undefined : mergedBranch((await subjectsOf(run, cwd, [rev])).get(rev) ?? '')?.branch
+  return via !== undefined && via !== branch ? { name: branch, via } : { name: branch }
+}
+
+/** T-338 — the names at each commit. A repository whose refs cannot be read has none. */
+export async function readRefs(run: GitRunner, cwd: string): Promise<RefMap> {
+  try {
+    return parseRefs(await run(cwd, REFS_ARGS))
+  } catch {
+    return {}
+  }
 }
 
 /** Where History starts. A branch with an upstream: the merge bases of HEAD and the upstream —
@@ -74,7 +185,8 @@ export async function readLog(
   const skip = Math.max(0, Math.floor(opts.skip))
   const starts = await historyStarts(run, cwd)
   if (starts.length === 0) return { commits: [], more: false }
-  return page(run, cwd, [...(opts.all ? [] : ['--first-parent']), `--skip=${skip}`, ...starts, '--'], LOG_PAGE_SIZE)
+  const p = await page(run, cwd, [...(opts.all ? [] : ['--first-parent']), `--skip=${skip}`, ...starts, '--'], LOG_PAGE_SIZE)
+  return { ...p, commits: await withBranches(run, cwd, p.commits, opts.all) }
 }
 
 /** The commits on the branch its upstream does not have, newest first, every commit (merges
@@ -85,7 +197,8 @@ export async function readUnpushed(run: GitRunner, cwd: string): Promise<LogPage
   } catch {
     return { commits: [], more: false }
   }
-  return page(run, cwd, ['@{upstream}..HEAD', '--'], UNPUSHED_LIMIT)
+  const p = await page(run, cwd, ['@{upstream}..HEAD', '--'], UNPUSHED_LIMIT)
+  return { ...p, commits: await withBranches(run, cwd, p.commits, true) }
 }
 
 /** A path inside the repo: relative, no `..` segment. */
@@ -173,7 +286,7 @@ export async function readFileLog(
       return { commits: [], more: false }
     }
     const commits = parseFileLog(stdout, path)
-    return { commits: commits.slice(0, LOG_PAGE_SIZE), more: commits.length > LOG_PAGE_SIZE }
+    return { commits: await withBranches(run, cwd, commits.slice(0, LOG_PAGE_SIZE), opts.all), more: commits.length > LOG_PAGE_SIZE }
   }
   if (opts.via !== undefined) return { ...(await pageOf(opts.via)), renamedFrom: opts.via }
   const own = await pageOf(pathInRepo)
@@ -186,7 +299,8 @@ export async function readFileLog(
 
 export async function readMergeInner(run: GitRunner, cwd: string, hash: string): Promise<LogPage> {
   if (!isCommitHash(hash)) throw new Error('Not a commit.')
-  return page(run, cwd, [`${hash}^@`, `^${hash}^1`, '--'], MERGE_INNER_LIMIT)
+  const p = await page(run, cwd, [`${hash}^@`, `^${hash}^1`, '--'], MERGE_INNER_LIMIT)
+  return { ...p, commits: await withBranches(run, cwd, p.commits, true) }
 }
 
 export async function readCommit(run: GitRunner, cwd: string, hash: string): Promise<CommitDetails> {
@@ -205,9 +319,10 @@ export async function readCommit(run: GitRunner, cwd: string, hash: string): Pro
     run(cwd, [...base, '--numstat', ...range])
   ])
   const files = parseCommitFiles(nameStatus, numstat)
-  return files.length > COMMIT_FILES_LIMIT
-    ? { ...header, files: files.slice(0, COMMIT_FILES_LIMIT), totalFiles: files.length }
-    : { ...header, files }
+  const branch = await commitBranch(run, cwd, header.hash)
+  const details: CommitDetails =
+    files.length > COMMIT_FILES_LIMIT ? { ...header, files: files.slice(0, COMMIT_FILES_LIMIT), totalFiles: files.length } : { ...header, files }
+  return branch ? { ...details, branch } : details
 }
 
 /** `rev` (a hash or `HEAD`) and a repo-relative path → the file's content at that revision. */

@@ -1,0 +1,82 @@
+/* T-338 — ref chips, the Merge tag and the "on <branch>" note of a History row. Chips and the tag are
+   16px high: they sit on the subject's 16px line without moving it. The subject gives way first; only
+   a chip with a long name shrinks (ellipsized, the tooltip names it), and only when even the
+   subject's minimum does not leave every chip whole. */
+
+.refs {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ref {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 5px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.ref svg {
+  flex: none;
+}
+
+/* A long name is the one chip that gives way when the row is too narrow for every chip whole: it
+   keeps its mark and a letter or more. */
+.long {
+  flex: 0 1 auto;
+  min-width: 32px;
+}
+
+.refName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch {
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.remote {
+  border: 1px dashed var(--border-strong);
+  color: var(--text-faint);
+}
+
+.tag {
+  background: var(--active-bg);
+  color: var(--text-muted);
+}
+
+/* The commit tab's Merge tag, scaled to the row. */
+.mergeTag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 15px;
+}
+
+.note svg {
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+
+.onName {
+  color: var(--text-muted);
+}

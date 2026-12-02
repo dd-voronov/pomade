@@ -5,6 +5,8 @@
 // is in this commit in its own tab (T-226; a deleted file has no such version, so its menu is the
 // comparison alone). Read once when the
 // pane mounts (a commit never changes); a commit that is gone renders a notice, never a crash.
+// T-338: the header names the branch the commit is on — "main", or "main · via feat" for a commit a
+// merge brought in.
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -26,6 +28,7 @@ import { useTabsStore } from '../../../stores/tabs-store'
 import { useGitStateStore, useGitStateSubscription } from '../git-state-store'
 import { FileIcon } from '../../filetree/icons'
 import { CopyGlyph } from '../icons'
+import { BranchMark } from '../panel/BranchMark'
 import { openCommitFile } from '../open-compare'
 import { openVersionTab } from '../history/open-version'
 import { OPEN_DELETION_LABEL, openInNewTabItem } from '../row-menu'
@@ -208,6 +211,33 @@ export function CommitPane({ tab }: { tab: Tab }): React.JSX.Element | null {
                   ·
                 </span>
                 <span className={styles.repo}>{repoName}</span>
+              </>
+            )}
+            {details.branch && (
+              <>
+                <span className={styles.sep} aria-hidden="true">
+                  ·
+                </span>
+                <Tooltip
+                  lines={[
+                    details.branch.via
+                      ? `On ${details.branch.name}, brought in by the merge of ${details.branch.via}`
+                      : `On ${details.branch.name}`
+                  ]}
+                >
+                  <span className={styles.branch} data-testid="commit-branch">
+                    <BranchMark />
+                    <span className={styles.branchName}>{details.branch.name}</span>
+                    {details.branch.via && (
+                      <>
+                        <span className={styles.sep} aria-hidden="true">
+                          ·
+                        </span>
+                        <span className={styles.branchName}>via {details.branch.via}</span>
+                      </>
+                    )}
+                  </span>
+                </Tooltip>
               </>
             )}
             <Tooltip lines={[copied ? 'Copied' : `Copy the full hash ${details.hash}`]}>

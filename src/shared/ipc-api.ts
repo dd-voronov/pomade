@@ -44,7 +44,7 @@ import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryReco
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
 import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
-import type { CommitDetails, FileLogPage, LogPage } from './git-history'
+import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress } from './git-branches'
 import type { FolderGitInfo, GitOpPreview, GitOpRequest, GitOpResult, GitOpRun, InitRepoResult } from './git-ops'
@@ -259,7 +259,9 @@ export const CH = {
     // E-042 — `pomade-git` runs (git-runs.ts): each repo's last run, "seen", Runner's jobs.
     runs: 'git.runs',
     runSeen: 'git.runSeen',
-    scheduled: 'git.scheduled'
+    scheduled: 'git.scheduled',
+    // T-338 — the names at each commit, for History's ref chips (git-history.ts).
+    refs: 'git.refs'
   },
   app: {
     version: 'app.version',
@@ -931,6 +933,9 @@ export interface PomadeApi {
     onRuns(cb: (runs: Record<string, GitRunSummary>) => void): () => void
     /** E-042 — Runner started or stopped serving, or published `jobs.changed` or `runs.changed`: ask `scheduled` again. */
     onJobs(cb: () => void): () => void
+    /** T-338 — the local branches, remote-tracking branches and tags at each commit of `repo`, by
+     *  full hash (`REFS_LIMIT` names at most, newest first); none when they cannot be read. */
+    refs(repo: string): Promise<RefMap>
   }
   /** E-027 — app hosting (docs/HOST-API.md; docs/contracts/host-api-frames.md). */
   apps: {

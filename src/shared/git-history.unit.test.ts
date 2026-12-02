@@ -4,7 +4,12 @@ import {
   DETAILS_FORMAT,
   FILE_LOG_FORMAT,
   LOG_FORMAT,
+  chipRefs,
   commitDateLabel,
+  landingMergeRev,
+  mergedBranch,
+  nameRevBranch,
+  parseRefs,
   commitTimestamp,
   isMerge,
   parseCommitFiles,
@@ -201,5 +206,109 @@ describe('textSimilarity', () => {
 
   it('counts repeated lines as many times as both texts hold them', () => {
     expect(textSimilarity('a\na\na', 'a')).toBe(0.5)
+  })
+})
+
+describe('T-338 — parseRefs', () => {
+  const line = (obj: string, peeled: string, ref: string): string => [obj, peeled, ref].join(US)
+
+  it('groups names by commit: branches, then remotes, then tags; an annotated tag at its commit', () => {
+    const out = [
+      line(H1, '', 'refs/tags/v1.0'),
+      line(H1, '', 'refs/heads/spare'),
+      line(H2, '', 'refs/remotes/origin/old'),
+      line(H3, H1, 'refs/tags/v1.1'),
+      line(H1, '', 'refs/heads/feat'),
+      ''
+    ].join('\n')
+    expect(parseRefs(out)).toEqual({
+      [H1]: [
+        { kind: 'branch', name: 'feat' },
+        { kind: 'branch', name: 'spare' },
+        { kind: 'tag', name: 'v1.0' },
+        { kind: 'tag', name: 'v1.1' }
+      ],
+      [H2]: [{ kind: 'remote', name: 'origin/old' }]
+    })
+  })
+
+  it('leaves out a remote at the same commit as its local branch, and a remote HEAD', () => {
+    const out = [
+      line(H1, '', 'refs/heads/main'),
+      line(H1, '', 'refs/remotes/origin/main'),
+      line(H1, '', 'refs/remotes/origin/HEAD'),
+      line(H2, '', 'refs/remotes/origin/feature/login'),
+      line(H3, '', 'refs/heads/feature/login'),
+      line(H3, '', 'refs/stash')
+    ].join('\n')
+    expect(parseRefs(out)).toEqual({
+      [H1]: [{ kind: 'branch', name: 'main' }],
+      [H2]: [{ kind: 'remote', name: 'origin/feature/login' }],
+      [H3]: [{ kind: 'branch', name: 'feature/login' }]
+    })
+  })
+
+  it('skips malformed lines', () => {
+    expect(parseRefs('')).toEqual({})
+    expect(parseRefs(line('nothash', '', 'refs/heads/x'))).toEqual({})
+    expect(parseRefs(line(H1, '', ''))).toEqual({})
+  })
+})
+
+describe('T-338 — chipRefs', () => {
+  const refs = [
+    { kind: 'branch', name: 'main' },
+    { kind: 'branch', name: 'feat' },
+    { kind: 'branch', name: 'spare' },
+    { kind: 'remote', name: 'origin/feat' },
+    { kind: 'tag', name: 'feat' }
+  ] as const
+
+  it('drops the current branch and the branch the row is on; remotes and tags stay', () => {
+    expect(chipRefs(refs, 'main', 'feat').map((r) => `${r.kind}:${r.name}`)).toEqual(['branch:spare', 'remote:origin/feat', 'tag:feat'])
+    expect(chipRefs(refs, null, undefined)).toHaveLength(5)
+    expect(chipRefs(undefined, 'main', undefined)).toEqual([])
+  })
+})
+
+describe('T-338 — mergedBranch', () => {
+  it.each([
+    ["Merge branch 'feat'", { branch: 'feat' }],
+    ["Merge branch 'feat' into release", { branch: 'feat', into: 'release' }],
+    ["Merge branch 'main' of github.com:nora/quizlab", { branch: 'main' }],
+    ["Merge branch 'main' of https://example.com/quizlab.git into main", { branch: 'main', into: 'main' }],
+    ["Merge remote-tracking branch 'origin/feature/login'", { branch: 'feature/login' }],
+    ["Merge remote-tracking branch 'origin/feat' into dev", { branch: 'feat', into: 'dev' }],
+    ['Merge pull request #12 from nora/feature/login', { branch: 'feature/login' }],
+    ['T-197', { branch: 'T-197' }],
+    ['Merge feat', { branch: 'feat' }],
+    ['  Merge T-197  ', { branch: 'T-197' }]
+  ])('%s', (subject, expected) => {
+    expect(mergedBranch(subject)).toEqual(expected)
+  })
+
+  it.each(['Merge', 'Fix the login form', 'Merge the two lists', "Merge branch 'a b'", "Merge branch 'x..y'", 'Merge pull request #3 from nora', 'bad~name', ''])(
+    'names no branch: %s',
+    (subject) => {
+      expect(mergedBranch(subject)).toBeNull()
+    }
+  )
+})
+
+describe('T-338 — name-rev names', () => {
+  it('landingMergeRev: the merge whose second parent leads to the commit', () => {
+    expect(landingMergeRev('main~1^2~1')).toBe('main~1')
+    expect(landingMergeRev('main~1^2~1^2')).toBe('main~1^2~1')
+    expect(landingMergeRev('main^2')).toBe('main')
+    expect(landingMergeRev('main~3^3~2')).toBe('main~3')
+    expect(landingMergeRev('main~3')).toBeNull()
+    expect(landingMergeRev('main^1~2')).toBeNull()
+    expect(landingMergeRev('main')).toBeNull()
+  })
+
+  it('nameRevBranch: the branch the name starts from', () => {
+    expect(nameRevBranch('feature/login~2^2~1')).toBe('feature/login')
+    expect(nameRevBranch('main^2')).toBe('main')
+    expect(nameRevBranch('main')).toBe('main')
   })
 })

@@ -35,7 +35,7 @@ import { agentsLiveIn } from './agents-live'
 import { branchSession } from './agent-sessions'
 import { pomadeHome } from './app-commands'
 import { refusedUnderTest } from './owner-paths'
-import { readCommit, readFileLog, readLog, readMergeInner, readRevisionFile, readUnpushed } from './git-history'
+import { readCommit, readFileLog, readLog, readMergeInner, readRefs, readRevisionFile, readUnpushed } from './git-history'
 
 const execFileP = promisify(execFile)
 const GIT_MAX_BUFFER = 64 * 1024 * 1024 // large files / long logs
@@ -254,5 +254,6 @@ export function registerGitService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.git.conflictFile, (_e, repo, path) => readConflictFile(repo, path))
   defineHandler(ipc, CH.git.inProgress, (_e, repo) => readInProgress(repo))
   defineHandler(ipc, CH.git.branch, (_e, repo, branch) => readBranch(repo, branch))
+  defineHandler(ipc, CH.git.refs, async (_e, repo) => readRefs(runGit, await repoCwd(repo)))
   registerGitState()
 }
