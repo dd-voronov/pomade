@@ -88,6 +88,7 @@ const HEAVY_ZSH_NAMES = [
   'font-settings',
   'git-branch-session',
   'git-branches-agent',
+  'git-checkout-agent',
   'layout',
   'menu-clamp',
   'move-dedupe',
