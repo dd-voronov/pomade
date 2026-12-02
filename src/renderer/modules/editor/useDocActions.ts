@@ -9,7 +9,7 @@ import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { basename } from './doc-kind'
-import { duplicatePath, isOutsidePath } from './doc-io'
+import { docAbsolutePath, duplicatePath } from './doc-io'
 import { normalizeHref } from './editor-links'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import type { EditorController } from './editor-controller'
@@ -152,18 +152,14 @@ export function useDocActions(params: {
 
   const handleCopyFullPath = (): void => {
     if (!requireSaved()) return
-    const full = wsRoot ? `${wsRoot}/${path}` : path
-    void window.pomade.app.clipboardWrite(full)
+    void window.pomade.app.clipboardWrite(docAbsolutePath(path, wsRoot))
     toast('Copied full path')
   }
 
-  // T-106 — the absolute path of this doc, for the refusal panel's Reveal-in-Finder button. An
-  // outside-workspace doc already stores its absolute path (leading '/'); an in-workspace doc's
-  // path is workspace-relative, so prepend the workspace root (same as handleCopyFullPath).
+  // T-106 — the refusal panel's Reveal-in-Finder button reveals the doc's absolute path.
   const revealInFinder = (): void => {
     if (!path) return
-    const abs = isOutsidePath(path) ? path : wsRoot ? `${wsRoot}/${path}` : path
-    void window.pomade.app.showItemInFolder(abs)
+    void window.pomade.app.showItemInFolder(docAbsolutePath(path, wsRoot))
   }
 
   const handleCopy = (): void => {

@@ -46,6 +46,13 @@ export function isOutsidePath(p: string): boolean {
   return p.startsWith('/')
 }
 
+/** The absolute path of a doc: an outside-workspace path is already absolute; an in-workspace
+ *  (workspace-relative) path gets the workspace root prepended. The one formula behind every
+ *  "Copy full path" and "Reveal in Finder" of a doc. */
+export function docAbsolutePath(p: string, wsRoot: string | null | undefined): string {
+  return isOutsidePath(p) || !wsRoot ? p : `${wsRoot}/${p}`
+}
+
 // The editor's fs access routes an absolute (outside) path through the sanctioned outside-workspace
 // door and everything else through the workspace-guarded channels. One place decides, so load,
 // reload, external-change stat and save all agree.

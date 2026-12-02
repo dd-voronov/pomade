@@ -36,6 +36,7 @@ import { useOwnerName } from '../modules/terminal/owner-name'
 import { BranchTabIcon, CommitIcon, CompareIcon, ConflictIcon } from '../modules/git/icons'
 import { InlineRenameInput } from '../components/InlineRenameInput'
 import { basename, parentOf } from '../lib/path-display'
+import { docAbsolutePath } from '../modules/editor/doc-io'
 import { TabContextMenu } from './TabContextMenu'
 import { StripContextMenu } from './StripContextMenu'
 import { TabDetails } from './TabDetails'
@@ -384,8 +385,7 @@ export function TabStrip(): React.JSX.Element {
   }
   const copyFullPath = (tab: Tab): void => {
     if (tab.kind !== 'doc' || !tab.path) return
-    const full = wsRoot ? `${wsRoot}/${tab.path}` : tab.path
-    void window.pomade.app.clipboardWrite(full)
+    void window.pomade.app.clipboardWrite(docAbsolutePath(tab.path, wsRoot))
     toast('Copied full path')
   }
 
@@ -423,12 +423,7 @@ export function TabStrip(): React.JSX.Element {
         toast('Nothing to reveal — save the document first.', 'error')
         return
       }
-      const abs = tab.path.startsWith('/')
-        ? tab.path
-        : wsRoot
-          ? `${wsRoot}/${tab.path}`
-          : tab.path
-      void window.pomade.app.showItemInFolder(abs)
+      void window.pomade.app.showItemInFolder(docAbsolutePath(tab.path, wsRoot))
       return
     }
     if (tab.kind === 'app' || tab.kind === 'commit' || tab.kind === 'compare' || tab.kind === 'attached' || tab.kind === 'conflict' || tab.kind === 'branch') return // no reveal for these

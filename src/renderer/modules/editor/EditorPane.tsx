@@ -33,7 +33,7 @@ import { openQuickPeek } from '../git/quick-peek'
 import { openComparison } from '../git/open-compare'
 import { DocHistoryPanel, type RestoreOutcome } from '../git/history/DocHistoryPanel'
 import { useDocHistoryStore } from '../git/history/doc-history-store'
-import { splitFrontmatter } from './doc-io'
+import { docAbsolutePath, splitFrontmatter } from './doc-io'
 import { parsesCleanly } from './md-roundtrip'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { CopyToModal } from './CopyToModal'
@@ -604,7 +604,7 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
     if (!path) return 'Untitled'
     const short = scopeRelativePath(path, rootPath, scopeFolders, wsRoot)
     if (short !== null) return short
-    const abs = path.startsWith('/') ? path : wsRoot ? `${wsRoot}/${path}` : path
+    const abs = docAbsolutePath(path, wsRoot)
     const home = window.pomade.env.home
     return home && (abs === home || abs.startsWith(`${home}/`)) ? `~${abs.slice(home.length)}` : abs
   }, [path, rootPath, scopeFolders, wsRoot])
