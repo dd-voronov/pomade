@@ -75,7 +75,7 @@ Every store that owns a slice of `.pomade/state/<projectId>.json` builds one
 Actions: `hydrateProject`, `openTab(tab, { afterTabId?, preview?, background? })`,
 `openDocByPath(projectId, path, { title?, mode?, symlink?, usePreviewMode?, line?, background?, afterTabId? }) → Id`,
 `closeTab`, `setActive`, `updateTab`, `setDocMeta`, `markDirty`, `markUnread`, `clearTabAttention`,
-`commitPreview`, `replacePreviewTab`, `closeAllDocs`, `closeSavedDocs`, `reorderTab`,
+`commitPreview`, `replacePreviewTab`, `openAsPreview(tab)`, `closeAllDocs`, `closeSavedDocs`, `reorderTab`,
 `retargetPaths(oldPrefix, newPrefix)`, `moveTabToProject`, `openDocInProject`,
 `restoreClosedTab`, `dropReopenEntry`, `dropProject`, `togglePropertiesPanelExpanded`, the guard
 registries and request-close family (below), `flush`; selectors `tabsFor`, `activeTabFor`,
@@ -105,7 +105,9 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
 - **Preview tabs** (`AppSettings.previewTabMode`): `openTab(tab, { preview: true })` records the
   project's preview slot; any non-preview open, an edit (`markDirty(true)`), a click into the pane or
   activating another tab commits it (`commitPreview`). `replacePreviewTab` swaps it in place with a
-  **fresh** tab id. A dirty preview is never replaced.
+  **fresh** tab id. `openAsPreview(tab)` is the one preview rule every opener (file tree, Git panel) goes
+  through: the new tab replaces the current preview tab of any kind; a dirty doc preview is never
+  replaced.
 - **Unread dot** (`tab.attention`, persisted): set by `markUnread` (any kind, even the active tab)
   and by terminal attention on a tab that is not the active tab of the active project. Cleared on the
   activation **edge** (`setActive` to a different tab) and by `clearTabAttention` (a keystroke or

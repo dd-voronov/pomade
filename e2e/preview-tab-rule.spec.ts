@@ -3,7 +3,7 @@
 // preview tab, its title in italics; using the tab keeps it (the italics go); a double click never
 // pins; a row's right-click "Open in a new tab" (and Enter) opens a tab that stays; the second press
 // of a real double click that lands in the pane its first click opened is dropped — no selection,
-// no caret, the preview stays a preview. Double clicks here are sent as a real mouse sends them
+// no caret, the preview stays a preview. A tree click replaces a preview of any kind (T-301). Double clicks here are sent as a real mouse sends them
 // (`humanDoubleClick`: two presses 150 ms apart), on the git fixture (e2e/fixtures/git-repos.ts).
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
@@ -216,4 +216,28 @@ test('right-click ▸ Open in a new tab, and Enter, open tabs that stay; the com
   await expect(menu.getByRole('menuitem')).toHaveText(['Open in a new tab'])
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
+})
+
+test('a file-tree click replaces a commit preview, then each next click replaces the file preview', async () => {
+  await openAlphaGit()
+  await resetTabs(page, ALPHA)
+  const squash = git(fx.alpha, 'log', '--format=%h', '-n', '1', '--grep', 'T-198').trim().slice(0, 7)
+  await page.getByTestId(`git-commit-${squash}`).click()
+  await expect(vis('[data-testid="commit-pane"]')).toBeVisible()
+  const commitId = await activeTab()
+  await expect(tabEl(commitId)).toHaveAttribute('data-preview', 'true')
+
+  await showFiles()
+  await page.getByTestId('tree-node-Projects/alpha/notes.txt').click()
+  await expect.poll(async () => (await tabsOf(page, ALPHA)).map((t) => t.kind)).toEqual(['doc'])
+  await expect(tabEl(commitId)).toHaveCount(0)
+  const first = await activeTab()
+  await expect(tabEl(first)).toHaveAttribute('data-preview', 'true')
+
+  await page.getByTestId('tree-node-Projects/alpha/links.md').click()
+  await expect.poll(async () => (await tabsOf(page, ALPHA)).map((t) => t.path)).toEqual(['Projects/alpha/links.md'])
+  const second = await activeTab()
+  expect(second).not.toBe(first)
+  await expect(tabEl(second)).toHaveAttribute('data-preview', 'true')
+  await expect.poll(() => previewId()).toBe(second)
 })

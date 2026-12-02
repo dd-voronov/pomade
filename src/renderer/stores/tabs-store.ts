@@ -83,7 +83,8 @@ interface TabsState {
   //     new tab via `setDocMeta` once the result lands — this is what closes the terminal-link gap.
   //   • T-063 preview-tab semantics, opt-in via `opts.usePreviewMode` (FileTree.openDoc is the only
   //     caller that ever sets it — the other three sites always open a REAL tab, unconditionally,
-  //     exactly as before): replaces a non-dirty preview tab in place, else opens a fresh preview.
+  //     exactly as before): `openAsPreview` — replaces the preview tab in place unless it is a
+  //     dirty doc, else opens a fresh preview.
   //   • new tabs land right of the active tab (openTab's default anchor — unchanged).
   //   • the `:line` jump handoff (`opts.line`): fires `jumpStore.jumpTo` against whichever tab id
   //     the call resolves to (existing or new), same as term-link-open.openDocFromLink did inline.
@@ -125,6 +126,10 @@ interface TabsState {
   // it, and make it the new preview. A fresh tab id (not a retarget) so its EditorPane remounts and
   // loads the new file's content — the old preview pane unmounts (it is guaranteed non-dirty).
   replacePreviewTab: (projectId: Id, oldTabId: Id, newTab: Tab) => void
+  // The ONE preview rule — every opener goes through it: `tab` becomes the project's preview tab,
+  // replacing the current preview tab of ANY kind in place; a doc preview with unsaved edits is
+  // the one thing never replaced (the new preview opens beside it, which commits it).
+  openAsPreview: (tab: Tab) => void
   closeAllDocs: (projectId: Id) => void
   closeSavedDocs: (projectId: Id) => void
 
@@ -536,15 +541,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
         }
         tabId = tab.id
         if (opts?.usePreviewMode) {
-          const previewId = get().previewTabByProject[projectId]
-          const previewTab = previewId
-            ? (get().tabsByProject[projectId] ?? []).find((t) => t.id === previewId)
-            : undefined
-          if (previewTab && previewTab.kind === 'doc' && !previewTab.dirty) {
-            get().replacePreviewTab(projectId, previewTab.id, tab)
-          } else {
-            get().openTab(tab, { preview: true })
-          }
+          get().openAsPreview(tab)
         } else if (opts?.background) {
           get().openTab(tab, { background: true, afterTabId: opts.afterTabId })
         } else {
@@ -740,6 +737,14 @@ export const useTabsStore = create<TabsState>((set, get) => {
         }
       })
       afterMutation(projectId)
+    },
+
+    openAsPreview: (tab) => {
+      const { projectId } = tab
+      const previewId = get().previewTabByProject[projectId]
+      const current = previewId ? (get().tabsByProject[projectId] ?? []).find((t) => t.id === previewId) : undefined
+      if (current && !(current.kind === 'doc' && current.dirty)) get().replacePreviewTab(projectId, current.id, tab)
+      else get().openTab(tab, { preview: true })
     },
 
     closeAllDocs: (projectId) => {

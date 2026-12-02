@@ -9,20 +9,11 @@ import type { BranchTab, CommitTab, ConflictTab, Id, Tab } from '@shared/types'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useTabsStore } from '../../stores/tabs-store'
 
-/** Open `tab` as the project's preview (replacing a preview that is a clean doc or another git
- *  detail tab), or as a real tab. */
+/** Open `tab` as the project's preview (the store's one preview rule), or as a real tab. */
 export function openThroughPreview(tab: Tab, preview: boolean): void {
   const tabs = useTabsStore.getState()
-  if (!preview || !useAppSettingsStore.getState().previewTabMode) {
-    tabs.openTab(tab)
-    return
-  }
-  const previewId = tabs.previewTabByProject[tab.projectId]
-  const current = previewId ? tabs.tabsFor(tab.projectId).find((t) => t.id === previewId) : undefined
-  const replaceable =
-    current && (current.kind === 'commit' || current.kind === 'compare' || current.kind === 'branch' || (current.kind === 'doc' && !current.dirty))
-  if (current && replaceable) tabs.replacePreviewTab(tab.projectId, current.id, tab)
-  else tabs.openTab(tab, { preview: true })
+  if (preview && useAppSettingsStore.getState().previewTabMode) tabs.openAsPreview(tab)
+  else tabs.openTab(tab)
 }
 
 /** Open (or focus) the commit-details tab for `hash` in `repo`. */

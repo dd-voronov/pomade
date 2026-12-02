@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `tabs` · **UI:** Settings ▸ General ▸ Tabs ▸ `Single click opens a preview tab` (testid
 `setting-preview-tab-mode`, default **on**) · **Code:** `stores/tabs-store.ts` (`previewTabByProject`,
-`openDocByPath` with `usePreviewMode`, `replacePreviewTab`, `commitPreview`),
+`openAsPreview`, `openDocByPath` with `usePreviewMode`, `replacePreviewTab`, `commitPreview`),
 `modules/filetree/filetree-ops.ts` (`openDoc`),
 `modules/git/open-git-tabs.ts` (`openThroughPreview`), `modules/git/row-menu.tsx`,
 `layout/TabStrip.tsx` (the italic title), `stores/stray-press-guard.ts` · **e2e:**
@@ -21,11 +21,10 @@ One rule on every surface that opens tabs from a list — the file tree, the Git
 progress, History), a commit tab's files, a branch tab's commits and files:
 
 - A **single click** opens the item in the project's one **preview tab**, replacing the preview
-  that is there. Skimming ten files leaves one tab, not ten (VS Code behavior). What a click can
-  replace depends on the surface: a Git-panel click replaces a preview that is a clean doc, a commit,
-  a branch or a comparison; a file-tree click replaces only a preview that is a clean doc — over a
-  commit, branch or comparison preview it opens the file as the new preview and the old tab stays as
-  a tab that stays.
+  that is there, whatever its kind — a clean or edited doc, a commit, a branch or a comparison —
+  except a doc with unsaved edits, which is never replaced (the new preview opens beside it). Skimming
+  ten files leaves one tab, not ten (VS Code behavior). The file tree, the Git panel and every other
+  opener share the store's one rule, `openAsPreview`.
 - The preview tab's **title is in italics**. Nothing else marks it.
 - **Using the tab keeps it**: the title turns upright and the next single click opens a new
   preview.
