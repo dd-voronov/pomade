@@ -96,6 +96,15 @@ let mainWindow: BrowserWindow | null = null
 const testMode = process.env['NODE_ENV'] === 'test'
 const unobtrusive = testMode && process.env['POMADE_TEST_ACTIVATE'] !== '1'
 
+// T-348 — a background start (POMADE_MAIN_BACKGROUND=1): an agent starts the test build while the
+// Owner works in another app. Pomade never activates itself — the window is revealed with
+// `showInactive()` behind the other apps' windows, at its normal place and opacity, and nothing
+// Pomade does by itself later calls `show()` / `focus()` / `restore()` (each activates the app or
+// pulls the window forward). The
+// Owner brings it forward by clicking its Dock icon or window; a window the Owner reopens from the
+// Dock shows as usual, the app being active by then. Everything else is the normal build's.
+const background = mainEnv()[MAIN_ENV.background] === '1'
+
 // T-098 — quit confirmation. ON for real use (Pomade is an operating hub with agents running;
 // an accidental Cmd+Q used to kill it with zero friction). BYPASSED in test mode unless a spec
 // opts in with POMADE_TEST_QUIT_CONFIRM=1: every spec's teardown calls app.close(), and a
@@ -148,8 +157,10 @@ function requestQuitConfirm(): boolean {
   if (!rendererLoaded || wc.isDestroyed() || wc.isCrashed()) return false
   // A dialog inside a minimized/hidden window is invisible — the app would just look like it
   // refuses to quit. Surface the window first. Never in unobtrusive test mode: T-078 forbids
-  // show()/focus() there (they steal the machine's focus), and no spec minimizes.
-  if (!unobtrusive) {
+  // show()/focus() there (they steal the machine's focus), and no spec minimizes. Never in a
+  // background start either (T-348): the dialog waits in the window until the Owner clicks Pomade
+  // (a Dock click also brings a minimized window back).
+  if (!unobtrusive && !background) {
     if (win.isMinimized()) win.restore()
     if (!win.isVisible()) win.show()
     win.focus()
@@ -162,7 +173,9 @@ function requestQuitConfirm(): boolean {
   return true
 }
 
-function createWindow(): void {
+/** Create the main window. `ownerAsked`: the Owner reopened it (a Dock click), so the app is
+ *  active already and the window shows as usual, background start or not. */
+function createWindow(ownerAsked = false): void {
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 900,
@@ -231,6 +244,12 @@ function createWindow(): void {
       win.setOpacity(0)
       win.showInactive()
       parkOffScreen(win)
+    } else if (background && !ownerAsked) {
+      // `showInactive()` alone orders the window in front of every other app's windows (inactive,
+      // but over the Owner's work); `blur()` then sends it behind them — on macOS an order-back,
+      // the window staying shown, rendering and capturable.
+      win.showInactive()
+      win.blur()
     } else {
       win.show()
     }
@@ -484,7 +503,7 @@ void app.whenReady().then(async () => {
 
   // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(true)
   })
 
   // T-081 — after a sleep/wake cycle the renderer's picture of a terminal can be stale

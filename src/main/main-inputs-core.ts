@@ -27,6 +27,8 @@ export const MAIN_ENV = {
   launchAgents: 'POMADE_MAIN_LAUNCH_AGENTS',
   /** Their label prefix, instead of the flavor's. */
   launchdPrefix: 'POMADE_MAIN_LAUNCHD_PREFIX',
+  /** `1`: start in the background — Pomade never activates itself (`index.ts#background`). */
+  background: 'POMADE_MAIN_BACKGROUND',
   /** `1`: a dev Pomade may open the installed Pomade's workspace. */
   allowStableWorkspace: 'POMADE_ALLOW_STABLE_WORKSPACE'
 } as const

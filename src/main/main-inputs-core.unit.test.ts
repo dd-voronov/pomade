@@ -34,6 +34,7 @@ describe("main's inputs", () => {
       POMADE_MAIN_SHELL_RC: '/t/rc',
       POMADE_MAIN_LAUNCH_AGENTS: '/t/la',
       POMADE_MAIN_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x.',
+      POMADE_MAIN_BACKGROUND: '1',
       POMADE_ALLOW_STABLE_WORKSPACE: '1',
       POMADE_MAIN_UNKNOWN: 'x',
       // Test hooks and everything else.
@@ -53,6 +54,7 @@ describe("main's inputs", () => {
       POMADE_MAIN_SHELL_RC: '/t/rc',
       POMADE_MAIN_LAUNCH_AGENTS: '/t/la',
       POMADE_MAIN_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x.',
+      POMADE_MAIN_BACKGROUND: '1',
       POMADE_ALLOW_STABLE_WORKSPACE: '1'
     })
     expect(env).toEqual({
