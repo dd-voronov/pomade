@@ -10,7 +10,7 @@
     },
     {
       "repo": "https://github.com/dd-voronov/pomade-runner.git",
-      "tag": "v0.1.0-rc.8",
+      "tag": "v0.2.0",
       "apps": {
         "pomade-runner": "dist"
       }
