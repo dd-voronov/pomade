@@ -154,6 +154,8 @@ prefilled with the first line of your selection.
 - **Rendered and Table**: a find bar with **Aa** (match case), **↑** / **↓**, and a count such as `2 of 5`.
   It notes "Replace is available in raw mode." Switch to Raw or Live to replace.
 
+Stepping to a match brings it into view: a match off screen is centered, one already on screen stays put.
+
 ## Spelling
 
 Misspelled words get a red squiggle in Raw (markdown and `.txt` files), Live and Rendered. Right-click the word

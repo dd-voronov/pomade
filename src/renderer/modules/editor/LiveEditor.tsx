@@ -11,7 +11,6 @@ import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import {
-  search,
   openSearchPanel,
   closeSearchPanel,
   setSearchQuery,
@@ -21,6 +20,7 @@ import {
 import { livePreview, liveMarkdownLanguage, openImageTarget } from './cm-live'
 import { buildLiveTheme } from './cm-live-theme'
 import { wikilinkHighlighter } from './cm-theme'
+import { editorSearch } from './cm-search'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
@@ -124,7 +124,7 @@ export function LiveEditor({
       history(),
       drawSelection(),
       EditorView.lineWrapping,
-      search({ top: true }),
+      editorSearch(),
       // `- ` + `[` completes to a checkbox exactly like raw mode (cancellable, T-050/T-077).
       checkboxCompletion(),
       // T-152 — em-dash auto-replacement. Live is always a markdown BODY (frontmatter already

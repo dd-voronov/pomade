@@ -25,6 +25,7 @@ import {
 import type { EditorController, FindMatchInfo } from './editor-controller'
 import { ContextMenu } from '../../components/ContextMenu'
 import styles from './EditorPane.module.css'
+import { findPanelOver, revealElement } from './reveal'
 
 // A find match points at a display cell: row -1 is the header, row >= 0 is a body display row.
 interface FindCell {
@@ -215,12 +216,17 @@ export function CsvTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- registered once; state is read through refs and the captured helpers are pure over their arguments
   }, [])
 
-  // Keep the current match scrolled into view as the user steps through.
+  // Reveal the current match as the user steps through, clear of the sticky header row, the
+  // sticky row-number column and the find panel (reveal.ts).
   useEffect(() => {
-    if (find.current < 0) return
-    hostRef.current
-      ?.querySelector('[data-find-current]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const host = hostRef.current
+    if (find.current < 0 || !host) return
+    const el = host.querySelector<HTMLElement>('[data-find-current]')
+    if (!el) return
+    revealElement(el, {
+      top: [host.querySelector('thead'), findPanelOver(host)],
+      left: [el.parentElement?.querySelector(':scope > th[scope="row"]')]
+    })
   }, [find])
 
   // The parent only mounts CsvTable for an ok model (EditorBody's `tableShown` gates on

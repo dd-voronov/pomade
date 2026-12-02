@@ -34,7 +34,6 @@ import {
   foldKeymap
 } from '@codemirror/language'
 import {
-  search,
   openSearchPanel,
   closeSearchPanel,
   setSearchQuery,
@@ -42,6 +41,7 @@ import {
 } from '@codemirror/search'
 
 import { buildEditorTheme, wikilinkHighlighter } from './cm-theme'
+import { editorSearch } from './cm-search'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
@@ -186,7 +186,7 @@ export function RawEditor({
       highlightActiveLine(),
       highlightActiveLineGutter(),
       EditorView.lineWrapping,
-      search({ top: true }),
+      editorSearch(),
       // T-050 before T-077: `- ` + `[` is a checkbox (cancellable with Backspace/Escape), a bare
       // `[` auto-closes. Both extensions carry their own internal precedences — see cm-checkbox.ts
       // / cm-pairs.ts — so this array's order is not load-bearing.

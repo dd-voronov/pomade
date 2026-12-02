@@ -10,8 +10,9 @@ kind: reference
 **Module:** `editor` · **UI:** the search panel at the top of the doc body · **Code:**
 `src/renderer/modules/editor/useEditorFind.ts` (state, Cmd+F routing), `EditorFindPanel.tsx` (custom panel),
 `pm-search.ts` (Rendered engine), `CsvTable.tsx` (table engine), `cm-search-keys.ts` (CodeMirror keymap),
+`cm-search.ts` (CodeMirror search with Pomade's reveal), `reveal.ts` (how a match is brought into view),
 `RawEditor.tsx` / `LiveEditor.tsx` (`openFind`), `src/main/index.ts` (menu accelerator) · **e2e:**
-`editor-context-find.spec.ts`, `editor-find-keys.spec.ts`
+`editor-context-find.spec.ts`, `editor-find-keys.spec.ts`, `editor-find-scroll.spec.ts`
 
 ## What it does
 
@@ -40,12 +41,16 @@ text selected on open. All matches are highlighted, the current one distinctly.
 
 - **Rendered** (`pm-search.ts`): a ProseMirror plugin keeps the query and match ranges and paints inline
   decorations. A new query starts at the first match at or after the caret; stepping moves the selection
-  to the match and scrolls it into view without taking focus from the input. Search runs per text node, so
+  to the match and reveals it without taking focus from the input. Search runs per text node, so
   a query spanning a formatting boundary (a bolded letter mid-word) does not match. Edits made while find is
   open recompute the matches.
 - **CSV table** (`CsvTable.tsx`): matches are cells, header cells included; the first match is current,
-  stepping scrolls the cell into view.
+  stepping reveals the cell, clear of the sticky header row and row-number column.
+- **Reveal, in every view** (`reveal.ts`): a current match already on screen, at least 32 px inside the
+  visible part, stays put; any other is centered. The visible part excludes what floats over the scroller:
+  the find panel, the table's sticky header and row numbers, CodeMirror's sticky search panel. Raw and Live
+  hand the same rule to CodeMirror's `scrollToMatch` (`cm-search.ts`), since a far line has no element yet.
 - The panel closes by itself when the pane leaves a view that uses it (a toggle back to Raw, which has its
   own panel).
 
-Tickets: E-001, T-011, T-012, T-043, T-096.
+Tickets: E-001, T-011, T-012, T-043, T-096, T-344.

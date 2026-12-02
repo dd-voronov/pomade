@@ -10,7 +10,7 @@ kind: reference
 **Module:** `editor` · **UI:** `DocTab.mode === 'raw'`, the mode button reading `Raw`, or no mode button
 at all for code and plain text · **Code:** `src/renderer/modules/editor/RawEditor.tsx` (component +
 controller), `cm-theme.ts` (theme, wikilink highlighter), `doc-kind.ts` (language by extension),
-`cm-search-keys.ts` · **e2e:** `editor.spec.ts`, `editor-roundtrip.spec.ts`,
+`cm-search-keys.ts`, `cm-search.ts` · **e2e:** `editor.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-paired-elements.spec.ts`, `editor-color-swatch.spec.ts`, `editor-links.spec.ts`,
 `editor-context-find.spec.ts`
 

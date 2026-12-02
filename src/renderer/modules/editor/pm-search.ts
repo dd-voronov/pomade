@@ -2,7 +2,9 @@
 // ProseMirror has no built-in search, so this is a small plugin: it keeps the active query +
 // match ranges in plugin state and paints them as inline decorations (all matches highlighted,
 // the current one distinctly). Step-through moves the selection to the current match and
-// scrolls it into view. Replace stays raw-only for v1 (see the panel note in EditorPane).
+// reveals it (reveal.ts). ProseMirror's own `scrollIntoView` can't do that: it scrolls only while
+// the DOM selection is inside the editor, and Find keeps focus in its input. Replace stays
+// raw-only for v1 (see the panel note in EditorPane).
 
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorState } from '@milkdown/kit/prose/state'
@@ -11,6 +13,8 @@ import type { EditorView } from '@milkdown/kit/prose/view'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
 import type { FindMatchInfo, RenderedFindApi } from './editor-controller'
+import { scrollParent } from './initial-view'
+import { findPanelOver, revealElement } from './reveal'
 
 export interface Match {
   from: number
@@ -88,15 +92,19 @@ function info(fs: FindState): FindMatchInfo {
   return { count: fs.matches.length, current: fs.matches.length ? fs.current + 1 : 0 }
 }
 
-/** Apply a new FindState and (when there's a current match) move + scroll the selection to it,
- *  WITHOUT stealing DOM focus from the find input. Returns the resulting match info. */
+/** Apply a new FindState and (when there's a current match) move the selection to it and reveal
+ *  it, WITHOUT stealing DOM focus from the find input. Returns the resulting match info. */
 function commit(view: EditorView, next: FindState, moveSelection: boolean): FindMatchInfo {
   let tr = view.state.tr.setMeta(SET_FIND, next)
-  if (moveSelection && next.current >= 0) {
+  const reveal = moveSelection && next.current >= 0
+  if (reveal) {
     const m = next.matches[next.current]
-    tr = tr.setSelection(TextSelection.create(tr.doc, m.from, m.to)).scrollIntoView()
+    tr = tr.setSelection(TextSelection.create(tr.doc, m.from, m.to))
   }
   view.dispatch(tr)
+  // The dispatch painted the current-match decoration synchronously.
+  const el = reveal ? view.dom.querySelector<HTMLElement>('.pomade-find-current') : null
+  if (el) revealElement(el, { top: [findPanelOver(scrollParent(view.dom))] })
   return info(next)
 }
 
