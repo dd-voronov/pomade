@@ -76,8 +76,9 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   (not known counts as working), and an agent process unless it runs under the terminal shell of an entry Pomade
   reports `idle`. An `idle` agent and the process in its own terminal do not hold the repo; the step is done
   and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). Pomade closed → only the
-  processes answer, and every one holds the repo. The Git panel's own checks (In progress, Merge / Rebase /
-  Remove) count every live agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?").
+  processes answer, and every one holds the repo. The Git panel reads the repository's own checkout the same way
+  (`isBusyAgent`: Merge into main, Pull, Rebase and Switch branch wait for a busy agent, not an idle one); in a branch's
+  worktree it counts every live agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?").
 - **Nothing changes unless their changes can come in.** commit-push fetches first; a fetch that fails (network,
   auth) commits nothing. A rebase that conflicts is aborted, the commit this run made is taken back
   (`reset --soft` to the commit before + the index file restored byte for byte) and the repository is checked

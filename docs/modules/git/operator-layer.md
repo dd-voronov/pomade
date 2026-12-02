@@ -33,6 +33,11 @@ plain words with a copy button, every git term explained on hover.
 | **Publish branch** | `⋯`, a branch not on the remote yet | *This will publish the branch “feature” to GitHub as origin/feature — 1 commit goes there — and the branch follows it from now on.* |
 | **Rebase onto main** / **onto origin/…** | `⋯` | *This will put your 1 commit on top of main’s 2 newer commits (rebase). If their changes conflict…* |
 
+**Switch branch**, **Pull** and **Rebase** rewrite the checkout's files, so they are blocked while an agent is busy in
+the checkout (*An agent is working here (claude in /path) — this waits until it ends, so nothing changes under its
+feet.*); an idle agent does not block them ([branches and worktrees](./branches-and-worktrees.md) "Agent live
+here?"). The block is part of the preview token, so an agent starting between preview and run turns the run down.
+
 Stage, Unstage and Fetch run on the click: their hover is the preview, and the run still takes the preview's
 token; a preview that blocks answers with its reason in a toast. The others open the operation dialog (title =
 the operation's name; the confirm button names what it does: *Create branch*, *Switch*, *Pull*, *Publish*,
@@ -89,4 +94,4 @@ ignored files), refuses when their changes would land on a file git ignores here
 The fingerprint is kept per repository in memory until the rebase ends. A rebase started in a terminal (or before
 a restart) has none: its Abort is git's alone, and the message says so.
 
-Tickets: E-040.
+Tickets: E-040, T-339.

@@ -80,6 +80,10 @@ button. A box with nothing to commit has no message field; its **Push** is not g
   bound: 60 s for a network step (fetch, push, ls-remote), 120 s for a local one (a commit with its hooks, a
   rebase, a revert). **Pomade stores no credentials**: the system `git` uses whatever auth works in a terminal
   (SSH agent, credential helper, `gh auth`).
+- **An agent busy in the checkout holds it.** While an agent works or waits for the person in the repository's own
+  checkout (an idle one does not), the operations that rewrite its files — Merge into main, Pull, Get their changes
+  then push, Rebase, Switch branch — are blocked in their preview and refused at run; commit, push, publish, fetch,
+  stage, New branch, undo and discard are not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?").
 - **A commit takes exactly the previewed files** (`git add -A` on those paths, literal pathspecs, nested
   repositories left out), the message as typed (`--cleanup=whitespace`: a line starting with `#` stays). Hooks
   run. When the commit fails, the index is put back as it was before the files were added.
@@ -94,7 +98,8 @@ button. A box with nothing to commit has no message field; its **Push** is not g
 ### Get their changes, then push
 
 Runs only when nothing is uncommitted (untracked files included) — refused up front otherwise — so a conflict can
-always be undone exactly, without stashing — and only with commits of its own to push (else it is Pull). Steps:
+always be undone exactly, without stashing — only with commits of its own to push (else it is Pull), and not while an
+agent is busy in the checkout. Steps:
 `fetch <remote>` → nothing new: push → else Pull's rebase onto `@{u}` ([operator layer](./operator-layer.md) "Fetch,
 Pull, Rebase": the fingerprint recorded, the ignored-file check, `rebase --rebase-merges --no-autostash
 --no-update-refs`) → push. **A conflict** stops the rebase and opens the [conflict tab](./conflict-tab.md), with the
@@ -196,4 +201,4 @@ repository → its remote, or *Local only — commits exist only on this Mac*, a
 repository tracks → *Tracked by the <name> repository*. When the first commit cannot be made (no identity), the
 project is still created and the dialog stays open with the reason and what to run.
 
-Tickets: E-039, T-221, T-225, T-232, T-308, T-309, T-310.
+Tickets: E-039, T-221, T-225, T-232, T-308, T-309, T-310, T-339.

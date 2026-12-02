@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/git-panel.md
 audience: engineers, product
-holds: the Git panel — repo lists and the repo view (head, Changes, Not pushed, Discarded, In progress, History); scope, live updates, click rules; how it is built
+holds: the Git panel — repo lists and the repo view (head, Changes, Not pushed, Discarded, In progress, History with its ref chips and branch notes); scope, live updates, click rules; how it is built
 kind: reference
 ---
 
@@ -9,8 +9,8 @@ kind: reference
 
 **Module:** `git` · **UI:** the **Git** icon on the icon strip, under Files · **Code:**
 `src/renderer/components/CheckToggle.tsx`, `src/renderer/modules/git/panel/` (`GitPanel.tsx`, `RepoList.tsx`, `RepoView.tsx`, `RepoStatus.tsx`,
-`git-panel-store.ts`; `git.reveal` is served in `src/renderer/modules/apps/delegated-calls.ts`), `src/shared/git-history.ts` (`remoteLabel`), `src/main/git-history.ts`; operations in
-`src/renderer/modules/git/ops/`, In progress in `src/renderer/modules/git/branches/` · **e2e:** `git-panel.spec.ts`, `git-not-pushed.spec.ts`, `git-ops.spec.ts`, `git-operator.spec.ts`, `git-branches.spec.ts`, `app-git-reveal.spec.ts` · **Contract:** [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History", "Repo state"; [contracts/git-operations](../../contracts/git-operations.md) "Requests", "Rails", "Conflicts", "In progress and branches"
+`git-panel-store.ts`; `git.reveal` is served in `src/renderer/modules/apps/delegated-calls.ts`), `src/renderer/modules/git/RefChips.tsx` + `refs-store.ts` (chips and notes), `src/shared/git-history.ts` (`remoteLabel`, `parseRefs`, `chipRefs`, `mergedBranch`), `src/main/git-history.ts`; operations in
+`src/renderer/modules/git/ops/`, In progress in `src/renderer/modules/git/branches/` · **e2e:** `git-panel.spec.ts`, `git-not-pushed.spec.ts`, `git-ops.spec.ts`, `git-operator.spec.ts`, `git-branches.spec.ts`, `git-history-refs.spec.ts`, `app-git-reveal.spec.ts` · **Contract:** [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History", "Repo state"; [contracts/git-operations](../../contracts/git-operations.md) "Requests", "Rails", "Conflicts", "In progress and branches"
 
 ## What it does
 
@@ -127,8 +127,8 @@ discard makes the row show again. The section re-asks whenever the repo's change
 ## In progress
 
 Above History, shown once the repo has a commit: one row per worktree, per local branch main lacks, then per branch
-only on a remote — kind, commits ahead / behind main, uncommitted changes, a live agent, last activity; a row opens
-its branch tab. Empty: *Nothing in progress — every branch is in main.* Detail:
+only on a remote — kind, commits ahead / behind main, uncommitted changes, a live agent (on the row of the checked-out
+branch only a busy one), last activity; a row opens its branch tab. Empty: *Nothing in progress — every branch is in main.* Detail:
 [branches and worktrees](./branches-and-worktrees.md).
 
 ## History
@@ -138,11 +138,34 @@ under Not pushed, not here; for a branch with an upstream History starts where t
 so after a merge from the remote that is not pushed yet, the remote's commits head History. One row per landed
 piece of work — subject (a commit
 a Runner job made, carrying `Pomade-Job:`, reads *Committed automatically · job "<name>" · 13:00*),
-relative date ("3 h ago", "yesterday", "Oct 12"), author. A merge row has a chevron (or Right / Left arrow on the focused row) that expands it
+relative date ("3 h ago", "yesterday", "Oct 12"), author, and the branch names below. A merge row has a chevron (or Right / Left arrow on the focused row) that expands it
 to the commits it brought in (up to 200, newest first). **Every commit** (the shared `CheckToggle` — `src/renderer/components/CheckToggle.tsx`, the same switch as the
 History panel's *Show all commits* and the comparison tab's *Changes only*; accessible name "Show every commit"; the
-box shows its state, `aria-pressed`; its tooltip names the mode on screen) swaps in the full log. A row click opens the commit's
+box shows its state, `aria-pressed`; its tooltip names the mode on screen) swaps in the full log; its merge rows have no chevron, since the commits they brought in are rows of their own. A row click opens the commit's
 details; the row whose details tab is active is highlighted.
+
+**Branch names on a row** (`RefChips.tsx`; the same in Not pushed, a merge's expanded commits and
+[Document history](./document-history.md)'s commit rows):
+
+- **Ref chips** at the right end of the subject line — the other local branches at that commit (outlined, branch mark),
+  remote-tracking branches (dashed; `origin/feat`) and tags (grey, tag mark), in that order, each with a hover
+  (*Branch feat*, *Remote branch origin/feat*, *Tag v1.0*). Never the checked-out branch — the repo head names it — and
+  never the branch the row's *on* note names. A remote-tracking branch at the same commit as the local branch of its
+  name is left out. The subject gives way to the chips; only a chip whose name is over 12 characters shrinks (ellipsis,
+  hover names it) when the row is too narrow for every chip whole.
+- **Merge tag** before the subject of a merge commit (hover: *A merge: it brought in the commits of another branch*).
+- **`feat → main`** leading the second line of a merge whose message names the branch it brought in — git's `Merge
+  branch 'feat'` (with its `into main`), `Merge remote-tracking branch 'origin/feat'`, GitHub's `Merge pull request
+  #12 from owner/feat`, and Pomade's own Merge into main messages (the branch name, or `Merge feat`). The target is the
+  message's `into`, else the branch the merge sits on. A merge whose message names no branch shows no such note.
+- **`on feat`** leading the second line of a commit that such a merge brought onto the branch's line: shown where the
+  list holds those commits — Every commit, a merge's expanded commits, Not pushed — and omitted for the branch's own
+  commits. It is worked out from the merge's message (`git name-rev` against the checked-out branch, one call per
+  page); a detached HEAD has none.
+
+The names are read apart from the History pages (`git.refs`: local branches, remote-tracking branches and tags, the
+newest 1000, an annotated tag at its commit) and re-read, 150 ms after the last change, whenever the repo's state
+moves while the panel is shown — a branch or tag made in a terminal appears without reloading History.
 
 A repo with no commit reads *No commits yet.*; a branch whose upstream shares no commit with it, *Nothing pushed yet.*
 History loads 50 rows at a time; the next page loads when the end of the list scrolls into view.
@@ -174,4 +197,4 @@ The panel takes the side panel's width (160–560 px). Below 200 px the "Every c
 and the box stays (its tooltip names it; the head's container query hides the label through `labelClassName`); repo names keep at least three characters while the
 branch gives way first.
 
-Tickets: T-276, T-320, T-322.
+Tickets: T-276, T-320, T-322, T-338.

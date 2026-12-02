@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/branches-and-worktrees.md
 audience: engineers, product
-holds: In progress (worktrees, branches, remote branches), the branch tab, worktree checkout, merge into main, landed cleanup, rebase, PR hand-off, agent-live checks and the agent session link
+holds: In progress (worktrees, branches, remote branches), the branch tab, worktree checkout and where its folder goes, merge into main, landed cleanup, rebase, PR hand-off, agent-live checks and the agent session link
 kind: reference
 ---
 
@@ -9,8 +9,8 @@ kind: reference
 
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo view — the **In progress** section above
 History; the **branch tab** a row opens; the operation dialog · **Code:** `src/main/git-branches.ts`
-(Electron-free), `src/main/agents-live.ts`, `src/main/agent-sessions.ts`, `src/shared/git-branches.ts`, the UI in
-`src/renderer/modules/git/branches/` · **e2e:** `git-branches.spec.ts`, `git-branches-agent.spec.ts`,
+(Electron-free), `src/main/agents-live.ts`, `src/main/agent-sessions.ts`, `src/shared/git-branches.ts`, `src/shared/worktree-folders.ts`,
+the UI in `src/renderer/modules/git/branches/` · **e2e:** `git-branches.spec.ts`, `git-branches-agent.spec.ts`,
 `git-branch-session.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
 
 ## What it does
@@ -31,7 +31,7 @@ the same name shows as that local branch). Main is the local `main`, else `maste
 first. Empty: *Nothing in progress — every branch is in main.*
 
 A row: an icon (folder = worktree, branch mark = branch, cloud = remote), the branch name, an **agent** pill while
-an agent is live there, and a line `2 ahead · 1 behind · 4 uncommitted · 5 min ago` (*checked out ·* first when
+an agent is live there (in the repository's own checkout: while one is busy there), and a line `2 ahead · 1 behind · 4 uncommitted · 5 min ago` (*checked out ·* first when
 the repository's own checkout is on it). **Last activity** is the newest commit, or a newer change to an
 uncommitted file in a worktree. The hover says where the worktree is, what the counts mean, who is working
 there, the agent session, and whether the work is in main.
@@ -67,14 +67,16 @@ And the actions, each opening the operation dialog with its preview:
 |---|---|---|
 | **Merge into main…** | every row but the checkout's own branch; off when main already has all its commits | squash (default) or merge commit — below |
 | **Rebase onto main…** | local rows; off when the branch is on top of main already | puts the branch on top of the local main |
-| **Check out to a worktree…** | branches and remote rows | a new folder, outside the repository |
-| **Open folder** · **Open terminal there** | worktrees | the folder in Files when it is inside the tab's project, else in Finder · a terminal tab in the folder |
+| **Check out to a worktree…** | branches and remote rows | a new folder in the project's `.pomade/worktrees` — below |
+| **Open folder** · **Open terminal there** | worktrees | the folder in Files when the tab's project tree shows it, else in Finder (a folder in `.pomade/worktrees` is hidden there, so Finder) · a terminal tab in the folder |
 | **Open on GitHub / GitLab** | a remote on github.com or a GitLab host | the pull / merge request page in the browser; off (with the reason) until the branch is on that remote |
 | **Remove branch and worktree…** (**Remove branch…** without a worktree) | a branch whose work is in main | below |
 
-Merge, Rebase and Remove are **off while an agent is live** in the checkout that holds the branch, and the note
-says so: *An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* The operations refuse
-on their own too.
+Merge, Rebase and Remove are **off while an agent is live** in the worktree that holds the branch, and the note
+says so: *An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* Merge is also **off
+while an agent is busy in the repository's own checkout**, where it lands (the note: *An agent is working in this
+repository's checkout (claude), where a merge lands — Merge waits until it ends.*). The operations refuse on their
+own too.
 
 ## Agent live here?
 
@@ -93,25 +95,55 @@ Each entry is `{ agentId, cwd, state?, terminalPids? }` (`LiveAgentEntry`): `sta
 (`idle` only at the agent's empty prompt; nothing before the first reading); `terminalPids` are the shells of the
 Pomade terminals the agent runs in. `joinLiveAgents` (`shared/git-branches.ts`) keeps one entry per agent and folder
 with the busiest state (working, not known, needs-you, idle), takes no `idle` from a run, and lets an app tab without
-a `state` take the terminal's reading. The pill and the blocks above count **every** entry, idle or not; only
-[`pomade-git`](./pomade-git.md) "Rails" tells them apart.
+a `state` take the terminal's reading. `isBusyAgent` (`shared/git-branches.ts`) is the reading that tells a busy
+agent from an idle one: `state` is not `idle` (an absent `state` is busy). Two places count differently:
 
-For the repository's own checkout, agents inside one of its worktrees (e.g. `.claude/worktrees/…`) do not count.
+- **A worktree** — its row's pill, the branch tab and the blocks of Merge, Rebase and Remove count **every** entry,
+  idle or not. An agent in a branch's own worktree holds it however still it stands.
+- **The repository's own checkout** (`agentsWorkingInCheckout(cwd)`, also `InProgress.checkout` and the pill of the
+  row whose branch is checked out) counts only **busy** entries, the reading [`pomade-git`](./pomade-git.md) "Rails"
+  uses too: an agent idle at its empty prompt does not hold the checkout. Agents inside one of the repository's
+  worktrees (e.g. `.claude/worktrees/…`) and inside a repository nested in it (the folder's `rev-parse
+  --show-toplevel` is another repository) do not count; an agent whose folder git cannot read does.
+
+While any busy agent is in the checkout, the operations that rewrite its files are **blocked** in their preview:
+*An agent is working here (claude in /path) — this waits until it ends, so nothing changes under its feet.* They
+are **Merge into main** (it lands in the checkout), **Pull**, **Get their changes, then push**, **Rebase onto main /
+onto origin/…** and **Switch branch**. The preview token includes the number of busy agents, so one that starts
+between preview and run turns the run down (*The repository changed since the preview*). Commit, push, publish,
+fetch, stage, New branch, undo, discard, Check out to a worktree, rebasing a branch in its own (or a temporary)
+worktree and the Continue / Abort of a stopped operation do not wait ([operator
+layer](./operator-layer.md), [operations and safety rails](./operations-and-safety-rails.md)).
 
 ## Check out to a worktree
 
 `git worktree add <folder> <branch>`; a remote-only branch gets a local branch following it (`worktree add --track
--b <name> <folder> <remote>/<name>`). The folder is **`<Pomade home>/worktrees/<repo>/<branch>`** —
-`~/.pomade/worktrees/…` (the dev build: `~/.pomade-dev/worktrees/…`), `-2`, `-3`… when taken;
-`POMADE_WORKTREES_DIR` replaces the root. Outside every repository and the workspace, so neither the repository's
-checkout nor the file tree changes. Refused when the branch is checked out already (it names where) or a local
-branch of that name exists.
+-b <name> <folder> <remote>/<name>`). The folder is **`<project>/.pomade/worktrees/<repo>/<branch>`**
+(`shared/worktree-folders.ts`; the branch as a folder-safe slug, `-2`, `-3`… when taken):
+
+- `<project>` is the innermost project whose folder holds the repository, else the workspace root (the Workspace
+  project).
+- `<repo>` is the repository's path inside the project (`Projects/x` holding `libs/core` gives `libs/core`), or the
+  repository's folder name when it is the project's folder — two repositories with one folder name never share a
+  folder.
+- The repository holding the project's folder (the repository itself, or an enclosing one such as the workspace's)
+  gets `/<the project's folder relative to it>/.pomade/worktrees/` as one line in its local `info/exclude`, added once before the first
+  checkout. Plain `git status` stays clean; nothing committed changes.
+- The folder is Pomade's own data (`isWorktreesPath`, part of `isPomadeDataPath` in `shared/skipped-paths.ts`): the
+  file tree shows it only with **Show ignored items**, dimmed, and the file watcher and the name index skip it. A
+  worktree folder is a dot-folder, so the Git panel does not list it as a repository
+  ([git in the tree](./git-in-the-tree.md)). **Open folder** takes it to Finder.
+
+The preview line says so: *…check it out in a new worktree folder, /path — Files shows it only with ignored items,
+and git status leaves it out. This checkout stays exactly as it is.* Refused when the branch is checked out already
+(it names where) or a local branch of that name exists. Worktrees made elsewhere (an agent's `.claude/worktrees/…`)
+are listed in In progress like any other.
 
 ## Merge into main
 
 From the repository's own checkout, which must be **on main with nothing uncommitted**. Refused also when the
-branch has nothing main lacks, its worktree has uncommitted changes (they would not land), an agent is live there,
-git has no identity, or the landing would overwrite an ignored file. The dialog: **Squash into one commit**
+branch has nothing main lacks, its worktree has uncommitted changes (they would not land), an agent is live there or
+busy in the checkout itself, git has no identity, or the landing would overwrite an ignored file. The dialog: **Squash into one commit**
 (default) or **Merge commit**, a message box prefilled with the branch name and its commit subjects, and the
 preview — *This lands 4 commits from “feature” as 1 commit on main (squash merge). If its changes conflict with
 main's, a conflict tab opens…*
@@ -160,4 +192,4 @@ GitHub `https://<host>/<owner>/<repo>/compare/<main>...<branch>?expand=1`, GitLa
 The remote is the branch's upstream's, else `origin`. Hidden for any other host or a local remote. No in-app
 review (P-034).
 
-Tickets: E-041, E-043, T-225.
+Tickets: E-041, E-043, T-225, T-339, T-340.

@@ -133,15 +133,32 @@ All from the repo view; each opens a dialog with its preview and a confirm butto
 
 Only one operation runs in a repo at a time; a second is refused, not queued.
 
+**While an agent is working in the repo's own folder** — one that is busy, not one idle at its prompt — **Pull…**,
+**Get their changes, then push…**, **Rebase…**, **Switch branch…** and **Merge into main…** wait: their dialog says *An
+agent is working here (claude in …) — this waits until it ends, so nothing changes under its feet.* Commit, push,
+fetch, publish and new branch are not held.
+
 ## Look at what happened
 
 **History** lists the branch's landed work, one row per piece: subject, how long ago, author. A merge row has a
-chevron (or press Right) that shows the commits it brought in. Tick **Every commit** (the small checkbox in the History heading) to see every commit. Commits made
+chevron (or press Right) that shows the commits it brought in. Tick **Every commit** (the small checkbox in the History heading) to see every commit.
+
+Rows also name branches and tags:
+
+- **Chips** at the end of the subject — other branches at that commit (outlined), remote branches such as `origin/feat`
+  (dashed) and tags (grey). The branch you are on has none: the repo head names it. Hover a chip for what it is.
+- A **Merge** tag before the subject of a merge.
+- **`feat → main`** at the start of a merge's second line: the branch it brought in and where it went.
+- **`on feat`** at the start of the second line of a commit that a merge brought in (in **Every commit** and in a
+  merge's expanded commits).
+
+Not pushed and **Document history** show the same chips. A branch or tag you make in a terminal appears at once. Commits made
 by a scheduled job read *Committed automatically · job "&lt;name&gt;" · 13:00*.
 
 **Not pushed** lists the commits the remote lacks, newest first; it appears only while there are any.
 
-**To open a commit:** click a row in History or Not pushed. The tab shows the subject, author, date, a short hash
+**To open a commit:** click a row in History or Not pushed. The tab shows the subject, author, date, the branch it is
+on (`main`, or `main · via feat` when a merge of `feat` brought it in), a short hash
 (click it to copy the full hash), the message rendered as markdown, and **Files changed** with `A` `M` `D` `R` and
 `+added −removed`. Click a file to compare its version before and after.
 
@@ -244,7 +261,8 @@ closes it. The *Recovered unsaved edits* banner's **Compare** opens it too.
 
 **In progress** lists work that has not landed on main: a row per **worktree** (a second folder an agent works in),
 per local branch main lacks, and under **Remote** per branch only on the remote. A row shows the name, an **agent**
-tag while an agent works there, and `2 ahead · 1 behind · 4 uncommitted · 5 min ago`. With the agents app installed,
+tag while an agent works there, and `2 ahead · 1 behind · 4 uncommitted · 5 min ago`. On the row of the branch your own folder is on, the tag shows only
+while the agent is busy. With the agents app installed,
 a row also names the agent session behind it; click it to go to that session or resume it.
 
 **To inspect a branch:** click its row. The branch tab lists **Commits main doesn't have** and **All its changes**
@@ -259,14 +277,17 @@ The actions in the branch tab, each with a preview:
   branch whose work is in main can be removed, never one with uncommitted changes in its worktree; a branch of the
   same name on the remote stays. Later: **Remove branch and worktree…** in the branch tab.
 - **To put a branch on top of main:** **Rebase onto main…** (off when it already is).
-- **To work on a branch without touching your checkout:** **Check out to a worktree…** — a new folder under
-  `~/.pomade/worktrees/<repo>/<branch>`. **Open folder** and **Open terminal there** then go to it. Start an agent in
-  that terminal.
+- **To work on a branch without touching your checkout:** **Check out to a worktree…** — a new folder in the project,
+  `<project>/.pomade/worktrees/<repo>/<branch>` (a repo outside every project: the Workspace's `.pomade/worktrees`).
+  git status leaves it out, and Files hides it (it shows, dimmed, under **Show ignored items**). **Open folder**
+  shows it in Finder; **Open terminal there** opens a terminal in it. Start an agent in that terminal.
 - **To open a pull request:** **Open on GitHub** / **Open on GitLab** opens the page in your browser (off until the
   branch is on the remote).
 
-While an agent is working in a checkout, **Merge**, **Rebase** and **Remove** wait: the note says
-*An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.*
+While an agent is working in a branch's worktree, **Merge**, **Rebase** and **Remove** wait: the note says
+*An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* **Merge into main…** also waits
+while an agent is busy in your repo's own folder, where it lands: *An agent is working in this repository's checkout
+(claude), where a merge lands — Merge waits until it ends.*
 
 ## Conflicts
 

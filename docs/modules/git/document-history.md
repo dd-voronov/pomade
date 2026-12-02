@@ -12,8 +12,8 @@ right-click menu, **Cmd+Shift+H** (Ctrl+Shift+H elsewhere) · **Code:**
 `src/renderer/modules/git/history/` (`DocHistoryPanel.tsx`, `use-doc-history.ts`, `history-actions.ts`,
 `doc-history-store.ts`, `HistoryShortcut.tsx`, `open-version.ts`, `version-text.ts`), `src/shared/doc-history.ts`,
 `src/shared/doc-version.ts`, `readFileLog` in
-`src/main/git-history.ts`, `restoreVersion` in `EditorPane.tsx` · **e2e:** `doc-history.spec.ts`, `doc-history-groups.spec.ts`, `doc-history-rename.spec.ts`,
-`doc-history-version-tab.spec.ts` ·
+`src/main/git-history.ts`, `RefChips.tsx` + `refs-store.ts` (chips and the `on` note), `restoreVersion` in `EditorPane.tsx` · **e2e:** `doc-history.spec.ts`, `doc-history-groups.spec.ts`, `doc-history-rename.spec.ts`,
+`doc-history-version-tab.spec.ts`, `git-history-refs.spec.ts` ·
 **Contract:** [contracts/documents](../../contracts/documents.md) "Document history model", "Version tabs", [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History"
 
 ## What it does
@@ -67,7 +67,9 @@ The **Discarded** and **Local versions** groups can be emptied early from Settin
 (by group and age, previewed; [local-history](./local-history.md#space-and-delete-versions-now)); the lists refresh when versions go. A lowered
 **Space for local versions** also removes the oldest local versions.
 
-A commit row reads `subject`, then `7-char hash · author · how long ago`. Commits are the branch's own
+A commit row reads `subject` with the Git panel's ref chips at its right end ([Git panel](./git-panel.md) "History"),
+then `7-char hash · author · how long ago`; a commit a merge brought onto the branch (in **Show all commits**) leads that
+line with `on feat`. Commits are the branch's own
 first-parent line, like the repo History, and **follow the file across renames** — each commit carries the
 path the file had then, so an old version compares and restores from its old name. **Show all commits**
 (header, repo files only) lists every commit that touched the file instead; **Show older** pages by 50.
@@ -214,4 +216,4 @@ accelerators and `POMADE_SHORTCUTS` (it joins the list, so apps cannot take it),
 fold, history and merge keymaps, Milkdown's commonmark / gfm / history keymaps (`Mod-Shift-b` is the only
 Shift chord there), and macOS system shortcuts (none on Cmd+Shift+H outside Finder).
 
-Tickets: E-038, T-219, T-223, T-226, T-228, T-230, T-266, T-272.
+Tickets: E-038, T-219, T-223, T-226, T-228, T-230, T-266, T-272, T-338.
