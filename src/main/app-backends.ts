@@ -25,6 +25,7 @@ import { appFolder, appManifest, appRevision, broadcastApps, knownAppIds, onApps
 import { configStore, onWorkspaceReady } from './config-store'
 import { hostSocketPath, socketSessionsOf } from './host-socket'
 import { alwaysOnStatus } from './app-launchd'
+import { pomadeHome } from './app-commands'
 import { ensureKeeperSocketDir, keeperSocketFor } from './attached-terminals'
 
 /** Crash back-off: 1 s, doubling, at most 30 s. */
@@ -62,7 +63,9 @@ function userData(): string {
 }
 
 /** The environment Pomade gives an app's backend or command: a few inherited basics plus its
- *  identity on the Host API socket, its state folder (created here) and the workspace root. */
+ *  identity on the Host API socket, its state folder (created here), this Pomade's home — always
+ *  named, so pomade-kit's default (the stable `~/.pomade`) is never taken from a dev Pomade — and
+ *  the workspace root. */
 export function clientEnv(appId: string, role: ClientRole): Record<string, string> {
   const env: Record<string, string> = {}
   for (const key of PASS_ENV) {
@@ -82,6 +85,8 @@ export function clientEnv(appId: string, role: ClientRole): Record<string, strin
     ensureKeeperSocketDir()
     env[POMADE_ENV.keeperSocket] = keeperSocketFor(appId)
   }
+  const home = pomadeHome()
+  if (home) env[POMADE_ENV.home] = home
   const root = configStore.getRoot()
   if (root) env[POMADE_ENV.workspace] = root
   return env

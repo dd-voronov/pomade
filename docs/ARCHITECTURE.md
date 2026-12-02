@@ -138,10 +138,12 @@ src/
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
 │   ├── app-commands.ts · app-commands-core.ts · shell-path-line.ts   # command folder, home, host record, PATH line
 │   ├── owner-paths.ts       # the Owner's real places outside the workspace; a test run refuses them
+│   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
 │   ├── event-bus.ts · notice-queue.ts · notice-queue-core.ts   # the bus; the closed-Pomade notice queue
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
-│                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry)
+│                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
+│                            #   pomade-homes (each Pomade's home and user data; what a command targets — also bin/pomade's)
 ├── cli/                     # run by bin/pomade under Node type stripping:
 │   ├── pomade.ts            #   `pomade apps … / path … / projects`
 │   ├── app-skills.ts        #   app-shipped skills: SKILL.md check, install summary lines

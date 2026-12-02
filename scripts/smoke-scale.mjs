@@ -203,11 +203,9 @@ async function main() {
   const app = await electron.launch({
     args: [MAIN],
     env: {
-      // The invoking shell's Pomade host vars (a run from a Pomade terminal carries
-      // POMADE_HOME=~/.pomade) would point this instance at the Owner's real home: dropped.
-      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('POMADE_'))),
-      POMADE_WORKSPACE: gen.root,
-      POMADE_USER_DATA: userDataDir,
+      ...process.env,
+      POMADE_MAIN_WORKSPACE: gen.root,
+      POMADE_MAIN_USER_DATA: userDataDir,
       NODE_ENV: 'test',
       TMPDIR: runRoot
     }

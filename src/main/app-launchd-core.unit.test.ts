@@ -10,13 +10,19 @@ describe('where login items go', () => {
     })
     expect(resolveLaunchd({}, 'dev', '/Users/u')?.labelPrefix).toBe('io.github.dd-voronov.pomade-dev.app.')
     expect(resolveLaunchd({ NODE_ENV: 'test' }, 'dev', '/u')).toBeNull()
-    expect(resolveLaunchd({ NODE_ENV: 'test', POMADE_LAUNCH_AGENTS: '/t' }, 'dev', '/u')).toBeNull()
-    expect(resolveLaunchd({ NODE_ENV: 'test', POMADE_LAUNCH_AGENTS: '/t', POMADE_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.app.' }, 'dev', '/u')).toBeNull()
+    // The client-side names are never main's: inherited from a Pomade terminal, they change nothing.
+    expect(resolveLaunchd({ POMADE_LAUNCH_AGENTS: '/t', POMADE_LAUNCHD_PREFIX: 'x.' }, 'dev', '/u')).toEqual({
+      agentsDir: '/u/Library/LaunchAgents',
+      labelPrefix: 'io.github.dd-voronov.pomade-dev.app.'
+    })
+    expect(resolveLaunchd({ POMADE_MAIN_LAUNCH_AGENTS: '/t', POMADE_MAIN_LAUNCHD_PREFIX: 'x.' }, 'dev', '/u')).toEqual({ agentsDir: '/t', labelPrefix: 'x.' })
+    expect(resolveLaunchd({ NODE_ENV: 'test', POMADE_MAIN_LAUNCH_AGENTS: '/t' }, 'dev', '/u')).toBeNull()
+    expect(resolveLaunchd({ NODE_ENV: 'test', POMADE_MAIN_LAUNCH_AGENTS: '/t', POMADE_MAIN_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.app.' }, 'dev', '/u')).toBeNull()
     expect(
-      resolveLaunchd({ NODE_ENV: 'test', POMADE_LAUNCH_AGENTS: '/t', POMADE_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x1.' }, 'dev', '/u')
+      resolveLaunchd({ NODE_ENV: 'test', POMADE_MAIN_LAUNCH_AGENTS: '/t', POMADE_MAIN_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x1.' }, 'dev', '/u')
     ).toEqual({ agentsDir: '/t', labelPrefix: 'io.github.dd-voronov.pomade.test.x1.' })
     expect(
-      resolveLaunchd({ NODE_ENV: 'test', POMADE_LAUNCH_AGENTS: '/u/Library/LaunchAgents', POMADE_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x1.' }, 'dev', '/u')
+      resolveLaunchd({ NODE_ENV: 'test', POMADE_MAIN_LAUNCH_AGENTS: '/u/Library/LaunchAgents', POMADE_MAIN_LAUNCHD_PREFIX: 'io.github.dd-voronov.pomade.test.x1.' }, 'dev', '/u')
     ).toBeNull()
   })
 })

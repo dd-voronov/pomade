@@ -24,7 +24,7 @@ test.afterAll(async () => {
   await fixture?.cleanup()
 })
 
-test('launches straight into the shell (picker skipped via POMADE_WORKSPACE)', async () => {
+test('launches straight into the shell (picker skipped via POMADE_MAIN_WORKSPACE)', async () => {
   await expect(page.getByTestId('app-shell')).toBeVisible()
   await expect(page.getByTestId('pick-workspace')).toHaveCount(0)
 })

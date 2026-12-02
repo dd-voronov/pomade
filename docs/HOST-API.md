@@ -227,7 +227,8 @@ checkout puts it in its command folder, "Commands" below, aimed at its own user 
 
 **Which Pomade.** The command targets the **dev** Pomade's user data (`pomade-dev`) by default.
 `--stable` targets the stable Pomade and is used only on the Owner's explicit word (the app release
-ritual, §8). `POMADE_USER_DATA` overrides both (tests).
+ritual, §8). `POMADE_USER_DATA` overrides both (tests, a Pomade's `pomade` shim) — unless it is the
+other Pomade's folder: without `--stable` an inherited stable folder is ignored, and with it a dev one.
 
 **Skills.** Pomade links an app's skills nowhere. Install (and `link` for a build folder) refuses
 a skill folder without `SKILL.md`, lists the skills in the summary (`Skills: <name> (<path>)`), and
@@ -245,7 +246,8 @@ in Node mode (`ELECTRON_RUN_AS_NODE=1` — no system Node needed), in the app's 
 (installed copy or folder dev link; a dev-server link has no backend), with this environment:
 `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=backend`, `POMADE_SOCKET`,
 `POMADE_KEEPER_SOCKET` (where the app's keeper binds, below), `POMADE_APP_STATE` (the app's state
-folder, below), `POMADE_WORKSPACE` (when a workspace is open), and the user's `HOME`, `USER`, `LOGNAME`, `SHELL`,
+folder, below), `POMADE_HOME` (this Pomade's home, "Commands" below), `POMADE_WORKSPACE` (when a
+workspace is open), and the user's `HOME`, `USER`, `LOGNAME`, `SHELL`,
 `PATH`, `LANG`, `LC_*`, `TMPDIR`, `TZ` — nothing else of Pomade's. Its stdout and stderr go to
 `<userData>/app-logs/<id>/backend.log` (rotated to `backend.log.1` past 2 MiB). It talks to Pomade
 over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
@@ -259,11 +261,12 @@ over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
   label `io.github.dd-voronov.pomade.app.<id>` (a dev Pomade: `…pomade-dev.app.<id>`). It runs the
   entry from the app's build folder with Pomade's runtime and the environment above — without
   `POMADE_WORKSPACE` (the backend reads the workspace pointer, §2 "Commands", which follows switches)
-  and with `POMADE_HOME` — starts at login (`RunAtLoad`), is restarted by launchd when it exits with
+  — starts at login (`RunAtLoad`), is restarted by launchd when it exits with
   an error (`KeepAlive` `SuccessfulExit: false`, at most every 10 s), and keeps running when Pomade
   quits. Pomade writes and loads it when the app appears. An app update rewrites the plist but
   leaves the running backend alone — unless the manifest says `restartOnUpdate`, then the job is
-  reloaded. When the app is removed (while Pomade runs, or at its next start), the job is booted out
+  reloaded. A plist Pomade rewrites with a different text (another environment or program) reloads
+  the job, so a job never keeps an environment Pomade no longer gives it. When the app is removed (while Pomade runs, or at its next start), the job is booted out
   and its plist removed. The backend reaches Pomade over the socket when it runs, and can start it:
   `pomade-kit/node`'s `launchPomade()` runs the launch Pomade records in `host.json` and waits for
   the handshake.
@@ -285,7 +288,12 @@ over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
   dot marks a backend that is down.
 
 **Commands.** Each Pomade has a home folder: `~/.pomade` for the stable Pomade, `~/.pomade-dev` for a
-dev one (so a dev Pomade never shadows the stable one's commands), `POMADE_HOME` for tests. In it:
+dev one (so a dev Pomade never shadows the stable one's commands), `POMADE_MAIN_HOME` for tests. A
+dev Pomade never takes the stable one's home, workspace or commands, whatever environment it starts
+in — a terminal of the installed Pomade included: Pomade reads its own configuration only from
+`POMADE_MAIN_*` variables, never from the `POMADE_*` it exports to terminals and clients, and drops
+the other Pomade's command folder from `PATH` ([test-hooks](contracts/test-hooks.md) "Main inputs").
+In it:
 
 | Path | What |
 |---|---|
@@ -313,7 +321,8 @@ dev one (so a dev Pomade never shadows the stable one's commands), `POMADE_HOME`
   aside where `POMADE_HOME` is already set (Pomade's terminals). **Pomade never writes the file on
   its own:** the line is added or removed only by an explicit action — Settings ▸ General ▸ Commands
   (Add line / Remove line), or `pomade path install` / `remove` / `status` (`--stable` for
-  `~/.pomade`; the default is the dev home, and `POMADE_HOME` — set in Pomade's terminals — wins).
+  `~/.pomade`; the default is the dev home, and `POMADE_HOME` — set in Pomade's terminals — wins
+  unless it is the other Pomade's home).
   There is at most one Pomade line: adding from another Pomade repoints it.
 - **With Pomade closed** a command still runs. `pomade-kit/node`'s `connectSocket()` then answers
   `not-running`, and `resolveWorkspace()` finds the workspace from `POMADE_WORKSPACE`, else the
@@ -325,7 +334,11 @@ URL. A dev link wins over an installed copy with the same id.
 
 **Testing hooks.** `POMADE_DEV_APPS=<path-or-url>[;<path-or-url>…]` adds dev links for one run
 without touching `app-links.json` — an app's e2e launches Pomade against a fixture workspace
-(`POMADE_WORKSPACE`, `POMADE_USER_DATA`) with the app dev-linked. `POMADE_BUNDLED_APPS=<folder>`
+(`POMADE_MAIN_WORKSPACE`, `POMADE_MAIN_USER_DATA`, and `POMADE_MAIN_HOME` for commands) with the app
+dev-linked. Under `NODE_ENV=test` an app's e2e may pass `POMADE_WORKSPACE`, `POMADE_USER_DATA` and
+`POMADE_HOME` instead; the `POMADE_MAIN_*` names are the preferred ones and win. Outside a test run
+Pomade ignores those three in its own environment ([test-hooks](contracts/test-hooks.md) "Main
+inputs"). `POMADE_BUNDLED_APPS=<folder>`
 names a folder of bundled builds (§8) for a Pomade that is not packaged.
 
 `globalThis.__pomadePick` answers the folder and file pickers (`files.pickFolder`, `files.pickFile`)

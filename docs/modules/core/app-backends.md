@@ -76,7 +76,7 @@ that crashed is stopped the next time Pomade starts.
 Pomade runs the backend with its own runtime — its Electron binary in Node mode — so the Mac needs
 no Node installation. The backend runs in the app's build folder and gets a clean environment: who it is on the socket
 (`POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT`), where the socket is (`POMADE_SOCKET`),
-the workspace root (`POMADE_WORKSPACE`), the socket where its keeper binds
+this Pomade's home (`POMADE_HOME`), the workspace root (`POMADE_WORKSPACE`), the socket where its keeper binds
 (`POMADE_KEEPER_SOCKET`, [attached terminals](../terminal/attached-terminals.md)), its own state
 folder (`POMADE_APP_STATE`, `<userData>/app-state/<id>/`, which Pomade creates — where it keeps run
 history, captured output and caches), and the user's basics (`HOME`, `USER`, `LOGNAME`, `SHELL`,
@@ -158,10 +158,11 @@ running when Pomade quits. The plist is
 `~/Library/LaunchAgents/io.github.dd-voronov.pomade.app.<id>.plist` (a dev Pomade:
 `io.github.dd-voronov.pomade-dev.app.<id>`; Pomade manages only plists with its own prefix). It runs
 from the app's build folder, a stable path, with the backend's environment minus `POMADE_WORKSPACE`
-— the workspace changes while it runs, so it reads the home's `workspace` pointer — plus `POMADE_HOME`;
+— the workspace changes while it runs, so it reads the home's `workspace` pointer;
 its output goes to the same `backend.log`. When the app is updated, the plist is rewritten and the running backend is not
 interrupted (a scheduled job may be halfway through) — unless the manifest says `restartOnUpdate`,
-then the job is reloaded. Removing the app removes the login item, also when it was removed while
+then the job is reloaded. A plist rewritten with a different text (another environment, another
+program) reloads the job too. Removing the app removes the login item, also when it was removed while
 Pomade was closed (at the next start); an app that is known but briefly unavailable keeps its item.
 Always-on backends are off in a Pomade without a resolved launch-agents folder (a test run without
 the hooks); the icon then reads "always-on backends are off in this Pomade".

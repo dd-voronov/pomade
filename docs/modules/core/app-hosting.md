@@ -128,7 +128,8 @@ paths outside the workspace, and top-level keys this Pomade does not support yet
 The command targets the dev Pomade (user data `pomade-dev`, home `~/.pomade-dev`); `--stable`
 targets the stable one and is used only on the owner's explicit word. `POMADE_USER_DATA` and
 `POMADE_HOME` override both; a Pomade's terminals and its `pomade` launcher set them to that
-Pomade's. A Pomade run from a source checkout puts the launcher in its command folder; a packaged
+Pomade's. A value that is the other Pomade's is ignored: run without `--stable` in a terminal of the
+installed Pomade, the command still targets the dev one. A Pomade run from a source checkout puts the launcher in its command folder; a packaged
 Pomade ships `pomade-git` there and no `pomade`.
 
 ## Theme and design tokens

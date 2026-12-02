@@ -126,8 +126,12 @@ host socket, and drains the config write queue while killing PTYs and stopping a
 
 ## Boot order
 
-`registerAppScheme` (before `ready`) → user-data path (`POMADE_USER_DATA`, else `pomade-dev` when
-unpackaged; in a test run a value naming the Owner's real folders is refused, `owner-paths.ts`) → `resolveRoot` → application menu → service registration → host socket →
+Main's own inputs (`main-inputs.ts#takeInputs`: `POMADE_MAIN_*` taken out of the environment, every
+other inherited `POMADE_*` but the test hooks dropped, the other flavor's command folder off `PATH`;
+an input that is the other flavor's home or user data → exit 1) → `registerAppScheme` (before
+`ready`) → user-data path (`POMADE_MAIN_USER_DATA`, else `pomade-dev` when unpackaged; in a test run a
+value naming the Owner's real folders is refused, `owner-paths.ts`) → `resolveRoot` (a dev Pomade
+handed the installed Pomade's workspace → exit 1) → application menu → service registration → host socket →
 `reapLeftoverBackends` → `installBundledApps` → `startAppRegistry` → `refreshCommands` → `createWindow`
 → name-index warm-up, scrollback-snapshot GC, discarded-draft prune, local-history start. The window's
 first Host-API `apps.list` therefore already sees every app. The window's `context-menu` event ships
@@ -190,7 +194,7 @@ rail stays gear-only. The version is `pomadeVersion()` in `config-store.ts`: it 
   Cocoa re-constrains a frame at show time), the dock icon and taskbar entry are suppressed, and
   Chromium's background throttling switches are disabled. The window is still genuinely shown, because
   a never-shown window reports `visibilityState: hidden` and pauses rAF, which breaks xterm and
-  CodeMirror measurement. Test-only env hooks (`POMADE_WORKSPACE`, `POMADE_USER_DATA`,
+  CodeMirror measurement. Test-only env hooks (`POMADE_MAIN_WORKSPACE`, `POMADE_MAIN_USER_DATA`,
   `POMADE_PICK_ROOT`, `POMADE_TEST_*`; intervals resolve through `tunedMs` in `test-tuning.ts`) are
   listed in [contracts/test-hooks](../../contracts/test-hooks.md).
 

@@ -131,8 +131,11 @@ Tickets: T-134.
 
 ## Startup
 
-1. **Root resolution:** the `POMADE_WORKSPACE` env var wins (testing hook); otherwise the
-   persisted `app.json` root (`workspaceRoot`).
+1. **Root resolution:** the `POMADE_MAIN_WORKSPACE` env var wins (`npm run test-build`, tests);
+   otherwise the persisted `app.json` root (`workspaceRoot`). The `POMADE_WORKSPACE` a Pomade
+   terminal carries is never read. A dev Pomade refuses the installed Pomade's workspace (what
+   `~/.pomade/workspace` names): it quits with a message (exit 1) unless
+   `POMADE_ALLOW_STABLE_WORKSPACE=1`.
 2. **Root held by another Pomade** → the lock alert above, before the steps below; a chosen
    alternative root continues as if it had been the remembered one, a cancelled choice falls to the picker.
 3. **No root known** → the full-screen picker ("Welcome to Pomade", button `Choose workspace folder`,

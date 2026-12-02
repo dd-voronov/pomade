@@ -39,12 +39,15 @@ export function refusedUnderTest(env: Env, what: string, path: string, home: str
 }
 
 /** The rc file that holds the PATH line (`shell-path-line.ts`): `${ZDOTDIR:-$HOME}/.zprofile`
- *  (login shells); in a test run only `POMADE_SHELL_RC`, and never a real rc file — null otherwise. */
-export function resolveShellRc(env: Env, home: string): string | null {
-  const override = env.POMADE_SHELL_RC
+ *  (login shells), or the one `variable` names (`POMADE_SHELL_RC` for `bin/pomade`,
+ *  `POMADE_MAIN_SHELL_RC` for the main process); in a test run only that variable, and never a
+ *  real rc file — null otherwise. */
+export function resolveShellRc(env: Env, home: string, variable = 'POMADE_SHELL_RC'): string | null {
+  const override = env[variable]
   if (env.NODE_ENV === 'test') {
-    return override && override.trim() && !refusedUnderTest(env, 'POMADE_SHELL_RC', override, home) ? override : null
+    return override && override.trim() && !refusedUnderTest(env, variable, override, home) ? override : null
   }
   if (override && override.trim()) return override
   return join(env.ZDOTDIR || home, '.zprofile')
 }
+

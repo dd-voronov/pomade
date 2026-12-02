@@ -1,7 +1,7 @@
 // modules: core
 // E-028 e2e — app commands on PATH (docs/HOST-API.md §2 "Commands"). Everything lands in temp
-// folders: this Pomade's home (`POMADE_HOME`: bin/, workspace, host.json) and a fake user HOME whose
-// `.zprofile` (`POMADE_SHELL_RC`) Pomade never writes on its own — the PATH line goes in and out only
+// folders: this Pomade's home (`POMADE_MAIN_HOME`: bin/, workspace, host.json) and a fake user HOME whose
+// `.zprofile` (`POMADE_MAIN_SHELL_RC`) Pomade never writes on its own — the PATH line goes in and out only
 // through Settings ▸ General. A fresh login zsh with that HOME runs the test app's command, which asks
 // the app's API — its backend — through Pomade's socket and the broker. With Pomade closed the command
 // says so and still finds the workspace from the pointer, its state folder, and `pomade projects` lists
@@ -53,7 +53,7 @@ test.describe('E-028 commands on PATH', () => {
   }
 
   async function launch(): Promise<void> {
-    app = await launchApp(fixture, { POMADE_HOME: pomadeHome, POMADE_SHELL_RC: rc })
+    app = await launchApp(fixture, { POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_SHELL_RC: rc })
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
   }
@@ -120,7 +120,7 @@ test.describe('E-028 commands on PATH', () => {
     expect(await fs.readFile(join(pomadeHome, 'workspace'), 'utf8')).toBe(`${fixture.workspaceRoot}\n`)
     const record = JSON.parse(await fs.readFile(join(pomadeHome, 'host.json'), 'utf8')) as { socket: string; launch: { argv: string[]; env: Record<string, string> } }
     expect(record.socket).toBe(join(fixture.userDataDir, 'run', 'pomade.sock'))
-    expect(record.launch.env).toMatchObject({ POMADE_HOME: pomadeHome, POMADE_USER_DATA: fixture.userDataDir, NODE_ENV: 'test' })
+    expect(record.launch.env).toMatchObject({ POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_USER_DATA: fixture.userDataDir, NODE_ENV: 'test' })
     expect(await fs.readFile(rc, 'utf8')).toBe('export MINE=1\n')
     expect((await shell('e028-test echo x')).code).not.toBe(0)
   })

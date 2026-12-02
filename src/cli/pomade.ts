@@ -32,6 +32,7 @@ import { projectLines, projectsWorkspace, readProjects } from './projects.ts'
 import { ensureAppKey, removeAppKey } from '../main/app-keys.ts'
 import { clearRemoval, collectRetiredBuilds, installBuild, installedIds, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
 import { refusedUnderTest, resolveShellRc } from '../main/owner-paths.ts'
+import { commandHome, commandUserData } from '../git-core/pomade-homes.ts'
 import { installPathLine, readPathLine, removePathLine, type PathLineState } from '../main/shell-path-line.ts'
 
 const USAGE = `Usage: pomade apps <command> [--stable]
@@ -60,7 +61,8 @@ Projects (works with Pomade closed):
 Targets the dev Pomade (user data pomade-dev, home ~/.pomade-dev) by default. --stable targets the
 stable Pomade (~/.pomade) — apps only on the Owner's explicit word (HOST-API.md §8). POMADE_USER_DATA and
 POMADE_HOME override them (a Pomade terminal, and the pomade shim in a Pomade's command folder, set
-them to that Pomade's). The workspace is POMADE_WORKSPACE (a Pomade terminal sets it), else the one
+them to that Pomade's) — except the other Pomade's: without --stable an inherited ~/.pomade is
+ignored, and with it ~/.pomade-dev. The workspace is POMADE_WORKSPACE (a Pomade terminal sets it), else the one
 the target Pomade has open.`
 
 class CliError extends Error {}
@@ -72,14 +74,13 @@ function appDataDir(): string {
   return process.env['XDG_CONFIG_HOME'] ?? join(homedir(), '.config')
 }
 
-/** The target Pomade's user-data folder. Mirrors main/index.ts: dev = `pomade-dev`; stable =
- *  the packaged productName `Pomade`. A test run (`NODE_ENV=test`) has only `POMADE_USER_DATA`,
- *  never the Owner's real folder (`owner-paths.ts`). */
+/** The target Pomade's user-data folder (`pomade-homes.ts#commandUserData`): dev = `pomade-dev`;
+ *  stable = the packaged productName `Pomade`; `POMADE_USER_DATA` unless it is the other one's. A
+ *  test run (`NODE_ENV=test`) has only `POMADE_USER_DATA`, never the Owner's real folder
+ *  (`owner-paths.ts`). */
 export function userDataDir(stable: boolean): string {
-  const override = process.env['POMADE_USER_DATA']
-  if (process.env['NODE_ENV'] === 'test') return testHook('POMADE_USER_DATA', override)
-  if (override && override.trim()) return override
-  return join(appDataDir(), stable ? 'Pomade' : 'pomade-dev')
+  if (process.env['NODE_ENV'] === 'test') return testHook('POMADE_USER_DATA', process.env['POMADE_USER_DATA'])
+  return commandUserData(process.env, stable ? 'stable' : 'dev', homedir(), appDataDir())
 }
 
 /** A test run's folder from its test hook; refused when unset or the Owner's real one. */
@@ -270,13 +271,12 @@ async function list(ud: string, print: Print): Promise<void> {
   for (const l of links) print(`  ${l.id}  → ${l.target}`)
 }
 
-/** The target Pomade's home: `POMADE_HOME`, else `~/.pomade` (stable) / `~/.pomade-dev` (dev); a
- *  test run has only `POMADE_HOME`. Mirrors main/app-commands-core.ts#resolvePomadeHome. */
+/** The target Pomade's home (`pomade-homes.ts#commandHome`): `~/.pomade` (stable) /
+ *  `~/.pomade-dev` (dev); `POMADE_HOME` unless it is the other one's. A test run has only
+ *  `POMADE_HOME`. */
 export function pomadeHomeDir(stable: boolean): string {
-  const override = process.env['POMADE_HOME']
-  if (process.env['NODE_ENV'] === 'test') return testHook('POMADE_HOME', override)
-  if (override && override.trim()) return override
-  return join(homedir(), stable ? '.pomade' : '.pomade-dev')
+  if (process.env['NODE_ENV'] === 'test') return testHook('POMADE_HOME', process.env['POMADE_HOME'])
+  return commandHome(process.env, stable ? 'stable' : 'dev', homedir(), appDataDir())
 }
 
 function tilde(path: string): string {

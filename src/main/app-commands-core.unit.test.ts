@@ -3,15 +3,25 @@ import { describe, expect, it } from 'vitest'
 import { SHIM_MARKER, launchSpec, resolvePomadeHome, shimText, terminalEnv } from './app-commands-core'
 
 describe('Pomade home', () => {
-  it('stable ~/.pomade, dev ~/.pomade-dev; POMADE_HOME wins; off under test without it', () => {
+  it('stable ~/.pomade, dev ~/.pomade-dev; POMADE_MAIN_HOME wins; off under test without it', () => {
     expect(resolvePomadeHome({}, 'stable', '/Users/u')).toBe('/Users/u/.pomade')
     expect(resolvePomadeHome({}, 'dev', '/Users/u')).toBe('/Users/u/.pomade-dev')
-    expect(resolvePomadeHome({ POMADE_HOME: '/t/h' }, 'stable', '/Users/u')).toBe('/t/h')
+    expect(resolvePomadeHome({ POMADE_MAIN_HOME: '/t/h' }, 'stable', '/Users/u')).toBe('/t/h')
     expect(resolvePomadeHome({ NODE_ENV: 'test' }, 'dev', '/Users/u')).toBeNull()
-    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_HOME: '/t/h' }, 'dev', '/Users/u')).toBe('/t/h')
-    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_HOME: '/Users/u/.pomade' }, 'dev', '/Users/u')).toBeNull()
-    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_HOME: '/Users/u/.pomade-dev' }, 'dev', '/Users/u')).toBeNull()
-    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_HOME: '/Users/u/.pomade-e2e-x' }, 'dev', '/Users/u')).toBe('/Users/u/.pomade-e2e-x')
+    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_MAIN_HOME: '/t/h' }, 'dev', '/Users/u')).toBe('/t/h')
+    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_MAIN_HOME: '/Users/u/.pomade' }, 'dev', '/Users/u')).toBeNull()
+    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_MAIN_HOME: '/Users/u/.pomade-dev' }, 'dev', '/Users/u')).toBeNull()
+    expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_MAIN_HOME: '/Users/u/.pomade-e2e-x' }, 'dev', '/Users/u')).toBe('/Users/u/.pomade-e2e-x')
+  })
+
+  it.each([
+    ['stable', '/Users/u/.pomade'],
+    ['dev', '/Users/u/.pomade-dev']
+  ] as const)("a %s Pomade never takes a terminal's POMADE_HOME", (flavor, own) => {
+    for (const inherited of ['/Users/u/.pomade', '/Users/u/.pomade-dev', '/t/h']) {
+      expect(resolvePomadeHome({ POMADE_HOME: inherited }, flavor, '/Users/u')).toBe(own)
+      expect(resolvePomadeHome({ NODE_ENV: 'test', POMADE_HOME: inherited }, flavor, '/Users/u')).toBeNull()
+    }
   })
 })
 
@@ -37,10 +47,10 @@ describe('launch record and terminal env', () => {
       launchSpec(
         '/e/Electron',
         ['/e/Electron', '-r', '/pw/loader.js', '--inspect=0', '--remote-debugging-port=0', '/out/main/index.js'],
-        { POMADE_HOME: '/h', NODE_ENV: 'test', HOME: '/u' },
+        { POMADE_MAIN_HOME: '/h', NODE_ENV: 'test', HOME: '/u' },
         false
       )
-    ).toEqual({ argv: ['/e/Electron', '/out/main/index.js'], env: { POMADE_HOME: '/h', NODE_ENV: 'test' } })
+    ).toEqual({ argv: ['/e/Electron', '/out/main/index.js'], env: { POMADE_MAIN_HOME: '/h', NODE_ENV: 'test' } })
     expect(launchSpec('/e/Electron', ['/e/Electron', '.'], {}, false).argv).toEqual(['/e/Electron', '.'])
   })
 

@@ -1,7 +1,9 @@
 // Pomade — E-028 always-on backends, the pure part: where login items go, their labels, and the
 // launchd plist (docs/HOST-API.md §2 "Backends").
 
-import { TEST_LABEL_PREFIX, type Flavor } from './app-commands-core'
+import type { Flavor } from '../git-core/pomade-homes'
+import { TEST_LABEL_PREFIX } from './app-commands-core'
+import { MAIN_ENV } from './main-inputs-core'
 import { refusedUnderTest } from './owner-paths'
 
 export interface LaunchdConfig {
@@ -13,14 +15,15 @@ export interface LaunchdConfig {
 
 /**
  * Where always-on backends go: `~/Library/LaunchAgents` with Pomade's own label prefix (stable and
- * dev differ). Under test only with both hooks set, a prefix starting with `TEST_LABEL_PREFIX` and
+ * dev differ), or `POMADE_MAIN_LAUNCH_AGENTS` / `POMADE_MAIN_LAUNCHD_PREFIX` (`env` is main's,
+ * `main-inputs.ts#mainEnv`). Under test only with both set, a prefix starting with `TEST_LABEL_PREFIX` and
  * a folder that is not the Owner's real one (`owner-paths.ts`); otherwise null — always-on backends are off.
  */
 export function resolveLaunchd(env: Readonly<Record<string, string | undefined>>, flavor: Flavor, home: string): LaunchdConfig | null {
-  const dir = env.POMADE_LAUNCH_AGENTS?.trim()
-  const prefix = env.POMADE_LAUNCHD_PREFIX?.trim()
+  const dir = env[MAIN_ENV.launchAgents]?.trim()
+  const prefix = env[MAIN_ENV.launchdPrefix]?.trim()
   if (env.NODE_ENV === 'test') {
-    return dir && prefix && prefix.startsWith(TEST_LABEL_PREFIX) && !refusedUnderTest(env, 'POMADE_LAUNCH_AGENTS', dir, home)
+    return dir && prefix && prefix.startsWith(TEST_LABEL_PREFIX) && !refusedUnderTest(env, MAIN_ENV.launchAgents, dir, home)
       ? { agentsDir: dir, labelPrefix: prefix }
       : null
   }

@@ -11,7 +11,7 @@
 //     change between the kill and the relaunch shows the amber variant.
 //   - Discarded drafts older than 7 days are pruned at launch.
 //   - Cmd+Shift+G peeks Saved ↔ Unsaved on any doc, git or not.
-// LIGHT partition: no terminal/agent panes. Recovery data lives in the fixture's POMADE_USER_DATA.
+// LIGHT partition: no terminal/agent panes. Recovery data lives in the fixture's POMADE_MAIN_USER_DATA.
 
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { promises as fs } from 'node:fs'

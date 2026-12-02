@@ -88,7 +88,10 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   `clientEnv(appId, role)` = `HOME USER LOGNAME SHELL PATH LANG TMPDIR TZ LC_*` from Pomade's env +
   `ELECTRON_RUN_AS_NODE=1`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT`,
   `POMADE_APP_STATE` (`<userData>/app-state/<id>`, created), `POMADE_SOCKET` (while listening),
-  `POMADE_KEEPER_SOCKET` (backends), `POMADE_WORKSPACE` (when a root is set).
+  `POMADE_KEEPER_SOCKET` (backends), `POMADE_HOME` (this Pomade's home, whenever it has one — so
+  pomade-kit's `pomadeHome()` default, the stable `~/.pomade`, is never reached from a dev Pomade),
+  `POMADE_WORKSPACE` (when a root is set). Pomade's own env holds no inherited `POMADE_*` and no other
+  flavor's command folder on `PATH` ([test-hooks](./test-hooks.md) "Main inputs").
 - An exit not asked for → restart after `min(1 s × 2^(crashes−1), 30 s)`; `crashes` resets when a run
   lasted ≥ 30 s. Stop = SIGTERM, SIGKILL after 3 s. `stopAllBackends()` joins the quit drain.
 - **Status** → `HostedApp.backend` (`AppBackendStatus`, [types](./types.md)); every status change
@@ -97,14 +100,14 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
 ## Always-on backends (`main/app-launchd.ts`)
 
 - launchd agents in `~/Library/LaunchAgents`, label prefix `io.github.dd-voronov.pomade.app.`
-  (packaged) / `io.github.dd-voronov.pomade-dev.app.` (dev); overridable by `POMADE_LAUNCH_AGENTS`
-  and `POMADE_LAUNCHD_PREFIX`, which are required under test ([test-hooks](./test-hooks.md)).
+  (packaged) / `io.github.dd-voronov.pomade-dev.app.` (dev); overridable by `POMADE_MAIN_LAUNCH_AGENTS`
+  and `POMADE_MAIN_LAUNCHD_PREFIX`, which are required under test ([test-hooks](./test-hooks.md)).
 - Reconcile on every registry change: for each available app with `mode === 'always-on'` and a
   local folder, write the plist when changed (`RunAtLoad`, `KeepAlive { SuccessfulExit: false }`,
-  `ThrottleInterval 10`, `LimitLoadToSessionType Aqua`; env = `clientEnv` minus `POMADE_WORKSPACE`
-  plus `POMADE_HOME`; log as above). Not loaded → `launchctl bootstrap`; loaded with a changed build
-  stamp (`<userData>/run/always-on-<id>.stamp`) and `restartOnUpdate` → `bootout` + `bootstrap`;
-  else left running. A plist whose app id the registry does not know at all is booted out and
+  `ThrottleInterval 10`, `LimitLoadToSessionType Aqua`; env = `clientEnv` minus `POMADE_WORKSPACE`;
+  log as above). Not loaded → `launchctl bootstrap`; loaded, and its plist text changed (environment,
+  program) or its build stamp (`<userData>/run/always-on-<id>.stamp`) changed with `restartOnUpdate` →
+  `bootout` + `bootstrap`; else left running. A plist whose app id the registry does not know at all is booted out and
   deleted. Quitting Pomade touches nothing.
 
 ## Broker (`main/app-broker.ts`)
@@ -124,12 +127,13 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
 
 ## Commands and the Pomade home (`main/app-commands*.ts`, `shell-path-line.ts`, `owner-paths.ts`)
 
-- **Home**: `POMADE_HOME`, else off under `NODE_ENV=test` (where the Owner's real home is refused —
-  `owner-paths.ts`), else `~/.pomade` (packaged) /
-  `~/.pomade-dev`. Refreshed (serialized) on every registry change, on workspace ready, and once at
+- **Home**: `POMADE_MAIN_HOME`, else off under `NODE_ENV=test` (where the Owner's real home is refused —
+  `owner-paths.ts`), else `~/.pomade` (packaged) / `~/.pomade-dev`; never the `POMADE_HOME` a
+  Pomade terminal carries, and never the other flavor's home ([test-hooks](./test-hooks.md) "Main
+  inputs"). Refreshed (serialized) on every registry change, on workspace ready, and once at
   start: `<home>/workspace` (`<root>\n`), `<home>/host.json` (`HostRecord`, 0600: how to launch this
-  Pomade — packaged `/usr/bin/open -a <bundle>`, else this process's argv and `POMADE_*` /
-  `NODE_ENV` env, without `-r` / `--inspect` / `--remote-debugging-port`), and `<home>/bin/<name>`
+  Pomade — packaged `/usr/bin/open -a <bundle>`, else this process's argv and its `POMADE_MAIN_*`
+  inputs, test hooks and `NODE_ENV`, without `-r` / `--inspect` / `--remote-debugging-port`), and `<home>/bin/<name>`
   shims (0755, atomic, only when changed): every available app's commands by id order (first name
   wins; env `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
   `POMADE_APP_STATE`), `pomade` → `<repo>/bin/pomade` (source checkout), `pomade-git` → the built
@@ -146,10 +150,15 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   commands.setPathLine(on: boolean): Promise<PathLineStatus | null>   // add (repointing another Pomade's line) / remove
   ```
 
-  rc file = `POMADE_SHELL_RC` (`owner-paths.ts#resolveShellRc`; under test never a real rc file), else off
+  rc file = `POMADE_MAIN_SHELL_RC` (`bin/pomade`: `POMADE_SHELL_RC`; `owner-paths.ts#resolveShellRc`;
+  under test never a real rc file), else off
   under test, else `${ZDOTDIR:-~}/.zprofile`. One marked line
   `[ -n "$POMADE_HOME" ] || export PATH='<bin>'":$PATH" # Pomade: …`; written only when changed.
   `pomade path install | remove | status [--stable]` uses the same functions.
+- **Commands' target** (`src/git-core/pomade-homes.ts`, shared by `bin/pomade` and `pomade-git`):
+  home = `POMADE_HOME`, user data = `POMADE_USER_DATA`, unless the value is the other flavor's home
+  or user data — then, like when unset, the flavor's own (`~/.pomade-dev` / `pomade-dev`, `--stable`:
+  `~/.pomade` / `Pomade`).
 - **`pomade projects [--json]`** (`src/cli/projects.ts`): workspace = `POMADE_WORKSPACE`, else
   `<home>/workspace`, else `app.json`'s `workspaceRoot`; lists `.pomade/workspace.json` projects
   (`{ id, name, root, path }`, by name then id). Works with Pomade closed.

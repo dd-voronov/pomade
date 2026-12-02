@@ -7,6 +7,8 @@ import { join } from 'node:path'
 
 import { HOME_FILES, POMADE_ENV, type LaunchSpec } from 'pomade-kit/protocol'
 
+import { flavorHome, type Flavor } from '../git-core/pomade-homes'
+import { MAIN_ENV } from './main-inputs-core'
 import { refusedUnderTest } from './owner-paths'
 import { shQuote } from './shell-path-line'
 
@@ -17,20 +19,18 @@ export const SHIM_MARKER = '# Pomade command shim'
 /** The prefix a test run's launchd labels must use (docs/contracts/test-hooks.md). */
 export const TEST_LABEL_PREFIX = 'io.github.dd-voronov.pomade.test.'
 
-/** Which Pomade this is, for its home and labels. */
-export type Flavor = 'stable' | 'dev'
-
 /**
- * This Pomade's home (command folder, workspace pointer, host record): `POMADE_HOME`, else
+ * This Pomade's home (command folder, workspace pointer, host record): `POMADE_MAIN_HOME`, else
  * `~/.pomade` for the stable (packaged) Pomade and `~/.pomade-dev` for a dev one — so a dev Pomade
- * never shadows the stable one's commands. Under test only `POMADE_HOME`, and never the Owner's
- * real home (`owner-paths.ts`); otherwise null (off).
+ * never shadows the stable one's commands. `env` is main's (`main-inputs.ts#mainEnv`): the
+ * `POMADE_HOME` a Pomade's terminal carries is never read. Under test only `POMADE_MAIN_HOME`, and
+ * never the Owner's real home (`owner-paths.ts`); otherwise null (off).
  */
 export function resolvePomadeHome(env: Readonly<Record<string, string | undefined>>, flavor: Flavor, home: string): string | null {
-  const override = env[POMADE_ENV.home]?.trim() ? env[POMADE_ENV.home] : undefined
-  if (env.NODE_ENV === 'test') return override && !refusedUnderTest(env, POMADE_ENV.home, override, home) ? override : null
+  const override = env[MAIN_ENV.home]?.trim() ? env[MAIN_ENV.home] : undefined
+  if (env.NODE_ENV === 'test') return override && !refusedUnderTest(env, MAIN_ENV.home, override, home) ? override : null
   if (override) return override
-  return join(home, flavor === 'stable' ? '.pomade' : '.pomade-dev')
+  return flavorHome(flavor, home)
 }
 
 export interface ShimSpec {
@@ -68,7 +68,8 @@ export function appArgs(args: readonly string[]): string[] {
 }
 
 /** How to start this Pomade again: a packaged one through LaunchServices (`open -a` its bundle); a
- *  dev or test one as this very process was started, with its POMADE_* / NODE_ENV environment. */
+ *  dev or test one as this very process was started, with its POMADE_* / NODE_ENV environment —
+ *  `env` is main's (`main-inputs.ts#mainEnv`): its `POMADE_MAIN_*` inputs and test hooks. */
 export function launchSpec(
   execPath: string,
   argv: readonly string[],

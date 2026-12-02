@@ -1,7 +1,7 @@
 // Pomade — E-028 commands on PATH (docs/HOST-API.md §2 "Commands").
 //
 // This Pomade's home (`app-commands-core.ts#resolvePomadeHome`: `~/.pomade`, a dev Pomade's
-// `~/.pomade-dev`, or `POMADE_HOME`) holds:
+// `~/.pomade-dev`, or `POMADE_MAIN_HOME`) holds:
 //   bin/        — one shim per command: every hosted app's manifest `commands` and the platform's
 //                 own — `pomade-git` (always; it ships in the app bundle) and `pomade` (from a
 //                 source checkout); rewritten on every registry change
@@ -37,6 +37,8 @@ import {
 } from './app-commands-core'
 import { appFolder, appManifest, knownAppIds, onAppsChanged } from './app-registry'
 import { configStore, onWorkspaceReady } from './config-store'
+import { mainEnv, mainFlavor } from './main-inputs'
+import { MAIN_ENV } from './main-inputs-core'
 import { hostSocketPath } from './host-socket'
 import { defineHandler } from './ipc'
 import { resolveShellRc } from './owner-paths'
@@ -45,7 +47,7 @@ import { installPathLine, readPathLine, removePathLine } from './shell-path-line
 let home: string | null = null
 let shellRc: string | null = null
 
-/** This Pomade's home; null when commands are off (a test run without `POMADE_HOME`). */
+/** This Pomade's home; null when commands are off (a test run without `POMADE_MAIN_HOME`). */
 export function pomadeHome(): string | null {
   return home
 }
@@ -129,7 +131,7 @@ async function refresh(): Promise<void> {
   if (root) await writeIfChanged(join(home, HOME_FILES.workspace), `${root}\n`, 0o644)
   const socket = hostSocketPath()
   if (socket) {
-    const record: HostRecord = { socket, launch: launchSpec(process.execPath, process.argv, process.env, app.isPackaged) }
+    const record: HostRecord = { socket, launch: launchSpec(process.execPath, process.argv, mainEnv(), app.isPackaged) }
     await writeIfChanged(join(home, HOME_FILES.host), `${JSON.stringify(record, null, 2)}\n`, 0o600)
   }
   const wanted = await wantedShims(home)
@@ -147,7 +149,7 @@ function scheduleRefresh(): void {
 }
 
 /** The PATH line for this Pomade's command folder; null when commands are off (a test run
- *  without `POMADE_HOME`, or without `POMADE_SHELL_RC`). */
+ *  without `POMADE_MAIN_HOME`, or without `POMADE_MAIN_SHELL_RC`). */
 async function pathLine(change?: 'install' | 'remove'): Promise<PathLineStatus | null> {
   if (!home || !shellRc) return null
   const binDir = join(home, HOME_FILES.bin)
@@ -159,9 +161,8 @@ async function pathLine(change?: 'install' | 'remove'): Promise<PathLineStatus |
 /** Resolve the home, follow the registry and the workspace (before the registry's first scan), and
  *  serve the PATH line to Settings. */
 export function registerAppCommands(ipc: IpcMain): void {
-  const flavor = app.isPackaged ? 'stable' : 'dev'
-  home = resolvePomadeHome(process.env, flavor, homedir())
-  shellRc = home ? resolveShellRc(process.env, homedir()) : null
+  home = resolvePomadeHome(mainEnv(), mainFlavor(), homedir())
+  shellRc = home ? resolveShellRc(mainEnv(), homedir(), MAIN_ENV.shellRc) : null
   onAppsChanged(scheduleRefresh)
   onWorkspaceReady(scheduleRefresh)
   defineHandler(ipc, CH.commands.pathLine, () => pathLine())

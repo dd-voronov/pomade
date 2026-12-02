@@ -1,10 +1,10 @@
 // modules: core
 // E-028 e2e — always-on backends (docs/HOST-API.md §2 "Backends"): a per-user launchd agent with a
 // throwaway test label (`io.github.dd-voronov.pomade.test.<random>.`), its plist in a temp folder
-// (`POMADE_LAUNCH_AGENTS`) — never ~/Library/LaunchAgents. The test app's backend is loaded when the
+// (`POMADE_MAIN_LAUNCH_AGENTS`) — never ~/Library/LaunchAgents. The test app's backend is loaded when the
 // app appears, keeps running after Pomade quits, launches Pomade on request (the test build, as
 // Pomade recorded in its temp home) and is reached through it; an app update leaves it running
-// unless the manifest asks for a restart. "Starts at login" is checked on the plist (RunAtLoad).
+// unless the manifest asks for a restart; a changed plist restarts it. "Starts at login" is checked on the plist (RunAtLoad).
 // Teardown boots the job out, kills whatever the portable build runs and asserts none of this run's
 // jobs is left. Long-lived processes → heavy project.
 //
@@ -94,7 +94,7 @@ test.describe('E-028 always-on backends', () => {
     app = await electron.launch({
       executablePath: portable.executablePath,
       args: [portable.main],
-      env: { ...process.env, POMADE_WORKSPACE: fixture.workspaceRoot, POMADE_USER_DATA: fixture.userDataDir, NODE_ENV: 'test', ...env }
+      env: { ...process.env, POMADE_MAIN_WORKSPACE: fixture.workspaceRoot, POMADE_MAIN_USER_DATA: fixture.userDataDir, NODE_ENV: 'test', ...env }
     })
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
@@ -125,7 +125,7 @@ test.describe('E-028 always-on backends', () => {
       await fs.cp(resolve(__dirname, '../node_modules', pkg), join(appDir, 'node_modules', pkg), { recursive: true, dereference: true })
     }
     pomade('install', appDir)
-    env = { POMADE_HOME: pomadeHome, POMADE_LAUNCH_AGENTS: agentsDir, POMADE_LAUNCHD_PREFIX: PREFIX }
+    env = { POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_LAUNCH_AGENTS: agentsDir, POMADE_MAIN_LAUNCHD_PREFIX: PREFIX }
     portable = await portableBuild()
     await launch()
   })
@@ -191,6 +191,20 @@ test.describe('E-028 always-on backends', () => {
     await update({ version: '0.3.0', backend: { entry: 'backend/main.mjs', mode: 'always-on', restartOnUpdate: true } })
     await expect.poll(async () => (await report())?.pid, { timeout: 30000 }).not.toBe(first.pid)
     await expect.poll(() => alive(first.pid), { timeout: 10000 }).toBe(false)
+  })
+
+  test('a Pomade that writes a different plist (another environment) restarts the job with it', async () => {
+    const running = (await report())!
+    await expect.poll(async () => (await report())?.connected, { timeout: 20000 }).toBe(true)
+    await app!.close()
+    app = null
+    const extra = join(tmp, 'extra-bin')
+    env = { ...env, PATH: `${extra}:${process.env.PATH ?? '/usr/bin:/bin'}` }
+    await launch()
+    const plist = join(agentsDir, `${LABEL}.plist`)
+    await expect.poll(() => fs.readFile(plist, 'utf8'), { timeout: 15000 }).toContain(`<string>${extra}:`)
+    await expect.poll(async () => (await report())?.pid, { timeout: 30000 }).not.toBe(running.pid)
+    await expect.poll(() => alive(running.pid), { timeout: 10000 }).toBe(false)
   })
 
   test('removing the app boots the job out and removes its plist', async () => {

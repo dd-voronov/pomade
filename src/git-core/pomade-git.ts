@@ -11,19 +11,15 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { PLATFORM_CLIENT_ID } from 'pomade-kit/protocol'
-import { connectSocket, pomadeUserData } from 'pomade-kit/node'
+import { connectSocket } from 'pomade-kit/node'
 import type { HostClient } from 'pomade-kit/sdk'
 
 import { agentProcessesIn } from './agent-processes'
 import { main, type AgentProbe, type CommandDeps } from './command'
+import { commandHome, commandUserData, macAppData } from './pomade-homes'
 
 /** How long the command waits for a running Pomade to answer before treating it as closed. */
 const SOCKET_TIMEOUT_MS = 1500
-
-function homeOf(env: NodeJS.ProcessEnv, stable: boolean): string {
-  const override = env.POMADE_HOME?.trim()
-  return override || join(homedir(), stable ? '.pomade' : '.pomade-dev')
-}
 
 /** Pomade's answer over its socket and the agent processes on this Mac. One connection to the
  *  running Pomade serves the whole run, opened on first use; Pomade closed (or refusing): null. */
@@ -59,8 +55,8 @@ export function run(argv: readonly string[]): Promise<number> {
     stdout: (t) => process.stdout.write(t),
     stderr: (t) => process.stderr.write(t),
     agents: probe,
-    userData: (stable) => pomadeUserData({ stable, env }),
-    home: (stable) => homeOf(env, stable)
+    userData: (stable) => commandUserData(env, stable ? 'stable' : 'dev', homedir(), macAppData(homedir())),
+    home: (stable) => commandHome(env, stable ? 'stable' : 'dev', homedir(), macAppData(homedir()))
   }
   return main(argv, deps)
 }

@@ -36,6 +36,8 @@ import { createStoreDirs } from './local-history-store'
 import { setUnwatchedFolders } from './skipped-paths'
 import { upgradeProject } from './project-upgrade'
 import { QUIT, acquireQuietly, claimWorkspace, releaseLocksExcept } from './workspace-lock'
+import { REFUSED, mainEnv, refusesWorkspace } from './main-inputs'
+import { MAIN_ENV } from './main-inputs-core'
 
 // e2e shrinks the persist debounce via POMADE_TEST_CONFIG_DEBOUNCE_MS (docs/contracts/test-hooks.md;
 // unset ⇒ production value). Writes stay atomic (tmp + rename) at any window.
@@ -188,14 +190,16 @@ class ConfigStore {
     return join(this.pomadeDir(), 'state', 'view.json')
   }
 
-  /** Resolve the active workspace root: POMADE_WORKSPACE wins, else persisted app.json. The
-   *  root is claimed first (workspace-lock.ts): one another Pomade holds raises its alert, and a
+  /** Resolve the active workspace root: POMADE_MAIN_WORKSPACE wins, else persisted app.json. One
+   *  this Pomade refuses (a dev Pomade handed the installed Pomade's, `refusesWorkspace`) is neither
+   *  claimed nor touched — REFUSED. The root is claimed first (workspace-lock.ts): one another Pomade holds raises its alert, and a
    *  workspace chosen there instead is remembered like a pick. QUIT — the user chose Quit. */
-  async resolveRoot(): Promise<string | null | typeof QUIT> {
-    const envRoot = process.env.POMADE_WORKSPACE
+  async resolveRoot(): Promise<string | null | typeof QUIT | typeof REFUSED> {
+    const envRoot = mainEnv()[MAIN_ENV.workspace]
     const wanted =
       envRoot && envRoot.trim() ? envRoot : ((await readJson<AppJson>(this.appJsonPath()))?.workspaceRoot ?? null)
     if (!wanted) return null
+    if (await refusesWorkspace(wanted)) return REFUSED
     const claimed = await claimWorkspace(wanted)
     if (claimed === QUIT) return QUIT
     this.root = claimed

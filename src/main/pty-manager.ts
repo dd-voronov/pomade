@@ -132,6 +132,8 @@ function snapshotPath(key: string): string | null {
 // (macOS parent-bundle id = com.microsoft.VSCode), USER_ZDOTDIR (VS Code shell-integration
 // injection) and COPILOT_DEBUG_NONCE. Auth/config vars a user legitimately exports
 // (ANTHROPIC_*, CLAUDE_CONFIG_DIR, …) are deliberately NOT touched.
+// A Pomade terminal's own variables (POMADE_HOME, POMADE_TAB_ID, …) inherited by this Pomade are
+// already gone from process.env (`main-inputs.ts`); each pty gets this Pomade's own.
 const STRIP_ENV = new Set([
   'TERM_PROGRAM',
   'TERM_PROGRAM_VERSION',
@@ -145,9 +147,6 @@ const STRIP_ENV = new Set([
   '__CFBundleIdentifier',
   'USER_ZDOTDIR',
   'COPILOT_DEBUG_NONCE',
-  // E-033 — set per pty (its own tab and project); never inherited from a Pomade run inside a Pomade terminal.
-  'POMADE_TAB_ID',
-  'POMADE_PROJECT_ID',
   // A Terminal.app tab's session id (Pomade started from Terminal). Under the Apple_Terminal
   // identity `/etc/zshrc_Apple_Terminal` would give every pty that tab's saved session — its
   // restore file and its per-session history file in place of the user's HISTFILE.

@@ -12,11 +12,12 @@ import { TEST_TUNING_ENV } from './e2e/fixtures/timing'
 delete process.env.ELECTRON_RENDERER_URL
 
 // A run started from a Pomade terminal (an agent session inside Pomade) inherits that Pomade's
-// host vars — POMADE_HOME=~/.pomade, POMADE_WORKSPACE, POMADE_TAB_ID, … Spread into every app
-// under test, they make each test instance write the Owner's REAL ~/.pomade (host.json, the
-// workspace pointer, the command folder). Scrubbed here like the var above, so no launch or CLI
-// spawn sees them; a spec that needs one passes it explicitly. POMADE_TEST_* tuning vars from
-// the invoking shell are kept on purpose (see the loop below).
+// client vars — POMADE_HOME=~/.pomade, POMADE_WORKSPACE, POMADE_TAB_ID, … The app under test never
+// reads them (it takes POMADE_MAIN_* inputs and drops the rest), but a CLI a spec spawns with
+// `...process.env` (bin/pomade, pomade-git, an app's command) does: it would target the Owner's
+// REAL ~/.pomade. Scrubbed here like the var above, so no spawn sees them; a spec that needs one
+// passes it explicitly. POMADE_TEST_* tuning vars from the invoking shell are kept on purpose (see
+// the loop below).
 for (const key of Object.keys(process.env)) {
   if (key.startsWith('POMADE_') && !key.startsWith('POMADE_TEST_')) delete process.env[key]
 }
@@ -84,6 +85,7 @@ const HEAVY_ZSH_NAMES = [
   'attention-derived-counter',
   'bulk-close-confirm',
   'close-focus',
+  'dev-env-isolation',
   'editor-context-find',
   'font-settings',
   'git-branch-session',
@@ -248,7 +250,7 @@ const CANONICAL_MODULES = new Set([
 // `npm run e2e` builds first (electron-vite build) then runs these.
 //
 // T-037 — file-level parallelism. `fullyParallel: false` keeps a worker === a spec file:
-// every file boots its own Electron app + throwaway fixture workspace (unique POMADE_USER_DATA
+// every file boots its own Electron app + throwaway fixture workspace (unique POMADE_MAIN_USER_DATA
 // and mkdtemp roots — see e2e/fixtures/workspace.ts), so files are independent and safe to run
 // concurrently, while tests WITHIN a file still chain in order. Workers run that many Electron
 // apps at once. The one machine-wide shared resource — the OS clipboard — is isolated per

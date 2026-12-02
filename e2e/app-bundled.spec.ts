@@ -94,7 +94,7 @@ test.describe('E-027 bundled apps', () => {
     let pomadeHome: string
 
     async function launch(): Promise<void> {
-      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_HOME: pomadeHome })
+      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_MAIN_HOME: pomadeHome })
       page = await firstAppWindow(app)
       await expect(page.getByTestId('app-shell')).toBeVisible()
     }
@@ -231,7 +231,7 @@ test.describe('E-027 bundled apps', () => {
       const bundled = join(tmp, 'bundled-apps')
       await fs.mkdir(bundled)
       await fixtureBuild(bundled, APP_ID, '0.2.0', { outsideWorkspace: ['~/.claude/', '~/.codex/'] })
-      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_HOME: join(tmp, 'home') })
+      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_MAIN_HOME: join(tmp, 'home') })
       const page = await firstAppWindow(app)
       await expect(page.getByTestId('app-shell')).toBeVisible()
       expect(JSON.parse(await fs.readFile(join(dir, 'manifest.json'), 'utf8'))).toMatchObject({ version: '0.2.0' })
@@ -258,7 +258,7 @@ test.describe('E-027 bundled apps', () => {
       killAll(keeperPids, sessionPids)
       await expect.poll(() => [...keeperPids].some((p) => alive(p))).toBe(false)
       await app.close()
-      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_HOME: join(tmp, 'home') })
+      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_MAIN_HOME: join(tmp, 'home') })
       await expect((await firstAppWindow(app)).getByTestId('app-shell')).toBeVisible()
       await expect.poll(() => builds(ud), { timeout: 15000 }).toEqual([(await fs.readlink(dir)).split('/').pop()])
     })

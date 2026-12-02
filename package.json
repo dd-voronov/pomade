@@ -9,6 +9,7 @@
   "scripts": {
     "postinstall": "electron-rebuild -f -w node-pty",
     "dev": "electron-vite dev",
+    "test-build": "POMADE_MAIN_WORKSPACE=\"$HOME/pomade-test-ws\" electron-vite dev",
     "start": "electron-vite build && electron-vite preview",
     "build": "electron-vite build",
     "test:unit": "vitest run",

@@ -22,7 +22,8 @@ pickRoot(): Promise<string | null>
 change(root: string): Promise<{ root: string | null; config: WorkspaceConfig }>
 ```
 
-- The root: `POMADE_WORKSPACE` wins, else `app.json`'s `workspaceRoot`. Setting a root bootstraps
+- The root: `POMADE_MAIN_WORKSPACE` wins, else `app.json`'s `workspaceRoot`; a dev Pomade refuses
+  the installed Pomade's workspace (exit 1, [test-hooks](./test-hooks.md) "Main inputs"). Setting a root bootstraps
   `.pomade/` with a `.gitignore` holding `state/`.
 - `pick` — a native folder dialog that **commits** the choice (first run). `pickRoot` — an
   unconstrained folder dialog that only **returns** the path. `change(root)` commits a switch:

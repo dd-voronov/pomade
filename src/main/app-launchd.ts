@@ -5,7 +5,8 @@
 // its entry from its build folder with Pomade's runtime, starts at login, is restarted by launchd
 // after a crash, and keeps running when Pomade quits. Pomade writes and loads it when the app
 // appears; when the app is updated the running backend is left alone unless the manifest says
-// `restartOnUpdate`; when the app goes away the job is booted out and its plist removed. Pomade
+// `restartOnUpdate`; a job whose plist changed (its environment, its program) is restarted with the
+// new one; when the app goes away the job is booted out and its plist removed. Pomade
 // manages only plists whose label carries its own prefix.
 
 import { execFile } from 'node:child_process'
@@ -19,11 +20,11 @@ import { POMADE_ENV } from 'pomade-kit/protocol'
 
 import type { AppBackendStatus } from '@shared/types'
 import { clientEnv } from './app-backends'
-import { pomadeHome } from './app-commands'
 import { ensureAppKey } from './app-keys'
 import { plistText, resolveLaunchd, type LaunchdConfig } from './app-launchd-core'
 import { appFolder, appManifest, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
 import { socketSessionsOf } from './host-socket'
+import { mainEnv, mainFlavor } from './main-inputs'
 
 let config: LaunchdConfig | null = null
 /** The jobs Pomade loaded or found loaded this run, by app id. */
@@ -89,20 +90,20 @@ async function install(appId: string, folder: string, entry: string, version: st
   // The workspace comes from the pointer at run time (it changes while the backend runs).
   const env = clientEnv(appId, 'backend')
   delete env[POMADE_ENV.workspace]
-  const home = pomadeHome()
-  if (home) env[POMADE_ENV.home] = home
   const text = plistText({ label, program: [process.execPath, join(folder, entry)], workingDirectory: folder, env, log })
   await fs.mkdir(config!.agentsDir, { recursive: true })
   const current = await fs.readFile(plistPath(label), 'utf8').catch(() => null)
-  if (current !== text) await fs.writeFile(plistPath(label), text)
+  const changed = current !== text
+  if (changed) await fs.writeFile(plistPath(label), text)
   const stamp = buildStamp(folder, entry, version)
   const previous = await fs.readFile(stampFile(appId), 'utf8').catch(() => null)
   await fs.mkdir(join(stampFile(appId), '..'), { recursive: true })
   await fs.writeFile(stampFile(appId), stamp)
   if (!(await isLoaded(label))) {
     await bootstrap(label)
-  } else if (restartOnUpdate && previous !== null && previous !== stamp) {
-    // The app asked: an update restarts its backend, with the plist as it is now.
+  } else if (changed || (restartOnUpdate && previous !== null && previous !== stamp)) {
+    // A loaded job keeps the plist it was loaded with until it is loaded again: a changed plist (its
+    // environment, its program) restarts it. And the app asked: an update restarts its backend.
     await bootout(label)
     await bootstrap(label)
   }
@@ -167,6 +168,6 @@ export function alwaysOnStatus(appId: string): AppBackendStatus {
 
 /** Resolve where login items go and follow the registry (before its first scan). */
 export function registerAppLaunchd(): void {
-  config = resolveLaunchd(process.env, app.isPackaged ? 'stable' : 'dev', homedir())
+  config = resolveLaunchd(mainEnv(), mainFlavor(), homedir())
   onAppsChanged(scheduleReconcile)
 }

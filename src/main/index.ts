@@ -47,19 +47,24 @@ import { isToggleSidePanel } from './window-shortcuts'
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
 // T-134 — the per-workspace lock.
 import { QUIT, releaseAllLocks } from './workspace-lock'
+// T-346 — main's own inputs, taken out of the environment first.
+import { REFUSED, mainEnv, takeInputs } from './main-inputs'
+import { MAIN_ENV } from './main-inputs-core'
+
+takeInputs()
 
 // E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`.
 registerAppScheme()
 
-// Redirect all app-level storage (incl. app.json) when tests set POMADE_USER_DATA.
+// Redirect all app-level storage (incl. app.json) when POMADE_MAIN_USER_DATA names a folder.
 // Must run before app is ready. A test run has only its own user data folder: without one, or
 // handed the Owner's real one (`owner-paths.ts`), it quits before writing anything.
-const userDataOverride = process.env.POMADE_USER_DATA
+const userDataOverride = mainEnv()[MAIN_ENV.userData]
 if (
   process.env['NODE_ENV'] === 'test' &&
-  !(userDataOverride?.trim() && !refusedUnderTest(process.env, 'POMADE_USER_DATA', userDataOverride, homedir()))
+  !(userDataOverride?.trim() && !refusedUnderTest(mainEnv(), MAIN_ENV.userData, userDataOverride, homedir()))
 ) {
-  console.error('Pomade (test run): no test user data folder (POMADE_USER_DATA) — quitting.')
+  console.error(`Pomade (test run): no test user data folder (${MAIN_ENV.userData}) — quitting.`)
   process.exit(1)
 }
 if (userDataOverride && userDataOverride.trim()) {
@@ -426,11 +431,12 @@ void app.whenReady().then(async () => {
     quitConfirmed = true
     app.quit()
   })
-  // Resolve the workspace root up front (POMADE_WORKSPACE wins) so the renderer
+  // Resolve the workspace root up front (POMADE_MAIN_WORKSPACE wins) so the renderer
   // can skip the picker when a root is already known. Another Pomade holding it raises the lock's
   // alert first; Quit there ends this one before anything starts.
-  if ((await configStore.resolveRoot()) === QUIT) {
-    app.exit(0)
+  const resolved = await configStore.resolveRoot()
+  if (resolved === QUIT || resolved === REFUSED) {
+    app.exit(resolved === REFUSED ? 1 : 0)
     return
   }
 
