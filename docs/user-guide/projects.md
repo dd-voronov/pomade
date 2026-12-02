@@ -26,7 +26,7 @@ the bottom **Settings** with the app version.
 
 ## When Pomade switches the project for you
 
-Sometimes Pomade moves you to another project on its own: a notice you click, an app opening a tab or
+Sometimes Pomade moves you to another project on its own: a notice's row you click in the Notices panel, an app opening a tab or
 a document in its project, an agent opening a tab, a link into another project's folder. When that
 happens the Projects panel shows you where you landed: it unfolds the collapsed groups around the project,
 scrolls its row into view and flashes the row twice. With the panel collapsed, the project's icon in the

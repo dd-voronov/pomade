@@ -35,7 +35,8 @@ Two things share the word, and they are not the same:
   with **File ▸ Change Workspace…**.
 - The **Workspace project** is that same folder opened as a project — the **Workspace** row at the top
   of the Projects panel. It is always first, it can't be removed, and it owns everything that belongs
-  to no other project: files outside your projects, and tabs or notices that name no project.
+  to no other project: files outside your projects, tabs that name no project, and notices from outside
+  any project (an app's background service, a command run in Terminal.app).
 
 ### When the workspace is already open in another Pomade
 
