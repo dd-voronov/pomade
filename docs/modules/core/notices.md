@@ -74,6 +74,14 @@ A queued notice that carries a tab waits for the workspace's projects to load be
 is drained at launch); a batch keeps its order, and notices with no tab show at once. A tab a command
 opens (`tabs.openTerminal` …) still goes to the Workspace project.
 
+### Pomade's own notices
+
+Main posts a few notices of its own, with source `pomade` and no command origin, so they belong to the
+Workspace project. The Mac's terminal warning is one: when more than 350 of the Mac's terminals (PTYs)
+are in use, one notice names the count, the pool and the top two holders; it repeats only after the count
+has dropped below 300 ([performance-log](./performance-log.md) "What it does"). A crossing with no window
+open is not spent; the next minute tries again.
+
 ## No storms, and muting
 
 A burst from one source never stacks up: while a source's notice toast is on screen, each new notice from

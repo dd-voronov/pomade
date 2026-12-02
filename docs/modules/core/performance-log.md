@@ -7,7 +7,13 @@ kind: reference
 
 # Performance log and profile capture
 
-**Module:** `core` · **UI:** View ▸ **Capture Performance Profile** (`menu-capture-profile`), a toast ·
+**Module:** `core` · **UI:** It also counts the Mac's terminals (PTYs) in use against the Mac-wide pool (`macPtys`, from
+`/dev/ttys<N>` nodes and `kern.tty.ptmx_max`), and hands each sample to `pty-pressure.ts`: over
+`PTY_WARN_ABOVE` (350) in use, it posts one Workspace notice ("The Mac is running low on terminals")
+naming the two biggest holders from `lsof /dev/ptmx`; it warns again only after the count has fallen
+below `PTY_REARM_BELOW` (300) ([notices](./notices.md) "Pomade's own notices").
+
+View ▸ **Capture Performance Profile** (`menu-capture-profile`), a toast ·
 **Code:** `src/main/perf-log.ts` (sampler, writes, pruning, capture), `src/main/perf-log-core.ts` (the
 minute line, pure), `src/shared/perf-log.ts` (types, folder names, pruning and path decisions),
 `src/renderer/modules/perf/` (`perf-sampler.ts` the window's half, `live-terminals.ts`), the menu item in

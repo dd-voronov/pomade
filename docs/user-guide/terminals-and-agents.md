@@ -228,3 +228,7 @@ live in a small background process, so they keep running when you quit Pomade. T
   500 characters is typed back.
 - **Nothing in Session history** — only sessions run in the project's own folder are listed, for the
   agents the project shows.
+- **"The Mac is running low on terminals"** (a Workspace notice) — more than 350 of the Mac's terminals
+  (PTYs, 511 by default for the whole Mac) are in use, usually because a process leaks them. The notice
+  names the processes holding the most; quit the leaking one, or ask an agent to check
+  `lsof /dev/ptmx`. When none are left, no app on the Mac can open a terminal.
