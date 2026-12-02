@@ -22,11 +22,7 @@ therefore never reads them: its own configuration comes from `POMADE_MAIN_*` var
 at start (`main-inputs.ts#takeInputs`) it:
 
 - takes its inputs out of its environment and drops every other inherited `POMADE_*` but its test
-  hooks. Under `NODE_ENV=test` it also takes `POMADE_HOME`, `POMADE_WORKSPACE` and `POMADE_USER_DATA`
-  as `POMADE_MAIN_HOME`, `POMADE_MAIN_WORKSPACE` and `POMADE_MAIN_USER_DATA` where those are absent —
-  the names an app's e2e may pass; `POMADE_MAIN_*` are the preferred ones and win — with the same
-  test-run refusal of the Owner's real places and the same flavor guard; outside a test run they are
-  never read. Either way they are dropped like the rest (`POMADE_TEST_*`, `POMADE_DEV_APPS`, `POMADE_BUNDLED_APPS`, `POMADE_PICK_ROOT`,
+  hooks (`POMADE_TEST_*`, `POMADE_DEV_APPS`, `POMADE_BUNDLED_APPS`, `POMADE_PICK_ROOT`,
   `POMADE_PICK_PATH`), so no terminal, backend, command or login item it starts inherits either; the
   host record's launch env (`host.json`) carries the inputs and the hooks;
 - drops the other flavor's command folder from `PATH` — a dev Pomade `~/.pomade/bin`, the stable one

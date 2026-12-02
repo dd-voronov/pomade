@@ -41,37 +41,22 @@ function keptHook(name: string): boolean {
   return name.startsWith('POMADE_TEST_') || KEPT_HOOKS.has(name)
 }
 
-/** The names a test run may pass instead of `MAIN_ENV`'s (the family apps' e2e launch Pomade with
- *  them); `POMADE_MAIN_*` wins. Outside a test run they are a Pomade terminal's, never main's. */
-const TEST_NAMES: Readonly<Record<string, string>> = {
-  POMADE_HOME: MAIN_ENV.home,
-  POMADE_WORKSPACE: MAIN_ENV.workspace,
-  POMADE_USER_DATA: MAIN_ENV.userData
-}
-
 /** Main's inputs, by variable name: `MAIN_ENV`'s that were set (non-blank). */
 export type MainInputs = Readonly<Record<string, string>>
 
 /**
  * Take main's inputs out of `env` and drop every other `POMADE_*` in it but the test hooks —
- * whatever a Pomade exported to the terminal or client this one was started from. Under
- * `NODE_ENV=test` `POMADE_HOME`, `POMADE_WORKSPACE` and `POMADE_USER_DATA` stand in for an absent
- * `POMADE_MAIN_*` input (`TEST_NAMES`), and are dropped all the same. Mutates `env`.
+ * whatever a Pomade exported to the terminal or client this one was started from. Mutates `env`.
  */
 export function takeMainInputs(env: Record<string, string | undefined>): MainInputs {
   const inputs: Record<string, string> = {}
-  const testNames: Record<string, string> = {}
-  const test = env.NODE_ENV === 'test'
   for (const name of Object.keys(env)) {
     if (!name.startsWith('POMADE_') || keptHook(name)) continue
     const value = env[name]
-    if (value?.trim()) {
-      if (MAIN_ENV_NAMES.has(name)) inputs[name] = value
-      else if (test && TEST_NAMES[name]) testNames[TEST_NAMES[name]] = value
-    }
+    if (value?.trim() && MAIN_ENV_NAMES.has(name)) inputs[name] = value
     delete env[name]
   }
-  return { ...testNames, ...inputs }
+  return inputs
 }
 
 /** `path` without the other flavor's command folder (`<home>/bin`): a dev Pomade started from an

@@ -335,9 +335,8 @@ URL. A dev link wins over an installed copy with the same id.
 **Testing hooks.** `POMADE_DEV_APPS=<path-or-url>[;<path-or-url>…]` adds dev links for one run
 without touching `app-links.json` — an app's e2e launches Pomade against a fixture workspace
 (`POMADE_MAIN_WORKSPACE`, `POMADE_MAIN_USER_DATA`, and `POMADE_MAIN_HOME` for commands) with the app
-dev-linked. Under `NODE_ENV=test` an app's e2e may pass `POMADE_WORKSPACE`, `POMADE_USER_DATA` and
-`POMADE_HOME` instead; the `POMADE_MAIN_*` names are the preferred ones and win. Outside a test run
-Pomade ignores those three in its own environment ([test-hooks](contracts/test-hooks.md) "Main
+dev-linked. Pomade ignores `POMADE_WORKSPACE`, `POMADE_USER_DATA` and `POMADE_HOME` in its own
+environment — they are its terminals' and commands' ([test-hooks](contracts/test-hooks.md) "Main
 inputs"). `POMADE_BUNDLED_APPS=<folder>`
 names a folder of bundled builds (§8) for a Pomade that is not packaged.
 

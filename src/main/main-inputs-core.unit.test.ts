@@ -67,19 +67,12 @@ describe("main's inputs", () => {
     })
   })
 
-  it('under test only, POMADE_HOME / POMADE_WORKSPACE / POMADE_USER_DATA stand in for an absent input; POMADE_MAIN_* wins', () => {
-    const old = { POMADE_HOME: '/t/old-home', POMADE_WORKSPACE: '/t/old-ws', POMADE_USER_DATA: '/t/old-ud', POMADE_SHELL_RC: '/t/rc' }
-    const test: Record<string, string | undefined> = { ...old, NODE_ENV: 'test' }
-    expect(takeMainInputs(test)).toEqual({ POMADE_MAIN_HOME: '/t/old-home', POMADE_MAIN_WORKSPACE: '/t/old-ws', POMADE_MAIN_USER_DATA: '/t/old-ud' })
-    expect(test).toEqual({ NODE_ENV: 'test' })
-
-    const run: Record<string, string | undefined> = { ...old }
-    expect(takeMainInputs(run)).toEqual({})
-    expect(run).toEqual({})
-
-    const both: Record<string, string | undefined> = { ...old, NODE_ENV: 'test', POMADE_MAIN_HOME: '/t/home', POMADE_MAIN_WORKSPACE: ' ' }
-    expect(takeMainInputs(both)).toEqual({ POMADE_MAIN_HOME: '/t/home', POMADE_MAIN_WORKSPACE: '/t/old-ws', POMADE_MAIN_USER_DATA: '/t/old-ud' })
-    expect(both).toEqual({ NODE_ENV: 'test' })
+  it('POMADE_HOME / POMADE_WORKSPACE / POMADE_USER_DATA are never inputs, under test or not', () => {
+    for (const nodeEnv of ['test', undefined]) {
+      const env: Record<string, string | undefined> = { POMADE_HOME: '/t/home', POMADE_WORKSPACE: '/t/ws', POMADE_USER_DATA: '/t/ud', NODE_ENV: nodeEnv }
+      expect(takeMainInputs(env)).toEqual({})
+      expect(env).toEqual({ NODE_ENV: nodeEnv })
+    }
   })
 
   it('a blank input is no input', () => {
