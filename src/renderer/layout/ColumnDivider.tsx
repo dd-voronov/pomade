@@ -1,5 +1,5 @@
 // Pomade — E-007 (T-029). A draggable vertical divider between two layout columns.
-// It only reports pointer geometry: onDrag(clientX) fires on every move, onCommit() once
+// It only reports pointer geometry: onDrag(clientX) fires on every move of a drag, onCommit() once
 // at drag end (or after a keyboard step) so the caller persists the final width. Resizing
 // is pure CSS width change on the columns, so panes (xterm/editors) never remount.
 //
@@ -27,20 +27,27 @@ export function ColumnDivider({
   onCommit,
   onKeyStep
 }: ColumnDividerProps): React.JSX.Element {
+  // A drag holds the pointer captured on the divider, so its moves and its release reach the
+  // divider wherever the pointer goes, outside the window too. The capture does not reach into an
+  // app's <iframe>, a document of its own, so while the drag runs `data-column-resizing` on the
+  // body lets the pointer through every frame (ColumnDivider.module.css).
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
     e.preventDefault()
-    const move = (ev: globalThis.PointerEvent): void => onDrag(ev.clientX)
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      onCommit()
-    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    document.body.dataset.columnResizing = ''
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>): void => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) onDrag(e.clientX)
+  }
+  // Once per drag, however it ends: a release frees the capture, a cancel loses it.
+  const onLostPointerCapture = (): void => {
+    delete document.body.dataset.columnResizing
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    onCommit()
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -64,6 +71,8 @@ export function ColumnDivider({
       className={styles.divider}
       data-testid={testId}
       onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onLostPointerCapture={onLostPointerCapture}
       onKeyDown={onKeyDown}
     />
   )

@@ -20,3 +20,10 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+/* While a column drag runs, every app frame lets the pointer through. An app's <iframe> is a
+   document of its own: a pointer over it reaches that document, never the divider, even with the
+   pointer captured — so without this the column stops as soon as the pointer crosses a frame. */
+:global(body[data-column-resizing]) iframe {
+  pointer-events: none;
+}

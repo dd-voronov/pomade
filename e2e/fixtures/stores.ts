@@ -39,7 +39,7 @@ interface WorkspaceState {
 }
 interface AppSettingsState {
   hydrated: boolean
-  layout: { fileTreeCollapsed: boolean }
+  layout: { fileTreeCollapsed: boolean; fileTreeWidth: number; projectsPanelWidth: number }
   [key: string]: any
 }
 interface AppsState {
