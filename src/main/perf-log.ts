@@ -6,7 +6,8 @@
 //             (`app.getAppMetrics`), uptime, live terminals and the sizes of the open docs, and
 //             appends one JSON line to `<workspace>/Apps/Pomade/perf/<day>.jsonl`
 //             (`Apps/Pomade/dev/perf/` for a dev build). A window that does not answer within
-//             REPORT_WAIT_MS still gets its line, with `r: null`.
+//             REPORT_WAIT_MS still gets its line, with `r: null`. Each minute also samples the
+//             Mac's PTYs (pty-pressure.ts), which warns when they run low.
 //   Profile   the menu's Capture Performance Profile records a Chromium trace with JS samples for
 //             PROFILE_MS and saves it beside the log; the window toasts its progress
 //             (`perf:profile`).
@@ -50,6 +51,7 @@ import { configStore, pomadeVersion } from './config-store'
 import { defineHandler } from './ipc'
 import { composeLine, pathsToSize, rendererLine } from './perf-log-core'
 import { ptyManager } from './pty-manager'
+import { notePtySample, sampleMacPtys } from './pty-pressure'
 import { tunedMs } from './test-tuning'
 import { safeBroadcast } from './windows'
 
@@ -231,7 +233,11 @@ async function minuteLine(root: string, report: PerfRendererReport | null): Prom
   const started = performance.now()
   const now = new Date()
   const metrics = app.getAppMetrics()
-  const sizes = report ? await docSizes(root, pathsToSize(report)) : new Map<string, number>()
+  const [sizes, macPtys] = await Promise.all([
+    report ? docSizes(root, pathsToSize(report)) : Promise.resolve(new Map<string, number>()),
+    sampleMacPtys()
+  ])
+  notePtySample(macPtys)
   const line = composeLine({
     run: RUN,
     now,
@@ -239,6 +245,7 @@ async function minuteLine(root: string, report: PerfRendererReport | null): Prom
     uptimeSec: process.uptime(),
     metrics,
     ptys: ptyStats(),
+    macPtys,
     renderer: report ? rendererLine(report, sizes) : null,
     costMs: 0
   })

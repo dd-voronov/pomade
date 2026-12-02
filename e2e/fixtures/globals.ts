@@ -144,4 +144,5 @@ declare global {
   var __pomadeDocWatch: { dirs: number } | undefined
   var __pomadeOutsideWatch: { size: number } | undefined
   var __pomadeTreeReads: string[] | undefined
+  var __pomadeMacPtySample: { used: number; pool: number; holders?: { name: string; pid: number; count: number }[] } | undefined
 }

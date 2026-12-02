@@ -82,6 +82,7 @@ describe('composeLine', () => {
         { type: 'Utility', serviceName: 'network.mojom.NetworkService', cpu: { percentCPUUsage: 0 }, memory: { workingSetSize: 10240 } }
       ],
       ptys: { live: 4, ringChars: 409_600 },
+      macPtys: { used: 87, pool: 511 },
       renderer: null,
       costMs: 2.345
     })
@@ -99,6 +100,7 @@ describe('composeLine', () => {
       cpu: 104.4,
       memMB: 1610,
       ptys: { live: 4, ringKB: 400 },
+      macPtys: { used: 87, pool: 511 },
       r: null,
       costMs: 2.3
     })

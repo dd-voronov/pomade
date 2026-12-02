@@ -102,6 +102,7 @@ export interface LineInputs {
   uptimeSec: number
   metrics: readonly ProcessMetric[]
   ptys: { live: number; ringChars: number }
+  macPtys: { used: number; pool: number } | null
   renderer: PerfRendererLine | null
   costMs: number
 }
@@ -118,6 +119,7 @@ export function composeLine(i: LineInputs): PerfLogLine {
     cpu: round1(procs.reduce((a, p) => a + p.cpu, 0)),
     memMB: round1(procs.reduce((a, p) => a + p.memMB, 0)),
     ptys: { live: i.ptys.live, ringKB: Math.round(i.ptys.ringChars / 1024) },
+    macPtys: i.macPtys,
     r: i.renderer,
     costMs: round1(i.costMs)
   }

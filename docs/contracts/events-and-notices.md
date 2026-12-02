@@ -129,5 +129,8 @@ type DrainedNotice = QueuedNotice & { origin?: CommandOrigin }   // the file's `
   `commandProject(origin, …)` — the Workspace project without an origin. A batch carrying an origin
   waits for the workspace store to hydrate (the launch drain runs before the projects are loaded);
   batches show in drain order. A queued `openApp` targets the source app.
+- Main posts Pomade's own notices on the same channel, `source: 'pomade'` (shown as "Pomade") and no
+  origin, so they belong to the Workspace project: the warning that the Mac's terminals (PTYs) run
+  low ([perf-log](./perf-log.md) "The Mac's PTYs").
 
-Tickets: E-031, E-032, E-028, T-151, T-332, T-337.
+Tickets: E-031, E-032, E-028, T-151, T-332, T-337, T-342.

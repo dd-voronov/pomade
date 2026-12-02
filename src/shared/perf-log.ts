@@ -188,6 +188,9 @@ export interface PerfLogLine {
   memMB: number
   /** Live terminals in main and the output their ring buffers hold (KB). */
   ptys: { live: number; ringKB: number }
+  /** The Mac's PTYs (every app's, not only Pomade's): in use, and the pool's size
+   *  (`kern.tty.ptmx_max`); null when `/dev` could not be read. */
+  macPtys: { used: number; pool: number } | null
   /** The renderer's minute; null when the window did not answer in time (or there is none). */
   r: PerfRendererLine | null
   /** What writing this line cost in main (ms). */

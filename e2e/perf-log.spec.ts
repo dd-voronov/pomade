@@ -51,6 +51,7 @@ interface Entry {
   run: string
   prevClean?: boolean | null
   procs?: { type: string }[]
+  macPtys?: { used: number; pool: number } | null
   r?: {
     keys: { n: number }
     active: unknown
@@ -121,6 +122,9 @@ test.describe('T-334 performance log and profile capture', () => {
     expect(minute?.r?.tabsTotal).toBeGreaterThanOrEqual(1)
     expect(minute?.r?.docs.bytes).toBeGreaterThanOrEqual(Buffer.byteLength(DOC_TEXT))
     expect(minute?.procs?.map((p) => p.type)).toEqual(expect.arrayContaining(['Browser', 'Tab']))
+    // The Mac's PTYs: those in use (every app's) out of the pool.
+    expect(minute?.macPtys?.pool).toBeGreaterThan(0)
+    expect(minute?.macPtys?.used).toBeGreaterThanOrEqual(0)
     // The log names no file.
     const text = (await fs.readdir(perfDir)).filter((n) => n.endsWith('.jsonl'))
     for (const n of text) expect(await fs.readFile(join(perfDir, n), 'utf8')).not.toContain(DOC)

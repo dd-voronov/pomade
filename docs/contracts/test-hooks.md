@@ -68,6 +68,7 @@ screenshot; set, each spec saves its review screenshots in `<dir>/<spec file nam
 | `__pomadeNameIndex`, `__pomadeNameIndexRewalk()` | name-index stats (`builds`, `patches`, `watching`, `lastBuildMs`, `files`, `dirs`); force a re-walk |
 | `__pomadeDocWatch` | `{ dirs }` — descriptors the open-doc watcher holds |
 | `__pomadeOutsideWatch` | `{ size }` — outside-mount watch descriptors |
+| `__pomadeMacPtySample` | under `NODE_ENV=test`, set by a spec: `{ used, pool, holders?: { name, pid, count }[] }` stands in for the perf log's sample of the Mac's PTYs and for the `lsof` read of their holders, so a spec drives the low-terminals warning without using up real PTYs ([perf-log](./perf-log.md) "The Mac's PTYs"); unset = the real reads |
 | `__pomadeTreeReads` | under `NODE_ENV=test`, every folder `fs.tree` / `fs.treeOutside` read, in order (assign `[]` to reset) |
 
 ## Renderer globals (read with `page.evaluate`)

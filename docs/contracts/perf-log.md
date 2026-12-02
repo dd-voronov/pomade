@@ -57,6 +57,7 @@ none. A run id is the launch time and pid, base 36 (`newRunId`).
 | `procs[]` | every Pomade process: `type` (`Browser` = main, `Tab` = the window, `GPU`, `Utility`), `name`, `cpu` (% averaged over the minute, `app.getAppMetrics`), `memMB` (working set) |
 | `cpu`, `memMB` | sums over `procs` |
 | `ptys` | `live` terminals in main, `ringKB` output their ring buffers hold |
+| `macPtys` | the Mac's PTYs, every app's: `used` (the `/dev/ttys<N>` nodes) of `pool` (`kern.tty.ptmx_max`); `null` when `/dev` could not be read — below |
 | `r` | the window's minute, below; `null` when it did not answer in time (or there is no window) |
 | `costMs` | what writing the line cost main |
 
@@ -98,6 +99,27 @@ the window's observers ~0.1 ms and its collection ~0.2 ms a minute, up to ~20 ms
 changed (counting the elements walks the DOM once). Each line carries its own cost, and the script
 prints it.
 
+## The Mac's PTYs
+
+macOS has one fixed pool of pseudo-terminals (PTYs) for the whole Mac; every terminal tab, agent
+session and keeper job holds one, and when the pool runs out no app can open a terminal. Each minute
+(`src/main/pty-pressure.ts`, pure parts in `pty-pressure-core.ts`) counts the `/dev/ttys<N>` nodes —
+one per allocated PTY, one `readdir('/dev')` — against the pool size, read once per run from
+`sysctl -n kern.tty.ptmx_max` (511 when that fails, `PTY_POOL_DEFAULT`). The sample goes into the
+line as `macPtys` and is judged:
+
+- More than `PTY_WARN_ABOVE` (350) in use posts one notice, source `pomade`, to the Workspace project
+  ([events-and-notices](./events-and-notices.md) "The closed-Pomade queue"): "The Mac is running low on
+  terminals", with the count, the pool, and the two processes holding the most PTY masters — from
+  `lsof -n -w -F pcf /dev/ptmx` (one descriptor per master), left out when it fails or takes over 3 s.
+- The warning then re-arms only once fewer than `PTY_REARM_BELOW` (300) are in use, so a count
+  hovering around 350 warns once. A crossing with no window open is not spent: the next minute tries
+  again.
+- The sample runs with the line, so only while a workspace is open. Two Pomades (the installed and a
+  dev build) each warn. Every step is caught like the rest of the log.
+
+Under test `__pomadeMacPtySample` fakes the sample ([test-hooks](./test-hooks.md)).
+
 ## Profile capture
 
 View ▸ **Capture Performance Profile** (`menu-capture-profile`) records 10 s
@@ -138,4 +160,4 @@ e.g. `node scripts/perf-report.mjs /Users/me/Workspace/Apps/Pomade/perf --days 7
 
 A ρ needs 20 minutes of typing to count; ≥ 0.5 reads strong, 0.3–0.5 moderate.
 
-Tickets: T-334.
+Tickets: T-334, T-342.

@@ -457,7 +457,8 @@ export const EV = {
   appsStateChanged: 'apps:state-changed',
   // E-031 — a bus event for one app frame: AppBusEvent (to that frame's webContents).
   appsEvent: 'apps:event',
-  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: DrainedNotice[].
+  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: DrainedNotice[]. Main
+  // posts its own notices here too, without an origin, so they belong to the Workspace (T-342).
   noticesQueued: 'notices:queued',
   // E-028 — a socket client's delegated call for the window to serve: AppDelegatedServe.
   appsServeDelegated: 'apps:serve-delegated',
