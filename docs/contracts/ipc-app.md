@@ -86,7 +86,8 @@ flushAck(): void                       // send on 'app.flushed'
 - `replaceMisspelling(suggestion)` — `webContents.replaceMisspelling`: replaces the word under the
   last right-click (Chromium keeps undo and marker bookkeeping). `addToDictionary(word)` —
   `session.addWordToSpellCheckerDictionary`.
-- `confirmQuit()` — the **only** thing that flips main's quit gate; main then calls `app.quit()`.
+- `confirmQuit()` — the renderer's way to open main's quit gate; main then calls `app.quit()`. (The
+  workspace lock's Quit and a stop signal open it in main.)
 
 ## `app` — events (main → renderer)
 
@@ -133,6 +134,15 @@ active tab is a doc pane; Cmd+T opens a terminal right of the active tab).
 Closing the window quits the app (a single-window hub never leaves a windowless process holding
 PTYs). Under `NODE_ENV=test` the gate is open unless `POMADE_TEST_QUIT_CONFIRM=1`.
 
+**A stop signal** — SIGINT (Ctrl+C in the terminal Pomade was started from), SIGTERM (`kill`), SIGHUP
+(that terminal closed) — opens the gate and quits through steps 4–5, in every build: a signal is never
+an accidental Cmd+Q, and nobody may be there to answer (an agent stopping the test build it started).
+Main installs its listeners once the app is ready (they replace Chromium's own, which quits through
+the gate); a signal before that is Chromium's quit, unconfirmed since no page has loaded. A repeat
+while the quit runs is a no-op. `npm run dev` / `npm run test-build` start electron-vite through
+`scripts/dev-run.mjs`, which runs it in its own process group, hands a stop signal to Electron alone
+and exits with electron-vite once Electron has quit — so the command ends when Pomade has.
+
 ## `env`
 
 ```ts
@@ -141,4 +151,4 @@ env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.
 
-Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, E-001, E-002, E-006, E-007, E-020, E-021.
+Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, E-001, E-002, E-006, E-007, E-020, E-021.

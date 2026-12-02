@@ -111,9 +111,9 @@ const background = mainEnv()[MAIN_ENV.background] === '1'
 // opts in with POMADE_TEST_QUIT_CONFIRM=1: every spec's teardown calls app.close(), and a
 // blocking dialog would hang all of them. Same env-switch pattern as POMADE_TEST_ACTIVATE.
 const quitConfirmEnabled = !testMode || process.env['POMADE_TEST_QUIT_CONFIRM'] === '1'
-// Flipped ONLY by the renderer's final confirmation (CH.app.confirmQuit). Until then every
-// quit path is bounced back to the dialogs; afterwards the existing shutdown pipeline runs
-// exactly as before.
+// Flipped by the renderer's final confirmation (CH.app.confirmQuit), the workspace lock's Quit
+// and a stop signal (`quitOnStopSignals`). Until then every quit path is bounced back to the
+// dialogs; afterwards the existing shutdown pipeline runs exactly as before.
 let quitConfirmed = false
 // The renderer can only answer once its page has actually loaded. Before that (and after a
 // crash) an unconfirmed quit must proceed — otherwise a wedged renderer makes the app
@@ -442,6 +442,7 @@ function registerServices(): void {
 }
 
 void app.whenReady().then(async () => {
+  quitOnStopSignals()
   // T-134 — "Quit" in the workspace lock's alert is itself the confirmation. Before the window
   // exists nothing is open yet: the process just ends.
   onQuitChosen(() => {
@@ -565,6 +566,23 @@ app.on('before-quit', (event) => {
   // still answer (bounded like the flush).
   void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => app.quit())
 })
+
+// T-349 — a stop by signal: Ctrl+C in the terminal Pomade was started from (SIGINT), `kill`
+// (SIGTERM), the terminal closed (SIGHUP). A signal is never an accidental Cmd+Q, and nobody may be
+// there to answer the confirmation (an agent stopping the test build it started), so it passes the
+// gate and runs the normal quit pipeline above — renderer flush, perf log, PTY reaping, locks. A
+// repeat while the quit runs is a no-op; SIGKILL stays the way to end a wedged quit. Installed once
+// the app is ready: Chromium installs its own handlers for these signals (a quit through the gate)
+// after the main script has run, and Node's listener takes the signal over only when installed
+// after them.
+function quitOnStopSignals(): void {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+      quitConfirmed = true
+      app.quit()
+    })
+  }
+}
 
 let quitting = false
 app.on('will-quit', (event) => {

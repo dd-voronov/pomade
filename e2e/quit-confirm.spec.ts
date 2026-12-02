@@ -283,3 +283,62 @@ test.describe('T-187 — dirty docs are the third stage, after sessions', () => 
     closed = true
   })
 })
+
+// T-349 — a stop by signal (Ctrl+C in the terminal Pomade was started from, `kill`, the terminal
+// closed) quits through the normal pipeline without the confirmation, the gate opted in: nobody may
+// be there to answer it (an agent stopping the test build it started). The state write's debounce is
+// stretched past the test, so the open terminal tab reaches disk only through the quit's flush; the
+// perf log's `quit` line is written in before-quit, and exit code 0 comes from will-quit's
+// `app.exit(0)` — Chromium's own handling of the signal would raise the confirmation instead.
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  test.describe(`T-349 — ${signal} quits without the confirmation`, () => {
+    let fixture: Fixture
+    let app: ElectronApplication
+    let page: Page
+    let exited = false
+
+    test.beforeAll(async () => {
+      fixture = await createFixtureWorkspace()
+      app = await launchApp(fixture, {
+        POMADE_TEST_QUIT_CONFIRM: '1',
+        POMADE_TEST_CONFIG_DEBOUNCE_MS: '600000'
+      })
+      page = await app.firstWindow()
+      await page.waitForLoadState('domcontentloaded')
+      await expect(page.getByTestId('app-shell')).toBeVisible()
+    })
+
+    test.afterAll(async () => {
+      if (!exited) {
+        const closing = app?.waitForEvent('close')
+        await page?.evaluate(() => window.pomade.app.confirmQuit()).catch(() => undefined)
+        await closing
+      }
+      await fixture?.cleanup()
+    })
+
+    test('the app quits with its state flushed, no dialog', async () => {
+      const termId = await openTerminal(page)
+      await expect.poll(() => liveTermIds(page)).toContain(termId)
+      const proc = app.process()
+
+      proc.kill(signal)
+      // A confirmation would hold the quit until the timeout.
+      await expect.poll(() => proc.exitCode ?? proc.signalCode, { timeout: 10_000 }).not.toBeNull()
+      exited = true
+      expect({ code: proc.exitCode, signal: proc.signalCode }).toEqual({ code: 0, signal: null })
+
+      const stateDir = join(fixture.workspaceRoot, '.pomade/state')
+      const states = await Promise.all(
+        (await fs.readdir(stateDir)).filter((n) => n.endsWith('.json')).map((n) => fs.readFile(join(stateDir, n), 'utf8'))
+      )
+      expect(states.some((s) => s.includes(termId)), 'the terminal tab was saved by the quit').toBe(true)
+
+      const perfDir = join(fixture.workspaceRoot, 'Apps/Pomade/dev/perf')
+      const perf = await Promise.all(
+        (await fs.readdir(perfDir)).filter((n) => n.endsWith('.jsonl')).map((n) => fs.readFile(join(perfDir, n), 'utf8'))
+      )
+      expect(perf.join('').split('\n').filter((l) => l.includes('"ev":"quit"'))).toHaveLength(1)
+    })
+  })
+}
