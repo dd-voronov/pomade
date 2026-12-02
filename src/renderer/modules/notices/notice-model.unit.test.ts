@@ -5,7 +5,7 @@ import type { Project } from '@shared/types'
 import {
   admitToast,
   appendNotice,
-  moreTarget,
+  commandProject,
   NOTICES_MAX,
   noticeProject,
   projectLabel,
@@ -13,6 +13,7 @@ import {
   unreadCounts,
   withoutNotices,
   withPostingProject,
+  toastRunsAction,
   type Notice
 } from './notice-model'
 
@@ -34,15 +35,15 @@ describe('notice list', () => {
 
 describe('toasts', () => {
   it('a notice gets its own toast', () => {
-    expect(admitToast([], n('a'), 't1')).toEqual([{ id: 't1', source: 'runner', noticeId: 'a', more: 0, projects: ['alpha'], seq: 0 }])
+    expect(admitToast([], n('a'), 't1')).toEqual([{ id: 't1', source: 'runner', noticeId: 'a', more: 0, seq: 0 }])
   })
   it('a burst from one source is one toast showing the newest, counting the rest', () => {
     let toasts = admitToast([], n('a'), 't1')
     toasts = admitToast(toasts, n('x', 'git'), 't2')
     for (const id of ['b', 'c', 'd', 'e', 'f']) toasts = admitToast(toasts, n(id), `t-${id}`)
     expect(toasts).toEqual([
-      { id: 't1', source: 'runner', noticeId: 'f', more: 5, projects: ['alpha'], seq: 5 },
-      { id: 't2', source: 'git', noticeId: 'x', more: 0, projects: ['alpha'], seq: 0 }
+      { id: 't1', source: 'runner', noticeId: 'f', more: 5, seq: 5 },
+      { id: 't2', source: 'git', noticeId: 'x', more: 0, seq: 0 }
     ])
   })
   it('a muted source gets no toast', () => {
@@ -74,23 +75,57 @@ describe('a notice\'s project', () => {
     expect(projectLabel('gone', projects)).toBeNull()
     expect(projectLabel(undefined, projects)).toBeNull()
   })
-  it('a burst keeps the distinct projects of every notice it holds', () => {
-    let toasts = admitToast([], n('a', 'runner', false, 'gamma'), 't1')
-    toasts = admitToast(toasts, n('b', 'runner', false, 'gamma'), 't2')
-    expect(toasts[0]!.projects).toEqual(['gamma'])
-    expect(moreTarget(toasts[0]!)).toBe('gamma')
-    toasts = admitToast(toasts, n('c', 'runner', false, 'alpha'), 't3')
-    toasts = admitToast(toasts, n('d', 'runner', false, 'gamma'), 't4')
-    expect(toasts[0]!.projects).toEqual(['gamma', 'alpha'])
-    expect(moreTarget(toasts[0]!)).toBeNull()
+})
+
+describe("a command's notice", () => {
+  const tabs = {
+    alpha: [{ id: 'doc1', kind: 'doc' as const }, { id: 'term1', kind: 'terminal' as const }],
+    beta: [{ id: 'agent1', kind: 'agent' as const }, { id: 'att1', kind: 'attached' as const }],
+    __workspace__: [{ id: 'term2', kind: 'terminal' as const }]
+  }
+  const projects = [{ id: 'alpha' }, { id: 'beta' }, { id: 'gamma' }]
+  it('belongs to the project holding its terminal or agent tab now, whatever project the tab was opened in', () => {
+    expect(commandProject({ tabId: 'term1', projectId: 'alpha' }, tabs, projects)).toBe('alpha')
+    expect(commandProject({ tabId: 'term1', projectId: 'gamma' }, tabs, projects)).toBe('alpha')
+    expect(commandProject({ tabId: 'agent1' }, tabs, projects)).toBe('beta')
+    expect(commandProject({ tabId: 'term2', projectId: 'alpha' }, tabs, projects)).toBe('__workspace__')
+  })
+  it('belongs to the Workspace project when its tab is not a terminal or agent tab', () => {
+    expect(commandProject({ tabId: 'att1', projectId: 'beta' }, tabs, projects)).toBe('__workspace__')
+    expect(commandProject({ tabId: 'doc1', projectId: 'alpha' }, tabs, projects)).toBe('__workspace__')
+  })
+  it('falls back to the project its tab was opened in when Pomade holds no such tab, if that project exists', () => {
+    expect(commandProject({ tabId: 'gone', projectId: 'gamma' }, tabs, projects)).toBe('gamma')
+    expect(commandProject({ tabId: 'gone', projectId: '__workspace__' }, tabs, projects)).toBe('__workspace__')
+    expect(commandProject({ tabId: 'gone', projectId: 'removed' }, tabs, projects)).toBe('__workspace__')
+    expect(commandProject({ tabId: 'gone' }, tabs, projects)).toBe('__workspace__')
+  })
+  it('belongs to the Workspace project without an origin', () => {
+    expect(commandProject(undefined, tabs, projects)).toBe('__workspace__')
+  })
+})
+
+describe('a toast click', () => {
+  const open = { kind: 'openTerminal' as const, cwd: 'x' }
+  it('runs the action of a notice that belongs to the project in front', () => {
+    expect(toastRunsAction({ action: open, projectId: 'alpha' }, 'alpha')).toBe(true)
+    expect(toastRunsAction({ action: open, projectId: '__workspace__' }, '__workspace__')).toBe(true)
+  })
+  it('runs nothing for a notice without an action', () => {
+    expect(toastRunsAction({ projectId: 'alpha' }, 'alpha')).toBe(false)
+  })
+  it("runs nothing for another project's notice, the Workspace project's included", () => {
+    expect(toastRunsAction({ action: open, projectId: 'beta' }, 'alpha')).toBe(false)
+    expect(toastRunsAction({ action: open, projectId: '__workspace__' }, 'alpha')).toBe(false)
+    expect(toastRunsAction({ action: open, projectId: 'alpha' }, '__workspace__')).toBe(false)
   })
 })
 
 describe('deleting notices', () => {
   it('removes the notices and a toast showing one of them', () => {
     const toasts = [
-      { id: 't1', source: 'runner', noticeId: 'b', more: 1, projects: ['alpha'], seq: 1 },
-      { id: 't2', source: 'git', noticeId: 'c', more: 0, projects: ['alpha'], seq: 0 }
+      { id: 't1', source: 'runner', noticeId: 'b', more: 1, seq: 1 },
+      { id: 't2', source: 'git', noticeId: 'c', more: 0, seq: 0 }
     ]
     expect(withoutNotices([n('a'), n('b'), n('c', 'git')], toasts, ['a', 'b'])).toEqual({ notices: [n('c', 'git')], toasts: [toasts[1]] })
   })

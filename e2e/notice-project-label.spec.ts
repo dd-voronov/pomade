@@ -1,8 +1,8 @@
 // modules: core
 // T-222 e2e — a notice names its project (docs/modules/core/notices.md "Notices"): the toast's
 // source line and the Notices panel row read "Hello · Beta", muted, whichever project is in front;
-// "N more from Hello" opens the Notices panel in the project all of the burst belongs to (switching
-// to it), and without switching when the burst spans projects. Set POMADE_TEST_SHOTS=<dir> for screenshots.
+// "N more from Hello" opens the Notices panel in the project in front, never switching (T-337), whether
+// the burst is one project's or spans several. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 
 import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
@@ -88,15 +88,15 @@ test.describe('T-222 a notice names its project', () => {
     await clearToasts()
   })
 
-  test('"N more" — a burst from one project opens the Notices panel in that project, switching to it', async () => {
+  test('"N more" — a burst all of beta\'s, seen in alpha, opens the Notices panel in alpha, no switch', async () => {
     await postFrom(fixture.projects.beta, ['Run 1', 'Run 2', 'Run 3'])
     await showProject(fixture.projects.alpha)
     const toast = page.getByTestId('notice-toast').filter({ hasText: 'Run 3' })
     await expect(toast.getByTestId('notice-toast-project')).toHaveText('Beta')
     await expect(toast.getByTestId('notice-toast-more')).toHaveText('2 more from Hello')
     await toast.getByTestId('notice-toast-more').click()
-    await expect.poll(() => activeProjectOf(page)).toBe(fixture.projects.beta)
     await expect(page.getByTestId('notices-panel')).toBeVisible()
+    expect(await activeProjectOf(page)).toBe(fixture.projects.alpha)
     await expect(page.getByTestId('notice-row').filter({ hasText: /Run \d/ })).toHaveCount(3)
     await expect(page.getByTestId('notice-toast')).toHaveCount(0)
   })

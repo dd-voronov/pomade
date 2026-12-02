@@ -66,14 +66,19 @@ Main runs the kit's `checkNotice` (title one line ≤ 200; body ≤ 2000; action
 workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `openTerminal`, none
 for `openApp`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
 the notices store with `source = appId` and a posting project: a tab frame's own project, the
-active project for a panel or overlay, the Workspace project for a socket client or the queue.
+active project for a panel or overlay, the Workspace project for a socket client or the queue —
+except a command's notice that carries its `origin` (`CommandOrigin { tabId, projectId? }`, main
+adds it to the delegated `notices.post` when the command's `hello` named its tab), whose posting
+project is `commandProject(origin, tabsByProject, projects)` (`notice-model.ts`): the project holding
+that tab when it is a terminal or agent tab, the Workspace project for any other tab, else
+`origin.projectId` while it exists, else the Workspace project.
 `withPostingProject` fills an absent `action.projectId`, so every stored notice carries a project.
 
 ## Notices store (`stores/notices-store.ts`, runtime only)
 
 ```ts
 interface Notice { id; source; title; body?; action?: NoticeAction; projectId; postedAt; read }
-interface NoticeToast { id; source; noticeId; more: number; projects: string[]; seq: number }
+interface NoticeToast { id; source; noticeId; more: number; seq: number }
 // actions: post(NoticeInput) → Notice · dismissToast · markRead · markAllRead · remove(ids) · clear · mute(source)
 ```
 
@@ -83,6 +88,10 @@ interface NoticeToast { id; source; noticeId; more: number; projects: string[]; 
 - **Mute and coalescing.** `AppSettings.mutedNoticeSources`: a muted source gets no notice toast and its
   unread notices count only as a quiet mark; while a source's notice toast is up, a new notice from it takes
   the notice toast over (`more += 1`, timer restarted). Pure model in `modules/notices/notice-model.ts`.
+- **A toast click** (`NoticeToasts.tsx`) runs the action only when `toastRunsAction(notice,
+  activeProjectId)` — the notice has one and belongs to the active project; otherwise it selects the
+  Notices panel in the active project. "N more" always selects the Notices panel there. Every click
+  dismisses the toast; a Notices panel row click runs `openNotice` (switching to the notice's project).
 
 ## Marks and badges (`stores/marks-store.ts`, runtime only)
 
@@ -102,9 +111,10 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 ## The closed-Pomade queue
 
 ```ts
-notices.attach(): Promise<QueuedNotice[]>      // start serving: what was queued so far, drained, in posting order
-notices.onQueued(cb: (n: QueuedNotice[]) => void): () => void   // EV 'notices:queued', later drains
+notices.attach(): Promise<DrainedNotice[]>      // start serving: what was queued so far, drained, in posting order
+notices.onQueued(cb: (n: DrainedNotice[]) => void): () => void   // EV 'notices:queued', later drains
 type QueuedNotice = NoticeParams & { source: string; postedAt: number }
+type DrainedNotice = QueuedNotice & { origin?: CommandOrigin }   // the file's `tabId` / `projectId`
 ```
 
 - Folder `<userData>/notices/queue/`. Posters (`pomade-kit/node` `postNotice` / `queueNotice`) write a
@@ -113,7 +123,11 @@ type QueuedNotice = NoticeParams & { source: string; postedAt: number }
   (`{ delivered: 'pomade' | 'queue', path }`).
 - Main `notice-queue.ts`: `attach` creates and watches the folder, drains debounced 100 ms and
   serialized: a valid file is read and deleted, an invalid one renamed `<name>.invalid`.
+- Main reads `tabId` / `projectId` off the file itself (`command-origin.ts#readCommandOrigin`; the
+  kit's `parseQueuedNotice` keeps only the notice) into `origin`.
 - The renderer (`startNoticeQueue()`) posts each with its `source` and `postedAt`, project =
-  the Workspace project. A queued `openApp` targets the source app.
+  `commandProject(origin, …)` — the Workspace project without an origin. A batch carrying an origin
+  waits for the workspace store to hydrate (the launch drain runs before the projects are loaded);
+  batches show in drain order. A queued `openApp` targets the source app.
 
-Tickets: E-031, E-032, E-028, T-151.
+Tickets: E-031, E-032, E-028, T-151, T-332, T-337.

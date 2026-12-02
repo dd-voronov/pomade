@@ -98,7 +98,12 @@ build. Pomade works with zero apps installed.
    in front. A notice or a tab opened by an app's backend or a command, and an agent session
    recorded without a project or with one since removed, go to the Workspace project. A surface that
    knows its project keeps it: an app tab's frame, a panel or overlay shown in the active
-   project, a terminal or editor the user clicks in.
+   project, a terminal or editor the user clicks in — and so does a command run in a project's
+   terminal tab, whose notice belongs to the project that holds that tab (anything running in the
+   background — an app's attached terminal, a keeper, a backend — posts a Workspace notice, even when
+   its folder sits inside a project). A click on a notice's toast never leaves the project in front:
+   it runs the notice's action only for that project's own notice; any other opens the Notices panel
+   there, whose row switches to the notice's project.
 10. **Everything lives in the workspace.** Pomade and every app keep their files in three places:
     `<workspace>/.pomade/` (Pomade's own config and state), `<workspace>/Apps/<app>/` (an app's data,
     and Pomade's heavy data in `Apps/Pomade/`) and the Knowledge vault — so copying the workspace to

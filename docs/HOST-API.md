@@ -306,7 +306,9 @@ dev one (so a dev Pomade never shadows the stable one's commands), `POMADE_HOME`
   (`__workspace__` for the Workspace project), so an agent writing project-bound app data (a Runner
   job's `project:`) knows the id without asking Pomade. Both are set when the shell starts: a tab
   moved to another project keeps the old project id in its running shell until it is relaunched or
-  revived. Outside Pomade's terminals, and with Pomade closed, `pomade projects` lists the ids. Other shells get it from one line in `${ZDOTDIR:-$HOME}/.zprofile` (login
+  revived. A command run there names its tab to Pomade — in its socket `hello` and in a notice it
+  queues (§3 "Socket", §4 `notices`) — so its notice belongs to the project that holds the tab now.
+  Outside Pomade's terminals, and with Pomade closed, `pomade projects` lists the ids. Other shells get it from one line in `${ZDOTDIR:-$HOME}/.zprofile` (login
   shells), marked `# Pomade: its commands on PATH — delete this line to remove them`; the line steps
   aside where `POMADE_HOME` is already set (Pomade's terminals). **Pomade never writes the file on
   its own:** the line is added or removed only by an explicit action — Settings ▸ General ▸ Commands
@@ -460,8 +462,12 @@ ones above; what differs:
 
   ```ts
   { channel: "pomade", type: "hello", hostApi: 0,
-    client: { appId: "pomade-agents", key: "<the app's key>", role: "backend" | "command" } }
+    client: { appId: "pomade-agents", key: "<the app's key>", role: "backend" | "command",
+              tabId?: string, projectId?: string } }
   ```
+
+  A command run in one of Pomade's terminals adds `tabId` and `projectId` — its `POMADE_TAB_ID` and
+  `POMADE_PROJECT_ID` (§2 "Commands"); both are optional, and a backend's are ignored.
 
   The key is the content of the file Pomade issued for the app — `<userData>/app-keys/<id>`, mode
   0600 in a 0700 folder — issued by `pomade apps install` / `link` (and by Pomade for every app it
@@ -472,7 +478,8 @@ ones above; what differs:
   active project; `host.info` answers the same. Unlike a frame, a socket client gets no event it
   did not subscribe to: `project.changed` too comes through `events.subscribe`, declared in its
   manifest's `events.subscribe` (§4 `events`). Its subscriptions end with its connection.
-- **Notices.** `notices.post` works as for a frame (the same checks; the source is the app).
+- **Notices.** `notices.post` works as for a frame (the same checks; the source is the app). A
+  command's notice belongs to its terminal tab's project when its `hello` named the tab (§4 `notices`).
   `pomade-kit/node`'s `postNotice()` sends it over the socket while Pomade runs and falls back to
   the closed-Pomade queue otherwise (§4 `notices`).
 - **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
@@ -481,7 +488,8 @@ ones above; what differs:
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
   a call's project is optional — `files.reveal`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openApp`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
-  (`"__workspace__"`), not the project in front. `project.getActive` and `welcome.project` still
+  (`"__workspace__"`), not the project in front. The one exception: a notice from a command that
+  named its terminal tab (above). `project.getActive` and `welcome.project` still
   report the project in front; to act there, pass its id.
 - **Lifetime.** Every connection is its own session: its watches end when it closes. A client that
   says nothing within 5 s is disconnected. When Pomade quits, every connection closes and the
@@ -1308,19 +1316,27 @@ type NoticeAction =
 - **An action's project defaults to where the notice was posted, not to where the user is when
   clicking.** An action without `projectId` belongs to the posting frame's project: a tab frame's
   tab's project (even while another project is in front), a panel or overlay frame's active
-  project at post time. A backend or a command has no project of its own: its notice belongs to the
-  Workspace project ([[PLATFORM]] rule 9), over the socket and from the queue alike. Pomade records that
-  project with the notice; the notice toast and the Notices panel row both switch to it. An app whose
-  notice is about a specific project names it (`projectId`). Pomade shows that project's name
-  on the notice toast and on the Notices panel row, and "N more from <app>" opens the Notices panel in the
-  burst's project when all of it belongs to one.
+  project at post time. A backend has no project of its own: its notice belongs to the Workspace
+  project ([[PLATFORM]] rule 9), over the socket and from the queue alike. So does a command's,
+  unless it runs in one of Pomade's terminal tabs and names it (`tabId`, `projectId` — in its `hello`,
+  or in the queued notice): its notice then belongs to the project that holds that tab now (a tab
+  can be dragged to another project), else to `projectId` while that project exists, else to the
+  Workspace project; a tab id that names a tab other than a terminal or an agent tab counts as none.
+  Pomade records that project with the notice; a click on its Notices panel row switches to it. An
+  app whose notice is about a specific project names it (`projectId`). Pomade shows that project's
+  name on the notice toast and on the Notices panel row.
+- **A click on a notice toast never leaves the project in front.** It runs the action when the
+  notice belongs to that project and has one; otherwise — no action, another project's notice, the
+  Workspace project's — it opens the Notices panel there. "N more from <app>" always opens the
+  Notices panel in the project in front.
 - Paths follow the path rule (`outside-workspace`; `.pomade` is `capability-denied`); an
   `openFile` / `openTerminal` action without the `tabs.open` capability is `capability-denied`; a
   malformed notice is `invalid-params`.
 - **From a backend or a command**, with Pomade open or closed: `pomade-kit/node`'s
   `postNotice(notice, { source })` writes the notice into Pomade's queue,
   `<userData>/notices/queue/<epoch-ms>-<nonce>.json` (`QueuedNotice`: the notice plus `source` — the
-  app's id or the command's name — and `postedAt`), as a dot-file renamed into place. Pomade drains
+  app's id or the command's name — and `postedAt`; a command in a Pomade terminal adds `tabId` and
+  `projectId`), as a dot-file renamed into place. Pomade drains
   the folder at launch, in name order, and watches it while running; it removes each file once shown
   and renames an invalid one `.invalid`. A queued `openApp` action opens the `source` app's tab. The
   dev and the stable Pomade have separate queues (§2 "Which Pomade"; `POMADE_USER_DATA` overrides).

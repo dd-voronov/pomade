@@ -91,6 +91,7 @@ const HEAVY_ZSH_NAMES = [
   'layout',
   'menu-clamp',
   'move-dedupe',
+  'notice-command-project',
   'outside-unsupported-in-tab',
   'project-teardown',
   'quit-confirm',

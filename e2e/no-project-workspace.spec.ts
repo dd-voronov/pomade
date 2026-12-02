@@ -2,7 +2,8 @@
 // T-227 e2e — no project means the Workspace project (docs/PLATFORM.md rule 9, HOST-API §3 "Socket"): an app's
 // backend or command is in no project, so what it does without naming one belongs to the Workspace project,
 // never to the project in front. Its notice — over the socket while Pomade runs — reads
-// "Runner · Workspace" on the toast and the Notices row, and a click switches to the Workspace project; its
+// "Runner · Workspace" on the toast and the Notices row; a click on its row switches to the Workspace project,
+// one on its toast shows the Notices panel in the project in front (T-337); its
 // `tabs.openApp` / `tabs.openFile` without a `projectId` open in the Workspace project; with one, there. An app
 // frame's notice keeps its project. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
@@ -89,7 +90,7 @@ test.describe('T-227 no project means the Workspace project', () => {
     expect(await activeTabOf(page, projectId)).toBe(tab.id)
   }
 
-  test("a command's notice reads Workspace and its click switches to the Workspace project", async () => {
+  test("a command's notice reads Workspace; its toast, clicked in another project, shows the Notices panel there", async () => {
     await showProject(fixture.projects.beta)
     await command.notices.post({ title: 'Nightly sync done', body: 'Three repos pushed.', action: { kind: 'openApp', route: 'roadmap/sync' } })
     const toast = page.getByTestId('notice-toast').filter({ hasText: 'Nightly sync done' })
@@ -98,20 +99,21 @@ test.describe('T-227 no project means the Workspace project', () => {
     await shotOf(toast, 'toast-workspace.png')
     await showProject(fixture.projects.alpha)
     await toast.getByTestId('notice-toast-open').click()
-    await expectRunnerTabAt(WORKSPACE, 'roadmap/sync')
-    for (const p of [fixture.projects.alpha, fixture.projects.beta]) {
+    await expect(page.getByTestId('notices-panel')).toBeVisible()
+    expect(await activeProjectOf(page)).toBe(fixture.projects.alpha)
+    for (const p of [WORKSPACE, fixture.projects.alpha, fixture.projects.beta]) {
       expect((await tabsOf(page, p)).filter((t) => t.appId === RUNNER && t.route === 'roadmap/sync')).toHaveLength(0)
     }
   })
 
-  test('its Notices panel row reads Workspace and switches there too', async () => {
+  test('its Notices panel row reads Workspace, switches there and opens the Runner tab', async () => {
     await showProject(fixture.projects.beta)
     await page.getByTestId('strip-notices').click()
     const row = page.getByTestId('notice-row').filter({ hasText: 'Nightly sync done' })
     await expect(row.getByTestId('notice-row-project')).toHaveText('Workspace')
     await shotOf(page.getByTestId('notices-panel'), 'panel-row-workspace.png')
     await row.click()
-    await expect.poll(() => activeProjectOf(page)).toBe(WORKSPACE)
+    await expectRunnerTabAt(WORKSPACE, 'roadmap/sync')
   })
 
   test("an app frame's notice keeps its project", async () => {

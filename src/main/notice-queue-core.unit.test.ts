@@ -41,6 +41,14 @@ describe('drainQueueDir', () => {
     expect(await drainQueueDir(dir)).toEqual([])
   })
 
+  it("a notice queued from a terminal tab carries the command's origin; one without a tab id carries none", async () => {
+    await fs.writeFile(join(dir, '001-a.json'), notice('From a tab', { tabId: 't1', projectId: 'p1' }))
+    await fs.writeFile(join(dir, '002-b.json'), notice('Project only', { projectId: 'p1' }))
+    const drained = await drainQueueDir(dir)
+    expect(drained[0]).toEqual({ title: 'From a tab', source: 'pomade-git', postedAt: '2026-11-10T08:00:00.000Z', origin: { tabId: 't1', projectId: 'p1' } })
+    expect(drained[1]).toEqual({ title: 'Project only', source: 'pomade-git', postedAt: '2026-11-10T08:00:00.000Z' })
+  })
+
   it('sets an invalid file aside as .invalid and keeps draining', async () => {
     await fs.writeFile(join(dir, '001-a.json'), '{ not json')
     await fs.writeFile(join(dir, '002-b.json'), notice(''))

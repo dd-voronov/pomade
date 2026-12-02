@@ -1,16 +1,19 @@
 // Pomade — E-032 notices-store (renderer). Every notice posted this run — by an app frame
 // or a backend (`notices.post`), or through the closed-Pomade queue — newest last, and the notice toasts on
-// screen. Runtime-only: the list starts empty each launch (queued notices arrive at launch).
+// screen. Runtime-only: the list starts empty each launch (queued notices arrive at launch). A
+// command's notice — on the socket or queued — belongs to the project of the terminal tab it ran in
+// (`commandProject`), else to the Workspace project.
 
 import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 
-import type { NoticeAction, QueuedNotice } from 'pomade-kit/protocol'
+import type { NoticeAction } from 'pomade-kit/protocol'
 
-import { WORKSPACE_PROJECT_ID } from '@shared/types'
+import type { CommandOrigin, DrainedNotice, Id } from '@shared/types'
 import {
   admitToast,
   appendNotice,
+  commandProject,
   NOTICES_PANEL_KEY,
   unreadCounts,
   withoutNotices,
@@ -21,6 +24,8 @@ import {
 } from '../modules/notices/notice-model'
 import { useAppSettingsStore } from './app-settings-store'
 import { stripTarget, useMarksStore } from './marks-store'
+import { useTabsStore } from './tabs-store'
+import { useWorkspaceStore } from './workspace-store'
 
 export interface NoticeInput {
   source: string
@@ -94,21 +99,44 @@ useAppSettingsStore.subscribe((s, prev) => {
   if (s.mutedNoticeSources !== prev.mutedNoticeSources) markUnread()
 })
 
+/** T-332 — the project a command's notice is posted from, against the stores now. */
+export function commandProjectNow(origin: CommandOrigin | undefined): Id {
+  return commandProject(origin, useTabsStore.getState().tabsByProject, useWorkspaceStore.getState().projects)
+}
+
+/** Resolves once the workspace's projects are loaded (at once when they are). */
+function workspaceLoaded(): Promise<void> {
+  if (useWorkspaceStore.getState().hydrated) return Promise.resolve()
+  return new Promise((resolve) => {
+    const off = useWorkspaceStore.subscribe((s) => {
+      if (!s.hydrated) return
+      off()
+      resolve()
+    })
+  })
+}
+
 /** E-032 — serve the closed-Pomade queue: what was queued while Pomade was closed shows now, and
- *  anything posted while it runs as it lands. Mounted once, in `App`. */
+ *  anything posted while it runs as it lands. A backend's notice, or a command's from outside a
+ *  Pomade terminal tab, belongs to the Workspace project; one that names its command's tab waits for
+ *  the workspace's projects to load (the queue is drained at launch), so its project is known.
+ *  Notices show in posting order. Mounted once, in `App`. */
 export function startNoticeQueue(): () => void {
-  const show = (queued: QueuedNotice[]): void => {
-    for (const q of queued) {
-      useNoticesStore.getState().post({
-        source: q.source,
-        title: q.title,
-        ...(q.body !== undefined ? { body: q.body } : {}),
-        ...(q.action !== undefined ? { action: q.action } : {}),
-        // A backend or a command has no project of its own: the notice belongs to the Workspace project.
-        postingProject: WORKSPACE_PROJECT_ID,
-        postedAt: Date.parse(q.postedAt)
-      })
-    }
+  let order: Promise<void> = Promise.resolve()
+  const show = (queued: DrainedNotice[]): void => {
+    const ready = queued.some((q) => q.origin !== undefined) ? workspaceLoaded() : Promise.resolve()
+    order = order.then(() => ready).then(() => {
+      for (const q of queued) {
+        useNoticesStore.getState().post({
+          source: q.source,
+          title: q.title,
+          ...(q.body !== undefined ? { body: q.body } : {}),
+          ...(q.action !== undefined ? { action: q.action } : {}),
+          postingProject: commandProjectNow(q.origin),
+          postedAt: Date.parse(q.postedAt)
+        })
+      }
+    })
   }
   const off = window.pomade.notices.onQueued(show)
   void window.pomade.notices.attach().then(show)

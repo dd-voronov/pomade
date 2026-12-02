@@ -1,10 +1,12 @@
 // Pomade — E-032: notice toasts, drawn inside the shared toast host (`hooks/useToast.tsx`) with the
-// toast's look. A toast shows the source, the title and the body; clicking it runs the notice's
-// action and dismisses it. It leaves after NOTICE_TOAST_MS — not while the pointer is on it — and
-// the notice stays in the Notices panel either way. The source line names the project the notice
-// belongs to ("Hello · gamma"), since a click opens it there. A burst from one source is one toast
-// showing the newest notice, with "N more from <source>" (opens the Notices panel — in the burst's
-// project when they all belong to one, switching to it); the bell-slash mutes the source.
+// toast's look. A toast shows the source, the title and the body. It leaves after NOTICE_TOAST_MS —
+// not while the pointer is on it — and the notice stays in the Notices panel either way. The source
+// line names the project the notice belongs to ("Hello · gamma"). A click never leaves the project in
+// front (T-337): it runs the notice's action only when the notice is that project's and has one;
+// any other notice — no action, another project's, the Workspace project's — shows the Notices panel
+// there instead, where a click on its row switches to its project and runs the action. A burst from
+// one source is one toast showing the newest notice, with "N more from <source>" (opens the Notices
+// panel in the project in front); the bell-slash mutes the source. Any click dismisses the toast.
 
 import { useEffect, useState } from 'react'
 
@@ -12,32 +14,27 @@ import { Tooltip } from '../../components/Tooltip'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
-import { WORKSPACE_PROJECT_ID } from '@shared/types'
 
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useAppsStore } from '../../stores/apps-store'
 import { useNoticesStore } from '../../stores/notices-store'
 import { useToastStore } from '../../hooks/useToast'
-import { moreTarget, NOTICE_TOAST_MS, NOTICES_PANEL_KEY, projectLabel, type Notice, type NoticeToast } from './notice-model'
+import { NOTICE_TOAST_MS, NOTICES_PANEL_KEY, projectLabel, toastRunsAction, type Notice, type NoticeToast } from './notice-model'
 import { runNoticeAction } from './notice-actions'
 import { CloseGlyph, MuteGlyph } from './notice-glyphs'
 import { sourceName } from './source-name'
 import styles from '../../hooks/useToast.module.css'
 
-/** Show the Notices panel (the column expanded). */
+/** Show the Notices panel in the project in front (the column expanded). */
 function showNoticesPanel(): void {
   useSidePanelStore.getState().select(useWorkspaceStore.getState().activeProjectId, NOTICES_PANEL_KEY)
   void useAppSettingsStore.getState().setFileTreeCollapsed(false)
 }
 
-/** Switch to `projectId` (when it still exists) and show its Notices panel there. */
-export async function showNoticesPanelIn(projectId: string | null): Promise<void> {
-  const ws = useWorkspaceStore.getState()
-  if (projectId !== null && projectId !== ws.activeProjectId && (projectId === WORKSPACE_PROJECT_ID || ws.projects.some((p) => p.id === projectId))) {
-    await useSidePanelStore.getState().hydrateProject(projectId)
-    ws.setActiveProject(projectId)
-  }
-  showNoticesPanel()
+/** A click on a notice's toast: its action when it runs in the project in front, else the panel. */
+function openFromToast(notice: Notice): void {
+  if (toastRunsAction(notice, useWorkspaceStore.getState().activeProjectId)) void openNotice(notice)
+  else showNoticesPanel()
 }
 
 /** Run a notice's action (it is read now); a click that cannot run says why. */
@@ -83,7 +80,7 @@ function NoticeToastView({ toast }: { toast: NoticeToast }): React.JSX.Element |
         data-testid="notice-toast-open"
         onClick={() => {
           dismiss(toast.id)
-          void openNotice(notice)
+          openFromToast(notice)
         }}
       >
         <span className={styles.noticeHead}>
@@ -112,7 +109,7 @@ function NoticeToastView({ toast }: { toast: NoticeToast }): React.JSX.Element |
           data-testid="notice-toast-more"
           onClick={() => {
             dismiss(toast.id)
-            void showNoticesPanelIn(moreTarget(toast))
+            showNoticesPanel()
           }}
         >
           {toast.more} more from {name}

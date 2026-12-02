@@ -2,12 +2,12 @@
 // shown as a toast — unless its source is muted. A notice keeps the project it belongs to (the one
 // it was posted from, else the one it names), and so does its action. A burst from one source is ONE
 // toast: while a source's toast is up, each new notice from it takes the toast over (the newest
-// shows) and counts the rest ("4 more from Runner"), so a storm never stacks toasts; the toast keeps
-// the projects of the burst. The toast list is what the toast host draws.
+// shows) and counts the rest ("4 more from Runner"), so a storm never stacks toasts. A click on a
+// toast never leaves the project in front (`toastRunsAction`). The toast list is what the toast host draws.
 
 import type { NoticeAction } from 'pomade-kit/protocol'
 
-import { WORKSPACE_PROJECT_ID, type Project } from '@shared/types'
+import { WORKSPACE_PROJECT_ID, type CommandOrigin, type Id, type Project, type Tab } from '@shared/types'
 
 /** One notice as Pomade keeps it. */
 export interface Notice {
@@ -33,8 +33,6 @@ export interface NoticeToast {
   noticeId: string
   /** How many earlier notices of the same burst it stands for. */
   more: number
-  /** The distinct projects of every notice the burst holds (the shown one and the `more`). */
-  projects: string[]
   /** Bumped whenever the toast's content changes (its timer restarts). */
   seq: number
 }
@@ -59,6 +57,28 @@ export function noticeProject(action: NoticeAction | undefined, postingProject: 
   return action?.projectId ?? postingProject
 }
 
+/** The project a command's notice is posted from (T-332). A command run in a terminal tab of a
+ *  project posts that project's notice; anything else — a command from Terminal.app, an app's
+ *  attached terminal, a keeper, a backend — posts a Workspace notice (PLATFORM rule 9), even when its
+ *  folder sits inside a project. The command names its tab by its origin: the project that holds the
+ *  tab now (a tab can be dragged to another project) when it is a terminal or agent tab; the Workspace
+ *  project when it is any other kind. A tab Pomade does not hold (closed, or its project's tabs not
+ *  loaded yet) falls back to the project the tab was opened in, when that still exists. */
+export function commandProject(
+  origin: CommandOrigin | undefined,
+  tabsByProject: Readonly<Record<Id, readonly Pick<Tab, 'id' | 'kind'>[] | undefined>>,
+  projects: readonly Pick<Project, 'id'>[]
+): Id {
+  if (!origin) return WORKSPACE_PROJECT_ID
+  for (const [projectId, tabs] of Object.entries(tabsByProject)) {
+    const tab = tabs?.find((t) => t.id === origin.tabId)
+    if (tab) return tab.kind === 'terminal' || tab.kind === 'agent' ? projectId : WORKSPACE_PROJECT_ID
+  }
+  const named = origin.projectId
+  if (named !== undefined && (named === WORKSPACE_PROJECT_ID || projects.some((p) => p.id === named))) return named
+  return WORKSPACE_PROJECT_ID
+}
+
 /** The project's name as a notice shows it; null when no project is known by that id (a notice
  *  from a project since removed shows no name). */
 export function projectLabel(projectId: string | undefined, projects: readonly Project[]): string | null {
@@ -67,11 +87,11 @@ export function projectLabel(projectId: string | undefined, projects: readonly P
   return projects.find((p) => p.id === projectId)?.name ?? null
 }
 
-/** Where "N more from <source>" goes: the one project every notice of the burst belongs to, to
- *  switch to it before the Notices panel opens; null when they span several (the panel opens where
- *  the user is, each row naming its project). */
-export function moreTarget(toast: Pick<NoticeToast, 'projects'>): string | null {
-  return toast.projects.length === 1 ? toast.projects[0]! : null
+/** Does a click on the notice's toast run its action? Only when the notice has one and belongs to
+ *  the project in front; otherwise the click shows the Notices panel in that project, which stays in
+ *  front — a click on the notice's row there switches to its project and runs the action. */
+export function toastRunsAction(notice: Pick<Notice, 'action' | 'projectId'>, activeProjectId: string): boolean {
+  return notice.action !== undefined && notice.projectId === activeProjectId
 }
 
 /** The list after `notice` arrives: appended, the oldest dropped beyond `NOTICES_MAX`. */
@@ -90,18 +110,8 @@ export function admitToast(
 ): NoticeToast[] {
   if (muted.includes(notice.source)) return [...toasts]
   const open = toasts.find((t) => t.source === notice.source)
-  if (!open) return [...toasts, { id: toastId, source: notice.source, noticeId: notice.id, more: 0, projects: [notice.projectId], seq: 0 }]
-  return toasts.map((t) =>
-    t === open
-      ? {
-          ...t,
-          noticeId: notice.id,
-          more: t.more + 1,
-          projects: t.projects.includes(notice.projectId) ? t.projects : [...t.projects, notice.projectId],
-          seq: t.seq + 1
-        }
-      : t
-  )
+  if (!open) return [...toasts, { id: toastId, source: notice.source, noticeId: notice.id, more: 0, seq: 0 }]
+  return toasts.map((t) => (t === open ? { ...t, noticeId: notice.id, more: t.more + 1, seq: t.seq + 1 } : t))
 }
 
 /** How many notices are unread, from unmuted and from muted sources (the Notices icon's badge:

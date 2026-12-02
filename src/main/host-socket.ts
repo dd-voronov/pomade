@@ -8,7 +8,9 @@
 // `host-api.ts`, so every call takes the same path as a frame's: the manifest's capability gate,
 // params validation, the workspace rules. A call whose work is renderer-owned state (`{ delegate }`)
 // is served by the window over IPC (`modules/apps/socket-bridge.ts`); the few methods that need an
-// app frame (a folder picker, git watches) are refused.
+// app frame (a folder picker, git watches) are refused. A command's `hello` may also name the
+// terminal tab it runs in (`client.tabId`, `client.projectId` — `command-origin.ts`): its notices
+// then belong to that tab's project (T-332).
 //
 // Threat model (single-user Mac): the folder's mode keeps other local users out; the key is the
 // caller's identity, so an app gets exactly its own manifest's capabilities. Any process running
@@ -43,7 +45,8 @@ import {
 } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
-import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@shared/types'
+import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe, CommandOrigin } from '@shared/types'
+import { readCommandOrigin } from './command-origin'
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
 import { pomadeVersion } from './config-store'
@@ -71,6 +74,8 @@ interface Connection {
   welcomed: boolean
   appId: string
   role: ClientRole
+  /** A command's terminal tab, as its `hello` named it; never a backend's. */
+  origin?: CommandOrigin
 }
 
 let server: Server | null = null
@@ -211,8 +216,15 @@ function endSession(c: Connection): void {
   if (c.role === 'backend') broadcastApps()
 }
 
-async function onHello(c: Connection, hostApi: number, client: SocketClient | undefined, userData: string): Promise<void> {
+async function onHello(
+  c: Connection,
+  hostApi: number,
+  client: SocketClient | undefined,
+  origin: CommandOrigin | undefined,
+  userData: string
+): Promise<void> {
   endSession(c)
+  delete c.origin
   const verdict = negotiate(hostApi)
   if (verdict === 'ignore') return
   if (verdict !== 'welcome') {
@@ -226,6 +238,7 @@ async function onHello(c: Connection, hostApi: number, client: SocketClient | un
   }
   c.appId = auth.appId
   c.role = auth.role
+  if (auth.role === 'command' && origin) c.origin = origin
   c.sessionId = `socket:${++connectionSeq}`
   c.welcomed = true
   if (auth.appId !== PLATFORM_CLIENT_ID) openSession(c.sessionId, auth.appId, { surface: auth.role, route: '' }, socketSink(c))
@@ -260,20 +273,20 @@ async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
 
 /** `notices.post` from a platform command: the same check as an app's (its action needs no
  *  capability here — the platform may open any tab), shown with the `source` it names
- *  (`pomade-git`), else `pomade`. */
-function platformNotice(params: unknown): Promise<AppCallOutcome> {
+ *  (`pomade-git`), else `pomade`; it belongs to the command's terminal tab's project, if any. */
+function platformNotice(params: unknown, origin: CommandOrigin | undefined): Promise<AppCallOutcome> {
   const n = checkNotice(params ?? {})
   if (!n.ok) return Promise.resolve(n)
   const source = (params as { source?: unknown }).source
   const appId = typeof source === 'string' && APP_ID_RE.test(source) ? source : PLATFORM_CLIENT_ID
-  return serveInRenderer({ method: 'notices.post', params: n.value, appId })
+  return serveInRenderer({ method: 'notices.post', params: n.value, appId, ...(origin ? { origin } : {}) })
 }
 
 /** One of Pomade's own commands (`PLATFORM_CLIENT_ID`). */
-async function platformCall(method: string, params: unknown): Promise<AppCallOutcome> {
+async function platformCall(method: string, params: unknown, origin: CommandOrigin | undefined): Promise<AppCallOutcome> {
   if (method === 'apps.call') return callFromPlatform(params)
   if (method === 'agents.liveIn') return agentsLiveInCall(params)
-  if (method === 'notices.post') return platformNotice(params)
+  if (method === 'notices.post') return platformNotice(params, origin)
   if (method === 'host.info') {
     return { ok: true, value: { pomadeVersion: pomadeVersion(), hostApi: HOST_API_VERSION, appId: PLATFORM_CLIENT_ID, surface: 'command', route: '', skills: [] } }
   }
@@ -282,12 +295,14 @@ async function platformCall(method: string, params: unknown): Promise<AppCallOut
 
 async function answer(c: Connection, msg: IncomingCall): Promise<AppCallOutcome> {
   if (!c.welcomed) return notReady('Call before welcome')
-  if (c.appId === PLATFORM_CLIENT_ID) return platformCall(msg.method, msg.params)
+  if (c.appId === PLATFORM_CLIENT_ID) return platformCall(msg.method, msg.params, c.origin)
   if (FRAME_ONLY_METHODS.includes(msg.method)) {
     return errorOutcome('capability-denied', `${msg.method} needs an app frame; a backend or a command cannot call it`)
   }
   const outcome = await call(c.sessionId, msg.method, msg.params, { activeProject })
-  return 'delegate' in outcome ? serveInRenderer(outcome.delegate) : outcome
+  if (!('delegate' in outcome)) return outcome
+  const delegate = outcome.delegate
+  return serveInRenderer(delegate.method === 'notices.post' && c.origin ? { ...delegate, origin: c.origin } : delegate)
 }
 
 function onConnection(socket: Socket, userData: string): void {
@@ -312,7 +327,9 @@ function onConnection(socket: Socket, userData: string): void {
       const msg = parseAppMessage(raw)
       if (!msg) continue
       if (msg.type === 'hello') {
-        queue = queue.then(() => onHello(c, msg.hostApi, msg.client, userData))
+        // The kit's parser keeps only the identity; the command's tab is read from the raw hello.
+        const origin = readCommandOrigin((raw as { client?: unknown } | null)?.client)
+        queue = queue.then(() => onHello(c, msg.hostApi, msg.client, origin, userData))
       } else if (msg.type === 'call') {
         // Calls run concurrently once the handshake before them is done; each answers by id.
         queue = queue.then(() => {

@@ -8,9 +8,10 @@ import { join } from 'node:path'
 
 import { app, type IpcMain } from 'electron'
 
-import { NOTICE_QUEUE_DIR, type QueuedNotice } from 'pomade-kit/protocol'
+import { NOTICE_QUEUE_DIR } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
+import type { DrainedNotice } from '@shared/types'
 import { defineHandler } from './ipc'
 import { drainQueueDir } from './notice-queue-core'
 import { safeBroadcast } from './windows'
@@ -26,7 +27,7 @@ function queueDir(): string {
   return join(app.getPath('userData'), NOTICE_QUEUE_DIR)
 }
 
-function drain(): Promise<QueuedNotice[]> {
+function drain(): Promise<DrainedNotice[]> {
   const next = chain.then(() => drainQueueDir(queueDir(), (m) => console.warn(`[pomade] ${m}`)))
   chain = next.catch(() => {})
   return next

@@ -130,7 +130,8 @@ test.describe('E-032 notices from apps', () => {
       .toBe(fixture.projects.beta)
   })
 
-  test('a notice without an action is only read; Clear empties the list', async () => {
+  test('a notice without an action opens the Notices panel from its toast; Clear empties the list', async () => {
+    await page.getByTestId('strip-files').click()
     const runner = await runnerTab()
     await callIn(runner, 'notices.post', { title: 'Backup finished' })
     const toast = page.getByTestId('notice-toast')
@@ -138,8 +139,8 @@ test.describe('E-032 notices from apps', () => {
     const tabsBefore = await tabsOf(page, fixture.projects.beta)
     await toast.getByTestId('notice-toast-open').click()
     await expect(toast).toHaveCount(0)
+    await expect(page.getByTestId('notices-panel')).toBeVisible()
     expect(await tabsOf(page, fixture.projects.beta)).toEqual(tabsBefore)
-    await page.getByTestId('strip-notices').click()
     await expect(page.getByTestId('notice-row')).toHaveCount(3)
     await page.getByTestId('notices-clear').click()
     await expect(page.getByTestId('notices-empty')).toBeVisible()

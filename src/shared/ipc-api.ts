@@ -17,6 +17,7 @@ import type {
   AppFrameOpen,
   AppFrameRequest,
   AppStateChanged,
+  DrainedNotice,
   AppSettings,
   FileNode,
   FsChangedEvent,
@@ -42,7 +43,7 @@ import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
-import type { ProjectRef, QueuedNotice, RepoJob, SessionRef } from 'pomade-kit/protocol'
+import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress } from './git-branches'
@@ -454,7 +455,7 @@ export const EV = {
   appsStateChanged: 'apps:state-changed',
   // E-031 — a bus event for one app frame: AppBusEvent (to that frame's webContents).
   appsEvent: 'apps:event',
-  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: QueuedNotice[].
+  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: DrainedNotice[].
   noticesQueued: 'notices:queued',
   // E-028 — a socket client's delegated call for the window to serve: AppDelegatedServe.
   appsServeDelegated: 'apps:serve-delegated',
@@ -981,8 +982,8 @@ export interface PomadeApi {
   notices: {
     /** Start serving the queue: resolves with what was queued so far (drained, in posting order);
      *  later arrivals come through `onQueued`. */
-    attach(): Promise<QueuedNotice[]>
-    onQueued(cb: (notices: QueuedNotice[]) => void): () => void
+    attach(): Promise<DrainedNotice[]>
+    onQueued(cb: (notices: DrainedNotice[]) => void): () => void
   }
   /** E-028 — the PATH line that puts this Pomade's command folder on PATH for shells it did not
    *  start (docs/HOST-API.md §2 "Commands"). Null when commands are off (tests without the hooks). */

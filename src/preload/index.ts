@@ -15,7 +15,6 @@ import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
 import type { GitSnapshot } from '@shared/git-state'
 import type { GitRunSummary } from '@shared/git-runs'
 import type { PerfProfileStatus } from '@shared/perf-log'
-import type { QueuedNotice } from 'pomade-kit/protocol'
 import type {
   AppApiRequest,
   AppBadge,
@@ -26,6 +25,7 @@ import type {
   AppStateChanged,
   AttachedEvent,
   AttachedEventPayload,
+  DrainedNotice,
   FsChangedEvent,
   HostedApp,
   PtyAgentState
@@ -415,7 +415,7 @@ const api: PomadeApi = {
   },
   notices: {
     attach: invoke(CH.notices.attach),
-    onQueued: makeEvent<[notices: QueuedNotice[]]>(EV.noticesQueued)
+    onQueued: makeEvent<[notices: DrainedNotice[]]>(EV.noticesQueued)
   },
   // E-028 — the PATH line (Settings ▸ General).
   commands: {

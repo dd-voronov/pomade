@@ -2,8 +2,10 @@
 // T-208 e2e — a notice belongs to the project it was posted from (docs/HOST-API.md §4 `notices`):
 // an action without a `projectId` opens in the posting frame's project — a tab frame's tab's
 // project, else the project active when it posted; a backend's or a command's notice, the Workspace project
-// (PLATFORM rule 9) — whichever project is in front at the click. From the toast, from the
-// Notices panel row, from a hidden tab frame, and for a queued notice.
+// (PLATFORM rule 9) — whichever project is in front at the click on its Notices panel row. T-337: a
+// click on the toast of another project's notice never leaves the project in front — it shows the
+// Notices panel there; the toast of the front project's notice runs its action. From the toast, from
+// the Notices panel row, from a hidden tab frame, and for a queued notice.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -64,14 +66,34 @@ test.describe('T-208 a notice opens in the project it was posted from', () => {
     expect(await activeTabOf(page, projectId)).toBe(tab.id)
   }
 
-  test('the toast: posted in alpha, clicked in beta — Hello opens in alpha', async () => {
+  /** No Hello tab at `route` in any project. */
+  async function expectNoHelloTabAt(route: string): Promise<void> {
+    for (const p of [fixture.projects.alpha, fixture.projects.beta, WORKSPACE]) {
+      expect((await tabsOf(page, p)).filter((t) => t.appId === 'hello' && t.route === route)).toHaveLength(0)
+    }
+  }
+
+  test('the toast: posted in alpha, clicked in beta — the Notices panel opens in beta, nothing runs; its row opens Hello in alpha', async () => {
     await showProject(fixture.projects.alpha)
     const panel = await helloPanel()
     await callIn(panel, 'notices.post', { title: 'Roadmap ready', action: { kind: 'openApp', route: 'roadmap/toast' } })
     await showProject(fixture.projects.beta)
     await page.getByTestId('notice-toast').getByTestId('notice-toast-open').click()
+    await expect(page.getByTestId('notice-toast')).toHaveCount(0)
+    await expect(page.getByTestId('notices-panel')).toBeVisible()
+    expect(await activeProjectOf(page)).toBe(fixture.projects.beta)
+    await expectNoHelloTabAt('roadmap/toast')
+    await page.getByTestId('notice-row').filter({ hasText: 'Roadmap ready' }).click()
     await expectHelloTabAt(fixture.projects.alpha, 'roadmap/toast')
     expect((await tabsOf(page, fixture.projects.beta)).filter((t) => t.appId === 'hello')).toHaveLength(0)
+  })
+
+  test('the toast: posted in alpha, clicked in alpha — Hello opens in alpha', async () => {
+    const panel = await helloPanel()
+    await callIn(panel, 'notices.post', { title: 'Roadmap reread', action: { kind: 'openApp', route: 'roadmap/here' } })
+    await page.getByTestId('notice-toast').getByTestId('notice-toast-open').click()
+    await expect(page.getByTestId('notice-toast')).toHaveCount(0)
+    await expectHelloTabAt(fixture.projects.alpha, 'roadmap/here')
   })
 
   test('the Notices panel row: posted in alpha, clicked in beta — Hello opens in alpha', async () => {
@@ -93,7 +115,10 @@ test.describe('T-208 a notice opens in the project it was posted from', () => {
     await showProject(fixture.projects.alpha)
     // The Runner tab lives in beta; alpha is in front when it posts.
     await callIn(runner, 'notices.post', { title: 'Report written', action: { kind: 'openFile', path: 'Projects/beta/README.md' } })
+    await expect(page.getByTestId('notice-toast').getByTestId('notice-toast-project')).toHaveText('Beta')
     await page.getByTestId('notice-toast').getByTestId('notice-toast-open').click()
+    expect(await activeProjectOf(page)).toBe(fixture.projects.alpha)
+    await page.getByTestId('notice-row').filter({ hasText: 'Report written' }).click()
     await expect.poll(() => activeProjectOf(page)).toBe(fixture.projects.beta)
     await expect
       .poll(async () => (await tabsOf(page, fixture.projects.beta)).filter((t) => t.kind === 'doc' && t.title === 'README.md'))
@@ -101,13 +126,17 @@ test.describe('T-208 a notice opens in the project it was posted from', () => {
     expect((await tabsOf(page, fixture.projects.alpha)).filter((t) => t.kind === 'doc' && t.title === 'README.md')).toHaveLength(0)
   })
 
-  test('a queued notice belongs to the Workspace project, whichever project is in front when it shows', async () => {
+  test('a queued notice belongs to the Workspace project, whichever project is in front when it shows; its row opens there', async () => {
     await showProject(fixture.projects.alpha)
     await postNotice({ title: 'Nightly run finished', action: { kind: 'openApp', route: 'roadmap/queued' } }, { source: 'hello', userData: fixture.userDataDir })
     const toast = page.getByTestId('notice-toast').filter({ hasText: 'Nightly run finished' })
     await expect(toast).toHaveCount(1)
+    await expect(toast.getByTestId('notice-toast-project')).toHaveText('Workspace')
     await showProject(fixture.projects.beta)
     await toast.getByTestId('notice-toast-open').click()
+    expect(await activeProjectOf(page)).toBe(fixture.projects.beta)
+    await expectNoHelloTabAt('roadmap/queued')
+    await page.getByTestId('notice-row').filter({ hasText: 'Nightly run finished' }).click()
     await expectHelloTabAt(WORKSPACE, 'roadmap/queued')
     expect((await tabsOf(page, fixture.projects.alpha)).filter((t) => t.appId === 'hello' && t.route === 'roadmap/queued')).toHaveLength(0)
   })

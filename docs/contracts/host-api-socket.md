@@ -29,7 +29,10 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
   equal `<userData>/app-keys/<id>` (constant-time compare) — else `reject` `unauthorized`. A welcomed
   app client becomes a `host-api.ts` session `socket:<n>` with target `{ surface: role, route: '' }`;
   a second `hello` ends the first session. `welcome = { hostApi, pomadeVersion, appId, surface:
-  role, route: '', project: <active project> }`.
+  role, route: '', project: <active project> }`. A `command`'s `hello` may carry `client.tabId` /
+  `client.projectId`: main reads them off the raw message (`command-origin.ts#readCommandOrigin`; the
+  kit's parser keeps only the identity) and keeps them on the connection as its `origin` (never for a
+  backend); every `notices.post` it delegates carries that `origin`.
 - **Calls.** Before `welcome`: `not-ready`. Platform client: `host.info`, `apps.call`,
   `agents.liveIn`, `notices.post`; anything else `capability-denied`. App client:
   `FRAME_ONLY_METHODS` → `capability-denied`; else the frame path with
@@ -59,7 +62,8 @@ apps.onApiRequest(cb)       // EV 'apps:api-request'      AppApiRequest
 
 `modules/apps/socket-bridge.ts#useSocketBridge()` (mounted once) reports the active project and
 serves each delegated call with `serveDelegated(call, WORKSPACE_REF, '')` — a socket client is in
-no project, so every optional `projectId` (`files.reveal`, `git.reveal`, tabs, agent tabs, notices) defaults to the Workspace project.
+no project, so every optional `projectId` (`files.reveal`, `git.reveal`, tabs, agent tabs, notices) defaults to the Workspace project;
+a `notices.post` with an `origin` is posted from `commandProjectNow(origin)` ([events-and-notices](./events-and-notices.md) "`notices.post`").
 Main sends `project.changed` to subscribed socket clients when the active project changes, waits up
 to 10 s for the window's first report before serving a delegated call, and answers `not-ready` when
 the window does not answer within 10 s.
@@ -156,7 +160,8 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   answered by `agentsLiveIn(folder)` ([git-operations](./git-operations.md) §"In progress") as
   `{ live, agents: LiveAgentEntry[] }` — each with `state?` and `terminalPids?` (kit `pomade-kit/protocol`).
 - `notices.post` from the platform client: `checkNotice`, then served in the window with `appId` =
-  the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`.
+  the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`, and the
+  connection's `origin`.
 - `host.info` answers `skills: []` for the platform client; for an app, `HostInfo.skills` =
   each manifest skill's folder (null for a dev-server link).
 
