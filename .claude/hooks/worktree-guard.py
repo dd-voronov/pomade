@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Bash, Agent): worker worktrees are made only off this repo, by hand.
+"""PreToolUse hook (Bash, Agent): no worktree off a repo nested inside this one; worktrees by hand.
 
-- `git worktree add` passes only when it targets this repo (by `git -C <path>` or the current
-  folder); a worktree off another repo — a nested one, most of all — is refused.
+- `git worktree add` is refused when it targets a repo nested inside this repo's folder (the private
+  repo), by `git -C <path>` or the current folder. This repo and every repo outside its folder (the
+  family's other repos) pass.
 - A sub-agent started with the built-in worktree option is refused: workers get a worktree made by
   hand, so they can write the files their brief names outside it.
 
@@ -69,9 +70,9 @@ def check_bash(command, here):
             if tok == "-C" and j + 1 < i:
                 repo_dir = os.path.realpath(os.path.join(repo_dir, os.path.expanduser(seg[j + 1])))
         repo = toplevel(repo_dir)
-        if repo != PROJECT:
-            return refuse(f"this `git worktree add` targets {repo or repo_dir}, not this project's "
-                          f"repo {PROJECT}. Make a worker's worktree off this repo: {HOW}.")
+        if repo and repo != PROJECT and repo.startswith(PROJECT + os.sep):
+            return refuse(f"this `git worktree add` targets {repo}, a repo nested inside this "
+                          f"project's repo {PROJECT}. Make a worker's worktree off this repo: {HOW}.")
     return 0
 
 
