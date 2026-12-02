@@ -127,6 +127,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-link-wrap-join-r2',
   'terminal-links',
   'terminal-outside-workspace',
+  'terminal-pty-release',
   'terminal-render',
   'terminal-scrollback',
   'terminal-scrollback-command',

@@ -35,6 +35,7 @@ import { sessionWatcher } from './session-watcher'
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
 import { safeBroadcast, setShuttingDown } from './windows'
 import { publishPlatformEvent } from './event-bus'
+import { openDevices, releaseSpawnLeftovers } from './pty-spawn-leftovers'
 
 // Keep the last ~200KB of output per terminal so a re-attaching xterm repaints scrollback.
 const RING_MAX = 200 * 1024
@@ -657,6 +658,9 @@ class PtyManager {
     // invisible OSC 7879 markers (agent start/exit detection now works on any shell as well).
     env.POMADE_USER_ZDOTDIR = process.env.ZDOTDIR ?? homedir()
     env.ZDOTDIR = ensureZshIntegration()
+    // T-343 — node-pty's macOS spawn leaves a spare PTY master and its copy of the terminal side
+    // open per call (see pty-spawn-leftovers); the devices open before the spawn tell them apart.
+    const devicesBefore = process.platform === 'darwin' ? openDevices() : null
     const pty = ptySpawn('zsh', ['-il'], {
       name: 'xterm-256color',
       cols,
@@ -664,6 +668,10 @@ class PtyManager {
       cwd,
       env
     })
+    // `fd` (the master) and `ptsName` (the terminal side) are UnixTerminal's; node-pty's IPty
+    // typings do not declare them.
+    const { fd: masterFd, ptsName } = pty as Partial<{ fd: number; ptsName: string }>
+    if (devicesBefore && typeof masterFd === 'number') releaseSpawnLeftovers(devicesBefore, masterFd, ptsName)
 
     // T-116 — an invalid key is refused rather than sanitized (see isValidSnapshotKey), which
     // simply means this term does not snapshot.

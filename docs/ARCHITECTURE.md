@@ -122,6 +122,7 @@ src/
 │   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-pressure.ts · pty-pressure-core.ts   # the Mac's PTYs in use; the Workspace notice when they run low
 │   ├── pty-manager.ts       # PTYs, zsh shim markers, busy/cwd/exec/attention, scrollback snapshots
+│   ├── pty-spawn-leftovers.ts # closes the PTY fds node-pty's macOS spawn leaves open
 │   ├── session-watcher.ts · codex-rollout.ts   # prompt-gated session attribution; a Codex rollout's identity
 │   ├── agent-service.ts · agent-check-core.ts  # roster, session scan, command check
 │   ├── agents-live.ts · agent-sessions.ts      # agents live in a folder; the agents app's sessions

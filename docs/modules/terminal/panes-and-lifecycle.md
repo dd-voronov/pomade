@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `terminal` · **UI:** the tab-strip "+" launcher (`tab-add`), the bulk-actions ⋯ menu
 (`bulk-actions`), the dead-tab pane (`Relaunch` / `Resume session`), the quit dialog's "Sessions
-still running" stage · **Code:** `src/main/pty-manager.ts`, `src/renderer/stores/terminals-store.ts`,
+still running" stage · **Code:** `src/main/pty-manager.ts`, `src/main/pty-spawn-leftovers.ts`, `src/renderer/stores/terminals-store.ts`,
 `src/renderer/modules/terminal/TerminalPane.tsx`, `TerminalActions.tsx`, `BulkCloseConfirm.tsx`
 (mounted by `src/renderer/layout/PaneHost.tsx`), `useXtermSession.ts`,
 `src/renderer/layout/QuitConfirm.tsx` · **e2e:** `terminals.spec.ts`, `revive.spec.ts`,
@@ -262,6 +262,10 @@ activation. Per-provider signal details: [agent-providers](../agents/agent-provi
 - **PTY reaping is owned by the tab lifecycle**, never by pane unmounts: a PTY is killed exactly when
   no tab references its termId (tab closed, or termId swapped by Relaunch or revive). Panes are
   views.
+- **One PTY master per live terminal.** A terminal's master closes when its process exits — the
+  dead pane keeps its scrollback in main's ring buffer, not in the PTY. node-pty's macOS spawn
+  leaves a spare master and its copy of the terminal side (`/dev/ttysN`) open per call;
+  `pty-spawn-leftovers.ts` closes both right after the spawn.
 - **Pending revives are per-run.** Quitting with a project still unopened leaves its tabs to be
   revived by the next run.
 - The busy flag is reliable because every Pomade terminal is a shimmed zsh; a nested non-zsh shell's
@@ -269,4 +273,4 @@ activation. Per-provider signal details: [agent-providers](../agents/agent-provi
 - `cwd` falls back when it vanishes: the PTY spawn resolves a stale directory to the workspace root,
   then the home folder, so a deleted folder never makes a tab unspawnable.
 
-Tickets: E-022, E-024, E-025, E-030, T-023, T-024, T-044, T-056, T-116, T-128, T-147, T-149, T-151, T-299, T-300.
+Tickets: E-022, E-024, E-025, E-030, T-023, T-024, T-044, T-056, T-116, T-128, T-147, T-149, T-151, T-299, T-300, T-343.
