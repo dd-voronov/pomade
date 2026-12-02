@@ -8,6 +8,7 @@ import type {
   AppTabKind,
   ErrorPayload,
   BackendMode,
+  CommandTab,
   FileChange,
   FrameTarget,
   JsonValue,
@@ -1061,7 +1062,7 @@ export type AppDelegatedCall =
   // T-320 — `root`: the repo root main resolved `params.path` to, workspace-relative (real paths).
   | { method: 'git.reveal'; params: MethodParams<'git.reveal'>; root: string }
   // T-332 — `origin`: the terminal tab of the command that posted it (the notice belongs to its project).
-  | { method: 'notices.post'; params: MethodParams<'notices.post'>; appId: string; origin?: CommandOrigin }
+  | { method: 'notices.post'; params: MethodParams<'notices.post'>; appId: string; origin?: CommandTab }
   // E-033 — agent tabs: renderer-owned tabs; `launch`/`resume` cwds were checked on disk by main.
   | { method: 'agentTabs.list'; params: MethodParams<'agentTabs.list'> }
   | { method: 'agentTabs.setTitle'; params: MethodParams<'agentTabs.setTitle'> }
@@ -1199,14 +1200,5 @@ export type AppViewState = Pick<AppSettings, AppViewStateKey>
 export type AppPreferences = Omit<AppSettings, AppViewStateKey>
 
 // ─── T-332 appends — the project a command's notice belongs to ──────────────
-/** The terminal tab a command runs in, as its environment names it: `POMADE_TAB_ID` and
- *  `POMADE_PROJECT_ID`, which only Pomade's own pty sets (a backend's env never carries them). A
- *  command presents it in its socket `hello` (`client.tabId`, `client.projectId`); a notice it queues
- *  while Pomade is closed carries it (`tabId`, `projectId`). */
-export interface CommandOrigin {
-  tabId: string
-  projectId?: string
-}
-
-/** A notice drained from the closed-Pomade queue, with the origin of the command that queued it. */
-export type DrainedNotice = QueuedNotice & { origin?: CommandOrigin }
+/** A notice drained from the closed-Pomade queue, with the terminal tab of the command that queued it. */
+export type DrainedNotice = QueuedNotice & { origin?: CommandTab }

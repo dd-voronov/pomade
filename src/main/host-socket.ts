@@ -9,7 +9,7 @@
 // params validation, the workspace rules. A call whose work is renderer-owned state (`{ delegate }`)
 // is served by the window over IPC (`modules/apps/socket-bridge.ts`); the few methods that need an
 // app frame (a folder picker, git watches) are refused. A command's `hello` may also name the
-// terminal tab it runs in (`client.tabId`, `client.projectId` — `command-origin.ts`): its notices
+// terminal tab it runs in (`client.tabId`, `client.projectId`, read with the kit's `commandTabOf`): its notices
 // then belong to that tab's project (T-332).
 //
 // Threat model (single-user Mac): the folder's mode keeps other local users out; the key is the
@@ -31,11 +31,13 @@ import {
   HOST_API_VERSION,
   PLATFORM_CLIENT_ID,
   WORKSPACE_PROJECT_ID,
+  commandTabOf,
   createLineDecoder,
   encodeLine,
   parseAppMessage,
   socketPathProblem,
   type ClientRole,
+  type CommandTab,
   type ErrorPayload,
   type EventMessage,
   type HostToAppMessage,
@@ -45,8 +47,7 @@ import {
 } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
-import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe, CommandOrigin } from '@shared/types'
-import { readCommandOrigin } from './command-origin'
+import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@shared/types'
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
 import { pomadeVersion } from './config-store'
@@ -75,7 +76,7 @@ interface Connection {
   appId: string
   role: ClientRole
   /** A command's terminal tab, as its `hello` named it; never a backend's. */
-  origin?: CommandOrigin
+  origin?: CommandTab
 }
 
 let server: Server | null = null
@@ -220,7 +221,7 @@ async function onHello(
   c: Connection,
   hostApi: number,
   client: SocketClient | undefined,
-  origin: CommandOrigin | undefined,
+  origin: CommandTab | undefined,
   userData: string
 ): Promise<void> {
   endSession(c)
@@ -274,7 +275,7 @@ async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
 /** `notices.post` from a platform command: the same check as an app's (its action needs no
  *  capability here — the platform may open any tab), shown with the `source` it names
  *  (`pomade-git`), else `pomade`; it belongs to the command's terminal tab's project, if any. */
-function platformNotice(params: unknown, origin: CommandOrigin | undefined): Promise<AppCallOutcome> {
+function platformNotice(params: unknown, origin: CommandTab | undefined): Promise<AppCallOutcome> {
   const n = checkNotice(params ?? {})
   if (!n.ok) return Promise.resolve(n)
   const source = (params as { source?: unknown }).source
@@ -283,7 +284,7 @@ function platformNotice(params: unknown, origin: CommandOrigin | undefined): Pro
 }
 
 /** One of Pomade's own commands (`PLATFORM_CLIENT_ID`). */
-async function platformCall(method: string, params: unknown, origin: CommandOrigin | undefined): Promise<AppCallOutcome> {
+async function platformCall(method: string, params: unknown, origin: CommandTab | undefined): Promise<AppCallOutcome> {
   if (method === 'apps.call') return callFromPlatform(params)
   if (method === 'agents.liveIn') return agentsLiveInCall(params)
   if (method === 'notices.post') return platformNotice(params, origin)
@@ -328,7 +329,7 @@ function onConnection(socket: Socket, userData: string): void {
       if (!msg) continue
       if (msg.type === 'hello') {
         // The kit's parser keeps only the identity; the command's tab is read from the raw hello.
-        const origin = readCommandOrigin((raw as { client?: unknown } | null)?.client)
+        const origin = commandTabOf((raw as { client?: unknown } | null)?.client)
         queue = queue.then(() => onHello(c, msg.hostApi, msg.client, origin, userData))
       } else if (msg.type === 'call') {
         // Calls run concurrently once the handshake before them is done; each answers by id.

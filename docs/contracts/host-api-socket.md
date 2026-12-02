@@ -30,7 +30,7 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
   app client becomes a `host-api.ts` session `socket:<n>` with target `{ surface: role, route: '' }`;
   a second `hello` ends the first session. `welcome = { hostApi, pomadeVersion, appId, surface:
   role, route: '', project: <active project> }`. A `command`'s `hello` may carry `client.tabId` /
-  `client.projectId`: main reads them off the raw message (`command-origin.ts#readCommandOrigin`; the
+  `client.projectId`: main reads them off the raw message with the kit's `commandTabOf` (the
   kit's parser keeps only the identity) and keeps them on the connection as its `origin` (never for a
   backend); every `notices.post` it delegates carries that `origin`.
 - **Calls.** Before `welcome`: `not-ready`. Platform client: `host.info`, `apps.call`,

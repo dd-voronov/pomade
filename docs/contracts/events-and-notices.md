@@ -67,7 +67,7 @@ workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `
 for `openApp`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
 the notices store with `source = appId` and a posting project: a tab frame's own project, the
 active project for a panel or overlay, the Workspace project for a socket client or the queue —
-except a command's notice that carries its `origin` (`CommandOrigin { tabId, projectId? }`, main
+except a command's notice that carries its `origin` (`CommandTab { tabId, projectId? }` of `pomade-kit/protocol`, main
 adds it to the delegated `notices.post` when the command's `hello` named its tab), whose posting
 project is `commandProject(origin, tabsByProject, projects)` (`notice-model.ts`): the project holding
 that tab when it is a terminal or agent tab, the Workspace project for any other tab, else
@@ -114,7 +114,7 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 notices.attach(): Promise<DrainedNotice[]>      // start serving: what was queued so far, drained, in posting order
 notices.onQueued(cb: (n: DrainedNotice[]) => void): () => void   // EV 'notices:queued', later drains
 type QueuedNotice = NoticeParams & { source: string; postedAt: number }
-type DrainedNotice = QueuedNotice & { origin?: CommandOrigin }   // the file's `tabId` / `projectId`
+type DrainedNotice = QueuedNotice & { origin?: CommandTab }   // the file's `tabId` / `projectId`
 ```
 
 - Folder `<userData>/notices/queue/`. Posters (`pomade-kit/node` `postNotice` / `queueNotice`) write a
@@ -123,7 +123,7 @@ type DrainedNotice = QueuedNotice & { origin?: CommandOrigin }   // the file's `
   (`{ delivered: 'pomade' | 'queue', path }`).
 - Main `notice-queue.ts`: `attach` creates and watches the folder, drains debounced 100 ms and
   serialized: a valid file is read and deleted, an invalid one renamed `<name>.invalid`.
-- Main reads `tabId` / `projectId` off the file itself (`command-origin.ts#readCommandOrigin`; the
+- Main reads `tabId` / `projectId` off the file itself with the kit's `commandTabOf` (the
   kit's `parseQueuedNotice` keeps only the notice) into `origin`.
 - The renderer (`startNoticeQueue()`) posts each with its `source` and `postedAt`, project =
   `commandProject(origin, …)` — the Workspace project without an origin. A batch carrying an origin

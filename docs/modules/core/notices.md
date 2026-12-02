@@ -12,9 +12,9 @@ kind: reference
 `notice-actions.ts`, `source-name.ts`), `src/renderer/stores/notices-store.ts`,
 `src/renderer/stores/marks-store.ts`, `src/renderer/modules/side-panels/builtin-panels.tsx`,
 `src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`),
-`src/main/host-socket.ts`, `src/main/command-origin.ts`,
+`src/main/host-socket.ts`,
 `src/main/notice-queue.ts`, `src/main/notice-queue-core.ts` · **unit:** `notice-model.unit.test.ts`,
-`marks-store.unit.test.ts`, `notice-queue-core.unit.test.ts`, `command-origin.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts` ·
+`marks-store.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 `notices` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md)
 
@@ -60,7 +60,7 @@ anything else a command runs in (Terminal.app, an app's attached terminal, a kee
 notice, even when its folder sits inside a project. The command names its tab in its socket `hello`
 (`client.tabId`, `client.projectId`, from `POMADE_TAB_ID` and `POMADE_PROJECT_ID`, which only Pomade's
 pty sets) and in the file it queues (`tabId`, `projectId`). Main reads both off the raw message with
-`readCommandOrigin` (`command-origin.ts`) because the kit's parser keeps only the identity; a missing
+the kit's `commandTabOf` because the kit's parser keeps only the identity; a missing
 or malformed `tabId` means no origin, a malformed `projectId` is dropped, a backend's origin is never
 kept. `host-socket.ts` hands the origin to the renderer with the `notices.post` call, and
 `notices-store.ts` resolves it with `commandProject` (`notice-model.ts`):

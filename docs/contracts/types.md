@@ -267,9 +267,8 @@ saved by the user prunes at once, the cap loaded with a workspace waits for the 
 | `AppFrameRequest` | `{ surface, icon?, route?, key?, kind?, project?: ProjectRef }` — `key`/`kind`: a keyed tab's (T-268), carried to its `welcome` |
 | `AppFrameOpen` | `welcome { pomadeVersion, hostApi, target, theme }` \| `reject { reason, hostApi }` \| `unavailable { reason }` |
 | `AppCallOutcome` | `{ ok: true; value } \| { ok: false; error: ErrorPayload }` |
-| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandOrigin`), `agentTabs.*`); see [host-api-frames](./host-api-frames.md) |
-| `CommandOrigin` | `{ tabId, projectId? }` — the terminal tab a command runs in (`POMADE_TAB_ID`, `POMADE_PROJECT_ID`), from its socket `hello` or its queued notice; see [events-and-notices](./events-and-notices.md) |
-| `DrainedNotice` | `QueuedNotice & { origin?: CommandOrigin }` — a notice drained from the closed-Pomade queue |
+| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandTab`, the kit's), `agentTabs.*`); see [host-api-frames](./host-api-frames.md) |
+| `DrainedNotice` | `QueuedNotice & { origin?: CommandTab }` (`CommandTab` of `pomade-kit/protocol`: `{ tabId, projectId? }`, the terminal tab a command runs in, from its socket `hello` or its queued notice; see [events-and-notices](./events-and-notices.md)) — a notice drained from the closed-Pomade queue |
 | `AppCallResult` | `AppCallOutcome \| { delegate: AppDelegatedCall }` — never a rejected promise |
 | `AppCallContext` | `{ activeProject: ProjectRef }` |
 | `AppStateChanged` | `{ frameId, key, value /* null = removed */ }` |

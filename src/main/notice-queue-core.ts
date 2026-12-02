@@ -3,16 +3,15 @@
 // dot-file renamed into place — into `<userData>/notices/queue/`; Pomade drains it: each `*.json`
 // in name (= time) order is read, checked (`parseQueuedNotice`) and deleted. A file that is not a
 // valid notice is renamed to `<name>.invalid` so it is never read again, and kept for inspection.
-// A notice queued by a command run in a Pomade terminal tab carries that tab (`tabId`, `projectId` —
-// `command-origin.ts`); it comes out as the notice's `origin` (T-332).
+// A notice queued by a command run in a Pomade terminal tab carries that tab (`tabId`, `projectId`,
+// read with the kit's `commandTabOf`); it comes out as the notice's `origin` (T-332).
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
-import { parseQueuedNotice } from 'pomade-kit/protocol'
+import { commandTabOf, parseQueuedNotice } from 'pomade-kit/protocol'
 
 import type { DrainedNotice } from '@shared/types'
-import { readCommandOrigin } from './command-origin'
 
 /** The queue files to read now, in posting order: `*.json`, never a dot-file (a write in progress). */
 export function queueFiles(names: readonly string[]): string[] {
@@ -43,7 +42,7 @@ export async function drainQueueDir(dir: string, warn: (message: string) => void
       await fs.rm(path, { force: true })
       // The kit's parser returns the command's tab on the notice; it becomes the notice's `origin`.
       const { tabId, projectId, ...notice } = parsed.notice
-      const origin = readCommandOrigin({ tabId, projectId })
+      const origin = commandTabOf({ tabId, projectId })
       out.push(origin ? { ...notice, origin } : notice)
     } else {
       warn(`notice queue: ${name} is not a valid notice (${parsed.message}); kept as ${name}.invalid`)

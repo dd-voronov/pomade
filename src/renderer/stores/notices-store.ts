@@ -7,9 +7,9 @@
 import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 
-import type { NoticeAction } from 'pomade-kit/protocol'
+import type { CommandTab, NoticeAction } from 'pomade-kit/protocol'
 
-import type { CommandOrigin, DrainedNotice, Id } from '@shared/types'
+import type { DrainedNotice, Id } from '@shared/types'
 import {
   admitToast,
   appendNotice,
@@ -100,7 +100,7 @@ useAppSettingsStore.subscribe((s, prev) => {
 })
 
 /** T-332 — the project a command's notice is posted from, against the stores now. */
-export function commandProjectNow(origin: CommandOrigin | undefined): Id {
+export function commandProjectNow(origin: CommandTab | undefined): Id {
   return commandProject(origin, useTabsStore.getState().tabsByProject, useWorkspaceStore.getState().projects)
 }
 

@@ -5,9 +5,9 @@
 // shows) and counts the rest ("4 more from Runner"), so a storm never stacks toasts. A click on a
 // toast never leaves the project in front (`toastRunsAction`). The toast list is what the toast host draws.
 
-import type { NoticeAction } from 'pomade-kit/protocol'
+import type { CommandTab, NoticeAction } from 'pomade-kit/protocol'
 
-import { WORKSPACE_PROJECT_ID, type CommandOrigin, type Id, type Project, type Tab } from '@shared/types'
+import { WORKSPACE_PROJECT_ID, type Id, type Project, type Tab } from '@shared/types'
 
 /** One notice as Pomade keeps it. */
 export interface Notice {
@@ -65,7 +65,7 @@ export function noticeProject(action: NoticeAction | undefined, postingProject: 
  *  project when it is any other kind. A tab Pomade does not hold (closed, or its project's tabs not
  *  loaded yet) falls back to the project the tab was opened in, when that still exists. */
 export function commandProject(
-  origin: CommandOrigin | undefined,
+  origin: CommandTab | undefined,
   tabsByProject: Readonly<Record<Id, readonly Pick<Tab, 'id' | 'kind'>[] | undefined>>,
   projects: readonly Pick<Project, 'id'>[]
 ): Id {
