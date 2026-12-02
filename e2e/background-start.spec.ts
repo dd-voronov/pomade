@@ -1,14 +1,14 @@
 // modules: core
 // T-348 e2e — a background start (POMADE_MAIN_BACKGROUND=1): an agent starts the test build while
-// the Owner works in another app. The window is shown at its normal place and opacity but Pomade is
-// never activated: the app in front stays the frontmost app and keeps its windows over Pomade's,
-// Pomade's window is not focused, and it renders and screenshots as in the foreground. The quit
-// confirmation, which surfaces and focuses the window in a normal start, shows inside it without
-// bringing Pomade forward.
+// the Owner works in another app. Pomade is never activated: the app in front stays the frontmost
+// app and keeps its windows over Pomade's, Pomade's window is not focused, and it renders and
+// screenshots as in the foreground. The quit confirmation, which surfaces and focuses the window in
+// a normal start, shows inside it without bringing Pomade forward.
 //
-// The window is real here, not test mode's unobtrusive one (POMADE_TEST_ACTIVATE=1 turns that off),
-// so the frontmost app and the window order are read from macOS itself (`lsappinfo`, the window
-// server's list). Window lifecycle only (no terminal/agent) → light pass.
+// The window stays test mode's unobtrusive one (transparent, parked off-screen), so no run ever puts
+// a visible window on screen; the background start's reveal still runs, and the frontmost app and the
+// window order are read from macOS itself (`lsappinfo`, the window server's list, which keeps a
+// transparent window in its order). Window lifecycle only (no terminal/agent) → light pass.
 
 import { execFileSync } from 'node:child_process'
 
@@ -36,22 +36,9 @@ function windowOwnersFrontToBack(): number[] {
 
 /** Pomade's window state, as main sees it. */
 function windowState(app: ElectronApplication) {
-  return app.evaluate(({ BrowserWindow, screen }) => {
+  return app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0]
-    const bounds = win.getBounds()
-    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-    const workArea = screen.getDisplayNearestPoint(center).workArea
-    return {
-      visible: win.isVisible(),
-      focused: win.isFocused(),
-      minimized: win.isMinimized(),
-      opacity: win.getOpacity(),
-      onScreen:
-        bounds.x >= workArea.x &&
-        bounds.y >= workArea.y &&
-        bounds.x + bounds.width <= workArea.x + workArea.width &&
-        bounds.y + bounds.height <= workArea.y + workArea.height
-    }
+    return { visible: win.isVisible(), focused: win.isFocused(), minimized: win.isMinimized(), opacity: win.getOpacity() }
   })
 }
 
@@ -77,7 +64,6 @@ test.describe('T-348 background start', () => {
   test.beforeAll(async () => {
     fixture = await createFixtureWorkspace()
     app = await launchApp(fixture, {
-      POMADE_TEST_ACTIVATE: '1',
       POMADE_TEST_QUIT_CONFIRM: '1',
       POMADE_MAIN_BACKGROUND: '1'
     })
@@ -96,8 +82,8 @@ test.describe('T-348 background start', () => {
     await fixture?.cleanup()
   })
 
-  test('the window shows at its normal place and opacity, behind the app in front, without activating Pomade', async () => {
-    expect(await windowState(app)).toEqual({ visible: true, focused: false, minimized: false, opacity: 1, onScreen: true })
+  test('the window shows behind the app in front, without activating Pomade', async () => {
+    expect(await windowState(app)).toEqual({ visible: true, focused: false, minimized: false, opacity: 0 })
     // `document.hasFocus()` says nothing here: Playwright emulates page focus.
     expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
     expectInBackground(pid)

@@ -100,9 +100,10 @@ const unobtrusive = testMode && process.env['POMADE_TEST_ACTIVATE'] !== '1'
 // Owner works in another app. Pomade never activates itself — the window is revealed with
 // `showInactive()` behind the other apps' windows, at its normal place and opacity, and nothing
 // Pomade does by itself later calls `show()` / `focus()` / `restore()` (each activates the app or
-// pulls the window forward). The
-// Owner brings it forward by clicking its Dock icon or window; a window the Owner reopens from the
-// Dock shows as usual, the app being active by then. Everything else is the normal build's.
+// pulls the window forward). The Owner brings it forward by clicking its Dock icon or window; a
+// window the Owner reopens from the Dock shows as usual, the app being active by then. Everything
+// else is the normal build's. In test mode the window stays test mode's unobtrusive one
+// (transparent, parked off-screen); only the reveal is the background start's.
 const background = mainEnv()[MAIN_ENV.background] === '1'
 
 // T-098 — quit confirmation. ON for real use (Pomade is an operating hub with agents running;
@@ -239,20 +240,21 @@ function createWindow(ownerAsked = false): void {
   mainWindow.on('ready-to-show', () => {
     const win = mainWindow
     if (!win || win.isDestroyed()) return
-    if (unobtrusive) {
-      // Transparent before the first paint (no flash), inactive, then off-screen.
-      win.setOpacity(0)
-      win.showInactive()
-      parkOffScreen(win)
-    } else if (background && !ownerAsked) {
+    // Test mode: transparent before the first paint (no flash), so it is never seen even where it
+    // is shown, then parked off-screen once shown.
+    if (unobtrusive) win.setOpacity(0)
+    if (background && !ownerAsked) {
       // `showInactive()` alone orders the window in front of every other app's windows (inactive,
       // but over the Owner's work); `blur()` then sends it behind them — on macOS an order-back,
       // the window staying shown, rendering and capturable.
       win.showInactive()
       win.blur()
+    } else if (unobtrusive) {
+      win.showInactive()
     } else {
       win.show()
     }
+    if (unobtrusive) parkOffScreen(win)
   })
 
   // electron-vite injects ELECTRON_RENDERER_URL in dev; load the built file in prod.
