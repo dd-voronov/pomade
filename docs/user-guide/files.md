@@ -67,8 +67,9 @@ scope** in the same menu takes it back; the triangles return at once. The settin
 folder mounted in another project keeps its marks there.
 
 Files in a folder outside the workspace can be created, renamed, moved, copied and deleted like any
-other; two differences keep you safe: **deleting always asks first**, and you cannot paste or move between
-the workspace and an outside folder (Paste is greyed out, with a tooltip). Outside folders show no git
+other; two differences keep you safe: **deleting always asks first**, and you cannot paste, drag or move
+between the workspace and an outside folder (Paste is greyed out, with a tooltip; a drop target does not light
+up). Between two outside folders you can. Outside folders show no git
 marks and do not hide `node_modules` and similar names the way the workspace does.
 
 ## Create
@@ -81,8 +82,10 @@ marks and do not hide `node_modules` and similar names the way the workspace doe
 
 ## Rename
 
-Right-click ▸ **Rename**, or **double-click** the row. The name is selected up to the extension, so typing
-keeps `.md`. Press Enter or click **Rename**. Open tabs of that file (or of files inside a renamed folder)
+Right-click ▸ **Rename**, or **double-click** the row: the name becomes editable right in the row, selected up
+to the extension, so typing keeps `.md`. Press Enter to rename; Escape or a click elsewhere leaves the name as
+it was. A name that can't be used (empty, containing `/`, or already taken) shows why under the row, and you
+can correct it. Open tabs of that file (or of files inside a renamed folder)
 follow the new name in every project, and unsaved text is untouched.
 
 ## Move and copy
@@ -192,5 +195,3 @@ the marks off or on. What each mark means and what you can do with it: the [git 
 - *A folder is missing from the tree.* Its name may be among the ignored items; try **Show ignored items**.
 - *A file I dragged did not move.* You cannot drop it on its own folder, on itself or on a file, and not
   between the workspace and an outside folder.
-- *Opening the badge of a link in an outside folder shows `Resolving…`.* Links under outside mounted folders
-  cannot show their target; reveal the folder in Finder instead.
