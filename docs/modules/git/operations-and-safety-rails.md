@@ -186,7 +186,7 @@ and rolls up, derived and never stored per project, to:
 - the **Git strip icon** of every project that holds the repo — a project holds the repos its Git panel lists
   (`reposInScope`), the Workspace project every repo; one repo may be held by several projects, and a project that does
   not hold it shows no mark;
-- the **rows of those projects** in the Projects panel, summed with the row's other reasons
+- the **rows of those projects** in the Projects panel (and their launchers on the collapsed rail), summed with the row's other reasons
   — unread terminal tabs, app marks, other failed repos — never one replacing another.
 
 A repo with both a failed operation and a failed run counts 2. Opening that repository's view clears every mark of

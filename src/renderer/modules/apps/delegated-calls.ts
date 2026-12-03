@@ -37,7 +37,7 @@
 //                        tab — at `route` when given (`app-panel-routes.ts`); focus is not moved
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
 //   git.reveal         — T-320: the Git panel of the target project (the Workspace project when the
-//                        repo is outside its scope) shows, with the repo's row in view
+//                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
 //   notices.post       — E-032: the notice joins the notices store (list + toast); an action without
 //                        a project belongs to the caller's project (`postingProject`)
 //   agentTabs.*        — E-033: the agent tabs (`modules/agents/agent-tab-calls.ts`)
