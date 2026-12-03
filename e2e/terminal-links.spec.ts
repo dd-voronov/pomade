@@ -41,6 +41,8 @@ let outsideFile: string
 const ALPHA_DOC = 'Projects/alpha/link-target.md'
 const ALPHA_CODE = 'Projects/alpha/lib/resolver.ts'
 const ALPHA_IMAGE = 'Projects/alpha/assets/diagram.png'
+/** An image that is text: every opener opens it as a doc tab, as the file tree does (T-306). */
+const ALPHA_SVG = 'Projects/alpha/assets/logo.svg'
 const BETA_DOC = 'Projects/beta/beta-only.md'
 const AMBIGUOUS = 'shared-notes.md'
 const UNIQUE_BARE = 'uniquely-named-note.md'
@@ -117,6 +119,11 @@ async function seedLinkFixture(f: Fixture): Promise<void> {
   // file with this name exists so the link validates and then gets revealed rather than opened.
   await fs.mkdir(join(ws, 'Projects/alpha/assets'), { recursive: true })
   await fs.writeFile(join(ws, ALPHA_IMAGE), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+
+  await write(
+    join(ws, ALPHA_SVG),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="6"/></svg>\n'
+  )
 
   await write(
     join(ws, BETA_DOC),
@@ -457,6 +464,48 @@ test.describe('terminal file links (T-086)', () => {
     await expectQuiet(async () => {
       expect(await tabsOf(fixture.projects.alpha)).toHaveLength(before)
     }, 300)
+  })
+
+  test('an .svg opens as the same raw doc tab from a terminal link and from the file tree (T-306)', async () => {
+    const alphaTerm = await alphaTerminal()
+    const editor = page.locator('[data-testid="editor-pane"]:visible')
+    const svgTab = async (): Promise<TabSnapshot> =>
+      present((await tabsOf(fixture.projects.alpha)).find((t) => t.path === ALPHA_SVG), 'the .svg tab')
+    const revealedBefore = (await revealed()).length
+
+    await activateLink(alphaTerm, ALPHA_SVG)
+    await expect
+      .poll(() => tabsOf(fixture.projects.alpha).then((t) => t.some((x) => x.path === ALPHA_SVG)), {
+        timeout: 10_000
+      })
+      .toBe(true)
+    const fromLink = await svgTab()
+    expect(fromLink).toMatchObject({ kind: 'doc', mode: 'raw' })
+    await expect(editor.locator('.cm-content')).toContainText('<circle', { timeout: 10_000 })
+    await expect(editor.locator('[data-testid="editor-refusal"]')).toHaveCount(0)
+    expect(await revealed()).toHaveLength(revealedBefore)
+
+    // The same file from the tree, after closing the tab the link opened.
+    await page.getByTestId(`close-${fromLink.id}`).click()
+    await expect
+      .poll(() => tabsOf(fixture.projects.alpha).then((t) => t.some((x) => x.path === ALPHA_SVG)))
+      .toBe(false)
+    const node = page.getByTestId(`tree-node-${ALPHA_SVG}`)
+    await expect(node).toBeVisible()
+    await node.click()
+    await expect
+      .poll(() => tabsOf(fixture.projects.alpha).then((t) => t.some((x) => x.path === ALPHA_SVG)), {
+        timeout: 10_000
+      })
+      .toBe(true)
+    const fromTree = await svgTab()
+    expect({ kind: fromTree.kind, mode: fromTree.mode, path: fromTree.path }).toEqual({
+      kind: fromLink.kind,
+      mode: fromLink.mode,
+      path: fromLink.path
+    })
+    await expect(editor.locator('.cm-content')).toContainText('<circle', { timeout: 10_000 })
+    await expect(editor.locator('[data-testid="editor-refusal"]')).toHaveCount(0)
   })
 
   test('a file outside the workspace root opens as a doc tab keyed on its absolute path (T-102)', async () => {

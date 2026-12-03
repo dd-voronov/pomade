@@ -173,7 +173,7 @@ canonical path, and a missing mount is left out:
   (orange scope mark); the tree does not move;
 - any **other file outside the workspace** opens a tab keyed on the absolute path (red scope mark);
   an image, binary or oversize file shows the standard refusal panel;
-- a **folder the tree does not show** is revealed in Finder; an in-workspace image or binary the
+- a **folder the tree does not show** is revealed in Finder; an in-workspace image (not `.svg`, which opens as a text tab) or binary the
   editor cannot open is too.
 
 When a root-anchored path fails but the same path under `$HOME` exists — the usual result of deleting

@@ -132,12 +132,12 @@ version tab.
 
 ## Boundaries worth knowing
 
-- The image/binary **extension** gate (`opensInEditor` in `doc-kind.ts`: images including `.svg`, archives,
+- The image/binary **extension** gate (`opensInEditor` in `doc-kind.ts`: raster images, archives,
   office containers, databases, fonts, media, compiled artifacts) applies only to terminal and editor links, and
   go-to-path to a path outside the active project, that resolve to a file **inside the workspace**: those reveal
   in Finder. A file opened from the file tree, or by go-to-path inside the active project, always opens a tab
-  (a `.png` or `.zip` lands on the refusal panel; a `.svg`, being text, opens as an editable buffer), as does
-  an **outside-workspace** file of any type.
+  (a `.png` or `.zip` lands on the refusal panel), as does
+  an **outside-workspace** file of any type. An `.svg` is text: every opener opens it as an editable buffer.
 - Line endings are one flag per file: a mixed-endings file is rewritten uniformly (to CRLF if any CRLF was
   present) on save.
 - Two dirty tabs on the same file (one per project; buffers are never merged) share one recovery copy: the

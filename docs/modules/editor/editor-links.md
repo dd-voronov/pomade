@@ -77,7 +77,7 @@ Resolved links route exactly like terminal links (`routeProbe` in `term-link-ope
 | file in the active project | doc tab, revealed in the file tree |
 | file elsewhere in the workspace | doc tab here with the orange "Outside this project" mark |
 | file outside the workspace | doc tab keyed on the absolute path, red "Outside the workspace" mark |
-| image or binary inside the workspace | Reveal in Finder |
+| image or binary inside the workspace (an `.svg` is text: a doc tab) | Reveal in Finder |
 | image or binary outside the workspace | doc tab showing the refusal panel with Reveal in Finder |
 | folder in the active project | reveal in the tree (Files) |
 | any other folder | Reveal in Finder |

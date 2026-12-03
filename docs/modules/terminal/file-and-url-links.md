@@ -123,7 +123,7 @@ work (no probe runs).
 | URL | default browser |
 | directory the tree shows — under the active project's root or under one of its visible mounts | reveal + focus in the file tree (a mount's folder in the mount's section) |
 | any other directory (incl. outside the workspace) | Reveal in Finder |
-| **in-workspace** file the editor cannot open (image/binary) | Reveal in Finder |
+| **in-workspace** file the editor cannot open (image/binary; an `.svg` is text and opens as a doc tab) | Reveal in Finder |
 | file the tree shows | doc tab here, revealed in the tree (a file under a mount, in the mount's section) |
 | other file in the workspace, outside this project | doc tab **here** + orange "outside this project" tab badge |
 | other file **outside the workspace root**, any type | doc tab **here**, keyed on the ABSOLUTE path (image/binary/oversize → the refusal panel) |
@@ -137,7 +137,7 @@ scrolled into view). A file under a mount opens on the **mount's tree path** —
 a mount inside the workspace, absolute for an outside one — the same path a tree click opens, so both
 entry points share one tab; it is revealed in the section too, and the tab's scope mark follows the
 project scope (an in-scope mount: no mark). A file under a mount inside the workspace that the
-editor cannot open (image/binary) still goes to Finder. A file in an
+editor cannot open (image/binary, not `.svg`) still goes to Finder. A file in an
 app scope folder is not shown by the tree and routes as any other file the tree cannot show. The
 same router serves the editor's links and the file tree's go-to-path row ([the-tree](../filetree/the-tree.md)).
 

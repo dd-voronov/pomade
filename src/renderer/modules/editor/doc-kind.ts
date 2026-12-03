@@ -73,15 +73,18 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 /**
- * E-020 (T-086) — extensions the DOCUMENT EDITOR has no business opening: images and common
- * binary containers. Loading one into CodeMirror as UTF-8 produces a screenful of replacement
- * characters and, for anything large, a stalled pane — so a Cmd+clicked terminal link pointing
- * at one of these is REVEALED IN FINDER instead (see the E-020 routing matrix).
+ * E-020 (T-086) — extensions the DOCUMENT EDITOR has no business opening: raster images and
+ * common binary containers. Loading one into CodeMirror as UTF-8 produces a screenful of
+ * replacement characters and, for anything large, a stalled pane — so a Cmd+clicked terminal link
+ * pointing at one of these is REVEALED IN FINDER instead (see the E-020 routing matrix).
  *
  * `IMAGE_EXTS` is the single source of truth for "this is an image" across the app: the file
  * tree's icon set imports it (it used to keep a private copy of the same list).
+ * `TEXT_IMAGE_EXTS` are the images that are text: they open in the editor as a buffer, from every
+ * opener alike, as the file tree always opened them.
  */
 export const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'])
+const TEXT_IMAGE_EXTS = new Set(['svg'])
 
 const BINARY_EXTS = new Set([
   // archives / disk images / packages
@@ -98,9 +101,10 @@ const BINARY_EXTS = new Set([
   'so', 'dylib', 'o', 'a', 'node', 'wasm', 'class', 'pyc', 'exe', 'bin'
 ])
 
-/** True when `path` should NOT be opened in the editor (image or binary by extension). */
+/** False when `path` should NOT be opened in the editor (a raster image or binary, by extension). */
 export function opensInEditor(path: string): boolean {
   const ext = extOf(path)
+  if (TEXT_IMAGE_EXTS.has(ext)) return true
   return !IMAGE_EXTS.has(ext) && !BINARY_EXTS.has(ext)
 }
 
