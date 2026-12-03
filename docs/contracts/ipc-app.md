@@ -130,12 +130,22 @@ active tab is a doc pane; Cmd+T opens a terminal right of the active tab).
    `flushAllProjectState()` and calls `flushAck()`; main waits for all acks or 1 s.
 5. `will-quit` → `ptyManager.flushSnapshots()` (synchronous) → stop the host socket →
    `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` → `app.exit(0)`.
+6. **The exit deadline** (`exit-deadline.ts`). `app.exit(0)` hands over to Chromium's own teardown,
+   which waits for its helper processes (GPU, network service, renderers) with no bound of its own: on
+   a heavily loaded Mac their low-priority threads get no CPU and the process stayed 30 s and more. A
+   watchdog — Pomade's binary in Node mode, stdout and stderr discarded — starts idle at `will-quit`
+   (`armExitDeadline`) and counts from right before `app.exit(0)` (`startExitDeadline`). A Pomade
+   still alive 3 s later (`EXIT_DEADLINE_MS`) is killed, its child processes first (SIGKILL); every
+   state write has landed by then. A normal teardown takes well under a second and exits 0; the
+   watchdog, re-parented, ends without acting. Steps 4–5 have their own bounds — renderer acks 1 s,
+   the performance log 2 s, PTY reaping 2 s, a backend's stop 3 s before SIGKILL — except the state
+   writes, which are never cut short.
 
 Closing the window quits the app (a single-window hub never leaves a windowless process holding
 PTYs). Under `NODE_ENV=test` the gate is open unless `POMADE_TEST_QUIT_CONFIRM=1`.
 
 **A stop signal** — SIGINT (Ctrl+C in the terminal Pomade was started from), SIGTERM (`kill`), SIGHUP
-(that terminal closed) — opens the gate and quits through steps 4–5, in every build: a signal is never
+(that terminal closed) — opens the gate and quits through steps 4–6, in every build: a signal is never
 an accidental Cmd+Q, and nobody may be there to answer (an agent stopping the test build it started).
 Main installs its listeners once the app is ready (they replace Chromium's own, which quits through
 the gate); a signal before that is Chromium's quit, unconfirmed since no page has loaded. A repeat

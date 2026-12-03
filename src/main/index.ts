@@ -48,6 +48,8 @@ import { isToggleSidePanel } from './window-shortcuts'
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
 // T-134 — the per-workspace lock.
 import { QUIT, releaseAllLocks } from './workspace-lock'
+// T-253 — the exit deadline: a bound on Chromium's teardown after app.exit.
+import { armExitDeadline, startExitDeadline } from './exit-deadline'
 // T-346 — main's own inputs, taken out of the environment first.
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
@@ -597,6 +599,8 @@ app.on('will-quit', (event) => {
   // while a child is still dying (whose late exit event, racing the window teardown, was the
   // source of the intermittent "error was not a part of any test" flake).
   event.preventDefault()
+  // T-253 — the watchdog that bounds Chromium's teardown starts now, idle, so it is up by app.exit.
+  armExitDeadline()
   // T-116 (E-022) — scrollback snapshots are flushed HERE, synchronously, BEFORE killAll: a
   // requested kill reaps the term entry (and with it the ring buffer we are persisting), so an
   // async write would race its own subject away. It runs before `flushPendingWrites()` too,
@@ -609,6 +613,8 @@ app.on('will-quit', (event) => {
   void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()]).finally(() => {
     // T-134 — the workspace is let go only once its last state write has landed.
     releaseAllLocks()
+    // T-253 — Chromium's teardown after this has no bound of its own; the exit deadline is it.
+    startExitDeadline()
     app.exit(0)
   })
 })

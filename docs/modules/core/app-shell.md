@@ -123,6 +123,9 @@ After confirmation the shutdown pipeline runs: `before-quit` asks each window to
 saves (acks, 1 s timeout), then `will-quit` writes the terminals' scrollback snapshots, stops the
 host socket, and drains the config write queue while killing PTYs and stopping app backends, then
 `app.exit(0)` ([workspaces and persistence](./workspaces-and-persistence.md) "Write discipline").
+Chromium's own teardown after `app.exit(0)` has the exit deadline (`exit-deadline.ts`): a
+watchdog started with the quit kills Pomade and its helper processes if it is still alive 3 s later
+— a helper starved of CPU on a heavily loaded Mac otherwise holds the quit for 30 s and more.
 
 ## Boot order
 
