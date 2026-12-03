@@ -48,6 +48,9 @@ const REPLAY_MODE_RESET = '\x1b[?1003l\x1b[?1000l\x1b[?1006l\x1b[?1004l\x1b[?25h
 // Applied only when the paint actually left xterm in the alternate buffer (see the call site).
 const ALT_SCREEN_EXIT = '\x1b[?1049l'
 
+/** The terminal scrollbar's width in px — the width of the other scrollbars (`global.css`). */
+const SCROLLBAR_WIDTH = 10
+
 /** T-086 — the disambiguation popover for a bare filename that exists in several places. */
 export interface PickerState {
   x: number
@@ -64,11 +67,11 @@ export function buildTheme(): Record<string, string> {
     cursor: cssVar('--accent') || '#4fb8d8',
     cursorAccent: cssVar('--panel-raised') || '#ffffff',
     selectionBackground: cssVar('--selection') || 'rgba(79,184,216,0.18)',
-    // The scrollbar slider (TerminalPane.module.css gives it its shape): the border token, as
-    // subtle as the pane's other chrome, at rest, hovered and dragged alike.
+    // The scrollbar slider (TerminalPane.module.css gives it its shape): the colours of the other
+    // scrollbars' thumb (global.css) — the border token at rest, darker hovered and dragged.
     scrollbarSliderBackground: cssVar('--border-strong') || '#cdd6dc',
-    scrollbarSliderHoverBackground: cssVar('--border-strong') || '#cdd6dc',
-    scrollbarSliderActiveBackground: cssVar('--border-strong') || '#cdd6dc'
+    scrollbarSliderHoverBackground: cssVar('--text-faint') || '#cdd6dc',
+    scrollbarSliderActiveBackground: cssVar('--text-faint') || '#cdd6dc'
   }
 }
 
@@ -630,6 +633,9 @@ export function createTerminal(terminalFont: string): { xterm: Terminal; fit: Fi
     lineHeight: 1.2,
     cursorBlink: true,
     scrollback: 10000,
+    // The scrollbar's width: xterm reads it from the overview ruler (default 14) for the bar itself
+    // and the fit addon for the columns it reserves. Pomade's other scrollbars are 10 px.
+    overviewRuler: { width: SCROLLBAR_WIDTH },
     theme: buildTheme(),
     // T-085 — Option+click moves the shell's cursor to the clicked cell (xterm emits the
     // arrow-key sequences for it). Set EXPLICITLY even though xterm's own default is `true`:

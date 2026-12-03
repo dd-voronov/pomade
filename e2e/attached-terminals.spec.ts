@@ -249,6 +249,23 @@ test.describe('E-034 attached terminals', () => {
     await page.getByTestId(`close-${tab.id}`).click()
   })
 
+  test('T-352 — an attached tab\'s scrollbar is as thin as a regular terminal\'s and leaves the text area its place', async () => {
+    await owner.spawn({ id: 'bar', title: 'Bar', command: 'seq 1 200; while :; do sleep 1; done', cwd: fixture.workspaceRoot })
+    await viewer.tabs.openAttached({ session: { app: OWNER, session: 'bar' }, projectId: alpha })
+    const tab = await tabFor(page, alpha, 'bar')
+    await expect.poll(() => buffer(page, tab.id)).toContain('200')
+    const term = page.getByTestId(`attached-xterm-${tab.id}`)
+    const slider = term.locator('.xterm-scrollable-element > .scrollbar.vertical > .slider')
+    await expect(slider).toBeVisible()
+    const box = present(await term.locator('.scrollbar.vertical').boundingBox(), 'the scrollbar box')
+    expect(box.width).toBe(10)
+    expect(await slider.evaluate((el) => getComputedStyle(el).backgroundClip)).toBe('content-box')
+    const screen = present(await term.locator('.xterm-screen').boundingBox(), 'the screen box')
+    expect(screen.x + screen.width).toBeLessThanOrEqual(box.x)
+    expect(box.x - (screen.x + screen.width)).toBeLessThan(15)
+    await saveShot(SHOTS, term, 'attached-scrollbar')
+  })
+
   test('Ctrl+C reaches the program even with a selection; only Cmd+C copies it', async () => {
     // `$((6*7))` is expanded only when the program runs, so the typed command never contains the reports.
     await owner.spawn({

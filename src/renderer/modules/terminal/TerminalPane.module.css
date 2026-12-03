@@ -14,10 +14,17 @@
   width: 100%;
 }
 
-/* xterm's own scrollbar: keep it subtle and on-theme. xterm draws it as an element of its own and
-   colours the slider from the theme (`scrollbarSlider*` in buildTheme); the shape is set here. */
+/* xterm's own scrollbar: keep it subtle and on-theme. xterm draws it as an element of its own, sizes
+   it from `overviewRuler.width` (`createTerminal`) and colours the slider from the theme
+   (`scrollbarSlider*` in buildTheme); the shape is set here: the slider is inset 2 px on every side
+   like the thumb of `global.css`'s scrollbars, its colour showing through the content box only.
+   xterm injects its slider colours as a `background` shorthand (also for :hover and .active) after
+   this sheet, which would reset `background-clip` — hence the `!important`. */
 .xterm :global(.xterm-scrollable-element > .scrollbar > .slider) {
-  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background-clip: content-box !important;
 }
 
 /* ── E-020 (T-084): copy confirmation ──
