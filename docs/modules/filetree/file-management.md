@@ -8,7 +8,7 @@ kind: reference
 # File management — create, move, copy, rename, trash from the tree
 
 **Module:** `filetree` · **UI:** the tree context menu, the header buttons, row drag and drop ·
-**Code:** `src/renderer/modules/filetree/{filetree-ops.ts,TreeContextMenu.tsx,TreeModals.tsx,NamePrompt.tsx,FileTree.tsx}`,
+**Code:** `src/renderer/modules/filetree/{filetree-ops.ts,TreeContextMenu.tsx,TreeModals.tsx,NamePrompt.tsx,TreeRenameField.tsx,entry-name.ts,FileTree.tsx}`,
 `src/main/{fs-service,fs-ops}.ts` (`fs.move` / `fs.copy` / `fs.trash`, the `*Outside` doors) ·
 **e2e:** `filetree-manage.spec.ts`, `filetree-mounts.spec.ts`
 
@@ -39,12 +39,16 @@ Right-click a row. Items, in order:
   Paste duplicates (into the same folder it yields `name copy`). Paste is disabled until something is
   on the clipboard, and lands in the target folder (a file target's parent; the root for the
   empty-area menu).
-- **Rename** — the `Rename` prompt, seeded with the current name with the stem selected (the extension
-  stays unless you extend the selection); **Enter** submits. **Double-clicking** a file or folder row
-  opens the same prompt: the first click of the pair has already opened the file or toggled the
-  folder; the second click only selects, so a folder toggles once and no second tab opens. Modified
+- **Rename** — in place: the row's name becomes an input at the same spot, font and row height, the
+  name before the extension selected (a folder, a dotfile or a name without an extension: the whole
+  name). **Enter** renames; **Escape** or a click away cancels. **Double-clicking** a file or folder row
+  renames the same way: the first click of the pair has already opened the file or toggled the folder;
+  the second click only selects, so a folder toggles once and no second tab opens. Modified
   double-clicks (Shift / Cmd / Ctrl) are selection-only, and a ghost (deleted) row never renames. A
-  rename onto an existing name is refused with an error toast and the prompt closes.
+  refused name — empty, `.` or `..`, containing `/`, or an existing name — shows its reason under the
+  input, over the rows below (nothing moves), and the input stays open. The input survives the tree's
+  reloads; it closes once the folder has reloaded under the new name. New file and New folder keep
+  their prompt (`NamePrompt`).
 - **Move to Trash** — the OS trash, always recoverable; Pomade never `rm`s. An in-workspace item goes
   straight to the trash; an item under an outside root asks first.
 - **Copy path** / **Copy full path** — workspace-relative vs absolute (an outside path is absolute
