@@ -28,6 +28,11 @@ describe('attachedStatus', () => {
     expect(attachedStatus({ kind: 'rejected', message: 'no' }, null, 'Runner', false)).toMatchObject({ label: 'Refused', tone: 'danger' })
   })
 
+  it('a removed app wins over the session it had: "App removed", whatever the tab saw before', () => {
+    expect(attachedStatus({ kind: 'app-removed' }, null, 'Runner', false)).toMatchObject({ label: 'App removed', tone: 'muted' })
+    expect(attachedStatus({ kind: 'app-removed' }, info(), 'Runner', true).label).toBe('App removed')
+  })
+
   it('a running session, and the latest info over the attach-time one', () => {
     expect(attachedStatus({ kind: 'attached', info: info() }, null, 'Runner', true)).toMatchObject({ label: 'Running', tone: 'live' })
     const ended = info({ state: 'exited', pid: null, exit: { code: 130, signal: 'SIGINT', reason: 'stopped-by-you', at: 1 } })

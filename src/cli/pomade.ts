@@ -6,6 +6,8 @@
 // import paths; and the built `out/main/pomade.js` (`pomade-entry.ts`), which a Pomade's command
 // shim runs with Pomade's runtime — no Node needed. Neither needs Pomade running: a running Pomade
 // picks every change up through its watcher on the user-data folder — nothing here talks to Pomade.
+// Removing an app's last copy also stops what it left running (`app-teardown-core.ts`): its login
+// item and its keeper — Pomade may be closed, and then nobody else would.
 
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
@@ -31,8 +33,16 @@ import { HOME_FILES } from 'pomade-kit/protocol'
 import { missingSkills, skillLines } from './app-skills.ts'
 import { projectLines, projectsWorkspace, readProjects } from './projects.ts'
 import { ensureAppKey, removeAppKey } from '../main/app-keys.ts'
-import { clearRemoval, collectRetiredBuilds, installBuild, installedIds, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
+import { clearRemoval, collectRetiredBuilds, installBuild, installedIds, readOrAbsent, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
 import { refusedUnderTest, resolveShellRc } from '../main/owner-paths.ts'
+import {
+  readLoginItemsRecord,
+  removeLoginItem,
+  runningSessionCount,
+  stopKeeper,
+  TEST_LABEL_PREFIX,
+  type LoginItems
+} from '../main/app-teardown-core.ts'
 import { commandHome, commandUserData, type Flavor } from '../git-core/pomade-homes.ts'
 import { installPathLine, readPathLine, removePathLine, type PathLineState } from '../main/shell-path-line.ts'
 
@@ -44,8 +54,11 @@ Apps:
   install <build-folder>                   validate, print the summary, copy into <userData>/apps/<id>/,
                                            and say where each skill the app ships is
   remove <id>                              remove an installed app (a bundled app stays removed)
+                                           and, unless a dev link remains, stop its background job,
+                                           its keeper and the keeper's sessions
   link <build-folder | http://localhost:PORT>  register a dev link (wins over an install)
-  unlink <id>                              remove a dev link
+  unlink <id>                              remove a dev link and, unless an installed copy remains,
+                                           stop its background job, its keeper and the keeper's sessions
   list                                     installed apps and dev links, with versions
 
 Path (your apps' commands in terminals Pomade did not start):
@@ -130,12 +143,11 @@ async function isDir(p: string): Promise<boolean> {
   }
 }
 
+/** The dev links; none when there is no links file. Rejects when it cannot be read — rewriting it
+ *  from "none" would drop every link. */
 async function readLinks(ud: string): Promise<AppLink[]> {
-  try {
-    return parseAppLinks(await fs.readFile(join(ud, APP_LINKS_FILE), 'utf8'))
-  } catch {
-    return []
-  }
+  const text = await readOrAbsent(join(ud, APP_LINKS_FILE))
+  return text === null ? [] : parseAppLinks(text)
 }
 
 /** Atomic write (temp file + rename), so a watching Pomade never reads half a file. */
@@ -204,12 +216,61 @@ async function reportCycles(ud: string, manifest: AppManifest, print: Print): Pr
   }
 }
 
+/** The login items of the Pomade that owns `ud`, as it recorded them; a test run takes only a
+ *  test prefix in a folder that is not the Owner's real one. */
+async function loginItemsOf(ud: string): Promise<LoginItems | null> {
+  const items = await readLoginItemsRecord(ud)
+  if (!items || process.env['NODE_ENV'] !== 'test') return items
+  const ok = items.labelPrefix.startsWith(TEST_LABEL_PREFIX) && !refusedUnderTest(process.env, 'the recorded launch-agents folder', items.agentsDir, homedir())
+  return ok ? items : null
+}
+
+const sessionsWord = (n: number): string => `${n} session${n === 1 ? '' : 's'}`
+
+/**
+ * The app is gone from `ud` (its last copy removed or unlinked): stop what it left running — with
+ * Pomade open or closed. Says beforehand how many sessions its keeper ends, then what it stopped:
+ * its login item (job and plist; that stops an always-on backend) first, so nothing starts the
+ * keeper again, then the keeper with its sessions, socket and state. A running Pomade does the same
+ * when it sees the app go; whichever comes second finds nothing left.
+ */
+async function stopLeftovers(ud: string, id: string, print: Print): Promise<void> {
+  const sessions = await runningSessionCount(ud, id)
+  if (sessions) print(`Ending ${sessionsWord(sessions)} of ${id}…`)
+  const items = await loginItemsOf(ud)
+  if (items) {
+    const item = await removeLoginItem(items, `${items.labelPrefix}${id}`)
+    if (item.loaded) print(`Stopped the background job ${item.label} and removed its login item.`)
+    else if (item.plist) print(`Removed the login item ${item.label}.`)
+  }
+  const keeper = await stopKeeper(ud, id)
+  if (keeper?.pid) print(`Stopped the keeper of ${id} (pid ${keeper.pid})${keeper.sessions ? `; ${sessionsWord(keeper.sessions)} ended` : ''}.`)
+}
+
+/**
+ * After removing one copy of `id`: stop what it left running when `otherCopy` confirms no copy is
+ * left. When that cannot be read, leave everything running and say why — an unreadable source is
+ * not an absent one.
+ */
+async function stopLeftoversIfLast(ud: string, id: string, otherCopy: () => Promise<boolean>, what: string, print: Print): Promise<void> {
+  let remains: boolean
+  try {
+    remains = await otherCopy()
+  } catch (err) {
+    print(`Left ${id}'s background job and keeper running: cannot read ${what} to tell whether another copy remains (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`)
+    return
+  }
+  if (!remains) await stopLeftovers(ud, id, print)
+}
+
 async function remove(ud: string, id: string, print: Print): Promise<void> {
   const dest = join(ud, APPS_DIR, id)
   if (!APP_ID_RE.test(id) || !(await isDir(dest))) {
     throw new CliError(`"${id}" is not installed in ${join(ud, APPS_DIR)}`)
   }
   const r = await readFolderManifest(dest)
+  // A dev link of the app stays: it still runs, and owns what runs.
+  await stopLeftoversIfLast(ud, id, async () => (await readLinks(ud)).some((l) => l.id === id), join(ud, APP_LINKS_FILE), print)
   await removeInstalled(ud, id)
   // A bundled app removed by the user is not put back by the Pomade release carrying this build.
   if (r.ok) await recordRemoval(ud, id, r.manifest.version)
@@ -252,6 +313,8 @@ async function link(ud: string, targetArg: string, print: Print): Promise<void> 
 async function unlink(ud: string, id: string, print: Print): Promise<void> {
   const links = await readLinks(ud)
   if (!links.some((l) => l.id === id)) throw new CliError(`no dev link for "${id}"`)
+  // An installed copy stays: it takes over, and owns what runs.
+  await stopLeftoversIfLast(ud, id, async () => (await installedIds(ud)).includes(id), join(ud, APPS_DIR), print)
   await writeLinks(ud, links.filter((l) => l.id !== id))
   print(`Unlinked ${id}`)
 }

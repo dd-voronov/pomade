@@ -56,6 +56,12 @@ export function attachedStatus(state: AttachedState, info: SessionInfo | null, o
       }
     case 'rejected':
       return { label: 'Refused', tone: 'danger', detail: `${owner}'s keeper refused Pomade: ${state.message}` }
+    case 'app-removed':
+      return {
+        label: 'App removed',
+        tone: 'muted',
+        detail: `${owner} is no longer in Pomade, and its sessions ended with it. This tab attaches again if the app comes back.`
+      }
     case 'attached': {
       const current = info ?? state.info
       if (current.exit) {

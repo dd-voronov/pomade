@@ -138,6 +138,7 @@ export function useAttachedXterm(opts: AttachedXtermOptions): void {
           h.onInfo(e.info)
           break
         case 'state':
+          if (e.state.kind === 'app-removed') xterm.options.disableStdin = true
           h.onState(e.state)
           break
         case 'attention':

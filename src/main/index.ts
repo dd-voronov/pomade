@@ -42,6 +42,7 @@ import { refreshCommands, registerAppCommands } from './app-commands'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 import { installBundledApps } from './bundled-apps'
+import { registerAppKeepers } from './app-keepers'
 import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
@@ -406,6 +407,8 @@ function registerServices(): void {
   registerAttachedTerminals(ipcMain)
   registerAppCommands(ipcMain)
   registerAppLaunchd()
+  // E-052 — a gone app's keeper is stopped, once its backend is.
+  registerAppKeepers()
   // E-047 (T-291) — app scope folders: a removed app's go.
   registerAppScopeFolders()
   // E-035 — unsaved-doc recovery copies + discarded drafts (user data only).

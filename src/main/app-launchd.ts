@@ -9,7 +9,6 @@
 // new one; when the app goes away the job is booted out and its plist removed. Pomade
 // manages only plists whose label carries its own prefix.
 
-import { execFile } from 'node:child_process'
 import { promises as fs, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,23 +21,14 @@ import type { AppBackendStatus } from '@shared/types'
 import { clientEnv } from './app-backends'
 import { ensureAppKey } from './app-keys'
 import { plistText, resolveLaunchd, type LaunchdConfig } from './app-launchd-core'
-import { appFolder, appManifest, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
+import { appFolder, appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
+import { bootout, isLoaded, launchctl, launchdDomain, loadedLabels, orphanLabels, removeLoginItem, writeLoginItemsRecord } from './app-teardown-core'
 import { socketSessionsOf } from './host-socket'
 import { mainEnv, mainFlavor } from './main-inputs'
 
 let config: LaunchdConfig | null = null
 /** The jobs Pomade loaded or found loaded this run, by app id. */
 const loaded = new Set<string>()
-
-function launchctl(...args: string[]): Promise<{ ok: boolean; out: string }> {
-  return new Promise((resolve) =>
-    execFile('/bin/launchctl', args, (err, stdout, stderr) => resolve({ ok: !err, out: `${stdout}${stderr}` }))
-  )
-}
-
-function domain(): string {
-  return `gui/${process.getuid?.() ?? 501}`
-}
 
 function labelOf(appId: string): string {
   return `${config!.labelPrefix}${appId}`
@@ -61,24 +51,13 @@ function stampFile(appId: string): string {
   return join(app.getPath('userData'), 'run', `always-on-${appId}.stamp`)
 }
 
-async function isLoaded(label: string): Promise<boolean> {
-  return (await launchctl('print', `${domain()}/${label}`)).ok
-}
-
 async function bootstrap(label: string): Promise<void> {
-  let r = await launchctl('bootstrap', domain(), plistPath(label))
+  let r = await launchctl('bootstrap', launchdDomain(), plistPath(label))
   for (let i = 0; i < 5 && !r.ok; i++) {
     await new Promise((resolve) => setTimeout(resolve, 200))
-    r = await launchctl('bootstrap', domain(), plistPath(label))
+    r = await launchctl('bootstrap', launchdDomain(), plistPath(label))
   }
   if (!r.ok) console.error(`[always-on] bootstrap ${label} failed: ${r.out.trim()}`)
-}
-
-/** Unload the job and wait until launchd has let go of it (bootout returns before the job is gone,
- *  and a bootstrap of the same label until then fails). */
-async function bootout(label: string): Promise<void> {
-  await launchctl('bootout', `${domain()}/${label}`)
-  for (let i = 0; i < 50 && (await isLoaded(label)); i++) await new Promise((r) => setTimeout(r, 100))
 }
 
 async function install(appId: string, folder: string, entry: string, version: string, restartOnUpdate: boolean): Promise<void> {
@@ -110,13 +89,13 @@ async function install(appId: string, folder: string, entry: string, version: st
   loaded.add(appId)
 }
 
-async function uninstall(label: string, appId: string | null): Promise<void> {
-  await bootout(label)
-  await fs.rm(plistPath(label), { force: true })
-  if (appId) {
-    loaded.delete(appId)
-    await fs.rm(stampFile(appId), { force: true })
-  }
+async function uninstall(label: string): Promise<void> {
+  if (!config) return
+  const appId = label.slice(config.labelPrefix.length)
+  const removed = await removeLoginItem(config, label)
+  loaded.delete(appId)
+  await fs.rm(stampFile(appId), { force: true })
+  if (removed.loaded || removed.plist) console.log(`[always-on] removed the login item ${label} (its app is gone)`)
 }
 
 async function reconcile(): Promise<void> {
@@ -129,15 +108,15 @@ async function reconcile(): Promise<void> {
     wanted.add(id)
     await install(id, folder, m.backend.entry, m.version, m.backend.restartOnUpdate)
   }
-  // Login items of apps that went away (also: removed while Pomade was closed).
-  const names = await fs.readdir(config.agentsDir).catch(() => [] as string[])
-  for (const name of names) {
-    if (!name.startsWith(config.labelPrefix) || !name.endsWith('.plist')) continue
-    const label = name.slice(0, -'.plist'.length)
-    const appId = label.slice(config.labelPrefix.length)
-    // An app that is still known but unavailable for a moment (a broken update) keeps its item.
-    if (wanted.has(appId) || knownAppIds().includes(appId)) continue
-    await uninstall(label, appId)
+  // Login items of apps that went away — also while Pomade was closed, or loaded with no plist left:
+  // every job under this Pomade's prefix, by plist and by launchd's own list. An app that is still
+  // known but unavailable for a moment (a broken update) keeps its item.
+  const plists = (await fs.readdir(config.agentsDir).catch(() => [] as string[]))
+    .filter((name) => name.endsWith('.plist'))
+    .map((name) => name.slice(0, -'.plist'.length))
+  const known = new Set([...wanted, ...knownAppIds()])
+  for (const label of orphanLabels([...plists, ...(await loadedLabels(config.labelPrefix))], config.labelPrefix, known)) {
+    await uninstall(label)
   }
   broadcastApps()
 }
@@ -166,8 +145,17 @@ export function alwaysOnStatus(appId: string): AppBackendStatus {
   }
 }
 
-/** Resolve where login items go and follow the registry (before its first scan). */
+/** Settles once the login items follow the registry's latest change. */
+export function loginItemsSettled(): Promise<void> {
+  return queue
+}
+
+/** Resolve where login items go, record it for the `pomade` command, and follow the registry —
+ *  also right after its first scan, which finds the login items of apps removed while Pomade was
+ *  closed even when no app is known. */
 export function registerAppLaunchd(): void {
   config = resolveLaunchd(mainEnv(), mainFlavor(), homedir())
+  void writeLoginItemsRecord(app.getPath('userData'), config).catch((err: unknown) => console.error('[always-on] launchd record', err))
   onAppsChanged(scheduleReconcile)
+  void appsScanned().then(scheduleReconcile)
 }

@@ -1,6 +1,6 @@
 ---
 doc: docs/modules/core/app-backends.md
-audience: engineers, product
+audience: engineers, , , , product
 holds: the Host API socket — app backends (with Pomade, always on), app commands on PATH, the broker, app keys, the pomade command's runtime side; how it is built
 kind: reference
 ---
@@ -8,10 +8,10 @@ kind: reference
 # App backends and commands — the Host API socket
 
 **Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
-`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts`, `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
+`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts`, `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
-**unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
-**e2e:** `app-socket.spec.ts`, `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts` ·
+**unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
+**e2e:** `app-socket.spec.ts`, `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
 ## What it does
@@ -162,13 +162,48 @@ from the app's build folder, a stable path, with the backend's environment minus
 its output goes to the same `backend.log`. When the app is updated, the plist is rewritten and the running backend is not
 interrupted (a scheduled job may be halfway through) — unless the manifest says `restartOnUpdate`,
 then the job is reloaded. A plist rewritten with a different text (another environment, another
-program) reloads the job too. Removing the app removes the login item, also when it was removed while
-Pomade was closed (at the next start); an app that is known but briefly unavailable keeps its item.
+program) reloads the job too. Removing the app removes the login item — see "Removing an app" below;
+an app that is known but briefly unavailable keeps its item.
 Always-on backends are off in a Pomade without a resolved launch-agents folder (a test run without
 the hooks); the icon then reads "always-on backends are off in this Pomade".
 
 The backend talks to Pomade whenever Pomade runs, and reconnects when it starts again. When it
 needs Pomade — a job that opens a terminal tab — it can launch it and wait until it is ready.
+
+## Removing an app
+
+An app that leaves Pomade leaves nothing running: no launchd job or plist, no backend, no keeper,
+no session. "Leaves" means its last copy goes — `pomade apps remove` with no dev link left,
+`pomade apps unlink` with no installed copy left, or the app vanishing from the registry any other
+way. A dev unlink while an installed copy remains changes nothing that runs: the installed copy
+takes over its login item and keeps its keeper.
+
+- **The `pomade` command** stops it all itself, with Pomade open or closed, and says what it
+  stopped ([HOST-API](../../HOST-API.md) §2 "The `pomade` command"): the session count first, then
+  the login item, then the keeper. It finds the Pomade's login items from
+  `<userData>/run/launchd.json` — `{ agentsDir, labelPrefix }`, written by that Pomade at every
+  start (removed when its always-on backends are off) — so it only ever touches that Pomade's jobs;
+  under test only a test prefix in a folder that is not the Owner's.
+- **A running Pomade** does the same on every registry change: the with-Pomade backend stops, the
+  login item goes, and then — once nothing would start it again — the keeper goes, its sessions
+  first (`app-keepers.ts`). Whichever of the two comes second finds nothing left.
+- **At start**, after the first scan, Pomade sweeps: every job under its own label prefix whose app
+  it does not know is booted out and its plist deleted — found by plist and in `launchctl list`, so a
+  job loaded without a plist goes too; a job under any other prefix is never touched. And every
+  keeper socket or keeper state folder in its user data whose app it does not know is stopped the
+  same way.
+- **Only a confirmed absence counts.** An apps folder or links file that is missing means "no copy";
+  one that cannot be read (EACCES, EMFILE, EIO) is never read as empty. The registry then keeps the
+  apps it knew, sends no change and scans again 2 s later — the start-up sweep waits for the first scan
+  that succeeds — and the  command does what it was asked but leaves the job and keeper
+  running, saying why.
+
+Stopping a keeper (`app-teardown-core.ts#stopKeeper`): Pomade connects as a viewer and stops every
+running session (it ends `stopped-by-you`: SIGTERM, SIGKILL after 3 s), then SIGTERMs the keeper
+(SIGKILL after 3 s) and deletes `<userData>/run/keepers/<id>.sock` and
+`<userData>/app-state/<id>/keeper/`. A keeper that does not answer is stopped only when the process
+its `keeper.json` names still runs with the recorded start time. Attached tabs on the app's sessions
+read "App removed" ([attached terminals](../terminal/attached-terminals.md)).
 
 ## Pomade's own commands
 

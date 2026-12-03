@@ -220,11 +220,27 @@ Node needed; a source checkout also has `bin/pomade`, run by Node ≥ 22.18):
 | Command | Effect |
 |---|---|
 | `pomade apps install <build-folder>` | validate the manifest, print the install summary, copy into a new build folder and point `<userData>/apps/<id>` at it (replacing an existing install), say where each shipped skill is |
-| `pomade apps remove <id>` | remove `<userData>/apps/<id>` and record the removal |
+| `pomade apps remove <id>` | remove `<userData>/apps/<id>` and record the removal; unless a dev link of the app remains, stop what it runs (below) |
 | `pomade apps link <build-folder \| http://localhost:PORT>` | register a dev link (the manifest is read from the folder, or fetched from `<url>/manifest.json`) |
-| `pomade apps unlink <id>` | remove a dev link |
+| `pomade apps unlink <id>` | remove a dev link; unless an installed copy remains, stop what the app runs (below) |
 | `pomade apps list` | installed apps and dev links, with versions |
 | `pomade projects [--json]` | the open workspace's projects — stable id, name, folder — read from `<workspace>/.pomade/workspace.json`, with Pomade running or closed. The workspace is `POMADE_WORKSPACE`, else the home's `workspace` pointer, else the one recorded in `<userData>/app.json`. `--json`: `{ workspace, projects: [{ id, name, root, path }] }` (`root` workspace-relative, `""` = the workspace root; `path` absolute), by name |
+
+**Removing an app's last copy** stops what it runs, with Pomade open or closed: first the command
+says how many sessions its keeper ends (`Ending 2 sessions of quizlab…`), then it boots out its
+login item and deletes the plist (`Stopped the background job <label> and removed its login item.`
+— the always-on backend stops with it), then stops the keeper: every running session (SIGTERM,
+SIGKILL after 3 s), the keeper process, its socket and its state folder (`Stopped the keeper of
+quizlab (pid 4182); 2 sessions ended.`). Which login items are the target Pomade's it learns from
+`<userData>/run/launchd.json`, which that Pomade writes at start; before it ever ran, the command
+leaves login items to it. "No copy left" must be read, not assumed: when the apps folder or the
+links file exists but cannot be read (permissions, too many open files), the command does what was
+asked and leaves the app's background job and keeper running, saying so and why (`Left quizlab's
+background job and keeper running: cannot read … (EACCES).`); a running Pomade then keeps the app
+list it had and scans again. A running Pomade does the same when the app leaves its registry, however
+it left, and at start it boots out every job under its own label prefix whose app it does not know
+and stops every keeper in its user data whose app it does not know; attached tabs on the app's
+sessions read "App removed".
 
 **Which Pomade.** The `pomade` in a Pomade's command folder targets that Pomade. A source checkout's
 `bin/pomade` targets the **dev** Pomade's user data (`pomade-dev`) by default; `--stable` targets the

@@ -29,7 +29,7 @@ import {
 } from '@shared/app-manifest'
 import { EV } from '@shared/ipc-api'
 import { isTintableIcon } from './app-icon-tint'
-import { installedIds } from './app-install-core'
+import { installedIds, readOrAbsent } from './app-install-core'
 import type { AppBackendStatus, HostedApp } from '@shared/types'
 import { safeBroadcast } from './windows'
 
@@ -211,13 +211,10 @@ async function scanInstalled(): Promise<AppRecord[]> {
   )
 }
 
+/** Rejects when the links file exists but cannot be read (the scan then fails). */
 async function scanLinksFile(): Promise<AppRecord[]> {
-  let text: string
-  try {
-    text = await fs.readFile(join(userData(), APP_LINKS_FILE), 'utf8')
-  } catch {
-    return []
-  }
+  const text = await readOrAbsent(join(userData(), APP_LINKS_FILE))
+  if (text === null) return []
   return Promise.all(
     parseAppLinks(text).map(async (link) => {
       const target = parseDevTarget(link.target)
@@ -318,7 +315,14 @@ async function scan(): Promise<boolean> {
   return changed
 }
 
-/** Rescan now (serialized: a rescan requested mid-scan runs once more after it). */
+/** How soon a failed scan is tried again. */
+const RETRY_MS = 2000
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Rescan now (serialized: a rescan requested mid-scan runs once more after it). A scan that cannot
+ *  read a source (the apps folder, the links file — anything but "not there") fails as a whole: the
+ *  registry keeps what it knew, nothing hears of a change, and the scan is tried again — an
+ *  unreadable source must never read as "every app is gone", which would stop what they run. */
 export async function refreshApps(): Promise<void> {
   if (scanning) {
     rescanQueued = true
@@ -327,7 +331,19 @@ export async function refreshApps(): Promise<void> {
   scanning = (async () => {
     do {
       rescanQueued = false
-      if (await scan()) notifyChanged()
+      let changed: boolean
+      try {
+        changed = await scan()
+      } catch (err) {
+        console.error(`[apps] scan failed — the app list stays as it was; retrying in ${RETRY_MS} ms`, err)
+        retryTimer ??= setTimeout(() => {
+          retryTimer = null
+          void refreshApps()
+        }, RETRY_MS)
+        return
+      }
+      if (changed) notifyChanged()
+      markScanned()
     } while (rescanQueued)
   })().finally(() => {
     scanning = null
@@ -507,8 +523,9 @@ const firstScan = new Promise<void>((done) => {
   markScanned = done
 })
 
-/** Resolves once the registry's first scan has finished: until then no app is known, so a
- *  question about one (the Host API socket authenticating a client) waits for it. */
+/** Resolves once the registry's first successful scan has finished: until then no app is known,
+ *  so a question about one (the Host API socket authenticating a client) waits for it — and so do
+ *  the teardown paths (login items, keepers), which must never act on a scan that failed. */
 export function appsScanned(): Promise<void> {
   return firstScan
 }
@@ -518,6 +535,5 @@ export async function startAppRegistry(): Promise<void> {
   protocol.handle(APP_SCHEME, serve)
   await fs.mkdir(appsDir(), { recursive: true })
   await refreshApps()
-  markScanned()
   startWatching()
 }

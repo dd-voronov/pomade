@@ -22,6 +22,7 @@ import { AttentionScanner } from 'pomade-kit/scanners'
 
 import { CH, EV } from '@shared/ipc-api'
 import type { AttachedEvent, AttachedEventPayload } from '@shared/types'
+import { appsScanned, knownAppIds, onAppsChanged } from './app-registry'
 import { publishPlatformEventTo } from './event-bus'
 import { defineHandler } from './ipc'
 import { safeBroadcast } from './windows'
@@ -35,6 +36,9 @@ interface Attachment {
   scanner: AttentionScanner
   /** The session on screen has ended already (attached after its end, or its exit was seen). */
   ended: boolean
+  /** The tab's size, last asked for. */
+  cols: number
+  rows: number
 }
 
 const attachments = new Map<string, Attachment>()
@@ -62,9 +66,36 @@ function exitWantsAttention(reason: string): boolean {
   return reason !== 'stopped' && reason !== 'stopped-by-you'
 }
 
-function open(tabId: string, ref: SessionRef, cols: number, rows: number): void {
+/** Tabs that read "App removed", with what they would follow: the app coming back (installed or
+ *  linked again) attaches them. */
+const removed = new Map<string, { ref: SessionRef; cols: number; rows: number }>()
+
+/** A tab on a session of an app the registry does not know (it was removed — also while Pomade
+ *  was closed) reads "App removed" and follows nothing: its keeper is gone with the app. */
+function appRemoved(tabId: string, ref: SessionRef, cols: number, rows: number): void {
+  removed.set(tabId, { ref, cols, rows })
+  emit(tabId, { type: 'state', state: { kind: 'app-removed' } })
+}
+
+/** Opens waiting for the registry's first scan, by tab: a close meanwhile cancels the open. */
+const pendingOpens = new Map<string, symbol>()
+
+async function open(tabId: string, ref: SessionRef, cols: number, rows: number): Promise<void> {
+  const token = Symbol(tabId)
+  pendingOpens.set(tabId, token)
+  await appsScanned()
+  if (pendingOpens.get(tabId) !== token) return
+  pendingOpens.delete(tabId)
+  removed.delete(tabId)
+  if (!knownAppIds().includes(ref.app)) {
+    close(tabId)
+    appRemoved(tabId, ref, cols, rows)
+    return
+  }
   const existing = attachments.get(tabId)
   if (existing && existing.ref.app === ref.app && existing.ref.session === ref.session) {
+    existing.cols = cols
+    existing.rows = rows
     existing.follower.resize(cols, rows)
     existing.follower.resync()
     return
@@ -75,6 +106,8 @@ function open(tabId: string, ref: SessionRef, cols: number, rows: number): void 
     ref,
     scanner,
     ended: false,
+    cols,
+    rows,
     follower: followSession(
       { socketPath: keeperSocketFor(ref.app), app: CALLER, role: 'viewer', session: ref.session, cols, rows },
       {
@@ -106,8 +139,22 @@ function open(tabId: string, ref: SessionRef, cols: number, rows: number): void 
 }
 
 function close(tabId: string): void {
+  pendingOpens.delete(tabId)
+  removed.delete(tabId)
   attachments.get(tabId)?.follower.close()
   attachments.delete(tabId)
+}
+
+/** The registry changed: tabs on a removed app's sessions stop following them; tabs on an app
+ *  that is back follow their session again. */
+function followRegistry(): void {
+  const known = new Set(knownAppIds())
+  for (const [tabId, a] of [...attachments]) {
+    if (known.has(a.ref.app)) continue
+    close(tabId)
+    appRemoved(tabId, a.ref, a.cols, a.rows)
+  }
+  for (const [tabId, r] of [...removed]) if (known.has(r.ref.app)) void open(tabId, r.ref, r.cols, r.rows)
 }
 
 /** Stop following every session (the workspace closes or Pomade quits); the sessions run on. */
@@ -116,15 +163,22 @@ export function closeAllAttachments(): void {
 }
 
 export function registerAttachedTerminals(ipc: IpcMain): void {
-  defineHandler(ipc, CH.attached.open, (_e, tabId, session, cols, rows) => {
+  onAppsChanged(followRegistry)
+  defineHandler(ipc, CH.attached.open, async (_e, tabId, session, cols, rows) => {
     const ref = checkSessionRef(session)
     if (!ref.ok) throw new Error(ref.message)
-    open(tabId, ref.value, cols, rows)
+    await open(tabId, ref.value, cols, rows)
   })
   defineHandler(ipc, CH.attached.close, (_e, tabId) => close(tabId))
   defineHandler(ipc, CH.attached.input, (_e, tabId, data) => attachments.get(tabId)?.follower.input(data))
   defineHandler(ipc, CH.attached.paste, (_e, tabId, text) => attachments.get(tabId)?.follower.paste(text))
-  defineHandler(ipc, CH.attached.resize, (_e, tabId, cols, rows) => attachments.get(tabId)?.follower.resize(cols, rows))
+  defineHandler(ipc, CH.attached.resize, (_e, tabId, cols, rows) => {
+    const a = attachments.get(tabId)
+    if (!a) return
+    a.cols = cols
+    a.rows = rows
+    a.follower.resize(cols, rows)
+  })
   defineHandler(ipc, CH.attached.stop, async (_e, tabId) => {
     await attachments.get(tabId)?.follower.stop()
   })

@@ -219,6 +219,10 @@ onEvent(tabId, cb: (e: AttachedEvent) => void): () => void                 // EV
   restarts. Every keeper message is broadcast as `attached:event`. Live output and deltas run
   through an `AttentionScanner`; a live exit with reason `exited`, `crashed`, `time-limit` or
   `lost-in-keeper-crash` is attention too, never the exit of a session that ended before the attach.
+- `AttachedState` is the kit's `FollowState` plus `{ kind: 'app-removed' }`: main sends it (as a
+  `state` event) for a tab whose app the registry does not know — at `open` (after the first scan)
+  and on every registry change — and stops following that tab's session; when the app is back (installed
+  or linked again) the tab follows its session again.
 - `input` carries only what the user caused (keystrokes, mouse, focus) — the keeper answers the
   program's terminal queries. `paste` is bracketed by the keeper when the program asked.
 - `tabs.openAttached` (Host API data method, capability `tabs.open`, delegated): an open tab on the

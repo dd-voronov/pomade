@@ -52,7 +52,7 @@ Runner" opens, showing the dev server's log and taking Ctrl+C.
   `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
   limit` · `Lost · keeper crashed` · `Keeper not running` (the owner's background part is down;
   retried) · `Session not found` (retried — the tab attaches when the owner starts that id again) ·
-  `Refused`. Its tooltip explains it. When nothing could be shown yet (keeper down, session gone),
+  `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it; not retried, the screen stays read-only). Its tooltip explains it. When nothing could be shown yet (keeper down, session gone),
   the body shows the same words as a centred notice.
 - **Terminal:** the same xterm as a PTY tab — the user's font, Unicode 11 widths, Cmd+click file and
   URL links (resolved against the session's folder, then the project and the workspace),
@@ -125,6 +125,9 @@ socket from Pomade but attach traffic.
   kills what those sessions left running, when it can prove the processes are theirs (their start
   time falls in the window recorded at spawn). One keeper runs per state folder. The owner can watch
   session `info` and `exit` without the output stream (`watch`, owner-only) — see the kit README.
+- A tab on a session of an app that left Pomade — removed while the tab is open, or before Pomade
+  started — follows nothing and reads `App removed`; closing it is all that is left to do. Removing
+  the app ends its keeper and sessions ([app-backends](../core/app-backends.md) "Removing an app").
 - A tab attaches while its pane is mounted — when its project's tabs are loaded.
 - X10-encoded mouse reports (the default encoding, used by few programs) past column 95 are sent as
   UTF-8 text, not raw bytes.

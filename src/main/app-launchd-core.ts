@@ -2,7 +2,7 @@
 // launchd plist (docs/HOST-API.md §2 "Backends").
 
 import type { Flavor } from '../git-core/pomade-homes'
-import { TEST_LABEL_PREFIX } from './app-commands-core'
+import { TEST_LABEL_PREFIX } from './app-teardown-core'
 import { MAIN_ENV } from './main-inputs-core'
 import { refusedUnderTest } from './owner-paths'
 

@@ -16,9 +16,6 @@ import { shQuote } from './shell-path-line'
  *  Pomade removes only files that carry it. */
 export const SHIM_MARKER = '# Pomade command shim'
 
-/** The prefix a test run's launchd labels must use (docs/contracts/test-hooks.md). */
-export const TEST_LABEL_PREFIX = 'io.github.dd-voronov.pomade.test.'
-
 /**
  * This Pomade's home (command folder, workspace pointer, host record): `POMADE_MAIN_HOME`, else
  * `~/.pomade` for the stable (packaged) Pomade and `~/.pomade-dev` for a dev one — so a dev Pomade

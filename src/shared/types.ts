@@ -1147,6 +1147,8 @@ export type AttachedState =
   | { kind: 'unreachable'; reason: string }
   | { kind: 'gone' }
   | { kind: 'rejected'; message: string }
+  /** E-052 — the owning app is gone from Pomade: its sessions ended with it; not retried. */
+  | { kind: 'app-removed' }
 
 /** EV.attachedEvent — what main hears from the keeper for one attached tab. `snapshot`: draw into
  *  an emptied terminal · `delta`: output missed during a reconnect, written on top · `attention`:

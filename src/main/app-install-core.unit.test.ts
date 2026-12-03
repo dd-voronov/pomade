@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   BUILDS_DIR,
@@ -11,6 +11,7 @@ import {
   collectRetiredBuilds,
   installBuild,
   installedIds,
+  readOrAbsent,
   readRemovals,
   recordRemoval,
   removeInstalled
@@ -106,3 +107,52 @@ describe('removals', () => {
     expect(await readRemovals(ud)).toEqual({ b: '0.2.0' })
   })
 })
+
+describe('unreadable is not absent (E-052)', () => {
+  const failing = (code: string): NodeJS.ErrnoException => Object.assign(new Error(`${code}: simulated`), { code })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('no apps folder, no links file: absent — none', async () => {
+    expect(await installedIds(ud)).toEqual([])
+    expect(await readOrAbsent(join(ud, 'app-links.json'))).toBeNull()
+    await fs.writeFile(join(tmp, 'plain'), '')
+    expect(await readOrAbsent(join(tmp, 'plain', 'app-links.json'))).toBeNull()
+  })
+
+  it('an apps folder that cannot be read rejects instead of reading as "no apps"', async () => {
+    await installBuild(ud, 'a', await build('1.0.0'))
+    vi.spyOn(fs, 'readdir').mockRejectedValueOnce(failing('EMFILE'))
+    await expect(installedIds(ud)).rejects.toMatchObject({ code: 'EMFILE' })
+    await fs.chmod(join(ud, 'apps'), 0o000)
+    try {
+      await expect(installedIds(ud)).rejects.toMatchObject({ code: 'EACCES' })
+    } finally {
+      await fs.chmod(join(ud, 'apps'), 0o755)
+    }
+    expect(await installedIds(ud)).toEqual(['a'])
+  })
+
+  it('an install that cannot be stat-ed rejects; a dangling link is no install', async () => {
+    await installBuild(ud, 'a', await build('1.0.0'))
+    await fs.symlink(join(tmp, 'nowhere'), join(ud, 'apps', 'gone'))
+    expect(await installedIds(ud)).toEqual(['a'])
+    vi.spyOn(fs, 'stat').mockRejectedValueOnce(failing('EIO'))
+    await expect(installedIds(ud)).rejects.toMatchObject({ code: 'EIO' })
+  })
+
+  it('a links file that cannot be read rejects', async () => {
+    const file = join(ud, 'app-links.json')
+    await fs.mkdir(ud, { recursive: true })
+    await fs.writeFile(file, '[]')
+    await fs.chmod(file, 0o000)
+    try {
+      await expect(readOrAbsent(file)).rejects.toMatchObject({ code: 'EACCES' })
+    } finally {
+      await fs.chmod(file, 0o644)
+    }
+    vi.spyOn(fs, 'readFile').mockRejectedValueOnce(failing('EMFILE'))
+    await expect(readOrAbsent(file)).rejects.toMatchObject({ code: 'EMFILE' })
+    expect(await readOrAbsent(file)).toBe('[]')
+  })
+})
+

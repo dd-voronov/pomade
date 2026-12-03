@@ -230,6 +230,11 @@ function scheduleReconcile(): void {
   reconciling = reconciling.then(reconcile).catch((err: unknown) => console.error('[backends] reconcile failed', err))
 }
 
+/** Settles once the with-Pomade backends follow the registry's latest change. */
+export function backendsSettled(): Promise<void> {
+  return reconciling
+}
+
 /** Restart every backend (a workspace switch: they start over against the new root). */
 function restartAll(): void {
   reconciling = reconciling

@@ -44,20 +44,41 @@ async function lstatOrNull(path: string): Promise<Stats | null> {
   }
 }
 
-/** The installed app ids: the entries of the apps folder that are (or point to) a folder. */
+/** Whether a read error means "not there": the path is missing (ENOENT) or a part of it is not a
+ *  folder (ENOTDIR). Any other error (EACCES, EMFILE, EIO, …) means unreadable — never absent: a
+ *  caller that took it for "no apps" would stop what every app runs. */
+export function isAbsent(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/** The text of `path`; null when it is absent (`isAbsent`). Rejects when it is unreadable. */
+export async function readOrAbsent(path: string): Promise<string | null> {
+  try {
+    return await fs.readFile(path, 'utf8')
+  } catch (err) {
+    if (isAbsent(err)) return null
+    throw err
+  }
+}
+
+/** The installed app ids: the entries of the apps folder that are (or point to) a folder. No apps
+ *  folder: none. Rejects when the folder or an entry cannot be read — unreadable is not absent. */
 export async function installedIds(userData: string): Promise<string[]> {
   let names: string[]
   try {
     names = (await fs.readdir(appsDir(userData))).filter((n) => !n.startsWith('.'))
-  } catch {
-    return []
+  } catch (err) {
+    if (isAbsent(err)) return []
+    throw err
   }
   const out: string[] = []
   for (const name of names) {
     try {
       if ((await fs.stat(join(appsDir(userData), name))).isDirectory()) out.push(name)
-    } catch {
-      /* a dangling link */
+    } catch (err) {
+      // A dangling link is no install; anything else may well be one.
+      if (!isAbsent(err)) throw err
     }
   }
   return out.sort()

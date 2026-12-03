@@ -195,7 +195,8 @@ export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
   const status = attachedStatus(state, info, owner, everAttached)
   const running = state.kind === 'attached' && info?.state === 'running'
   const actions = state.kind === 'attached' ? (info?.actions ?? []) : []
-  const showNotice = !everAttached && (state.kind === 'unreachable' || state.kind === 'gone' || state.kind === 'rejected')
+  const showNotice =
+    !everAttached && (state.kind === 'unreachable' || state.kind === 'gone' || state.kind === 'rejected' || state.kind === 'app-removed')
 
   const paste = (): void => {
     void (async () => {

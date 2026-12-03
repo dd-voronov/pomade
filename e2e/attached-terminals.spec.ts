@@ -297,14 +297,22 @@ test.describe('E-034 attached terminals', () => {
     await expect(page.getByTestId(`attached-notice-${later.id}`)).toHaveCount(0)
     await expect(page.getByTestId(`tab-title-${later.id}`)).toHaveText('Later · Demo Runner')
 
-    await viewer.tabs.openAttached({ session: { app: 'nobody-home', session: 'x' }, projectId: alpha })
-    const nobody = await tabFor(page, alpha, 'x')
-    await expect(page.getByTestId(`attached-status-${nobody.id}`)).toHaveText('Keeper not running')
-    await expect(page.getByTestId(`tab-title-${nobody.id}`)).toHaveText('x · nobody-home')
+    // An app Pomade hosts whose keeper does not run.
+    await viewer.tabs.openAttached({ session: { app: VIEWER, session: 'x' }, projectId: alpha })
+    const idle = await tabFor(page, alpha, 'x')
+    await expect(page.getByTestId(`attached-status-${idle.id}`)).toHaveText('Keeper not running')
+    await expect(page.getByTestId(`tab-title-${idle.id}`)).toHaveText('x · Viewer')
     await saveShot(SHOTS, page, 'keeper-not-running.png')
+    // An app Pomade does not host (E-052): its sessions are gone with it.
+    await viewer.tabs.openAttached({ session: { app: 'nobody-home', session: 'y' }, projectId: alpha })
+    const nobody = await tabFor(page, alpha, 'y')
+    await expect(page.getByTestId(`attached-status-${nobody.id}`)).toHaveText('App removed')
+    await expect(page.getByTestId(`attached-notice-${nobody.id}`)).toBeVisible()
+    await expect(page.getByTestId(`tab-title-${nobody.id}`)).toHaveText('y · nobody-home')
+    await saveShot(SHOTS, page, 'app-removed-notice.png')
     // Invalid references are refused by the Host API.
     await expect(viewer.tabs.openAttached({ session: { app: 'Bad', session: 'x' } })).rejects.toMatchObject({ code: 'invalid-params' })
-    for (const t of [later, nobody]) await page.getByTestId(`close-${t.id}`).click()
+    for (const t of [later, idle, nobody]) await page.getByTestId(`close-${t.id}`).click()
   })
 
   test('a keeper update hands the session to a new keeper; the tab reconnects and output goes on', async () => {

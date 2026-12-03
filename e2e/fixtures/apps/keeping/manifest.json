@@ -1,0 +1,9 @@
+{
+  "id": "e052-keeping",
+  "name": "Keeping",
+  "version": "0.1.0",
+  "hostApi": 0,
+  "capabilities": ["tabs.open"],
+  "strip": [{ "id": "main", "title": "Keeping", "action": "panel" }],
+  "backend": { "entry": "backend/main.mjs", "mode": "always-on" }
+}
