@@ -38,7 +38,9 @@ launch command can be remapped without touching your shell config.
   and resume exactly like the built-in claude (see [session-history](./session-history.md)).
 - **From the app's roster**, an agent's provider decides its kind (`codex` → `codex`, the id
   `claude` → `claude`, else `custom`) and its session folder (`configDir`, default the provider's).
-  The overrides below apply to the app's agents too.
+  While the app answers, its answer is the whole roster: each agent's command is the app's (the
+  agent's `agent.yaml`), and an agent it leaves out is hidden. The overrides below apply to Pomade's
+  own scan only.
 - **App-shipped skills** are not linked to agents by Pomade: `pomade apps install` reports where each
   one is, and the user copies or links it into an agent's `skills/` folder
   ([app hosting](../core/app-hosting.md)).
@@ -78,7 +80,9 @@ was slower than the roster's wait, timed out, or never reported):
 
 Overrides persist to **`.pomade/agents.json`** (`{ commands: { <agentId>: <command> }, hidden:
 [<agentId>] }`) — workspace-level, so they travel with the repo. `hidden` removes an agent from the
-roster entirely (no UI for it; edit the file).
+roster entirely (no UI for it; edit the file). They apply to Pomade's own scan only: while the agents
+app answers, its command and its list win, and the mapping dialog's save for one of its agents is
+refused with a message that the command is set in the Agents app, on the agent's page.
 
 ## Launch and in-shell detection
 

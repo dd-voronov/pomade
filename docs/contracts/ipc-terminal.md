@@ -169,7 +169,8 @@ validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boo
   (built-in `claude`, `codex`, and `<workspace>/Agents/<name>/` folder agents with
   `configDir = Agents/<name>/`). An app entry maps to `kind: 'codex'` for provider codex, `'claude'`
   for id `claude`, else `'custom'`; `modes` default to `providerModes(provider)`.
-  `.pomade/agents.json` overrides (`commands`, `hidden`) apply to either source. `resolved` comes
+  `.pomade/agents.json` overrides (`commands`, `hidden`) apply to the folder scan only; an app's
+  entry keeps the command it names, and an agent the app leaves out is hidden. `resolved` comes
   from an interactive login-zsh `whence` of the command's first word. The pty data path uses the
   remembered roster and never waits on an app.
 - `sessions` — session scan (for Session history), read-only. `validateSession` — the transcript exists for that cwd

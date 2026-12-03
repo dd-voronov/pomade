@@ -1464,9 +1464,11 @@ behavior.
   ```
 
   A malformed answer is refused whole. Pomade's own roster is the fallback: the built-ins claude
-  and codex, plus one agent per `Agents/<name>/` folder with a `CLAUDE.md`. The command overrides
-  and hidden agents Pomade keeps for a workspace apply to either. The project's visible agents
-  (§4 `project.read`) filter the menu as before.
+  and codex, plus one agent per `Agents/<name>/` folder with a `CLAUDE.md`. While the app answers,
+  its answer is the whole roster: each agent's `command` is the one launched, and an agent it leaves
+  out is hidden. The workspace's `.pomade/agents.json` command overrides and hidden agents apply to
+  Pomade's own roster only. The project's visible agents (§4 `project.read`) filter the menu as
+  before.
 - **Jobs that target a repo — `pomade-runner`'s `jobs.forRepo`**, asked by each repo row of the Git
   panel when it shows, when the window regains focus, and when Runner starts or stops serving or publishes its
   `jobs.changed` or `runs.changed` event (1500 ms). Runner declares the method in its manifest's

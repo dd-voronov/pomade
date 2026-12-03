@@ -1,11 +1,12 @@
 // Pomade — AgentService (main process). Wave 2b.
 // Owns the agent roster, the command check (one `zsh -ilc` per roster build; agent-check-core),
-// command overrides (.pomade/agents.json), and session-history scanning of each agent's own storage.
+// command overrides (.pomade/agents.json, for Pomade's own roster), and session-history scanning of each agent's own storage.
 //
 // E-033 — the roster comes from the installed agents app (`pomade-agents`' `roster.list`, through
 // the broker) when it answers, and from Pomade's own folder scan otherwise (PLATFORM rule 7): the
 // built-ins claude + codex, plus one per <workspace>/Agents/<name>/ with a CLAUDE.md, excluding
-// _shared and *template*. The overrides apply to either source.
+// _shared and *template*. The overrides apply to the scan only: an answering app owns each agent's
+// command and whether it is listed at all.
 
 import { app, ipcMain } from 'electron'
 import { promises as fs } from 'node:fs'
@@ -151,25 +152,23 @@ function defaultConfigDir(provider: AgentProvider): string {
     : (process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'))
 }
 
-/** The agents app's roster as roster entries. Its provider decides the session store; a codex
- *  agent other than the built-in keeps kind `codex` (its resume flag and store shape). */
-function fromAppRoster(agents: RosterAgent[], overrides: AgentOverrides): RosterEntry[] {
-  return agents
-    .map((a) => ({
-      id: a.id,
-      name: a.name,
-      command: overrides.commands[a.id] ?? a.command,
-      kind: a.provider === 'codex' ? ('codex' as const) : a.id === 'claude' ? ('claude' as const) : ('custom' as const),
-      configDir: a.configDir ?? defaultConfigDir(a.provider),
-      modes: a.modes ?? providerModes(a.provider)
-    }))
-    .filter((a) => !overrides.hidden.includes(a.id))
+/** The agents app's roster as roster entries, exactly as it answered: an agent it leaves out is
+ *  hidden, and its command is the app's. Its provider decides the session store; a codex agent
+ *  other than the built-in keeps kind `codex` (its resume flag and store shape). */
+function fromAppRoster(agents: RosterAgent[]): RosterEntry[] {
+  return agents.map((a) => ({
+    id: a.id,
+    name: a.name,
+    command: a.command,
+    kind: a.provider === 'codex' ? ('codex' as const) : a.id === 'claude' ? ('claude' as const) : ('custom' as const),
+    configDir: a.configDir ?? defaultConfigDir(a.provider),
+    modes: a.modes ?? providerModes(a.provider)
+  }))
 }
 
 async function baseRoster(): Promise<RosterEntry[]> {
-  const overrides = await configStore.getAgentOverrides()
-  if (appRoster && isServing(ROSTER_APP_ID)) return fromAppRoster(appRoster, overrides)
-  return scannedRoster(overrides)
+  if (appRoster && isServing(ROSTER_APP_ID)) return fromAppRoster(appRoster)
+  return scannedRoster(await configStore.getAgentOverrides())
 }
 
 /** Pomade's own roster: the built-ins and the agent folders. */
@@ -515,6 +514,8 @@ async function sessions(agentId: string, cwdAbs: string): Promise<SessionRecord[
 }
 
 async function setCommand(agentId: string, command: string): Promise<AgentInfo> {
+  const owner = (await refreshAppRoster())?.find((a) => a.id === agentId)
+  if (owner) throw new Error(`${owner.name}'s launch command is set in the Agents app, on the agent's page`)
   const current = await configStore.getAgentOverrides()
   const next: AgentOverrides = {
     commands: { ...current.commands, [agentId]: command },

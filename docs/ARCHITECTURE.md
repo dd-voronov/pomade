@@ -249,7 +249,8 @@ The contract apps code against: [HOST-API](./HOST-API.md).
   (always) plus one agent per `<workspace>/Agents/<name>/` holding a `CLAUDE.md` (excluding
   `_shared` and any name containing "template"). Commands are checked in one interactive login zsh
   per roster build (first word, `whence`; only a definite "not found" is unresolved); an unresolved
-  agent gets a warning badge and a mapping dialog whose override lands in `.pomade/agents.json`.
+  agent gets a warning badge and a mapping dialog whose override lands in `.pomade/agents.json`
+  (it applies to Pomade's own roster; an answering agents app owns its agents' commands).
 - **Tab** — per project: `doc` (path — absolute when outside the workspace —, mode raw | rendered |
   live, dirty; a version tab holds an earlier version) · `terminal` / `agent` (termId, cwd, status,
   agent and session facts) · `app` (app id, strip icon or route) · `commit` · `compare` · `conflict` ·

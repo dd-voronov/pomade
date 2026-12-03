@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path'
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
-import { seedFakeAgent } from './fixtures/fake-agent'
+import { seedFakeAgentScript } from './fixtures/fake-agent'
 import { activeProjectOf, activeTabOf, openHelloFromMenu, setActiveProject } from './fixtures/hello-app'
 import { readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -160,7 +160,7 @@ test.describe('E-033 agent tabs API', () => {
 
   test.beforeAll(async () => {
     fixture = await createFixtureWorkspace()
-    script = await seedFakeAgent(fixture, { script: FAKE_AGENT_TABS })
+    script = await seedFakeAgentScript(fixture.workspaceRoot, { script: FAKE_AGENT_TABS })
     store = join(fixture.userDataDir, 'agent-store')
     await fs.mkdir(store, { recursive: true })
     app = await launchApp(fixture, { POMADE_DEV_APPS: AGENTS_DIR, FAKE_AGENT_STORE: store })
@@ -174,7 +174,7 @@ test.describe('E-033 agent tabs API', () => {
     await agents.evaluate(
       ([s, cmd]) => {
         window.__agents.roster = [
-          { id: 'claude-test', name: 'Claude Test', command: 'claude-test', provider: 'claude', configDir: s },
+          { id: 'claude-test', name: 'Claude Test', command: cmd, provider: 'claude', configDir: s },
           {
             id: 'app-only',
             name: 'App-only agent',
@@ -391,13 +391,44 @@ test.describe('E-033 agent tabs API', () => {
     await shot(page, 'agents-app-sessions.png')
   })
 
-  test('an agents app that stops answering: the "+" menu falls back to Pomade\'s own scan', async () => {
+  test('while the app answers, its commands and its list win over .pomade/agents.json', async () => {
+    await fs.writeFile(
+      join(fixture.workspaceRoot, '.pomade', 'agents.json'),
+      JSON.stringify({ commands: { 'claude-test': '/no/such/claude-test', 'app-only': '/no/such/app-only' }, hidden: ['app-only'] })
+    )
+    const roster = await page.evaluate(() => window.pomade.agents.roster())
+    expect(roster.map((a) => [a.id, a.command, a.resolved])).toEqual([
+      ['claude-test', script, true],
+      ['app-only', script, true]
+    ])
+    await page.getByTestId('tab-add').click()
+    await expect(page.getByTestId('tab-add-agent-app-only')).toBeVisible()
+    await expect(page.getByTestId('tab-add-agent-claude-test')).toBeVisible()
+    const before = (await tabsOf(page, fixture.projects.beta)).map((t) => t.id)
+    await page.getByTestId('tab-add-agent-claude-test').click()
+    await expect
+      .poll(async () => (await tabsOf(page, fixture.projects.beta)).filter((t) => !before.includes(t.id)).map((t) => t.lastCommand))
+      .toEqual([script])
+
+    // The mapping dialog's save has no effect here, so it says whose setting the command is.
+    const refused = await page.evaluate(() =>
+      window.pomade.agents.setCommand('claude-test', 'other').then(
+        () => '',
+        (e: unknown) => String(e)
+      )
+    )
+    expect(refused).toContain("set in the Agents app")
+    expect(JSON.parse(await fs.readFile(join(fixture.workspaceRoot, '.pomade', 'agents.json'), 'utf8')).commands['claude-test']).toBe('/no/such/claude-test')
+  })
+
+  test('an agents app that stops answering: the "+" menu falls back to Pomade\'s own scan, and agents.json applies again', async () => {
     await agents.evaluate(() => {
       window.__agents.silent = true
     })
+    await fs.writeFile(join(fixture.workspaceRoot, '.pomade', 'agents.json'), JSON.stringify({ commands: {}, hidden: ['codex'] }))
     await page.getByTestId('tab-add').click()
     await expect(page.getByTestId('tab-add-agent-claude')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('tab-add-agent-codex')).toBeVisible()
+    await expect(page.getByTestId('tab-add-agent-codex')).toHaveCount(0)
     await expect(page.getByTestId('tab-add-agent-app-only')).toHaveCount(0)
     await page.keyboard.press('Escape')
   })
