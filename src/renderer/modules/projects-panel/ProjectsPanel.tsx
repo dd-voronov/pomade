@@ -3,9 +3,9 @@
 // ordering of groups + the draggable Ungrouped pseudo-group; groups form a TREE (max depth 4)
 // with tier-scaled icons (40/32/24/16px) and per-depth indentation. Create/edit/delete groups
 // & projects via modals; a group's "+" is a menu (New project / New sub-group).
-// E-015: drag-and-drop is reworked to the E-012 file-tree center-vs-edge model — a group
-// header's vertical CENTER drops INTO it (nest), its top/bottom EDGE reorders before/after
-// (sibling). Selecting a project flips activeProjectId (the PaneHost invariant).
+// Drag and drop: the scrolling list is the one drop target; the pure resolver (drop-resolver.ts)
+// maps the pointer's Y to the nearest legal slot and draws its indicator. Selecting a project
+// flips activeProjectId (the PaneHost invariant).
 //
 // This file is the orchestrator: store wiring, the derived view data, and the top-level layout.
 // The recursive row/section markup lives in ProjectRow / GroupSection / UngroupedSection (fed the
@@ -39,6 +39,7 @@ import { UngroupedSection } from './UngroupedSection'
 import { ProjectsPanelRail } from './ProjectsPanelRail'
 import type { ModalState, ProjectsPanelCtx } from './tree-context'
 import { useProjectsPanelDnd } from './useProjectsPanelDnd'
+import type { DropIndicator } from './drop-resolver'
 import { pickProject, useRevealActiveProject } from './useRevealActiveProject'
 import styles from './ProjectsPanel.module.css'
 
@@ -72,6 +73,35 @@ function moveWithin<T extends { id: string; order: number }>(
   const b = siblings[j]
   return full.map((p) =>
     p.id === a.id ? { ...p, order: b.order } : p.id === b.id ? { ...p, order: a.order } : p
+  )
+}
+
+/** The reorder drag's one indicator — an insertion line or a box over the row that takes the
+ *  drop — placed in the list's content coordinates, exactly where the resolver says. */
+function DropIndicatorView({ indicator }: { indicator: DropIndicator | null }): React.JSX.Element | null {
+  if (!indicator) return null
+  if (indicator.kind === 'line') {
+    return (
+      <div
+        className={styles.dropLine}
+        data-testid="projects-panel-drop-indicator"
+        data-kind="line"
+        style={{ top: indicator.y - 1, left: indicator.left, width: indicator.right - indicator.left }}
+      />
+    )
+  }
+  return (
+    <div
+      className={`${styles.dropBox} ${indicator.first ? styles.dropBoxFirst : ''}`}
+      data-testid="projects-panel-drop-indicator"
+      data-kind={indicator.first ? 'into-first' : 'into'}
+      style={{
+        top: indicator.top,
+        left: indicator.left,
+        width: indicator.right - indicator.left,
+        height: indicator.bottom - indicator.top
+      }}
+    />
   )
 }
 
@@ -303,7 +333,12 @@ export function ProjectsPanel(): React.JSX.Element {
 
       {/* T-125 — only the project list scrolls; header above and footer below stay pinned
           (mirrors the rail's railList/railFooter split). */}
-      <div className={styles.scroll} data-testid="projects-panel-scroll" data-reveal-scroll>
+      <div
+        className={styles.scroll}
+        data-testid="projects-panel-scroll"
+        data-reveal-scroll
+        {...dnd.listProps}
+      >
       {/* Pinned, undeletable Workspace project. T-059: the WHOLE row box opens the
           workspace (click anywhere — text, empty space, corners; keyboard via role/tabindex),
           EXCEPT the icon, which is its own button opening the change-icon modal (it stops
@@ -390,15 +425,10 @@ export function ProjectsPanel(): React.JSX.Element {
         ) : null
       })}
 
-      {/* E-015 — the Projects panel body below everything is a "reorder to the end of the top level"
-          drop zone for group / Ungrouped drags. Grows to fill free space. T-074: it also accepts
-          a PROJECT — dropping one below everything moves it OUT of its group (→ Ungrouped), which
-          keeps "un-group a project" possible while the Ungrouped section is hidden (empty). */}
-      <div
-        className={`${styles.belowAll} ${dnd.dropInd?.kind === 'end' ? styles.dropEnd : ''}`}
-        data-testid="projects-panel-below-all"
-        {...dnd.belowAllHandlers()}
-      />
+      {/* The zone below everything: a project dropped here leaves its group (→ Ungrouped), a
+          group goes last in the top-level order. Grows to fill free space. */}
+      <div className={styles.belowAll} data-testid="projects-panel-below-all" data-dnd-row="end" />
+      <DropIndicatorView indicator={dnd.indicator} />
       </div>
 
       {/* Footer: the ONE obvious Settings entry (unified surface). Pinned bottom-left of the

@@ -1,7 +1,7 @@
 // Pomade — one project row in the expanded Projects panel: the selectable/draggable item button (icon +
 // name + optional area + live attention counter) and its hover kebab (⋮) menu. Selecting flips
-// activeProjectId (the PaneHost invariant). The row is BOTH a reorder-DnD source/target and a
-// tab-drop MOVE target (T-104) — both wired through the one `useProjectsPanelDnd` bundle in `ctx.dnd`.
+// activeProjectId (the PaneHost invariant). The row is a reorder-DnD source (the list container
+// resolves where it lands) and a tab-drop MOVE target (T-104) — both wired through `ctx.dnd`.
 
 import type { Project } from '@shared/types'
 import {
@@ -41,7 +41,7 @@ export function ProjectRow({
   return (
     <li
       key={project.id}
-      className={`${styles.projectRow} ${dnd.rowDropClass(project.id)}`}
+      className={styles.projectRow}
       style={liStyle}
     >
       <button
@@ -55,6 +55,8 @@ export function ProjectRow({
         data-active={active}
         data-color={project.color}
         data-tab-drop-target={dnd.tabDropTargetId === project.id ? 'true' : undefined}
+        data-dnd-row="project"
+        data-dnd-id={project.id}
         onClick={() => setActiveProject(project.id)}
         {...dnd.projectRowHandlers(project)}
       >

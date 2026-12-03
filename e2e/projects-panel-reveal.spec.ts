@@ -61,9 +61,14 @@ function flashesDuring(page: Page, how: 'jump' | 'click' | 'back', id: string): 
           const toasts = [...document.querySelectorAll('[data-testid="project-switch-toast"]')].map((t) => t.textContent ?? '')
           resolve({ flashed: seen, toasts })
         }
+        // The flash is set in a passive effect after the switch commits; under load that can be
+        // several frames later. Wait for a flash, or a quiet second when none comes.
+        let quietUntil = 0
         const settle = (): void => {
           if (ws.getState().activeProjectId !== id) return void requestAnimationFrame(settle)
-          requestAnimationFrame(() => requestAnimationFrame(done))
+          if (!quietUntil) quietUntil = performance.now() + 1000
+          if (seen.length > 0 || performance.now() >= quietUntil) return void requestAnimationFrame(done)
+          requestAnimationFrame(settle)
         }
         settle()
       }),

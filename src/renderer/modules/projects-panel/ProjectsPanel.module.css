@@ -12,6 +12,7 @@
 /* T-125 — the scrolling middle of the expanded Projects panel (Workspace row → groups → end-drop
    zone). Header and .footer live OUTSIDE it so Settings + version never leave the screen. */
 .scroll {
+  position: relative; /* the drop indicator's containing block — it scrolls with the rows */
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -243,59 +244,39 @@
   align-items: center;
 }
 
-/* E-010 (T-003) — drop indicators. A project row shows a before/after accent line; a group /
-   ungrouped tier shows a soft "drop into" fill while a project is dragged over it. */
-.dropBefore::before,
-.dropAfter::after {
-  content: '';
+/* The reorder drag's one indicator, placed by the drop resolver in the list's content coordinates:
+   an insertion line, or a box over the row that takes the drop ("into"; `First` marks "as the first
+   child" along its bottom edge). Never a hit target. */
+.dropLine,
+.dropBox {
   position: absolute;
-  left: var(--space-2);
-  right: var(--space-2);
-  height: 2px;
-  background: var(--accent);
-  border-radius: 1px;
+  pointer-events: none;
   z-index: var(--z-sidebar-drop-indicator);
 }
 
-.dropBefore::before {
-  top: -1px;
+.dropLine {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
 }
 
-.dropAfter::after {
-  bottom: -1px;
-}
-
-.dropInto {
-  background: var(--accent-soft);
+/* Drawn over the row, so the fill is a translucent tint that keeps its icon and name readable. */
+.dropBox {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-radius: var(--radius-sm);
   outline: 1px dashed var(--accent);
 }
 
-/* T-073 — "nest as the FIRST child": the same INTO fill, plus an accent line along the bottom
-   edge marking where the group's children begin (the band the pointer is in). */
-.dropIntoFirst {
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm);
-  outline: 1px dashed var(--accent);
+.dropBoxFirst {
   box-shadow: inset 0 -3px 0 0 var(--accent);
 }
 
-/* T-073 — the GAP strip preceding a section: the space that used to be dead `.group` margin is
-   now the drop target for "place here, at this section's level", so every slot in the order is
-   reachable. Fixed height (it REPLACES the old margin — no layout shift when it lights up). */
+/* The GAP strip opening a section: the space between two sections. For a group drag it is the
+   slot "before this section, at its level". */
 .gap {
   height: var(--space-2);
   margin: 0 var(--space-2);
   flex: none;
-}
-
-.gapActive::after {
-  content: '';
-  display: block;
-  height: 2px;
-  margin-top: 3px;
-  border-radius: 1px;
-  background: var(--accent);
 }
 
 /* T-104 — a tab dragged off the strip is hovering THIS project row = "drop here to move it into
@@ -545,8 +526,7 @@
   cursor: default;
 }
 
-/* Groups. T-073: the inter-section spacing is no longer a margin — it is the `.gap` drop strip
-   rendered as the section's first child (same 8px, but hittable). */
+/* Groups. The inter-section spacing is the `.gap` strip rendered as the section's first child. */
 .group {
   position: relative;
 }
@@ -746,19 +726,13 @@
   font-size: var(--fs-xs);
 }
 
-/* E-010 (round-3) — the Projects panel body below the last group is a group-drag drop zone meaning
-   "reorder to the end". It grows to fill the free space so there is always a target beneath
-   the last group (fixing the "group drag does nothing in the empty area" feel). */
+/* The zone below the last section: a project dropped here leaves its group, a group goes last in
+   the top-level order. It grows to fill the free space so there is always room to drop below. */
 .belowAll {
   flex: 1 1 auto;
   min-height: var(--space-6);
   margin: var(--space-1) var(--space-2) 0;
   border-radius: var(--radius-sm);
-}
-
-.dropEnd {
-  background: var(--accent-soft);
-  outline: 1px dashed var(--accent);
 }
 
 /* ── Footer (unified Settings entry) — pinned to the bottom of the Projects panel. Labeled, not a

@@ -9,10 +9,10 @@ kind: reference
 
 **Module:** `projects` · **UI:** the Projects panel (`Projects`) · **Code:**
 `src/renderer/modules/projects-panel/` (`ProjectsPanel.tsx` orchestrator, `GroupSection.tsx`, `ProjectRow.tsx`,
-`UngroupedSection.tsx`, `ProjectsPanelRail.tsx`, `useProjectsPanelDnd.ts`, `reorder.ts`, `GroupModal.tsx`,
+`UngroupedSection.tsx`, `ProjectsPanelRail.tsx`, `useProjectsPanelDnd.ts`, `drop-resolver.ts`, `reorder.ts`, `GroupModal.tsx`,
 `ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
 · **e2e:** `projects-panel-tree.spec.ts`, `projects-panel-nesting.spec.ts`, `projects-panel-actions.spec.ts`,
-`projects-panel-highlight.spec.ts`, `projects-panel-reveal.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`,
+`projects-panel-highlight.spec.ts`, `projects-panel-reveal.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`, `projects-panel-drop-snap.spec.ts`,
 `group-attention-aggregate.spec.ts`, `project-creation.spec.ts`, `project-teardown.spec.ts`,
 `project-visible-agents.spec.ts`, `start-project-from-folder.spec.ts`, `git-ops-new-project.spec.ts`,
 `tab-drag-to-projects-panel.spec.ts`
@@ -144,20 +144,36 @@ on the active one.
 
 ## Reordering and nesting (drag and drop)
 
-Two HTML5 drag systems share one hook (`useProjectsPanelDnd`); the pure planners live in `reorder.ts`.
+Rows are only drag sources. The scrolling list is the one drop target: on every dragover it measures
+its rows and asks the pure resolver (`drop-resolver.ts`) what a release at the pointer's height would
+do. Every pixel of the list resolves — a margin, a gap strip, row padding or the list's side padding
+goes to the nearest row — and the answer carries both the move and its indicator, so the line drawn
+is the drop made. The indicator is one overlay: an insertion line, or a dashed box over the header
+that takes the drop (with a bar along its bottom edge for "as the first child"). It clears when the
+pointer leaves the panel; releasing applies the same answer through the planners in `reorder.ts`.
 
-- **Project rows** — drop on another project's top or bottom half to insert before or after (also
-  across groups); drop on a group header to move into that group (the header's bottom band makes it
-  the first member, elsewhere on the header appends); drop on Ungrouped, the below-everything zone or
-  `No projects` places it there.
-- **Group headers** are the single group-drop target. When nesting is legal the header has three
-  bands: the top edge inserts above, the center nests *into* the group, the bottom band nests as the
-  first child (band height 30 % of the row, clamped to 6–14 px). When nesting is not legal (into
-  itself, a descendant, or past depth 4) the header reduces to before / after halves. The **gap**
-  strip before each section drops "here, at this level"; the zone below everything means "last in
-  the top-level order".
-- Every illegal move is refused whole — never a partial mutation. The kebab's **Move up** / **Move
-  down** remain as the keyboard path.
+- **A project dragged:** a project row splits at its midpoint into before / after it — in any
+  group, Ungrouped included; a group header (collapsed or not) takes it in, appended, or as the
+  first member when the pointer is in the header's bottom band (30 % of the row, 6–14 px); a group's
+  `No projects` takes it into that group; the Ungrouped header and the zone below everything take it
+  out of its group (the box shows on the Ungrouped header, or on the zone itself while Ungrouped is
+  hidden).
+- **A group dragged:** the gap strip opening a section places it before that section, at its level.
+  A header whose group may take it as a child splits into before (top band) / into, last (centre) /
+  into, first (bottom band). Anywhere else — a header that cannot take it, another group's project
+  rows, `No projects`, the Ungrouped section — it goes before or after the innermost section around
+  the pointer where it may stand as a sibling, whichever boundary is nearer. "After a section" is
+  drawn in the next section's gap when there is one; after the last child of a group, under that
+  child at its indent; below everything, last in the top-level order.
+- **Ungrouped dragged** moves only in the top-level order: every target resolves to the boundary of
+  the top-level section around the pointer.
+- **Illegal targets snap.** A nest into itself, a descendant or past depth 4 is never offered: the
+  header falls back to the section's boundaries, and a sibling slot that would itself pass depth 4
+  climbs to the nearest enclosing section where it fits. Over its own subtree a group snaps to the
+  place it already holds — the line shows there and the release leaves it.
+- **Auto-scroll:** while a drag is within 40 px of the list's top or bottom edge the list scrolls,
+  faster toward the edge, and the indicator follows what is under the pointer.
+- The kebab's **Move up** / **Move down** remain as the keyboard path.
 
 ## Dropping a tab on a project row = Move
 

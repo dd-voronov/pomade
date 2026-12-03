@@ -1,12 +1,11 @@
-// Pomade — one group section in the expanded Projects panel (E-015 nested groups). Recursive: a group's
-// header row is the unified reorder-DnD drop target, followed (when expanded) by its member
-// project rows and its child GroupSections. The header's TOP band inserts ABOVE it, its CENTER
-// nests a dragged group/project INTO it (last), its BOTTOM band nests as the FIRST child; "after
-// this group" is the GAP preceding the next section, never a header band. `depth` (1-based) drives
-// the tier icon size and indentation, and gates "New sub-group" at max depth.
+// Pomade — one group section in the expanded Projects panel (E-015 nested groups). Recursive: a gap
+// strip, the group's header row (a drag source), then — when expanded — its member project rows and
+// its child GroupSections. Its rows carry `data-dnd-row` / `data-dnd-section` marks for the panel's
+// one drop resolver (drop-resolver.ts), which decides every drop. `depth` (1-based) drives the tier
+// icon size and indentation, and gates "New sub-group" at max depth.
 
 import type { Group } from '@shared/types'
-import { childGroups, MAX_GROUP_DEPTH, type GroupDropTarget } from './reorder'
+import { childGroups, MAX_GROUP_DEPTH } from './reorder'
 import {
   AttentionCounter,
   colorMenuItem,
@@ -21,39 +20,33 @@ import {
 import { ChevronIcon } from '../filetree/icons'
 import { ProjectRow } from './ProjectRow'
 import type { ProjectsPanelCtx } from './tree-context'
-import type { ProjectsPanelDnd } from './useProjectsPanelDnd'
 import styles from './ProjectsPanel.module.css'
 
 /**
- * T-073 — the GAP strip that precedes a section (a group at any depth, or Ungrouped). It makes the
- * visible space between two sections a REAL drop target meaning "place here, at this section's
- * level" — the round-6 reachability fix (that space used to be plain `.group` margin belonging to
- * no target, so the only route to a between-sections slot was a ≤14px header edge). Inert for
- * project drags. `gapKey` doubles as the live-indicator identity.
+ * The GAP strip that opens a section (a group at any depth, or Ungrouped): the space between two
+ * sections. For a group drag it is the slot "before this section, at its level" — the drop resolver
+ * reads it as a `gap` row, indented like the section it opens.
  */
 export function Gap({
-  gapKey,
+  sectionId,
   testId,
-  target,
-  depth,
-  dnd
+  depth
 }: {
-  gapKey: string
+  sectionId: string
   testId: string
-  target: GroupDropTarget
   depth: number
-  dnd: ProjectsPanelDnd
 }): React.JSX.Element {
   return (
     <div
-      className={`${styles.gap} ${dnd.isGapActive(gapKey) ? styles.gapActive : ''}`}
+      className={styles.gap}
       data-testid={testId}
+      data-dnd-row="gap"
+      data-dnd-id={sectionId}
       style={
         depth > 1
           ? { marginLeft: `calc(var(--space-2) + ${(depth - 1) * INDENT_STEP}px)` }
           : undefined
       }
-      {...dnd.gapHandlers(target)}
     />
   )
 }
@@ -79,26 +72,20 @@ export function GroupSection({
     paddingLeft: `calc(var(--space-3) + ${(depth - 1) * INDENT_STEP}px)`,
     ...rowColorVars(group.color, group.highlighted)
   }
-  const headerClass = dnd.headerDropClass(
-    dnd.dropInd?.kind === 'group' && dnd.dropInd.id === group.id ? dnd.dropInd.zone : undefined
-  )
   return (
     <section
       className={styles.group}
       data-testid={`group-${group.id}`}
       data-depth={depth}
+      data-dnd-section={group.id}
     >
-      <Gap
-        gapKey={`gap-${group.id}`}
-        testId={`group-gap-${group.id}`}
-        target={{ kind: 'before-section', groupId: group.id }}
-        depth={depth}
-        dnd={dnd}
-      />
+      <Gap sectionId={group.id} testId={`group-gap-${group.id}`} depth={depth} />
       <div
-        className={`${styles.groupHeader} ${headerClass}`}
+        className={styles.groupHeader}
         style={headerIndent}
         data-testid={`group-header-${group.id}`}
+        data-dnd-row="group"
+        data-dnd-id={group.id}
         data-color={group.color}
         // T-145 — the WHOLE header row toggles this group's collapse on a plain click, the same
         // fold/unfold as the icon-hover chevron (T-140). The nested controls opt out via
@@ -242,7 +229,8 @@ export function GroupSection({
                 className={styles.groupEmpty}
                 style={{ paddingLeft: `calc(var(--space-6) + ${(depth - 1) * INDENT_STEP}px)` }}
                 data-testid={`group-empty-${group.id}`}
-                {...dnd.groupEmptyHandlers(group)}
+                data-dnd-row="empty"
+                data-dnd-id={group.id}
               >
                 No projects
               </div>
