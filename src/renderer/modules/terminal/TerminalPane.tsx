@@ -35,13 +35,15 @@ import { scanCandidates } from './term-links'
 import { activatePickedMatch, activateResolved, resolveCandidate, type LinkContext } from './term-link-open'
 import { computeRowLinks } from './term-link-rows'
 import { useXtermSession, type PickerState } from './useXtermSession'
+import { copyableText } from './program-copy'
 import styles from './TerminalPane.module.css'
 
 // T-084 — how long the "Copied N chars" confirmation stays up before fading out.
 const COPY_HINT_MS = 1500
 
 /** T-084 — the terminal's own context menu. `selection` is captured at right-click time so
- *  Copy acts on what was highlighted even if the click itself collapsed the live selection. */
+ *  Copy acts on what was highlighted even if the click itself collapsed the live selection; with
+ *  no terminal selection it is the program's copy (T-120, program-copy.ts). */
 interface TermMenuState {
   x: number
   y: number
@@ -540,7 +542,7 @@ export function TerminalPane({ tab }: PaneProps): React.JSX.Element {
         // here: unlike the editor, a terminal has nothing to ask the OS spellchecker about.
         e.preventDefault()
         e.stopPropagation()
-        setMenu({ x: e.clientX, y: e.clientY, selection: termRef.current?.getSelection() ?? '' })
+        setMenu({ x: e.clientX, y: e.clientY, selection: copyableText(termRef.current) })
       }}
     >
       <div ref={containerRef} className={styles.xterm} />

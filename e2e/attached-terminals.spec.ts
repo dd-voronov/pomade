@@ -27,6 +27,7 @@ import { saveShot, shotsDir } from './fixtures/shots'
 
 const HELLO_DIR = resolve(__dirname, 'fixtures/apps/hello')
 const PROBE = resolve(__dirname, 'fixtures/keeper/query-probe.cjs')
+const MOUSE_OWNER = resolve(__dirname, 'fixtures/mouse-owner.zsh')
 const SHOTS = shotsDir(__filename)
 const OWNER = 'attach-demo'
 const VIEWER = 'attach-viewer'
@@ -308,6 +309,33 @@ test.describe('E-034 attached terminals', () => {
     await setClipboard('SENTINEL')
     await page.keyboard.press('Meta+c')
     await expect.poll(clipboard, { timeout: 5_000 }).toContain('SELECTED')
+    await page.getByTestId(`close-${tab.id}`).click()
+  })
+
+  test('T-120 — Copy acts on what a program that owns the mouse copied from its own selection', async () => {
+    await owner.spawn({ id: 'mouse', title: 'Mouse owner', command: `zsh '${MOUSE_OWNER}'`, cwd: fixture.workspaceRoot })
+    await viewer.tabs.openAttached({ session: { app: OWNER, session: 'mouse' }, projectId: alpha })
+    const tab = await tabFor(page, alpha, 'mouse')
+    await expect.poll(() => buffer(page, tab.id)).toContain('MOUSE-OWNER-READY')
+    await expect.poll(() => buffer(page, tab.id)).toContain('status tick')
+
+    const rows = page.locator(`[data-testid="attached-xterm-${tab.id}"] .xterm-rows > div`)
+    const box = present(await rows.filter({ hasText: 'MOUSE-OWNED-SELECTION' }).first().boundingBox(), 'the selection row box')
+    const clipboard = (): Promise<string> => page.evaluate(() => window.pomade.app.clipboardRead())
+    await page.evaluate(() => window.pomade.app.clipboardWrite('SENTINEL'))
+    // A real pointer drag: the program gets it and copies its own selection; the terminal has none.
+    await page.mouse.move(box.x + 1, box.y + 6)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 120, box.y + 6, { steps: 8 })
+    await page.mouse.up()
+    await expect(page.locator(`[data-testid="attached-xterm-${tab.id}"] .xterm-selection div`)).toHaveCount(0)
+    await expect.poll(() => buffer(page, tab.id)).toContain('copied 1')
+
+    await page.mouse.click(box.x + 40, box.y + 6, { button: 'right' })
+    await expect(page.getByTestId('terminal-menu-copy')).toBeEnabled()
+    await saveShot(SHOTS, page, 'program-copy-menu.png')
+    await page.getByTestId('terminal-menu-copy').click()
+    await expect.poll(clipboard, { timeout: 5_000 }).toBe('MOUSE-OWNED-SELECTION')
     await page.getByTestId(`close-${tab.id}`).click()
   })
 

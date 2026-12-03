@@ -12,6 +12,8 @@
 //
 // E-020 (the copy-out / navigation UX) mount wiring lives here:
 //   T-084 — auto-copy-on-select (attachCopyOnSelect) + Cmd+C (attachKeyHandler).
+//   T-120 — the program's copy (attachProgramCopy, program-copy.ts): what a program that owns the
+//           mouse copied from its own selection, for the pane's Copy and Cmd+C.
 //   Option+Left / Option+Right — backward-word / forward-word (attachKeyHandler, option-arrows.ts).
 //   T-085 — Option+click moves the shell's cursor (xterm's altClickMovesCursor, set at creation).
 //   T-086/T-092 — the Cmd+click file/URL link provider (attachLinkProvider), always running; Cmd
@@ -33,6 +35,7 @@ import { optionArrowSequence } from './option-arrows'
 import { activateResolved, type LinkContext } from './term-link-open'
 import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
 import { attachWheelReportScaling } from './wheel-reports'
+import { attachProgramCopy, copyableText } from './program-copy'
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -355,14 +358,14 @@ export function attachKeyHandler(
   const { copyTextRef } = opts
   xterm.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true
-    // T-084 — Cmd+C copies the selection whatever the auto-copy setting says. Handled here
+    // T-084 — Cmd+C copies the selection (or the program's copy, T-120) whatever the auto-copy setting says. Handled here
     // because xterm paints to a canvas: there is no DOM selection for the platform's own Copy
     // command to pick up. With NO selection the key is passed straight through. Ctrl+C is never
     // intercepted — selection or not, it reaches the shell as SIGINT (T-305); on macOS the copy
     // chord is Cmd only. Cmd+V is deliberately NOT intercepted — the
     // browser's paste event already reaches xterm's textarea, which writes it to the pty.
     if (e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
-      const selection = xterm.getSelection()
+      const selection = copyableText(xterm)
       if (!selection) return true
       copyTextRef.current(selection)
       return false
@@ -739,6 +742,7 @@ export function useXtermSession(opts: XtermSessionOptions): void {
       copyTextRef,
       lastCopiedRef
     })
+    const disposeProgramCopy = attachProgramCopy(xterm, container)
     attachKeyHandler(xterm, { copyTextRef })
     const disposeForward = attachPtyForwarding(xterm, { termId, paintGate })
     const disposeInput = attachGenuineInput(xterm, container, { projectIdRef, tabId })
@@ -756,6 +760,7 @@ export function useXtermSession(opts: XtermSessionOptions): void {
       disposeInput()
       disposeLinks()
       disposeCopy()
+      disposeProgramCopy()
       untrackTerminal(xterm)
       xterm.dispose()
       termRef.current = null

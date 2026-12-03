@@ -1,7 +1,7 @@
 // Pomade — E-034: the attached terminal's xterm lifecycle (docs/modules/terminal/attached-terminals.md).
-// The same view as a PTY tab — `createTerminal`, the Cmd+click link provider, copy-on-select —
-// fed by the keeper instead of a PTY: main follows the session (`window.pomade.attached`), a
-// snapshot paints an emptied terminal, live output follows.
+// The same view as a PTY tab — `createTerminal`, the Cmd+click link provider, copy-on-select, the
+// program's copy — fed by the keeper instead of a PTY: main follows the session
+// (`window.pomade.attached`), a snapshot paints an emptied terminal, live output follows.
 //
 // THE INPUT RULE. The keeper's own terminal answers the program's terminal queries (cursor
 // position, device attributes, colours…). xterm here sees the same output and would answer them
@@ -20,6 +20,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import type { LinkContext } from './term-link-open'
 import { attachCopyOnSelect, attachKeyHandler, attachLinkProvider, createTerminal, type PickerState } from './useXtermSession'
+import { attachProgramCopy } from './program-copy'
 import { untrackTerminal } from '../perf/live-terminals'
 
 /** xterm's core data path (private, pinned with the xterm version). */
@@ -94,6 +95,7 @@ export function useAttachedXterm(opts: AttachedXtermOptions): void {
     const clearAttention = (): void => useTabsStore.getState().clearTabAttention(projectIdRef.current, tabId)
     const disposeLinks = attachLinkProvider(xterm, container, { metaRef, buildLinkContextRef, setPicker })
     const disposeCopy = attachCopyOnSelect(xterm, container, { autoCopyRef, copyTextRef, lastCopiedRef })
+    const disposeProgramCopy = attachProgramCopy(xterm, container)
     attachKeyHandler(xterm, { copyTextRef })
     const disposeInput = forwardUserInput(xterm, (data) => void window.pomade.attached.input(tabId, data))
     const keys = xterm.onKey(() => clearAttention())
@@ -205,6 +207,7 @@ export function useAttachedXterm(opts: AttachedXtermOptions): void {
       disposeInput()
       disposeLinks()
       disposeCopy()
+      disposeProgramCopy()
       untrackTerminal(xterm)
       xterm.dispose()
       termRef.current = null

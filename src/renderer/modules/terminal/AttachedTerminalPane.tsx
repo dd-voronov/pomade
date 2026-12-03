@@ -20,6 +20,7 @@ import { Tooltip } from '../../components/Tooltip'
 import { activatePickedMatch, type LinkContext } from './term-link-open'
 import type { PickerState } from './useXtermSession'
 import { useAttachedXterm } from './useAttachedXterm'
+import { copyableText } from './program-copy'
 import { attachedStatus } from './attached-status'
 import { useOwnerName } from './owner-name'
 import styles from './AttachedTerminalPane.module.css'
@@ -263,7 +264,7 @@ export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
         onContextMenu={(e) => {
           e.preventDefault()
           e.stopPropagation()
-          setMenu({ x: e.clientX, y: e.clientY, selection: termRef.current?.getSelection() ?? '' })
+          setMenu({ x: e.clientX, y: e.clientY, selection: copyableText(termRef.current) })
         }}
       >
         <div ref={containerRef} className={termStyles.xterm} data-testid={`attached-xterm-${t.id}`} />

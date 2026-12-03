@@ -1,5 +1,5 @@
 // modules: terminal, core
-// Pomade E-020 e2e — terminal copy-out (T-084) and Option+click cursor positioning (T-085).
+// Pomade E-020 e2e — terminal copy-out (T-084, T-120) and Option+click cursor positioning (T-085).
 //
 // Everything here is asserted through real UI gestures plus the in-memory test clipboard
 // (`pomade.app.clipboardWrite/Read`, per-process in test mode), because that is the exact route
@@ -13,12 +13,18 @@ import {
   type ElectronApplication,
   type Page
 } from '@playwright/test'
+import { resolve } from 'node:path'
 
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchApp } from './fixtures/app'
 import { expectQuiet } from './fixtures/timing'
 import { writeWhenReady } from './fixtures/stores'
 import { readSettingsJson } from './fixtures/settings'
+import { saveShot, shotsDir } from './fixtures/shots'
+
+/** A program that owns the mouse and copies its own selection with OSC 52 (T-120). */
+const MOUSE_OWNER = resolve(__dirname, 'fixtures/mouse-owner.zsh')
+const SHOTS = shotsDir(__filename)
 
 let fixture: Fixture
 let app: ElectronApplication
@@ -325,6 +331,75 @@ test.describe('terminal copy-out (T-084)', () => {
     await setClipboard('SENTINEL')
     await page.keyboard.press('Meta+c')
     await expect.poll(() => clipboard(), { timeout: 5_000 }).toBe('CTRLC-SEL')
+  })
+})
+
+test.describe('Copy over a program that repaints or owns the mouse (T-120)', () => {
+  const rendered = (termId: string): Promise<string> =>
+    page
+      .locator(`[data-term-id="${termId}"] .xterm-rows > div`)
+      .allTextContents()
+      .then((rows) => rows.join('\n'))
+  const lastTick = async (termId: string): Promise<number> =>
+    Number(/status tick (\d+)/.exec(await rendered(termId))?.[1] ?? 0)
+  const openMenu = async (termId: string): Promise<void> => {
+    await page.locator(`[data-term-id="${termId}"]`).click({ button: 'right', position: { x: 40, y: 40 } })
+    await expect(page.getByTestId('terminal-menu')).toBeVisible()
+  }
+
+  test('a selection outlives a program repainting a status line', async () => {
+    const termId = await terminalWith(fixture.projects.alpha, 'REPAINT-HOST')
+    await writePty(
+      termId,
+      "clear; printf 'REPAINT-KEEPS-SELECTION\\n'; i=0; while :; do i=$((i+1)); printf '\\e7\\e[20;1H\\e[2Kstatus tick %d\\e8' $i; sleep 0.1; done\r"
+    )
+    await expect.poll(() => lastTick(termId), { timeout: 10_000 }).toBeGreaterThan(0)
+
+    await setClipboard('')
+    await dragSelect(termId, 'REPAINT-KEEPS-SELECTION')
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toContain('REPAINT-KEEPS-SELECTION')
+    await setClipboard('SENTINEL')
+    // Several repaints land under the selection before the right-click.
+    const tick = await lastTick(termId)
+    await expect.poll(() => lastTick(termId), { timeout: 10_000 }).toBeGreaterThan(tick + 4)
+
+    await openMenu(termId)
+    await expect(page.getByTestId('terminal-menu-copy')).toBeEnabled()
+    await page.getByTestId('terminal-menu-copy').click()
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toContain('REPAINT-KEEPS-SELECTION')
+  })
+
+  test('Copy and Cmd+C act on what a program that owns the mouse copied from its own selection', async () => {
+    const termId = await terminalWith(fixture.projects.alpha, 'MOUSE-HOST')
+    await writePty(termId, `clear; zsh '${MOUSE_OWNER}'\r`)
+    await expect.poll(() => rendered(termId), { timeout: 10_000 }).toContain('MOUSE-OWNER-READY')
+    await expect.poll(() => lastTick(termId), { timeout: 10_000 }).toBeGreaterThan(0)
+
+    // The drag goes to the program, which copies its own selection: the terminal has none, so
+    // auto-copy stays out of it.
+    await setClipboard('SENTINEL')
+    await dragSelect(termId, 'MOUSE-OWNED-SELECTION')
+    await expect(page.locator(`[data-term-id="${termId}"] .xterm-selection div`)).toHaveCount(0)
+    await expect.poll(() => rendered(termId), { timeout: 10_000 }).toContain('copied 1')
+
+    await openMenu(termId)
+    await expect(page.getByTestId('terminal-menu-copy')).toBeEnabled()
+    await saveShot(SHOTS, page, 'program-copy-menu.png')
+    await page.getByTestId('terminal-menu-copy').click()
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toBe('MOUSE-OWNED-SELECTION')
+    await expect(hint(termId)).toBeVisible()
+
+    await setClipboard('SENTINEL')
+    await page.keyboard.press('Meta+c')
+    await expect.poll(() => clipboard(), { timeout: 5_000 }).toBe('MOUSE-OWNED-SELECTION')
+
+    // A key typed into the program forgets it, and a clipboard write that answers no gesture never
+    // stands for a selection.
+    await page.keyboard.press('y')
+    await expect.poll(() => rendered(termId), { timeout: 10_000 }).toContain('UNPROMPTED-WRITE-SENT')
+    await openMenu(termId)
+    await expect(page.getByTestId('terminal-menu-copy')).toBeDisabled()
+    await page.keyboard.press('Escape')
   })
 })
 
