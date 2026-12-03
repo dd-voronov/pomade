@@ -17,6 +17,7 @@ import type { KeeperClient } from 'pomade-kit/node'
 import type { SessionInfo } from 'pomade-kit/protocol'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
+import { present } from './fixtures/assert'
 import { alive, startTestKeeper, type TestKeeper } from './fixtures/keeper'
 import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -262,8 +263,15 @@ test.describe('E-034 attached terminals', () => {
     await expect.poll(() => buffer(page, tab.id)).toContain('SELECTED-LINE')
 
     const row = page.locator(`[data-testid="attached-xterm-${tab.id}"] .xterm-rows > div`).filter({ hasText: 'SELECTED-LINE' })
-    const select = (width: number): Promise<void> =>
-      row.first().dragTo(row.first(), { sourcePosition: { x: 1, y: 6 }, targetPosition: { x: width, y: 6 } })
+    // A real pointer drag across the row: xterm's screen layer lies over the rows and takes the
+    // mouse, so a locator drag (which wants the row itself under the pointer) cannot be used.
+    const select = async (width: number): Promise<void> => {
+      const box = present(await row.first().boundingBox(), 'the SELECTED-LINE row box')
+      await page.mouse.move(box.x + 1, box.y + 6)
+      await page.mouse.down()
+      await page.mouse.move(box.x + width, box.y + 6, { steps: 8 })
+      await page.mouse.up()
+    }
     const clipboard = (): Promise<string> => page.evaluate(() => window.pomade.app.clipboardRead())
     const setClipboard = (text: string): Promise<void> => page.evaluate((t) => window.pomade.app.clipboardWrite(t), text)
 
