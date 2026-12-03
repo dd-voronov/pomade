@@ -500,9 +500,10 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
   // A fresh tab from the tree has none of these ⇒ it opens at the top.
   const getInitialView = (kind: EditorKind): InitialView | null => {
     const jr = useJumpStore.getState().request
-    if (jr && jr.tabId === tabId) {
-      if (kind === 'raw') return { type: 'line', line: jr.line }
-      if (kind === 'live' || kind === 'rendered') return { type: 'caret', anchor: anchorForLine(content, jr.line) }
+    // A `'start'` or `'focus'` request is applied after mount (the jump effect); the view opens as usual.
+    if (jr && jr.tabId === tabId && typeof jr.target === 'number') {
+      if (kind === 'raw') return { type: 'line', line: jr.target }
+      if (kind === 'live' || kind === 'rendered') return { type: 'caret', anchor: anchorForLine(content, jr.target) }
       return null // CSV table has no line/position to open at
     }
     const pt = pendingToggleRef.current

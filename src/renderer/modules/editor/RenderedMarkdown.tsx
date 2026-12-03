@@ -28,7 +28,7 @@ import { $prose } from '@milkdown/kit/utils'
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { closeHistory } from '@milkdown/kit/prose/history'
-import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
+import { Plugin, Selection, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView, NodeView } from '@milkdown/kit/prose/view'
 import { useLayoutEffect, useRef } from 'react'
 
@@ -297,6 +297,12 @@ function MilkdownInner({
               view.focus()
             },
             focus: () => view.focus(),
+            focusStart: () => {
+              if (!view.dom.isConnected) return
+              view.dispatch(view.state.tr.setSelection(Selection.atStart(view.state.doc)))
+              scrollParent(view.dom).scrollTop = 0
+              view.focus()
+            },
             replaceDocument: (text) => {
               let next: ProseNode | null = null
               try {

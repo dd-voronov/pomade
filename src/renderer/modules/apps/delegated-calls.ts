@@ -7,7 +7,9 @@
 //   tabs.openFile      — open (or focus) the file's doc tab in the target project, right of its
 //                        active tab, and switch to that project — except for a tab frame's call that
 //                        names no project: it opens in the frame's own project, which stays behind
-//                        the project in front
+//                        the project in front. T-358: a tab in front takes the keyboard focus (a
+//                        fresh one with its caret at the document's start), after the open overlay
+//                        closes when one is open
 //   tabs.openTerminal  — a terminal tab in `cwd` running `command`, same placement and switch
 //   tabs.openAttached  — E-034: a terminal tab attached to an app's session, same placement and switch
 //   project.list       — the Projects panel's groups → projects tree (`project-list.ts`)
@@ -57,9 +59,11 @@ import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { useRevealStore } from '../../stores/reveal-store'
 import { useSidePanelStore } from '../../stores/side-panel-store'
+import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { isDocTabOf } from '@shared/doc-version'
 import { reposInScope, type GitSnapshot } from '@shared/git-state'
 import { loadGitState } from '../git/git-state-store'
 import { GIT_PANEL } from '../git/panel/GitPanel'
@@ -253,7 +257,16 @@ export async function serveDelegated(
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       await showProject(projectId, stayPut)
-      useTabsStore.getState().openDocByPath(projectId, call.params.path)
+      const tabs = useTabsStore.getState()
+      const wasOpen = (tabs.tabsByProject[projectId] ?? []).some((t) => isDocTabOf(t, call.params.path))
+      const tabId = tabs.openDocByPath(projectId, call.params.path)
+      // The tab in front takes the keyboard: a fresh one with its caret at the document's start, an
+      // open one where its caret is — after the open overlay closes, if one is open.
+      if (useWorkspaceStore.getState().activeProjectId === projectId) {
+        const focus = (): void => useJumpStore.getState().focusTab(tabId, wasOpen ? 'focus' : 'start')
+        if (useOverlayStore.getState().open) useOverlayStore.getState().focusOnClose(focus)
+        else focus()
+      }
       return { ok: true, value: {} }
     }
     case 'tabs.openTerminal': {

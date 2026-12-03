@@ -3,7 +3,8 @@
 // tab — opened by its shortcut, or by its own tab or panel frame (`overlay.open`). The element
 // that gets focus back when it closes is kept (module-level, never in reactive state): the frame
 // that called `overlay.open`, else the element that had focus when a shortcut opened it — a
-// terminal, an editor, another app's frame.
+// terminal, an editor, another app's frame. A tab opened while the overlay is open takes the focus
+// instead, once it closes (`focusOnClose`): the element it would go back to is no longer in front.
 
 import type { OverlayAnchor } from 'pomade-kit/protocol'
 import { create } from 'zustand'
@@ -38,11 +39,17 @@ interface OverlayState {
   show: (appId: string, route: string, options?: ShowOptions) => void
   /** The open overlay's frame asks for another height (px, before Pomade's clamp). */
   resize: (height: number) => void
-  /** Close the overlay and return focus where it was. */
+  /** Close the overlay and return focus where it was — or, when a tab was opened meanwhile, hand it
+   *  to that tab. */
   close: () => void
+  /** A tab was opened while the overlay is open: when it closes, `take` gives that tab the focus
+   *  instead of returning it where it was. The overlay keeps the keyboard until then. The last
+   *  tab opened wins. */
+  focusOnClose: (take: () => void) => void
 }
 
 let returnFocus: HTMLElement | null = null
+let handOff: (() => void) | null = null
 let seq = 0
 /** Set by the mounted overlay frame: refocus it (a repeated shortcut press). */
 let refocusOpen: (() => void) | null = null
@@ -64,6 +71,7 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     if (!cur) {
       const active = document.activeElement
       returnFocus = opener ?? (active instanceof HTMLElement && active !== document.body ? active : null)
+      handOff = null
     }
     set({
       open: {
@@ -84,7 +92,13 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     if (!get().open) return
     set({ open: null })
     const target = returnFocus
+    const take = handOff
     returnFocus = null
-    if (target?.isConnected) target.focus({ preventScroll: true })
+    handOff = null
+    if (take) take()
+    else if (target?.isConnected) target.focus({ preventScroll: true })
+  },
+  focusOnClose: (take) => {
+    if (get().open) handOff = take
   }
 }))

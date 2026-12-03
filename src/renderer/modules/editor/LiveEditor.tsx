@@ -198,6 +198,12 @@ export function LiveEditor({
         view.focus()
       },
       focus: () => view.focus(),
+      focusStart: () => {
+        if (!view.dom.isConnected) return
+        view.dispatch({ selection: { anchor: 0 } })
+        scrollLiveOuter(view, 0, 'start')
+        view.focus()
+      },
       replaceDocument: (text) => {
         const change = minimalChange(view.state.doc.toString(), text)
         if (change) view.dispatch({ changes: change, annotations: isolateHistory.of('full') })

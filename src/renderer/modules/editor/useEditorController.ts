@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
-import { useJumpStore } from '../../stores/jump-store'
+import { useJumpStore, type JumpTarget } from '../../stores/jump-store'
 import { anchorForLine, type CaretAnchor } from './caret-anchor'
 import { traceCaret } from './caret-trace'
 import type { EditorController } from './editor-controller'
@@ -99,18 +99,28 @@ export function useEditorController(params: {
     // React only ever DOUBLES a mount, so at most the doomed controller re-posts once; the
     // survivor's own deferred check sees itself still current and does not re-post. In production
     // React (single mount) the check always passes and nothing is re-posted.
-    const rejumpIfDoomed = (line: number): void => {
+    const rejumpIfDoomed = (target: JumpTarget): void => {
       setTimeout(() => {
         if (controllerRef.current !== ctrl) {
-          traceCaret('jump-repost', { line })
-          useJumpStore.getState().jumpTo(tabId, line)
+          traceCaret('jump-repost', { target })
+          if (typeof target === 'number') useJumpStore.getState().jumpTo(tabId, target)
+          else useJumpStore.getState().focusTab(tabId, target)
         }
       }, 0)
+    }
+    // T-358 — an app's `tabs.openFile`: the caret at the document's start (each engine knows where its
+    // first line is), or focus alone. Every engine, the CSV table included, takes these.
+    if (jumpRequest.target === 'start' || jumpRequest.target === 'focus') {
+      const target = useJumpStore.getState().take(tabId)
+      if (target === 'start' && ctrl.focusStart) ctrl.focusStart()
+      else ctrl.focus()
+      if (target !== null) rejumpIfDoomed(target)
+      return
     }
     if (ctrl.kind === 'raw') {
       if (!ctrl.gotoLine) return
       const line = useJumpStore.getState().take(tabId)
-      if (line === null) return
+      if (typeof line !== 'number') return
       // Applied SYNCHRONOUSLY: `take()` clears the store slot, re-running this effect with
       // `jumpRequest === null`; a timer with a cleanup would always cancel its own jump.
       // `gotoLine` itself re-issues the scroll after layout (the fresh-mount scroll fix).
@@ -124,7 +134,7 @@ export function useEditorController(params: {
       // frontmatter-less body still matches).
       if (!ctrl.setCaretAnchor) return
       const line = useJumpStore.getState().take(tabId)
-      if (line === null) return
+      if (typeof line !== 'number') return
       ctrl.setCaretAnchor(anchorForLine(contentRef.current, line))
       rejumpIfDoomed(line)
       return

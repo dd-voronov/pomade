@@ -53,6 +53,10 @@ export interface EditorController {
   replaceRange(from: number, to: number, text: string): void
   /** Return focus to the editor. */
   focus(): void
+  /** T-358 — the caret at the start of the document's first line, as the engine shows it (raw: the
+   *  line after a frontmatter block; live and rendered show the body only), that line in view, and
+   *  focus. Absent on the CSV table, which only focuses. */
+  focusStart?(): void
   /** Replace everything the engine shows with `text` (raw: the whole file; live and rendered: the
    *  body without frontmatter) as ONE undoable edit that never merges with the typing around it —
    *  Cmd+Z puts the previous text back. Document history's Restore. Rendered returns false when

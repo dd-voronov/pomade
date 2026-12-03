@@ -175,7 +175,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `marks-store` | `marks: target → source → Mark`, `setMark`, `clearSource`; `useStripMark`, `useProjectRowCounts` add the repo rows' roll-up ([events-and-notices](./events-and-notices.md)) |
 | `notices-store` | notices and notice toasts ([events-and-notices](./events-and-notices.md)) |
 | `agent-live-store` | `{ states: Record<termId, 'working' \| 'needs-you' \| 'idle'>, set }` from `pty.onAgentState` |
-| `jump-store` | `{ request: { tabId, line, nonce } \| null, jumpTo(tabId, line), take(tabId) }` — a one-time navigation intent, never a tab field |
+| `jump-store` | `{ request: { tabId, target, nonce } \| null, jumpTo(tabId, line), focusTab(tabId, 'start' \| 'focus'), take(tabId) }` — a one-time navigation intent, never a tab field: the editor takes the focus with its caret on a 1-based line, at the document's start (past a frontmatter block), or where it is (`'focus'`) |
 | `reveal-store` | `{ request: { path, projectId, expand, nonce } \| null, reveal(path, projectId, opts?: { expand? }) }` — the file tree of the active project performs it in the first root section that shows `path` (the project root, else a mount; a collapsed section opens; a path no root shows is ignored). `path` is a tree path: workspace-relative, or absolute under a mount outside the workspace; `expand` also opens a revealed folder (`files.reveal`) |
 | `new-project-store` | `{ request: { rootPath, nonce } \| null, startFromFolder(rootPath) }` |
 | `unbound-store` | `{ silenced: Record<tabId, true>, silence, unsilence }` — the ⚠️ mark silenced for one unbound session |

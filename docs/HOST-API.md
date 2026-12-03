@@ -953,6 +953,13 @@ other.
   workspace", for an absolute path; "2+ copies open across projects" when the same file is open in
   another project too). To open a file without the mark, name the project that holds it as
   `projectId`, or `"__workspace__"` for a file outside every project.
+- **The opened editor takes the keyboard focus** when its tab is in front (not a tab frame's
+  background call, above): a fresh tab with its caret at the start of the document's first line —
+  for a file with a frontmatter block, the first line after it, in the raw, live and rendered views
+  alike — and a tab already open with its caret where it was. Called while an overlay is open (from
+  the overlay itself, or anywhere else), the overlay keeps the keyboard until it closes; its close
+  then hands the focus to the opened tab instead of returning it where it was. The last such tab
+  opened wins.
 - `openTerminal` opens a terminal (Pomade's interactive login shell) in the folder `cwd` (`""` =
   the workspace root; a file is `io-error`). `command`, one non-empty line, is typed and run once
   the shell is ready; the tab's Relaunch runs it again. `title` (trimmed, non-empty) names the
@@ -1128,7 +1135,7 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 |---|---|---|
 | `overlay.open` | `{ route?: string, height?: number, anchor?: "center" \| "panel" }` | `{}` — the app's overlay opens at `route` (default `""`), `height` px tall (default 220), at `anchor` (default `"center"`) |
 | `overlay.resize` | `{ height: number }` | `{}` — the overlay frame's new height |
-| `overlay.close` | — | `{}` — then the overlay closes and focus returns where it was |
+| `overlay.close` | — | `{}` — then the overlay closes and focus returns where it was (to the editor `tabs.openFile` opened meanwhile, §4 `tabs.open`) |
 
 - `overlay.open` opens the calling app's overlay frame exactly as its overlay shortcut does (§5):
   same card, scrim, focus and closing rules, at `route` — the app needs no overlay shortcut. Only
@@ -1137,7 +1144,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   `invalid-params`; over the socket it is `capability-denied` (frame-only). One overlay at a time:
   every call opens a fresh frame at its route, replacing whatever overlay is open (this app's or
   another's). When it closes, focus returns to **the frame that called `overlay.open`** (a replaced
-  overlay keeps the first call's frame); for a shortcut it returns to what had focus before. Focus
+  overlay keeps the first call's frame); for a shortcut it returns to what had focus before — unless
+  `tabs.openFile` opened an editor tab meanwhile, which takes the focus instead. Focus
   moving into the overlay clears the calling frame's own focused element; `pomade-kit`'s
   `host.overlay.open` puts it back on the element that had it (the button) when the frame gets focus
   again.
@@ -1564,7 +1572,8 @@ behavior.
   (no icon; `overlay.open`'s route) — whatever the active tab is, and whether or not the app was ever opened. It takes
   keyboard focus. It closes on a plain Escape (the app forwards an unhandled one, §3 "Keys"; Pomade
   closes on it, and on Escape pressed in Pomade's own UI), a click on the scrim, or `overlay.close`;
-  focus then returns exactly where it was — a terminal, an editor caret, another app's frame. One
+  focus then returns exactly where it was — a terminal, an editor caret, another app's frame — or,
+  when `tabs.openFile` opened an editor tab meanwhile, goes to that editor (§4 `tabs.open`). One
   overlay at a time: the same shortcut again refocuses it, another app's replaces it. Each open is
   a fresh frame (a new handshake); what it must remember goes to `state` (§4). The scrim dims the pane
   area only; the card stacks above everything else in the window. The user drags the card by its handle

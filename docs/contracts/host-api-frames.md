@@ -161,7 +161,9 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   `overlay.resize { height }` (only from an overlay session), `overlay.close` (only from an overlay
   session) — all delegated; frame-only (socket → `capability-denied`). The renderer refuses
   `overlay.open` from a frame that is not visible (`FrameBridge.isShown()`). `useOverlayStore`
-  (runtime only) holds one overlay; a forwarded plain Escape closes it. Geometry
+  (runtime only) holds one overlay; a forwarded plain Escape closes it. Its `close` returns the focus
+  to the element kept at the first open, unless `focusOnClose(take)` was called while it was open
+  (`tabs.openFile` does, for a tab in front): then `take` runs instead — the last call wins. Geometry
   (`overlay-geometry.ts`, window coordinates): width 420, height clamped to [120, 60 % of the window
   below the title bar], 16 px margin; the card (`position: fixed` inside the pane-scoped scrim) is kept
   whole inside the window below the title bar. The drop position is remembered per app in
@@ -234,6 +236,12 @@ app's id on the call, never a param.
   side-panel selection, expands a collapsed side panel, then `reveal-store.reveal(path, projectId,
   { expand: true })`: `SidePanel` brings Files forward and `FileTree.revealPath` expands the
   ancestors and the folder itself, selects and scrolls to the row.
+- `tabs.openFile` — the target project (below), hydrated and switched to unless the call stays put;
+  `useTabsStore.openDocByPath`. When the project is in front, the tab takes the keyboard focus through
+  `jump-store.focusTab(tabId, 'start' | 'focus')` (`'focus'` when a tab already showed the file); the
+  editor's `EditorController.focusStart` puts the caret at the document's start (raw: past the
+  frontmatter, `bodyStartOffset`). With an overlay open the request waits for its close
+  (`useOverlayStore.focusOnClose`).
 - `panel.show` — in the active project: hydrates its side-panel selection, records `route` (when
   given) for the strip key `app:<appId>/<icon>` in `side-panels/app-panel-routes.ts#useAppPanelRoutes`
   (runtime only, per icon — one panel frame per icon), selects that key (`useSidePanelStore.select`)

@@ -271,6 +271,12 @@ export function RawEditor({
         view.focus()
       },
       focus: () => view.focus(),
+      focusStart: () => {
+        if (!view.dom.isConnected) return
+        const at = Math.min(bodyStartOffset(view.state.doc.toString()), view.state.doc.length)
+        view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'nearest' }) })
+        view.focus()
+      },
       replaceDocument: (text) => {
         const change = minimalChange(view.state.doc.toString(), text)
         if (change) view.dispatch({ changes: change, annotations: isolateHistory.of('full') })
