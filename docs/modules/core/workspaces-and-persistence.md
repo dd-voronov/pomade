@@ -39,7 +39,8 @@ Inside the workspace, `<workspace>/.pomade/`:
   local-history lists and size cap ([settings](./settings.md)). Not gitignored: it travels with the
   workspace. Unknown keys are dropped on read; a missing or partial file reads as the defaults for what
   it lacks.
-- **`agents.json`** — agent roster overrides: `commands` (per agent id) and `hidden` (a list).
+- **`agents.json`** — roster overrides: `commands` (per agent id) and `hidden` (a list). They apply to Pomade's own
+  roster scan only; while the Agents app answers `roster.list`, its commands and its list win ([agent roster](../agents/agent-roster.md)).
 - **`state/<projectId>.json`** — per-project session state: `openTabs`, `activeTabId`, the closed-tab
   `reopenStack` (capped at 10), `propertiesPanelExpanded`, `mounts` (extra file-tree roots; each may be `inScope`, a folder counted
   as part of the project's scope) and `collapsedRoots`, and the side panel shown (`sidePanel`). Machine-local.

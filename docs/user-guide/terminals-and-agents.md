@@ -27,7 +27,9 @@ Click the **+** button at the right end of the tab strip (tooltip `New tab (Cmd+
 An agent whose command Pomade cannot find in your shell shows a **!** badge ("Command not found —
 click to map"). Click it, type the command that actually starts the agent in the **Map "…"** dialog
 and press **Save**; if the command works, the agent starts at once. The mapping is saved in the
-workspace (`.pomade/agents.json`), so it travels with the repo.
+workspace (`.pomade/agents.json`), so it travels with the repo. It applies to the agents Pomade finds
+itself: while the Agents app is installed and running, an agent it lists keeps the command set on its page in
+that app, and **Save** answers that the command is set in the Agents app.
 
 **From a document.** Right-click inside a document ▸ **New agent chat with this file in context**
 (or **New agent chat** when text is selected) ▸ pick an agent. The agent opens, is told to read the
@@ -53,7 +55,8 @@ file, and your selected text is typed into its input for you to edit and send.
 - Every folder `Agents/<name>/` in your workspace that contains a `CLAUDE.md` is an agent named
   after the folder — a specialised Claude Code with its own configuration. Folders named `_shared`
   or containing `template` are skipped.
-- If the Agents app is installed, its roster replaces this list (and its launch modes).
+- If the Agents app is installed and running, its roster replaces this list, with its launch modes and
+  each agent's command; an agent it does not list is not offered.
 
 **Choose which agents a project shows:** open the project's Edit project dialog and use **Visible
 agents** — tick **All agents**, or untick it and tick the ones you want. The "+" menu, the
@@ -93,8 +96,8 @@ A tab turns on a **red dot** when:
 - a command that ran for 2 seconds or longer finishes,
 - the process ends by itself (not when you close the tab).
 
-The project's row in the Projects panel shows a **red number** — how many of its tabs are unread (9+ when
-more). Collapsed groups and the collapsed Projects panel show the total too.
+The project's row in the Projects panel shows a **red number** — how many of its tabs are unread, plus its
+repositories with a failed git operation (9+ when more). Collapsed groups and the collapsed Projects panel show the total too.
 
 The dot clears when you switch to the tab, or type or paste into it. Clicking or scrolling inside the
 tab does not clear it. The tab you are looking at never gets a dot. **Mark unread** in the tab's
@@ -182,7 +185,8 @@ conversation, not the screen.
 
 Some apps run long-lived programs outside Pomade — for example Runner's services. Their terminals
 live in a small background process, so they keep running when you quit Pomade. The app can open an
-**attached terminal** — a tab that shows one of them, titled for example `Coda web · Runner`:
+**attached terminal** — a tab that shows one of them, titled for example `Coda web · Runner`. An app can
+also open it from a notification: clicking the notice opens that tab.
 
 - The header shows the session's name, the app that owns it and a status: **Running** (or a word from the
   app in its place, such as **Waiting for you**), **Exited**,

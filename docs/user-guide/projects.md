@@ -97,13 +97,19 @@ Groups scale their icon with depth: 40, 32, 24 and 16 pixels.
 
 ## Reorder and move
 
-- Drag a project onto another project to place it before or after it, even in another group.
+While you drag, a **line** shows where the row would land, or a **dashed box** over a group's header shows
+that the row goes into that group; releasing does exactly what is drawn. Every spot in the list counts: a
+margin or a gap between rows goes to the nearest row. Hold the pointer near the top or bottom edge of the list
+and it scrolls (faster closer to the edge).
+
+- Drag a project onto another project to place it before or after it (upper or lower half), even in another group.
 - Drag a project onto a group's header to move it into that group; drop on the lower edge of the header to
-  make it the group's first project.
+  make it the group's first project. A group with no projects (`No projects`) takes it too.
 - Drag a project onto **Ungrouped**, or onto the empty space below the list, to take it out of its group.
 - Drag a group the same way: the top edge of another group's header puts it above, the middle nests it
   inside, the lower edge nests it as the first child. The strip between two sections puts it at that level.
-  Moves that are not allowed (into itself, deeper than 4 levels) do nothing.
+  A spot that is not allowed (into itself or its own sub-groups, deeper than 4 levels) moves the line to the
+  nearest allowed place; over its own sub-groups the line shows the place the group already holds.
 - **Ungrouped** can be dragged too, to change where it sits among the top-level groups.
 - Without a mouse: **⋮** ▸ **Move up** / **Move down** moves a row within its siblings.
 
@@ -122,10 +128,12 @@ running). Groups are not drop targets for tabs.
 
 ## Unread counters
 
-A red number on a project row (`9+` above nine) counts that project's tabs with a red dot: a terminal or
-agent whose turn ended or whose long command finished, or a tab you marked unread. Opening the project does
-not clear it; the number drops as you open each unread tab. A collapsed group shows the sum for everything
-inside it. The counters survive a restart. A project row also shows a git badge such as `● 5 ↑2`
+A red number on a project row (`9+` above nine) counts that project's tabs with a red dot (a terminal or
+agent whose turn ended or whose long command finished, or a tab you marked unread) plus its failed git
+repositories: a git operation, or an automatic `pomade-git` run, that failed in a repository the project's Git panel lists.
+Opening the project does not clear the tab part; the number drops as you open each unread tab. A repository
+can count in several projects, and the Workspace row counts every repository. A collapsed group shows the sum
+for everything inside it. The counters survive a restart. A project row also shows a git badge such as `● 5 ↑2`
 (uncommitted files, unpushed commits) when there is something to commit or push.
 
 ## Collapse the Projects panel

@@ -114,7 +114,9 @@ Rule 7: nothing here depends on an app. With no agents app the "+" menu is Pomad
 and the Session history button opens Pomade's own Session history ([agent-roster](./agent-roster.md)); the API serves any app
 that asks. "Is an agent live in this folder?" (`agents.liveIn`, used by the Git panel and
 `pomade-git`) joins the agents app's answer with Pomade's own terminals (an agent and its launch
-folder) and answers from the terminals alone when the app is absent. Each entry carries `state` and
+folder) and answers from the terminals alone when the app is absent. Both sources are cut to the caller's
+rule: the Git panel counts an agent at or below the folder (`agentsLiveIn`), `agents.liveIn` also one whose
+folder holds it (`agentsReaching`: a project's agent can change the repos nested in it). Each entry carries `state` and
 `terminalPids` ([HOST-API](../../HOST-API.md) §3 "Socket", `agents.liveIn`). The state of a terminal's agent is
 the scanner's last reading (`pty-manager.ts#liveAgents`, `git-branches.ts#readAgentState`): `idle`
 only when the scanner has seen the agent's empty prompt, and nothing before its first reading — the
@@ -124,4 +126,4 @@ working, not known, needs-you, idle; a tab the app gives no state for takes the 
 and a Runner run is never idle. `pomade-git` skips a repo for any entry that is not idle; the Git
 panel counts every entry.
 
-Tickets: E-033, E-031, E-043, T-323, T-327.
+Tickets: E-033, E-031, E-043, T-323, T-327, T-354.

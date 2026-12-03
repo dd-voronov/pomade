@@ -203,13 +203,17 @@ a gear at the bottom.
 
 ## Unread counters
 
-A red badge (capped `9+`) on a project row is the live count of that project's **unread tabs**: tabs
-carrying the red dot (a terminal or agent whose turn ended or long command finished, or any tab marked
-unread), all kinds counted. It is derived from the tabs (`marks-store.useProjectRowCounts`), so it
-always equals the dots, combined with any marks other sources set on the project row
-(`row:project:<id>`). Opening a project does not reset it; the count ticks down as each unread tab is
+A red badge (capped `9+`) on a project row is the live count of that project's **unread tabs** (tabs
+carrying the red dot: a terminal or agent whose turn ended or long command finished, or any tab marked
+unread; all kinds counted) plus the failures of the repos it holds. It is derived, never stored
+(`marks-store.useProjectRowCounts`): the sum of the dotted tabs, the marks on the project row
+(`row:project:<id>`) and the marks of the repos the project holds (`row:repo:<root>`: a failed git
+operation, an unseen failed `pomade-git` run), none replacing another. A project holds the repos its Git
+panel lists; the Workspace row holds every repo, and one repo raises the count of every project that
+holds it. Opening a project does not reset the tab part; it ticks down as each unread tab is
 activated. Because the unread flag is persisted, counts survive a restart. A collapsed group shows
-the sum of its subtree. Details: [agent providers](../agents/agent-providers.md).
+the sum of its subtree. Details: [agent providers](../agents/agent-providers.md); the marks:
+[events and notices](../../contracts/events-and-notices.md) "Marks and badges".
 
 ## Git badge
 

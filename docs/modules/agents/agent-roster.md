@@ -82,7 +82,8 @@ Overrides persist to **`.pomade/agents.json`** (`{ commands: { <agentId>: <comma
 [<agentId>] }`) — workspace-level, so they travel with the repo. `hidden` removes an agent from the
 roster entirely (no UI for it; edit the file). They apply to Pomade's own scan only: while the agents
 app answers, its command and its list win, and the mapping dialog's save for one of its agents is
-refused with a message that the command is set in the Agents app, on the agent's page.
+refused with a message that the command is set in the Agents app, on the agent's page (the error toast;
+the dialog stays open).
 
 ## Launch and in-shell detection
 
@@ -111,6 +112,6 @@ refused with a message that the command is set in the Agents app, on the agent's
   launches only by its first word.
 - No Pomade-side flag injection anywhere: what an agent needs to notify at turn end is covered by the
   terminal identity ([agent-providers](./agent-providers.md)); a provider that cannot emit under it puts its flags in its
-  `.pomade/agents.json` command.
+  command (`.pomade/agents.json` for Pomade's own scan, the Agents app for its agents).
 
-Tickets: E-033, E-043.
+Tickets: E-033, E-043, T-289.
