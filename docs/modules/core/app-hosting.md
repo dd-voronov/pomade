@@ -28,8 +28,11 @@ API. One app bundle serves every frame it gets; a frame learns where it lives fr
 `welcome` — the **surface** (`tab`, `panel`, `overlay`), the strip icon it was opened for, the
 **route** to render, and its **project**: a tab's own project (at first open, after a restart
 and on a reload, whichever project is in front), the active project for a panel or overlay. A
-keyed tab's frame also learns its **key** and **kind** ("Opening an app at a route"). A
-frame's sandbox is `allow-scripts allow-same-origin allow-forms`; the app's own origin
+keyed tab's frame also learns its **key** and **kind** ("Opening an app at a route"). A call
+that names no project acts in the frame's project: a tab frame's opens its tab in the tab's own
+project and leaves the project in front where it is, even while that project is behind another
+(`files.reveal` and `git.reveal` still switch: they only show something); a panel or overlay
+frame's acts in the active project. A frame's sandbox is `allow-scripts allow-same-origin allow-forms`; the app's own origin
 (`pomade-app://<id>`) is what keeps it from Pomade's window and DOM. The `<iframe>` carries
 `allow="clipboard-write"`: any app frame (tab, panel, overlay) may put text on the system clipboard
 (`navigator.clipboard.writeText` in a user gesture); reading is denied, and no other powerful
@@ -160,7 +163,7 @@ and removing the app; each app sees only its own.
 
 An app can open its own tab: "Open in full tab" from its panel, a chooser that opens a
 project's board. It names a route and, optionally, a project; Pomade switches to that project
-and focuses the tab. If one of the app's strip icons opens a tab on exactly that route, that
+and focuses the tab (a tab frame naming no project opens it in its own project, without a switch). If one of the app's strip icons opens a tab on exactly that route, that
 icon's tab is used — the same tab a click on the icon gives. Any other route goes to the app's
 one plain tab in the project (the tab the new-tab menu opens): it opens at the route, or, when
 it is already open, it is navigated there in place — the app keeps running and is told the new
