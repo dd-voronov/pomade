@@ -194,7 +194,9 @@ const api: PomadeApi = {
     trashOutside: invoke(CH.fs.trashOutside),
     // E-035 — the open-doc watcher (rule 8).
     watchDocs: invoke(CH.fs.watchDocs),
-    onDocChanged: makeEvent<[path: string]>(EV.fsDocChanged)
+    onDocChanged: makeEvent<[path: string]>(EV.fsDocChanged),
+    // T-304 (E-026) — resolve a symlink target under an outside mount (absolute path).
+    linkTargetOutside: invoke(CH.fs.linkTargetOutside)
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts.
   recovery: {

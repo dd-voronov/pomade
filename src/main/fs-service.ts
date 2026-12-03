@@ -194,7 +194,11 @@ export function registerFsService(ipc: typeof ipcMain): void {
   })
 
   // ── E-012 (final): resolve a symlink target for the popover ──────────────────
-  defineHandler(ipc, CH.fs.linkTarget, (_e, rel) => resolveLinkTarget(requireRoot(), rel))
+  defineHandler(ipc, CH.fs.linkTarget, (_e, rel) => resolveLinkTarget(requireRoot(), abs(rel)))
+  // T-304 (E-026) — the same resolve for a link under an outside mount (an ABSOLUTE path).
+  defineHandler(ipc, CH.fs.linkTargetOutside, (_e, absPath) =>
+    resolveLinkTarget(requireRoot(), requireAbs(absPath))
+  )
 
   // ── E-014: workspace frontmatter index (cached per app run, keyed by root) ────
   defineHandler(ipc, CH.fs.frontmatterIndex, () => fmIndex.get(requireRoot()))

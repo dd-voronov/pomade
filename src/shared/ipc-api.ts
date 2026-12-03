@@ -164,7 +164,9 @@ export const CH = {
     // E-035 (rule 8) — the open-doc watcher: the renderer declares every open doc path (all
     // projects, outside docs included; replace semantics) and main reports writes to them on
     // EV.fsDocChanged(docPath). Independent of the per-root tree watchers above.
-    watchDocs: 'fs.watchDocs'
+    watchDocs: 'fs.watchDocs',
+    // T-304 (E-026) — `linkTarget` for a symlink under an outside mount (ABSOLUTE path, requireAbs).
+    linkTargetOutside: 'fs.linkTargetOutside'
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts, stored only in user data.
   recovery: {
@@ -699,6 +701,10 @@ export interface PomadeApi {
     /** T-133 (E-026) — send the entry at `absPath` to the OS trash (recoverable — never rm).
      *  Outside analogue of `trash`. */
     trashOutside(absPath: string): Promise<void>
+    /** T-304 (E-026) — resolve the target of the symbolic link at the ABSOLUTE `absPath` (a link
+     *  under an outside mount). Same result as `linkTarget`: `targetRel` is workspace-relative
+     *  when the target is inside the workspace, else null. */
+    linkTargetOutside(absPath: string): Promise<LinkTarget>
   }
   app: {
     version(): Promise<string>

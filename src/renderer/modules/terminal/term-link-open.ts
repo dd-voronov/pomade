@@ -272,11 +272,13 @@ async function visibleMountRoots(projectId: string, wsRootAbs: string): Promise<
   return resolved.filter((r): r is { path: string; canonAbs: string } => r !== null)
 }
 
-/** The tree path of `probe` under the first visible mount of `projectId` that holds it, or null. */
-async function mountTreePath(probe: PathProbe, projectId: string): Promise<string | null> {
+/** The tree path of the canonical absolute `canonAbs` (a realpath) under the first visible mount
+ *  of `projectId` that holds it, or null. Shared with the symlink popover, whose link targets are
+ *  realpaths too. */
+export async function mountTreePath(canonAbs: string, projectId: string): Promise<string | null> {
   const wsRootAbs = useWorkspaceStore.getState().root ?? ''
   for (const root of await visibleMountRoots(projectId, wsRootAbs)) {
-    const treePath = treePathUnderRoot(probe.abs, root)
+    const treePath = treePathUnderRoot(canonAbs, root)
     if (treePath !== null) return treePath
   }
   return null
@@ -312,7 +314,7 @@ export async function routeProbe(probe: PathProbe, line?: number): Promise<void>
   const insideActive =
     probe.wsRel !== null &&
     (rootPath === '' || probe.wsRel === rootPath || probe.wsRel.startsWith(rootPath + '/'))
-  const treePath = insideActive ? probe.wsRel : await mountTreePath(probe, activeId)
+  const treePath = insideActive ? probe.wsRel : await mountTreePath(probe.abs, activeId)
 
   if (!probe.isFile) {
     if (treePath !== null) {

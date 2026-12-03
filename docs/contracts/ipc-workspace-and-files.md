@@ -165,12 +165,16 @@ duplicateOutside(absPath: string): Promise<string>                  // files onl
 moveOutside(srcAbs: string, destAbs: string, opts?: { onCollision?: 'rename' | 'overwrite' }): Promise<string>
 copyOutside(srcAbs: string, destAbs: string): Promise<string>
 trashOutside(absPath: string): Promise<void>
+linkTargetOutside(absPath: string): Promise<LinkTarget>              // a link under an outside mount
 ```
 
 - An outside doc is a `DocTab` whose `path` is absolute (a workspace-relative path never starts with
   `/`). The renderer routes a node or doc to the outside door by `path.startsWith('/')`.
 - `treeOutside` uses the index ignore set (`INDEX_IGNORE_NAMES`) and rejects when the root is gone
   (the tree's "missing" state).
+- `linkTargetOutside` resolves exactly as `linkTarget`; `targetRel` is still workspace-relative when
+  the target is inside the workspace. A rejected resolve shows as an error line in the symlink
+  popover.
 - Outside paths are **tree-display only**: no name index, no frontmatter index, no git discovery.
 - Each method is a separate door so it can be reasoned about and disabled independently; there is
   no main-side mount allowlist.

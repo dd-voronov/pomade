@@ -1,9 +1,13 @@
 // Pomade — symlink target popover (E-012 final). One shared component anchored under whichever
 // symlink indicator was clicked (tree row, tab, or editor header). Resolves the link target on
-// open (fs.linkTarget) and offers state-appropriate actions per the blessed wireframes:
+// open (fs.linkTarget, or fs.linkTargetOutside for a link under an outside mount — an absolute
+// `rel`) and offers state-appropriate actions per the blessed wireframes:
 //   B · inside the workspace — [Open target] [Reveal in tree | Open in project…] [Copy path]
-//   C · outside the workspace — honest note + [Copy full path] [Reveal in Finder]
+//   M · outside the workspace, under a mount of the active project — [Open target] [Reveal in tree]
+//       [Copy full path], on the target's tree path (the mount lookup go-to-path uses)
+//   C · outside the workspace and every mount — honest note + [Copy full path] [Reveal in Finder]
 //   D · broken link — danger note + [Copy path]
+// A failed resolve shows an error line in place of "Resolving…".
 // Esc / click-outside closes.
 
 import { isDocTabOf } from '@shared/doc-version'
@@ -16,6 +20,9 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useRevealStore } from '../../stores/reveal-store'
 import { useToast } from '../../hooks/useToast'
 import { initialDocMode } from '../editor/open-mode'
+import { isOutside } from './filetree-ops'
+import { cleanIpcError } from '../../lib/ipc-errors'
+import { mountTreePath } from '../terminal/term-link-open'
 import { Popover } from '../../components/Popover'
 import { basename, splitPath } from '../../lib/path-display'
 import { SymlinkGlyph } from './icons'
@@ -40,6 +47,10 @@ export function SymlinkPopover({
   onClose: () => void
 }): React.JSX.Element {
   const [target, setTarget] = useState<LinkTarget | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // The target's tree path under a mount of the active project, for a target outside the workspace;
+  // null when no mount holds it. Set together with `target`, so the popover never flashes variant C.
+  const [mountPath, setMountPath] = useState<string | null>(null)
   const [showProjects, setShowProjects] = useState(false)
 
   const projects = useWorkspaceStore((s) => s.projects)
@@ -56,16 +67,23 @@ export function SymlinkPopover({
 
   useEffect(() => {
     let cancelled = false
-    void window.pomade.fs
-      .linkTarget(rel)
-      .then((t) => {
-        if (!cancelled) setTarget(t)
+    // A link under an outside mount has an ABSOLUTE path: it resolves through the outside door.
+    const resolving = isOutside(rel) ? window.pomade.fs.linkTargetOutside(rel) : window.pomade.fs.linkTarget(rel)
+    resolving
+      .then(async (t) => {
+        // `targetAbs` is a realpath, the canonical form the mount lookup compares against.
+        const underMount = t.exists && t.targetRel === null ? await mountTreePath(t.targetAbs, activeProjectId) : null
+        if (cancelled) return
+        setMountPath(underMount)
+        setTarget(t)
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (!cancelled) setError(cleanIpcError(err))
+      })
     return () => {
       cancelled = true
     }
-  }, [rel])
+  }, [rel, activeProjectId])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -84,9 +102,8 @@ export function SymlinkPopover({
     onClose()
   }
 
-  const openTarget = (): void => {
-    if (!target || target.targetRel === null) return
-    const r = target.targetRel
+  /** Open the target at its tree path `r` (workspace-relative, or absolute under an outside mount). */
+  const openTarget = (r: string): void => {
     const pid = activeProjectId
     const existing = (tabsByProject[pid] ?? []).find((t) => isDocTabOf(t, r))
     if (existing) {
@@ -100,9 +117,8 @@ export function SymlinkPopover({
     onClose()
   }
 
-  const revealInTree = (): void => {
-    if (!target || target.targetRel === null) return
-    reveal(target.targetRel, activeProjectId)
+  const revealInTree = (r: string): void => {
+    reveal(r, activeProjectId)
     onClose()
   }
 
@@ -120,6 +136,13 @@ export function SymlinkPopover({
       : []
 
   const renderBody = (): React.JSX.Element => {
+    if (error !== null) {
+      return (
+        <div className={`${styles.note} ${styles.noteErr} ${styles.noteLast}`} data-testid="symlink-error">
+          Couldn’t resolve the link: {error}
+        </div>
+      )
+    }
     if (!target) {
       return <div className={styles.resolving}>Resolving…</div>
     }
@@ -151,7 +174,49 @@ export function SymlinkPopover({
       )
     }
 
-    // C · target outside the workspace.
+    // M · target outside the workspace, shown in the tree under a mount: like B, on its tree path.
+    if (target.targetRel === null && mountPath !== null) {
+      const { parent: dir, leaf: name } = splitPath(mountPath)
+      return (
+        <>
+          <div className={styles.path} data-testid="symlink-path">
+            {dir && <span className={styles.dir}>{dir}</span>}
+            {name}
+          </div>
+          <div className={styles.actions}>
+            {!isDir && (
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                data-testid="symlink-open-target"
+                onClick={() => openTarget(mountPath)}
+              >
+                Open target
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.btn}
+              data-testid="symlink-reveal-tree"
+              onClick={() => revealInTree(mountPath)}
+            >
+              Reveal in tree
+            </button>
+            <span className={styles.spacer} />
+            <button
+              type="button"
+              className={styles.btn}
+              data-testid="symlink-copy-full-path"
+              onClick={() => copy(target.targetAbs, 'Copied full path')}
+            >
+              Copy full path
+            </button>
+          </div>
+        </>
+      )
+    }
+
+    // C · target outside the workspace and every mount.
     if (target.targetRel === null) {
       return (
         <>
@@ -217,7 +282,7 @@ export function SymlinkPopover({
                 type="button"
                 className={`${styles.btn} ${styles.btnPrimary}`}
                 data-testid="symlink-open-target"
-                onClick={openTarget}
+                onClick={() => openTarget(target.targetRel as string)}
               >
                 Open target
               </button>
@@ -227,7 +292,7 @@ export function SymlinkPopover({
                 type="button"
                 className={styles.btn}
                 data-testid="symlink-reveal-tree"
-                onClick={revealInTree}
+                onClick={() => revealInTree(target.targetRel as string)}
               >
                 Reveal in tree
               </button>

@@ -240,16 +240,16 @@ export async function trashOutside(absPath: string): Promise<void> {
 }
 
 // ─── E-012 (final): resolve a symlink's target ────────────────────────────────
-/** Resolve the symbolic link at `srcRel` to its FINAL target (chained links resolved once,
- *  via realpath). A broken link (realpath throws) falls back to the raw readlink text resolved
- *  against the link's own directory. `targetRel` is workspace-relative when the target lives
- *  inside the workspace, else null. */
-export async function resolveLinkTarget(root: string, srcRel: string): Promise<LinkTarget> {
+/** Resolve the symbolic link at the ABSOLUTE `linkAbs` to its FINAL target (chained links
+ *  resolved once, via realpath). The link itself may sit inside the workspace or under an outside
+ *  mount — callers guard the path (`abs()` / `requireAbs()`). A broken link (realpath throws)
+ *  falls back to the raw readlink text resolved against the link's own directory. `targetRel` is
+ *  workspace-relative when the target lives inside the workspace `root`, else null. */
+export async function resolveLinkTarget(root: string, linkAbs: string): Promise<LinkTarget> {
   // Canonicalize the root so the inside/outside test survives OS-level path aliasing — on macOS
   // realpath resolves /var → /private/var, so a raw `relative(root, realpath(...))` would wrongly
   // read every in-workspace target as "outside". Comparing two canonical paths avoids that.
   const canonRoot = await fs.realpath(root)
-  const linkAbs = abs(srcRel)
   let targetAbs: string
   let exists: boolean
   try {
