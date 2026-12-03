@@ -12,7 +12,9 @@
 //                        closes when one is open
 //   tabs.openTerminal  — a terminal tab in `cwd` running `command`, same placement and switch
 //   tabs.openAttached  — E-034: a terminal tab attached to an app's session, same placement and switch
-//   project.list       — the Projects panel's groups → projects tree (`project-list.ts`)
+//   project.list       — the Projects panel's groups → projects tree (`project-list.ts`), answered
+//                        once the workspace's projects are loaded: a backend may ask before Pomade
+//                        is ready, and an empty store there is not an empty workspace
 //   project.get/setSettings — the calling app's entry in `Project.appSettings` (merge; null removes)
 //   project.get/setAgents   — `Project.visibleAgents` (the Workspace project: every agent, read-only)
 //   project.activate   — T-324: the project becomes active, its tabs as they are; the Projects panel
@@ -77,6 +79,19 @@ import { buildProjectList } from './project-list'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { appStripKey } from '../side-panels/strip-model'
+
+/** Resolves once the workspace's config (groups, projects) is in the store. With no workspace open
+ *  (the folder picker) it waits for one; main's delegate timeout bounds a socket client's wait. */
+function workspaceLoaded(): Promise<void> {
+  if (useWorkspaceStore.getState().hydrated) return Promise.resolve()
+  return new Promise((resolve) => {
+    const off = useWorkspaceStore.subscribe((s) => {
+      if (!s.hydrated) return
+      off()
+      resolve()
+    })
+  })
+}
 
 function notFound(message: string): AppCallOutcome {
   return { ok: false, error: { code: 'not-found', message } }
@@ -188,6 +203,7 @@ export async function serveDelegated(
       return window.pomade.apps.pickFolder(frameId, root, call.params.initial)
     }
     case 'project.list': {
+      await workspaceLoaded()
       const ws = useWorkspaceStore.getState()
       return { ok: true, value: buildProjectList(ws.groups, ws.projects, ws.ungroupedOrder) }
     }

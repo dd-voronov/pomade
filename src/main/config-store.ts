@@ -4,6 +4,7 @@
 // Atomic writes (tmp + rename), debounced 500ms. Wave 1.
 
 import { app, clipboard, ipcMain, shell } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { promises as fs, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
@@ -563,6 +564,14 @@ class ConfigStore {
 
 export const configStore = new ConfigStore()
 
+// The Host API's `startId` (`host.info`, `pomade.ready`): names this launch of Pomade. Made once per
+// main process, so it is new at every start and the same for every connection, reconnect and
+// workspace load within it.
+const startId = randomUUID()
+export function pomadeStartId(): string {
+  return startId
+}
+
 // T-082 — Pomade's OWN version. app.getVersion() reports ELECTRON's version in unpackaged
 // runs (dev/e2e launch the bare binary against out/main, so no app package.json is
 // registered — the label read "v33.4.11"). The bundle always sits at <root>/out/main, so
@@ -589,7 +598,13 @@ export function registerConfigStore(ipc: typeof ipcMain): void {
   const isTest = process.env.NODE_ENV === 'test'
 
   defineHandler(ipc, CH.workspace.pick, () => configStore.pick())
-  defineHandler(ipc, CH.workspace.get, () => configStore.getWorkspace())
+  // Test hook: the window's workspace load answers this late, so a spec meets a window whose
+  // projects are not loaded yet (a socket client that connects before Pomade is ready).
+  const workspaceLoadDelayMs = isTest ? Number(process.env.POMADE_TEST_WORKSPACE_LOAD_DELAY_MS) || 0 : 0
+  defineHandler(ipc, CH.workspace.get, async () => {
+    if (workspaceLoadDelayMs > 0) await new Promise((wake) => setTimeout(wake, workspaceLoadDelayMs))
+    return configStore.getWorkspace()
+  })
   defineHandler(ipc, CH.workspace.saveConfig, (_e, config) => {
     configStore.saveConfig(config)
   })

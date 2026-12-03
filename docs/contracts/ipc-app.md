@@ -69,7 +69,8 @@ flushAck(): void                       // send on 'app.flushed'
 ```
 
 - `version` — Pomade's own version from `<root>/package.json` (two levels above the main bundle;
-  holds in dev, e2e and `app.asar`), cached; also the Host API's `pomadeVersion`.
+  holds in dev, e2e and `app.asar`), cached; also the Host API's `pomadeVersion`. Beside it,
+  `pomadeStartId()` — the Host API's `startId`, one `randomUUID()` per main process.
 - `openPath(rel)` — opens a workspace-relative item with the OS (`shell.openPath`).
   `showItemInFolder(abs)` — reveals an **absolute** path in Finder (in- or outside the workspace).
   `openExternal(url)` — the default browser, **http/https only** (anything else is ignored: terminal

@@ -544,7 +544,8 @@ ones above; what differs:
 - **Lifetime.** Every connection is its own session: its watches end when it closes. A client that
   says nothing within 5 s is disconnected. When Pomade quits, every connection closes and the
   socket file is removed; the client sees its channel end (`onClose`) and reconnects when Pomade is
-  back (`pomade-kit/node` `stayConnected`).
+  back (`pomade-kit/node` `stayConnected`). `host.info().startId` tells whether it reconnected to the
+  same launch or to a new start (§4 `host`).
 - **Pomade's own commands** (`pomade-git`) connect as the platform client: `appId: "pomade"`, role
   `command`, with the platform key `<userData>/app-keys/pomade`. No app may use the id `pomade`. The
   platform client may call `host.info`, `apps.call` (any app — rule 7 reads), `notices.post` (with
@@ -617,7 +618,11 @@ interface ProjectRef {
 
 | Method | Params | Result |
 |---|---|---|
-| `host.info` | — | `{ pomadeVersion, hostApi, appId, surface, icon?, route, key?, kind?, skills }` — the `welcome` values, and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
+| `host.info` | — | `{ pomadeVersion, hostApi, appId, startId, surface, icon?, route, key?, kind?, skills }` — the `welcome` values; `startId`, this launch of Pomade's id; and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
+
+- **`startId`** names this launch of Pomade: a new opaque string at every start, the same for every
+  frame and socket connection, every reconnect and every workspace load within it. A backend that
+  acts once per Pomade start (a "Pomade started" job) keys on it; `pomade.ready` carries it too.
 
 ### `strip` (no capability)
 
@@ -663,6 +668,10 @@ interface ProjectInfo extends ProjectRef {
 - `project.list` is the Projects panel's tree in Projects panel order: each group, then its projects, then its
   sub-groups; ungrouped projects at Ungrouped's place among the top-level groups. `workspace` is
   the Workspace project (the Projects panel's Workspace row).
+- `project.list` is complete when it answers: asked before the workspace's projects are loaded — a
+  backend that connects at launch, before `pomade.ready` — it waits for them and never answers a
+  partial list. With no workspace open it waits for one; over the socket that wait ends in
+  `not-ready` after 10 s.
 - **Stable ids.** A project's `id` never changes — a rename, a move to another folder, a regroup
   keep it — so an app stores project ids and resolves name and root through `project.list` or
   `project.getActive`.
@@ -1287,7 +1296,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 
 | Event | Payload | When |
 |---|---|---|
-| `pomade.ready` | `{}` | Pomade restored the workspace's tabs (at launch, and after a workspace switch) |
+| `pomade.ready` | `{ startId: string }` — this launch's id, as `host.info` answers it | Pomade restored the workspace's tabs (at launch, and after a workspace switch) |
 | `project.created` | `ProjectRef` | a project was added to the workspace |
 | `project.renamed` | `{ project: ProjectRef, previous: ProjectRef }` | a project's name or folder changed; its id stays |
 | `project.removed` | `ProjectRef` — the project as it was | a project left the workspace (the user removed it); its id is never used again. When it was the active project, `project.changed` to the Workspace project follows |

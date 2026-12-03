@@ -8,7 +8,8 @@
 //
 // Platform events come from two sides: the renderer reports what it owns (Pomade ready, project
 // created / renamed / opened / updated, active project changed) over `events.platform` — to one
-// app when it names one (`project.updated` for that app's settings) — and main publishes
+// app when it names one (`project.updated` for that app's settings); main stamps `pomade.ready`
+// with this launch's start id, which only main knows — and main publishes
 // its own (`agentTab.exited`, from `pty-manager.ts`) with `publishPlatformEvent`, and one app's
 // own (`attachedTab.action`, from `attached-terminals.ts`) with `publishPlatformEventTo`.
 
@@ -33,7 +34,7 @@ import {
 
 import { CH } from '@shared/ipc-api'
 import type { AppCallOutcome } from '@shared/types'
-import { onWorkspaceTeardown } from './config-store'
+import { onWorkspaceTeardown, pomadeStartId } from './config-store'
 import { defineHandler } from './ipc'
 
 const bus = new EventBus()
@@ -102,10 +103,11 @@ export function callEvents(
 
 export function registerEventBus(ipc: IpcMain): void {
   // The renderer's platform events. Pomade's own renderer is trusted for the payload; the name
-  // must be a platform event.
+  // must be a platform event. `pomade.ready`'s payload is main's: the launch's start id.
   defineHandler(ipc, CH.events.platform, (_e, name, payload, to) => {
     if (!isPlatformEventName(name)) return
-    if (typeof to === 'string') publishPlatformEventTo(to, name, payload as PlatformEvents[typeof name])
+    if (name === 'pomade.ready') publishPlatformEvent(name, { startId: pomadeStartId() })
+    else if (typeof to === 'string') publishPlatformEventTo(to, name, payload as PlatformEvents[typeof name])
     else publishPlatformEvent(name, payload as PlatformEvents[typeof name])
   })
   // A closed workspace is no longer ready; the next one announces itself again.

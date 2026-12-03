@@ -184,6 +184,12 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`, and the
   connection's `origin`.
 - `host.info` answers `skills: []` for the platform client; for an app, `HostInfo.skills` =
-  each manifest skill's folder (null for a dev-server link).
+  each manifest skill's folder (null for a dev-server link). Every client's `host.info` carries
+  `startId` = `config-store.ts#pomadeStartId()`: one `randomUUID()` per main process, so the same
+  over reconnects and workspace switches, new at every launch.
+- A delegated `project.list` waits in the window until `workspace-store` is `hydrated`
+  (`delegated-calls.ts#workspaceLoaded`): `rendererReady` is set at the window's mount, before the
+  workspace config loads. With no workspace open the wait ends in the delegate timeout
+  (`not-ready`, 10 s).
 
 Tickets: E-027, E-028, E-031, E-032, E-034, E-042.

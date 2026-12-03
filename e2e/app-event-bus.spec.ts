@@ -86,7 +86,7 @@ test.describe('E-031 event bus', () => {
     const ready = log.findIndex((e) => e.name === 'pomade.ready')
     // The launch scope (no remembered project: the Workspace project) is opened right after ready.
     expect(log.slice(ready)).toEqual([
-      { name: 'pomade.ready', payload: {} },
+      { name: 'pomade.ready', payload: { startId: expect.any(String) } },
       { name: 'project.opened', payload: WORKSPACE }
     ])
     expect(log.filter((e) => e.name === 'project.created' || e.name === 'project.removed')).toEqual([])
@@ -96,11 +96,15 @@ test.describe('E-031 event bus', () => {
     await setActiveProject(page, fixture.projects.alpha)
     const tab = await helloTab()
     expect(await callIn(tab, 'events.subscribe', { name: 'pomade.ready' })).toEqual({ ok: true, value: {} })
-    await expect.poll(() => eventsOf(tab, 'pomade.ready')).toEqual([{}])
+    // The payload names this launch: the start id `host.info` answers.
+    const info = await callIn(tab, 'host.info')
+    expect(info).toMatchObject({ ok: true, value: { startId: expect.any(String) } })
+    const { startId } = (info as { value: { startId: string } }).value
+    await expect.poll(() => eventsOf(tab, 'pomade.ready')).toEqual([{ startId }])
     expect(await callIn(tab, 'events.subscribe', { name: 'pomade.ready' })).toEqual({ ok: true, value: {} })
     // A sticky delivery would follow its subscribe's answer before any later call's answer.
     await callIn(tab, 'host.info')
-    expect(await eventsOf(tab, 'pomade.ready')).toEqual([{}])
+    expect(await eventsOf(tab, 'pomade.ready')).toEqual([{ startId }])
   })
 
   test('project created and renamed reach subscribers; the active project rename is also project.changed', async () => {

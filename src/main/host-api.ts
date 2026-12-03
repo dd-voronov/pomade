@@ -53,7 +53,7 @@ import type {
 } from '@shared/types'
 import { appFolder, appManifest, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
-import { configStore, onWorkspaceTeardown, pomadeVersion } from './config-store'
+import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
 import { holdAppWatch, releaseAppWatch, tapWorkspaceChanges, type RawWorkspaceChange } from './fs-watch'
 import {
@@ -423,6 +423,7 @@ export async function call(
             pomadeVersion: pomadeVersion(),
             hostApi: HOST_API_VERSION,
             appId: session.appId,
+            startId: pomadeStartId(),
             ...session.target,
             skills: skillLocations(session.appId, manifest.skills)
           }

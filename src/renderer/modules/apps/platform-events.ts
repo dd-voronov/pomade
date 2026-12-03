@@ -2,7 +2,8 @@
 // (`events.platform`; docs/modules/core/event-bus.md):
 //
 //   pomade.ready     — the workspace's tabs are restored (every project's tab state hydrated);
-//                      once per workspace load (main keeps it sticky until the workspace closes)
+//                      once per workspace load (main keeps it sticky until the workspace closes
+//                      and fills its payload, the launch's start id)
 //   project.created  — a project appeared in the workspace config
 //   project.renamed  — a project's name or folder changed ({ project, previous })
 //   project.removed  — a project left the workspace config (the project as it was)
@@ -163,7 +164,7 @@ export function startPlatformEvents(): () => void {
     if (ready || !ws.hydrated || ws.root !== root) return
     if (!tabsRestored(ws.projects, useTabsStore.getState().hydratedProjects)) return
     ready = true
-    emit({ name: 'pomade.ready', payload: {} })
+    void window.pomade.events.platform('pomade.ready', {})
     if (active) open(active)
   }
 

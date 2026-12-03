@@ -50,7 +50,7 @@ import { CH, EV } from '@shared/ipc-api'
 import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@shared/types'
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
-import { pomadeVersion } from './config-store'
+import { pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
 import { call, closeSession, openSession, type SessionSink } from './host-api'
 import { callFromPlatform, dropSession, respond as brokerRespond } from './app-broker'
@@ -290,7 +290,18 @@ async function platformCall(method: string, params: unknown, origin: CommandTab 
   if (method === 'agents.liveIn') return agentsLiveInCall(params)
   if (method === 'notices.post') return platformNotice(params, origin)
   if (method === 'host.info') {
-    return { ok: true, value: { pomadeVersion: pomadeVersion(), hostApi: HOST_API_VERSION, appId: PLATFORM_CLIENT_ID, surface: 'command', route: '', skills: [] } }
+    return {
+      ok: true,
+      value: {
+        pomadeVersion: pomadeVersion(),
+        hostApi: HOST_API_VERSION,
+        appId: PLATFORM_CLIENT_ID,
+        startId: pomadeStartId(),
+        surface: 'command',
+        route: '',
+        skills: []
+      }
+    }
   }
   return errorOutcome('capability-denied', `${method} is not available to a platform command`)
 }

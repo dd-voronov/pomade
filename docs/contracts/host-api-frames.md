@@ -272,7 +272,8 @@ app's id on the call, never a param.
   calls `showProject`: hydrate the project's tabs, then `workspace-store.setActiveProject` unless it is
   active already. No tab store action, so the project's own active tab shows; the switch is not a
   user pick, so `useRevealActiveProject` reveals the row (T-311).
-- `project.list` = `modules/apps/project-list.ts#buildProjectList` (the Projects panel walk).
+- `project.list` = `modules/apps/project-list.ts#buildProjectList` (the Projects panel walk), served
+  once `workspace-store` is `hydrated` — asked earlier, it waits (`delegated-calls.ts#workspaceLoaded`).
 - `project.getSettings` / `setSettings` — `Project.appSettings[appId]`, merged by the kit's
   `mergeProjectSettings`, capped at `PROJECT_SETTINGS_MAX_BYTES` (65536), written through
   `workspace-store.updateProject`; an emptied entry is dropped. `project.getAgents` / `setAgents` —

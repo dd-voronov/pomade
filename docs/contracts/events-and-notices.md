@@ -39,7 +39,8 @@ events.platform(name: string, payload: unknown, to?: string): Promise<void>
 ```
 
 A platform event the renderer owns, for main's bus; a name that is not a platform event is ignored.
-`to` = one app id (only its subscribers get it).
+`to` = one app id (only its subscribers get it). `pomade.ready`'s payload is main's own,
+`{ startId: pomadeStartId() }` (`config-store.ts`); the renderer reports it with `{}`.
 
 ## Who publishes what
 
