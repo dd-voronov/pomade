@@ -4,6 +4,8 @@
 - `git worktree add` is refused when it targets a repo nested inside this repo's folder (the private
   repo), by `git -C <path>` or the current folder. This repo and every repo outside its folder (the
   family's other repos) pass.
+- `git worktree add` is refused when the new worktree's folder is inside this repo's folder: a worker's
+  worktree goes in `Projects/<repo>-wt/<name>/`, beside the repo.
 - A sub-agent started with the built-in worktree option is refused: workers get a worktree made by
   hand, so they can write the files their brief names outside it.
 
@@ -19,7 +21,9 @@ import sys
 
 OPS = set(";&|()")
 PROJECT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-HOW = f"`git -C {PROJECT} worktree add <path outside the repo> …`"
+WT = PROJECT + "-wt"
+HOW = f"`git -C {PROJECT} worktree add {WT}/<name> …`"
+VALUED = {"-b", "-B", "--reason"}
 
 
 def toplevel(path):
@@ -42,6 +46,19 @@ def segments(command):
             seg.append(tok)
     if seg:
         yield seg
+
+
+def worktree_path(args):
+    """The new worktree's folder: the first argument after `add` that is not an option or its value."""
+    skip = False
+    for tok in args:
+        if skip:
+            skip = False
+        elif tok in VALUED:
+            skip = True
+        elif not tok.startswith("-"):
+            return tok
+    return None
 
 
 def refuse(message):
@@ -73,6 +90,12 @@ def check_bash(command, here):
         if repo and repo != PROJECT and repo.startswith(PROJECT + os.sep):
             return refuse(f"this `git worktree add` targets {repo}, a repo nested inside this "
                           f"project's repo {PROJECT}. Make a worker's worktree off this repo: {HOW}.")
+        path = worktree_path(seg[i + 2:])
+        if path:
+            target = os.path.realpath(os.path.join(repo_dir, os.path.expanduser(path)))
+            if target == PROJECT or target.startswith(PROJECT + os.sep):
+                return refuse(f"this `git worktree add` puts the worktree at {target}, inside this "
+                              f"project's repo folder. Worktrees go beside the repo: {HOW}.")
     return 0
 
 
