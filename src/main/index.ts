@@ -3,6 +3,7 @@
 
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, screen } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -39,6 +40,7 @@ import { registerHostSocket, startHostSocket, stopHostSocket } from './host-sock
 import { reapLeftoverBackends, registerAppBackends, stopAllBackends } from './app-backends'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
+import { rendererProblem } from './app-commands-core'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 import { installBundledApps } from './bundled-apps'
@@ -54,7 +56,19 @@ import { armExitDeadline, startExitDeadline } from './exit-deadline'
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
 
+/** The built renderer, next to the main bundle. */
+const RENDERER_INDEX = join(__dirname, '../renderer/index.html')
+
 takeInputs()
+
+// T-287 — a dev Pomade started without its dev server (as `host.json`'s launch starts it) shows the
+// built renderer; with none built it quits at once, so a launch fails fast instead of opening an
+// empty window.
+const noRenderer = rendererProblem(app.isPackaged, process.env['ELECTRON_RENDERER_URL'], RENDERER_INDEX, existsSync)
+if (noRenderer) {
+  console.error(noRenderer)
+  process.exit(1)
+}
 
 // E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`.
 registerAppScheme()
@@ -265,7 +279,7 @@ function createWindow(ownerAsked = false): void {
   if (devUrl) {
     void mainWindow.loadURL(devUrl)
   } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(RENDERER_INDEX)
   }
 }
 

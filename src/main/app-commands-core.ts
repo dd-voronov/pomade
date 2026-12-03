@@ -3,7 +3,7 @@
 // in their environment. No fs, no Electron — `app-commands.ts` does the writing; the shell-rc PATH
 // line is `shell-path-line.ts`.
 
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { HOME_FILES, POMADE_ENV, type LaunchSpec } from 'pomade-kit/protocol'
 
@@ -64,14 +64,18 @@ export function appArgs(args: readonly string[]): string[] {
   return out
 }
 
-/** How to start this Pomade again: a packaged one through LaunchServices (`open -a` its bundle); a
- *  dev or test one as this very process was started, with its POMADE_* / NODE_ENV environment —
- *  `env` is main's (`main-inputs.ts#mainEnv`): its `POMADE_MAIN_*` inputs and test hooks. */
+/** How to start this Pomade again, from any working folder: a packaged one through LaunchServices
+ *  (`open -a` its bundle); a dev or test one as this very process was started — its app path and a
+ *  relative `POMADE_DEV_APPS` entry resolved against `cwd`, the folder it was started in — with its
+ *  POMADE_* / NODE_ENV environment. `env` is main's (`main-inputs.ts#mainEnv`): its `POMADE_MAIN_*`
+ *  inputs and test hooks. The dev server's `ELECTRON_RENDERER_URL` is never recorded: the launched
+ *  Pomade loads the built renderer (`rendererProblem`). */
 export function launchSpec(
   execPath: string,
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
-  packaged: boolean
+  packaged: boolean,
+  cwd: string
 ): LaunchSpec {
   if (packaged) {
     const at = execPath.indexOf('.app/')
@@ -81,7 +85,27 @@ export function launchSpec(
   for (const [k, v] of Object.entries(env)) {
     if (v !== undefined && (k.startsWith('POMADE_') || k === 'NODE_ENV')) keep[k] = v
   }
-  return { argv: [execPath, ...appArgs(argv.slice(1))], env: keep }
+  if (keep.POMADE_DEV_APPS) keep.POMADE_DEV_APPS = absoluteDevApps(keep.POMADE_DEV_APPS, cwd)
+  return { argv: [execPath, ...appArgs(argv.slice(1)).map((a) => resolve(cwd, a))], env: keep }
+}
+
+/** `POMADE_DEV_APPS` with each folder entry absolute (a URL entry stays as it is). */
+function absoluteDevApps(value: string, cwd: string): string {
+  return value
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((item) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(item) ? item : resolve(cwd, item)))
+    .join(';')
+}
+
+/** Why this Pomade cannot show its window, or null. A dev or test Pomade without its dev server
+ *  (`ELECTRON_RENDERER_URL`) — the one the launch record starts — loads the built renderer
+ *  (`builtIndex`); without one it must quit at once, so the launch fails fast with this reason
+ *  instead of a Pomade with an empty window. */
+export function rendererProblem(packaged: boolean, devUrl: string | undefined, builtIndex: string, exists: (path: string) => boolean): string | null {
+  if (packaged || devUrl || exists(builtIndex)) return null
+  return `Pomade (dev): no dev server (ELECTRON_RENDERER_URL) and no built renderer at ${builtIndex} — run \`npm run build\` once, or start it with \`npm run dev\`; quitting.`
 }
 
 /** What Pomade's own terminals add to their environment: the command folder first on PATH, the

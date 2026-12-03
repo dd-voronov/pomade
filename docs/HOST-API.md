@@ -326,6 +326,14 @@ In it:
 | `workspace` | the current workspace root (one absolute path), rewritten on every workspace switch |
 | `host.json` | `{ socket, launch: { argv, env } }` — the socket, and how to start this Pomade (§2 "Backends", always-on) |
 
+- **The launch record** (`host.json` `launch`) starts this Pomade from any working folder: the
+  installed Pomade as `/usr/bin/open -a <bundle>`; a dev or test Pomade as its Electron binary and
+  its app path, made absolute (`npm run dev`'s `.` is recorded as the checkout's folder), with its
+  `POMADE_MAIN_*` inputs, test hooks and `NODE_ENV` (a relative `POMADE_DEV_APPS` folder made
+  absolute). The dev server's `ELECTRON_RENDERER_URL` is never recorded: a Pomade the record starts
+  shows the built renderer (`out/renderer/`), and with none built it quits at once with code 1 and
+  the reason on stderr — so `launchPomade()` fails at once instead of waiting out its timeout.
+
 - A shim runs the command's `entry` with Pomade's runtime (`ELECTRON_RUN_AS_NODE=1`) and sets
   `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
   `POMADE_APP_STATE` (the app's state folder, "Backends" above); the user's arguments follow. The

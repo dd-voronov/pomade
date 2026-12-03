@@ -132,8 +132,11 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   Pomade terminal carries, and never the other flavor's home ([test-hooks](./test-hooks.md) "Main
   inputs"). Refreshed (serialized) on every registry change, on workspace ready, and once at
   start: `<home>/workspace` (`<root>\n`), `<home>/host.json` (`HostRecord`, 0600: how to launch this
-  Pomade — packaged `/usr/bin/open -a <bundle>`, else this process's argv and its `POMADE_MAIN_*`
-  inputs, test hooks and `NODE_ENV`, without `-r` / `--inspect` / `--remote-debugging-port`), and `<home>/bin/<name>`
+  Pomade — packaged `/usr/bin/open -a <bundle>`, else this process's argv with its app path resolved
+  against the folder it started in, and its `POMADE_MAIN_*` inputs, test hooks (a relative
+  `POMADE_DEV_APPS` folder made absolute) and `NODE_ENV`, without `-r` / `--inspect` /
+  `--remote-debugging-port` and never `ELECTRON_RENDERER_URL` — so it starts this Pomade from any
+  folder, on the built renderer), and `<home>/bin/<name>`
   shims (0755, atomic, only when changed): every available app's commands by id order (first name
   wins; env `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
   `POMADE_APP_STATE`), and Pomade's own `pomade` and `pomade-git` → the built `out/main/pomade.js` /
@@ -142,6 +145,10 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   this Pomade's — no Node or source checkout needed. A `bin/` file carrying the shim marker that
   is not wanted is removed; anything else is left alone. Command names: the app id or `<id>-…`;
   `pomade` and `pomade-git` are reserved.
+- **A dev Pomade without a renderer**: started with no `ELECTRON_RENDERER_URL` (as the launch
+  record starts it) and no built `out/renderer/index.html`, Pomade quits before its socket listens —
+  code 1, the reason on stderr (`index.ts`, `app-commands-core.ts#rendererProblem`) — so a
+  `launchPomade()` fails at once.
 - Manifest `outsideWorkspace: string[]` (absolute or `~/…` paths an app uses) is shown at install and
   as a notice when a bundled update adds paths.
 - **Terminals** get `PATH=<home>/bin:…`, `POMADE_HOME` and `POMADE_WORKSPACE` (`commandTerminalEnv`).

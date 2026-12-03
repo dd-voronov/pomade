@@ -124,7 +124,7 @@ async function refresh(): Promise<void> {
   if (root) await writeIfChanged(join(home, HOME_FILES.workspace), `${root}\n`, 0o644)
   const socket = hostSocketPath()
   if (socket) {
-    const record: HostRecord = { socket, launch: launchSpec(process.execPath, process.argv, mainEnv(), app.isPackaged) }
+    const record: HostRecord = { socket, launch: launchSpec(process.execPath, process.argv, mainEnv(), app.isPackaged, process.cwd()) }
     await writeIfChanged(join(home, HOME_FILES.host), `${JSON.stringify(record, null, 2)}\n`, 0o600)
   }
   const wanted = await wantedShims(home)
