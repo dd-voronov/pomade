@@ -3,8 +3,8 @@
 // the whole log), keyed by repo + mode. Both are stamped with the branch position they were read at
 // (`branchStamp`: HEAD and the upstream counts) — a commit, a push, a fetch or a pull changes it,
 // the cache is stale and the visible view reloads it. Merge expansions are cached by hash (a
-// commit's parents never change). T-320: a one-shot request to bring a repo's row into view (an app's
-// `git.reveal`), consumed by the panel once it has shown the repo. Session-only: nothing here is persisted.
+// commit's parents never change). T-320: an app's `git.reveal` drills the project into the repo, as a
+// click on its row does. Session-only: nothing here is persisted.
 
 import { create } from 'zustand'
 
@@ -40,18 +40,9 @@ interface RepoToggles {
   unpushedCollapsed?: boolean
 }
 
-/** T-320 — bring repo `root`'s row into view in `projectId`'s Git panel; `nonce` re-fires a repeat. */
-export interface RepoRevealRequest {
-  projectId: Id
-  root: string
-  nonce: number
-}
-
 interface GitPanelState {
   /** The repo root a project with 2+ repos (or the Workspace project) has drilled into. */
   drillByProject: Record<Id, string | undefined>
-  /** T-320 — the pending row reveal, until the panel performs it. */
-  revealRequest: RepoRevealRequest | null
   toggles: Record<string, RepoToggles>
   history: Record<string, HistoryState>
   /** The Not pushed list, by repo root. */
@@ -61,11 +52,8 @@ interface GitPanelState {
   merges: Record<string, MergeInner>
 
   drill: (projectId: Id, repo: string | undefined) => void
-  /** T-320 — show repo `root` in `projectId`'s panel: a drill into another repo goes back to the
-   *  list (a drill into this repo stays), and the row is brought into view. */
+  /** T-320 — show repo `root`'s view in `projectId`'s panel, whatever the number of repos in scope. */
   revealRepo: (projectId: Id, root: string) => void
-  /** The panel performed request `nonce` (a newer request stays). */
-  consumeReveal: (nonce: number) => void
   setToggle: (repo: string, patch: RepoToggles) => void
   /** Load page one when nothing is cached for `stamp`, else keep the cache. */
   ensureHistory: (repo: string, all: boolean, stamp: string | null) => void
@@ -90,8 +78,6 @@ export function historyKey(repo: string, all: boolean): string {
 export function mergeKey(repo: string, hash: string): string {
   return `${repo}\0${hash}`
 }
-
-let revealSeq = 0
 
 export const useGitPanelStore = create<GitPanelState>((set, get) => {
   const putHistory = (key: string, patch: Partial<HistoryState>): void =>
@@ -118,7 +104,6 @@ export const useGitPanelStore = create<GitPanelState>((set, get) => {
 
   return {
     drillByProject: {},
-    revealRequest: null,
     toggles: {},
     history: {},
     unpushed: {},
@@ -127,14 +112,7 @@ export const useGitPanelStore = create<GitPanelState>((set, get) => {
 
     drill: (projectId, repo) => set((s) => ({ drillByProject: { ...s.drillByProject, [projectId]: repo } })),
 
-    revealRepo: (projectId, root) =>
-      set((s) => {
-        const drilled = s.drillByProject[projectId]
-        const drillByProject = drilled === undefined || drilled === root ? s.drillByProject : { ...s.drillByProject, [projectId]: undefined }
-        return { drillByProject, revealRequest: { projectId, root, nonce: ++revealSeq } }
-      }),
-
-    consumeReveal: (nonce) => set((s) => (s.revealRequest?.nonce === nonce ? { revealRequest: null } : s)),
+    revealRepo: (projectId, root) => get().drill(projectId, root),
 
     setToggle: (repo, patch) => set((s) => ({ toggles: { ...s.toggles, [repo]: { ...s.toggles[repo], ...patch } } })),
 

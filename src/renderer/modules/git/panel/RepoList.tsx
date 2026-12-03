@@ -4,10 +4,9 @@
 // E-042: the repo's last `pomade-git` run, and — when `pomade-runner` answers (rule 7) — the jobs
 // that target it: "Scheduled: Commit & push · 13:00, 20:00 — edit in Runner", or "Job: Pull · manual
 // — edit in Runner" for one with no run planned. Both hovers are the shared Tooltip: a native `title`
-// is the OS's, shows only for a resting cursor in the key window, and no test can see it. T-320: the
-// row an app's `git.reveal` names scrolls into view.
+// is the OS's, shows only for a resting cursor in the key window, and no test can see it.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { REPO_JOBS_APP_ID, type RepoJob } from 'pomade-kit/protocol'
 
@@ -19,7 +18,6 @@ import { useRepoRowMark } from '../../../stores/marks-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
 import { openAppRoute } from '../../apps/open-app'
 import { useGitRunsStore } from '../ops/git-runs-store'
-import type { RepoRevealRequest } from './git-panel-store'
 import { BranchMark } from './BranchMark'
 import { RemoteLine, RepoCounts, branchLabel, repoKey } from './RepoStatus'
 import styles from './GitPanel.module.css'
@@ -27,16 +25,11 @@ import styles from './GitPanel.module.css'
 export function RepoList({
   title,
   repos,
-  onOpen,
-  reveal,
-  onRevealed
+  onOpen
 }: {
   title: string
   repos: readonly RepoState[]
   onOpen: (root: string) => void
-  /** T-320 — the row to bring into view, while the panel shows. */
-  reveal: RepoRevealRequest | null
-  onRevealed: (nonce: number) => void
 }): React.JSX.Element {
   return (
     <div className={styles.list} data-testid="git-repo-list">
@@ -47,13 +40,7 @@ export function RepoList({
         <span className={styles.sectionCount}>{repos.length}</span>
       </div>
       {repos.map((repo) => (
-        <RepoRow
-          key={repo.root}
-          repo={repo}
-          onOpen={onOpen}
-          reveal={reveal?.root === repo.root ? reveal.nonce : null}
-          onRevealed={onRevealed}
-        />
+        <RepoRow key={repo.root} repo={repo} onOpen={onOpen} />
       ))}
     </div>
   )
@@ -144,30 +131,13 @@ function ScheduledLine({ repo, job }: { repo: RepoState; job: RepoJob }): React.
   )
 }
 
-function RepoRow({
-  repo,
-  onOpen,
-  reveal,
-  onRevealed
-}: {
-  repo: RepoState
-  onOpen: (root: string) => void
-  /** The pending reveal's nonce when it names this row. */
-  reveal: number | null
-  onRevealed: (nonce: number) => void
-}): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (reveal === null) return
-    ref.current?.scrollIntoView({ block: 'nearest' })
-    onRevealed(reveal)
-  }, [reveal, onRevealed])
+function RepoRow({ repo, onOpen }: { repo: RepoState; onOpen: (root: string) => void }): React.JSX.Element {
   const mark = useRepoRowMark(repo.root)
   const run = useGitRunsStore((s) => s.runs[repo.root])
   const jobs = useRepoJobs(repo.root)
   const key = repoKey(repo.root)
   return (
-    <div ref={ref} className={styles.repoItem}>
+    <div className={styles.repoItem}>
       <button
         type="button"
         className={styles.repoRow}

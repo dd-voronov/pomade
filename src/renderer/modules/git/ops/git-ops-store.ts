@@ -105,7 +105,10 @@ export async function runGitOp(repo: string, name: string, req: GitOpRequest, ru
     const failures = result.ok ? s.failures : { ...s.failures, [repo]: { op: req.op, failure: result.failure } }
     return { running, failures, draftsNonce: req.op === 'discard' ? s.draftsNonce + 1 : s.draftsNonce }
   })
-  const toast = useToastStore.getState().push
+  // One outcome toast per repo: a newer one replaces it — a failure the next operation has moved past
+  // (Get their changes after a turned-down push) does not stay on screen beside it.
+  const push = useToastStore.getState().push
+  const toast = (message: string, kind?: 'info' | 'error'): void => push(message, kind, { tag: opToastTag(repo) })
   if (result.ok) {
     toast(result.message)
     if (result.paused) openConflictTab(useWorkspaceStore.getState().activeProjectId, repo, name)
@@ -119,6 +122,11 @@ export async function runGitOp(repo: string, name: string, req: GitOpRequest, ru
     if (result.failure.kind !== 'changed' && result.failure.kind !== 'busy' && result.failure.kind !== 'blocked') markFailure(repo)
   }
   return result
+}
+
+/** The tag of a repo's operation-outcome toasts (`ToastOptions.tag`). */
+function opToastTag(repo: string): string {
+  return `git-op:${repo}`
 }
 
 /** A failure's full sentence: a commit that landed before the failing step says so first. */

@@ -188,8 +188,8 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 |---|---|
 | `modules/git/git-state-store` | `{ snapshot: GitSnapshot, index: GitTreeIndex, loaded }`; subscribes `git.onState` on first use, never polls; `loadGitState()` = the first snapshot |
 | `modules/git/git-ui-store` | `{ diff: DiffTarget \| null, deleted: string \| null, openDiff, closeDiff, openDeleted, closeDeleted }`; `DiffTarget { path, tabId, title, repo, mode: 'saved-vs-unsaved' \| DiffMode }` |
-| `modules/git/panel/git-panel-store` | session-only Git panel view state (drill-down, toggles, History / Not pushed pages keyed by a branch stamp); `revealRequest: { projectId, root, nonce } \| null` with `revealRepo(projectId, root)` (a drill into another repo goes back to the list) and `consumeReveal(nonce)` — the panel of `projectId`, once shown, scrolls the repo's row into view (`RepoList`), or drops the request when a repo view already shows the repo or the list lacks it (`git.reveal`) |
-| `modules/git/ops/git-ops-store` | `{ running, failures, dialog, composer, draftsNonce }`; `runGitOp`, `runDirect`, `openDialog`; failure marks under `git:<root>` on the repo row |
+| `modules/git/panel/git-panel-store` | session-only Git panel view state (drill-down, toggles, History / Not pushed pages keyed by a branch stamp); `revealRepo(projectId, root)` drills `projectId` into the repo — its view, as a click on its row (`git.reveal`) |
+| `modules/git/ops/git-ops-store` | `{ running, failures, dialog, composer, draftsNonce }`; `runGitOp`, `runDirect`, `openDialog`; failure marks under `git:<root>` on the repo row; `runGitOp`'s outcome toasts carry the tag `git-op:<root>`, so a repo's newer outcome replaces the older one |
 | `modules/git/ops/git-runs-store` | `{ runs, jobsEpoch }`; `startGitRuns()`, `seeRuns(root)`; marks under `git-run:<root>` on the repo row |
 | `modules/git/branches/branches-store` | In progress per repo; `load(repo)`, `backgroundFetch(repo)` (at most every 5 min) |
 | `modules/git/history/doc-history-store` | `{ open: Record<tabId, true>, toggle, show, hide }` |

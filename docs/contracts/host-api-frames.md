@@ -246,8 +246,8 @@ app's id on the call, never a param.
   git-state snapshot (`loadGitState()`), else `not-found`; the Workspace project shows it when the repo
   is not in the target project's `reposInScope` (`gitRevealProject`). The renderer hydrates and
   switches to that project and its side-panel selection, expands a collapsed side panel, selects
-  `GIT_PANEL`, then `git-panel-store.revealRepo(projectId, root)`: `GitPanel` hands the request to the
-  list's row, which scrolls into view (`block: 'nearest'`) and consumes it.
+  `GIT_PANEL`, then `git-panel-store.revealRepo(projectId, root)`: the project drills into the repo, so the
+  panel shows the repo's view — the one its row opens — whatever the number of repos in scope.
 - Target project = `params.projectId ?? home.id` (a store project or `__workspace__`, else
   `not-found`); the renderer hydrates and switches to it, then `tabs-store.openDocByPath` or
   `terminals-store.newCommandTerminal(projectId, { cwd, command?, title? })`. `home` is the

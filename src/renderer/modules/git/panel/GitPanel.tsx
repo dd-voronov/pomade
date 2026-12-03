@@ -11,11 +11,10 @@
 // it is the shown panel. The operation dialog lives outside it (GitOpDialogHost), so the conflict
 // tab can open one while the column is collapsed.
 //
-// T-320 — an app's `git.reveal` leaves a one-shot request in git-panel-store: once the panel shows
-// for that project, the list's row scrolls into view; a repo view already showing the repo (one repo
-// in scope, or drilled into it) is the reveal itself.
+// T-320 — an app's `git.reveal` drills the project into the repo (git-panel-store `revealRepo`), so the
+// panel shows the repo's view, as a click on its row does.
 
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 
 import { reposInScope, type RepoState } from '@shared/git-state'
 import { WORKSPACE_PROJECT_ID } from '@shared/types'
@@ -43,10 +42,7 @@ export function GitPanel(): React.JSX.Element {
   const selected = useSidePanelStore((s) => s.selectedByProject[activeProjectId])
   const drilled = useGitPanelStore((s) => s.drillByProject[activeProjectId])
   const drill = useGitPanelStore((s) => s.drill)
-  const revealRequest = useGitPanelStore((s) => s.revealRequest)
-  const consumeReveal = useGitPanelStore((s) => s.consumeReveal)
   const visible = selected === GIT_PANEL && !collapsed
-  const pendingReveal = visible && loaded && revealRequest?.projectId === activeProjectId ? revealRequest : null
 
   const project = useMemo(
     () => buildAllProjects(projects).find((p) => p.id === activeProjectId),
@@ -59,11 +55,6 @@ export function GitPanel(): React.JSX.Element {
   const single = repos.length === 1 ? repos[0] : null
   const current: RepoState | null = single ?? repos.find((r) => r.root === drilled) ?? null
   const listTitle = isWorkspace ? 'All repositories' : `Repositories in ${project?.name ?? 'this project'}`
-
-  // The list's row performs a reveal it shows; anything else is done (or moot) once the panel shows.
-  useEffect(() => {
-    if (pendingReveal && (current || !repos.some((r) => r.root === pendingReveal.root))) consumeReveal(pendingReveal.nonce)
-  }, [pendingReveal, current, repos, consumeReveal])
 
   return (
     <aside className={styles.panel} aria-label="Git" data-testid="git-panel" data-scope={scopeRoot ?? ''}>
@@ -104,8 +95,6 @@ export function GitPanel(): React.JSX.Element {
             title={listTitle}
             repos={repos}
             onOpen={(root) => drill(activeProjectId, root)}
-            reveal={pendingReveal}
-            onRevealed={consumeReveal}
           />
         )}
       </div>

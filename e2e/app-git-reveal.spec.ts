@@ -3,11 +3,12 @@
 // raw-protocol conformance fixture (e2e/fixtures/apps/hello, copied with a manifest that declares
 // `git.read`; a second copy does not) and over the socket as a command. A fixture workspace with a
 // repo per project (Projects/alpha; Projects/beta holding a nested Projects/beta/lib) and a long run
-// of repos under Repos/ — enough that the All repositories list scrolls:
-//   - a repo of another project: Pomade switches to it, Git shows, the repo's row is in view;
+// of repos under Repos/:
+//   - a repo of another project with two repos: Pomade switches to it, Git shows the repo's view —
+//     the view its row opens, back arrow to the list — not the list;
 //   - a collapsed side panel expands; a repo outside the target project's scope is shown in the
-//     Workspace project, its row scrolled into view; the path may be a symlinked spelling;
-//   - a panel drilled into another repo goes back to the list; one repo in scope shows its view;
+//     Workspace project, drilled into; the path may be a symlinked spelling;
+//   - a panel drilled into another repo shows the revealed one; one repo in scope shows its view;
 //   - an unknown path, a folder that is not a repo, a path outside the workspace and an unknown
 //     project are not-found; bad params invalid-params; without git.read capability-denied;
 //   - a command over the socket: its project defaults to the Workspace project.
@@ -65,6 +66,7 @@ test.describe('T-320 git.reveal', () => {
   let dirs: string[] = []
   const abs = (rel: string): string => join(fixture.workspaceRoot, rel)
   const row = (root: string): ReturnType<Page['locator']> => page.getByTestId(`git-repo-row-${root}`)
+  const repoView = (): ReturnType<Page['locator']> => page.getByTestId('git-repo-view')
   const collapse = (): Promise<void> =>
     page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setFileTreeCollapsed(true))
 
@@ -94,7 +96,7 @@ test.describe('T-320 git.reveal', () => {
     for (const d of dirs) await fs.rm(d, { recursive: true, force: true })
   })
 
-  test("a repo of another project: Pomade switches to it, Git shows, the repo's row is in view", async () => {
+  test("a repo of another project with two repos: Pomade switches to it, Git shows the repo's view, not the list", async () => {
     // From Files, in Alpha.
     expect(await activeProjectOf(page)).toBe(fixture.projects.alpha)
     await expect(page.getByTestId('side-panel-files')).toBeVisible()
@@ -105,11 +107,16 @@ test.describe('T-320 git.reveal', () => {
     await expect.poll(() => activeProjectOf(page)).toBe(fixture.projects.beta)
     await expect(page.getByTestId('side-panel-git')).toBeVisible()
     await expect(page.getByTestId('side-panel-files')).toBeHidden()
+    await expect(page.getByTestId('git-repo-list')).toHaveCount(0)
+    await expect(repoView()).toHaveAttribute('data-repo', 'Projects/beta/lib')
+    await saveShot(SHOTS, page, 'T-353-reveal-two-repos.png')
+    // The view its row opens: the back arrow returns to the project's list.
+    await repoView().getByTestId('git-back').click()
     await expect(page.getByTestId('git-repo-list-title')).toHaveText('Repositories in Beta')
-    await expect(row('Projects/beta/lib')).toBeInViewport()
+    await expect(row('Projects/beta/lib')).toBeVisible()
   })
 
-  test("from a collapsed side panel: a repo outside the project's scope shows in the Workspace project, its row scrolled into view", async () => {
+  test("from a collapsed side panel: a repo outside the project's scope shows in the Workspace project, drilled into", async () => {
     await setActiveProject(page, fixture.projects.alpha)
     await collapse()
     await expect(page.getByTestId('filetree-expand')).toBeVisible()
@@ -122,20 +129,18 @@ test.describe('T-320 git.reveal', () => {
     await expect.poll(() => activeProjectOf(page)).toBe(WORKSPACE)
     await expect(page.getByTestId('filetree-expand')).toHaveCount(0)
     await expect(page.getByTestId('side-panel-git')).toBeVisible()
-    await expect(page.getByTestId('git-repo-list-title')).toHaveText('All repositories')
-    await expect(row(last)).toBeInViewport()
-    // The list is longer than the panel: the reveal scrolled it.
-    await expect(row(REPOS[0])).not.toBeInViewport()
-    await saveShot(SHOTS, page, 'T-320-reveal-workspace.png')
+    await expect(repoView()).toHaveAttribute('data-repo', last)
+    await saveShot(SHOTS, page, 'T-353-reveal-workspace.png')
   })
 
-  test('a panel drilled into another repo goes back to the list; a project with one repo shows its view', async () => {
+  test('a panel drilled into another repo shows the revealed one; a project with one repo shows its view', async () => {
+    await repoView().getByTestId('git-back').click()
     await row(REPOS[2]).click()
-    await expect(page.getByTestId('git-repo-list')).toHaveCount(0)
+    await expect(repoView()).toHaveAttribute('data-repo', REPOS[2])
 
     expect(await callIn(frame, 'git.reveal', { path: abs(REPOS[10]), projectId: WORKSPACE })).toEqual({ ok: true, value: {} })
-    await expect(page.getByTestId('git-repo-list')).toBeVisible()
-    await expect(row(REPOS[10])).toBeInViewport()
+    await expect(repoView()).toHaveAttribute('data-repo', REPOS[10])
+    await expect(page.getByTestId('git-repo-list')).toHaveCount(0)
 
     expect(await callIn(frame, 'git.reveal', { path: abs('Projects/alpha'), projectId: fixture.projects.alpha })).toEqual({
       ok: true,
@@ -179,7 +184,7 @@ test.describe('T-320 git.reveal', () => {
       await host.git.reveal(abs('Projects/beta'))
       await expect.poll(() => activeProjectOf(page)).toBe(WORKSPACE)
       await expect(page.getByTestId('side-panel-git')).toBeVisible()
-      await expect(row('Projects/beta')).toBeInViewport()
+      await expect(repoView()).toHaveAttribute('data-repo', 'Projects/beta')
       await expect(host.git.reveal(abs('Repos/none'))).rejects.toMatchObject({ code: 'not-found' })
     } finally {
       host.close()

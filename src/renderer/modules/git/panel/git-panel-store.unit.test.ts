@@ -20,27 +20,12 @@ describe('branchStamp', () => {
 })
 
 describe('revealRepo (T-320)', () => {
-  it('a drill into another repo goes back to the list; a drill into the revealed repo stays; one request at a time', () => {
+  it("drills the project into the repo, from the list or from another repo's view; other projects keep theirs", () => {
     const store = useGitPanelStore.getState()
     store.drill('p1', 'Repos/a')
     store.drill('p2', 'Repos/b')
     store.revealRepo('p1', 'Repos/c')
-    store.revealRepo('p2', 'Repos/b')
-    const s = useGitPanelStore.getState()
-    expect(s.drillByProject).toMatchObject({ p1: undefined, p2: 'Repos/b' })
-    expect(s.revealRequest).toMatchObject({ projectId: 'p2', root: 'Repos/b' })
-  })
-
-  it('consumeReveal clears only the request it names; a repeat request gets a new nonce', () => {
-    const store = useGitPanelStore.getState()
-    store.revealRepo('p1', 'Repos/c')
-    const first = useGitPanelStore.getState().revealRequest!
-    store.revealRepo('p1', 'Repos/c')
-    const second = useGitPanelStore.getState().revealRequest!
-    expect(second.nonce).not.toBe(first.nonce)
-    store.consumeReveal(first.nonce)
-    expect(useGitPanelStore.getState().revealRequest).toBe(second)
-    store.consumeReveal(second.nonce)
-    expect(useGitPanelStore.getState().revealRequest).toBeNull()
+    store.revealRepo('p3', 'Repos/d')
+    expect(useGitPanelStore.getState().drillByProject).toMatchObject({ p1: 'Repos/c', p2: 'Repos/b', p3: 'Repos/d' })
   })
 })

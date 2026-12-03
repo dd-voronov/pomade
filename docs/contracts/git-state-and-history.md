@@ -61,7 +61,10 @@ interface GitFileChange {
   holds one app-style watch on the workspace root (`holdAppWatch('')`, released on `stop()`) — the
   root's one recursive descriptor, shared with local history, never one per repo. Window
   focus → full re-discovery, at most every 3 s (catches whatever the native watcher dropped). Refreshes coalesce in 250 ms, never overlap; a
-  change during a run schedules one follow-up.
+  change during a run schedules one follow-up. A metadata change also kicks a settler (`@shared/settle`,
+  `SETTLE_DELAYS_MS`): the repos it named are re-read at those delays after it, and one whose state differs
+  from the snapshot is refreshed — FSEvents may drop the second `HEAD` write of a git operation (a rebase
+  and its abort), which would otherwise leave the snapshot on the state the disk has left.
 - Pure helpers (`shared/git-state.ts`): `parseStatusV2`, `parseRemotes`, `pickRemoteUrl`,
   `scopeRepoChanges`, `buildGitTreeIndex` (statusOf / hasChangesInside / isIgnored / ghostsIn),
   `summarizeScope`, `repoOfPath(snapshot, path)` (the deepest repo holding a path),

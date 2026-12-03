@@ -17,10 +17,17 @@
 //               refresh on window focus, which catches whatever the native watcher dropped.
 //               Changes coalesce in a window (the first event starts the clock), runs never
 //               overlap, and a change during a run schedules exactly one follow-up run.
+//   Settle      FSEvents may coalesce or drop the second change to a path changed moments before —
+//               a git operation writes `HEAD` twice in quick succession (a rebase detaches it, its
+//               abort puts it back). So a git-metadata change also kicks a settler (`@shared/settle`):
+//               the repos it named are re-read at bounded delays after it, and one whose state differs
+//               from the snapshot is refreshed. Without it the panel could keep a state the disk has
+//               left — "rebasing" after a `pomade-git` run aborted its rebase.
 
 import { app } from 'electron'
 
 import { EV } from '@shared/ipc-api'
+import { createSettler, type Settler } from '@shared/settle'
 import { isWithin, type GitRemote, type GitSnapshot, type RepoState } from '@shared/git-state'
 
 import { discoverRepos, readRemotes, readRepoState } from '../git-core/repo-state'
@@ -65,6 +72,9 @@ export class GitStateService {
   private heldWatch: string | null = null
   private lastFullRefresh = 0
   private listeners = new Set<(snapshot: GitSnapshot) => void>()
+  /** Repos a git-metadata change named, re-read by the settler until it goes idle (`Settle` above). */
+  private settling = new Set<string>()
+  private settler: Settler | null = null
 
   /** The current snapshot (repos sorted by root). Empty before the first discovery. */
   snapshot(): GitSnapshot {
@@ -148,6 +158,11 @@ export class GitStateService {
       tapWorkspaceChanges((c) => this.onWorkingChange(c)),
       tapGitMetaChanges((c) => this.onMetaChange(c))
     )
+    this.settler = createSettler(
+      () => this.recheck(),
+      undefined,
+      () => this.settling.clear()
+    )
     this.pendingDiscover = true
     this.lastFullRefresh = Date.now()
     this.ready = this.flush()
@@ -157,6 +172,9 @@ export class GitStateService {
   stop(): void {
     for (const u of this.untaps) u()
     this.untaps = []
+    this.settler?.dispose()
+    this.settler = null
+    this.settling.clear()
     if (this.heldWatch !== null) releaseAppWatch(this.heldWatch)
     this.heldWatch = null
     if (this.timer) clearTimeout(this.timer)
@@ -201,7 +219,26 @@ export class GitStateService {
     else {
       if (c.path.endsWith('/.git/config') || c.path === '.git/config') this.remotes.delete(repoDir)
       this.schedule([repoDir], false)
+      this.settling.add(repoDir)
+      this.settler?.kick()
     }
+  }
+
+  /** The settler's re-check: re-read the settling repos; any whose state differs from the snapshot
+   *  is refreshed (through `flush`, which publishes it). True when one differed. */
+  private async recheck(): Promise<boolean> {
+    const rootAbs = this.rootAbs
+    if (!rootAbs) return false
+    const stale: string[] = []
+    for (const r of [...this.settling]) {
+      if (!this.roots.includes(r)) continue
+      const remotes = this.remotes.get(r)
+      const state = await readRepoState(rootAbs, r, this.roots, remotes ? Promise.resolve(remotes) : readRemotes(rootAbs, r))
+      if (this.rootAbs !== rootAbs) return false
+      if (JSON.stringify(state) !== JSON.stringify(this.states.get(r))) stale.push(r)
+    }
+    if (stale.length > 0) this.schedule(stale, false)
+    return stale.length > 0
   }
 
   private schedule(roots: readonly string[], discover: boolean): void {

@@ -1231,9 +1231,8 @@ interface GitFileChange {
 - `git.unwatch` with an unknown id returns `{}`. Watches end with the frame's handshake, like
   `files.watch`.
 - `git.reveal` takes the person to a repo in Pomade's Git panel: Pomade switches to the project,
-  expands a collapsed side panel, brings Git forward and scrolls the repo's row into view (a panel
-  drilled into another repo goes back to the list; a project whose panel shows just this repo shows
-  its view). `path` is the repo's working-tree root, absolute — `GitRepoState.absPath` or a
+  expands a collapsed side panel, brings Git forward and shows the repo's view — the one a click on
+  its row opens, with the back arrow to the list when the project holds several repos. `path` is the repo's working-tree root, absolute — `GitRepoState.absPath` or a
   `pomade-git` run's `GitRunResult.path`; symlinks are resolved, so either spelling of the same
   folder works. No repo with that root among Pomade's repos — a missing path, a folder that is not a
   repo root, a path outside the workspace — is `not-found`; a relative path is `invalid-params`.
