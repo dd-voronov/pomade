@@ -89,6 +89,9 @@ project's board — and a click on a notice's row in the Notices panel can open 
 Pomade switches to the right project when that happens. An app can also take you to a project without opening anything in it; you see
 that project's own active tab, and the Projects panel scrolls to its row.
 
+When an app opens a note for you, the note takes the keyboard: type at once. A new tab has its cursor at the
+start of the note (below the frontmatter in the raw view); a note you already had open keeps its cursor.
+
 **More tabs from one app.** An app can open several tabs of its own, one per thing it shows — Runner's
 output of each run, say — next to its main tab. Each has its own title and icon from the app, never an
 icon in the strip, and opening the same thing again brings its tab forward (and moves it to the view the
@@ -125,7 +128,9 @@ dimmed backdrop (the backdrop dims the work area only), with a thin handle on to
 - **Open it** with the app's shortcut (the install summary lists them under `Shortcuts`), or with a button
   inside the app, such as the **+** in Planner's panel.
 - **Close it** with **Esc**, by clicking the dimmed area, or when the app finishes (after saving). The
-  keyboard goes back exactly where it was — the terminal prompt, the editor caret.
+  keyboard goes back exactly where it was — the terminal prompt, the editor caret — unless the app opened a
+  note while the overlay was open (a quick-add form that opens what it just saved): then the note takes the
+  keyboard once the overlay closes.
 - **Move it** by dragging the handle. You can drag it anywhere in the window below the title bar — over
   the tab strip, the icon strip, the side panel and the Projects panel too — and Pomade keeps the whole card
   inside the window. The next time that app's overlay opens from its shortcut, it opens where you left it,
@@ -149,7 +154,9 @@ does not handle — the Cmd chords you know — reach Pomade as usual, once.
 ## Notices from apps
 
 An app, or its background service, can post a **notice**: it pops up as a notice toast in the bottom-right corner with the
-app's name and the project it belongs to, and a click action — often "open this view". Clicking the toast
+app's name and the project it belongs to, and a click action — often "open this view"; it can also open a
+file, a terminal, or the terminal of a program the app keeps running (an
+[attached terminal](terminals-and-agents.md) "Attached terminals"). Clicking the toast
 runs the action only when the notice belongs to the project you are in; otherwise the Notices panel opens
 there, and the notice's row runs the action in its own project. Every notice stays
 in the **Notices** panel (the bell in the strip), and the bell counts the unread ones. The bell-slash on a

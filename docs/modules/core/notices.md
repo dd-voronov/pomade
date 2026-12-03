@@ -10,11 +10,11 @@ kind: reference
 **Module:** `core` · **UI:** notice toasts (the shared toast host), the Notices side panel ·
 **Code:** `src/renderer/modules/notices/` (`notice-model.ts`, `NoticeToasts.tsx`, `NoticesPanel.tsx`,
 `notice-actions.ts`, `source-name.ts`), `src/renderer/stores/notices-store.ts`,
-`src/renderer/stores/marks-store.ts`, `src/renderer/modules/side-panels/builtin-panels.tsx`,
+`src/renderer/stores/marks-store.ts`, `src/renderer/modules/git/repo-holders.ts`, `src/renderer/modules/side-panels/builtin-panels.tsx`,
 `src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`),
 `src/main/host-socket.ts`,
 `src/main/notice-queue.ts`, `src/main/notice-queue-core.ts` · **unit:** `notice-model.unit.test.ts`,
-`marks-store.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts` ·
+`marks-store.unit.test.ts`, `repo-holders.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts`, `git-failure-marks.spec.ts`, `attached-terminals.spec.ts` (the `openAttached` action) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 `notices` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md)
 
@@ -33,9 +33,12 @@ action, runs the action; clicking a notice's row in the Notices panel always run
 - **Open the app's tab** at a route — exactly what the app's own `tabs.openApp` (without a `key`)
   does: the strip icon's tab for that route, else the app's plain tab, navigated to the route when the
   tab's recorded route differs. A notice never reaches a keyed tab.
-- **Open a file** in an editor tab, or **a terminal** in a folder (optionally running a command) —
-  only for an app that may open tabs (`tabs.open`); main refuses a notice whose action needs a
-  capability the app lacks (`capability-denied`).
+- **Open a file** in an editor tab, **a terminal** in a folder (optionally running a command), or
+  **an app's attached terminal** (`openAttached`: a session reference and an optional title — exactly
+  `tabs.openAttached`, [attached terminals](../terminal/attached-terminals.md)) — only for an app that
+  may open tabs (`tabs.open`); main refuses a notice whose action needs a capability the app lacks
+  (`capability-denied`). The attached tab opens in front and nothing else changes — the posting app's
+  own tab stays as it is.
 - **Nothing** — a notice can be just news.
 
 **A click on a notice toast never leaves the project in front** (`toastRunsAction`). The toast runs
@@ -117,14 +120,19 @@ count, optionally urgent (red), that one **source** puts on one **target**; a ta
 sources added up, red if any of them is urgent.
 
 - **Strip icons.** An app's `strip.setBadge` marks its own icon; unread notices mark the Notices
-  icon (grey when they are all from muted sources); Pomade's own producer marks Git the same way (a failed git operation, or a failed scheduled
-  `pomade-git` run, in that repo, until the repo is opened). The badge is the same chip on every
+  icon (grey when they are all from muted sources). A failed git operation, or a failed scheduled
+  `pomade-git` run, marks that repo's row in the Git panel until the repo is opened, and the Git icon
+  shows the marks of the repos the active project holds — so the failure mark is per project: a
+  project shows it when its Git panel lists the repo (the Workspace project lists every repo), and
+  another project's icon stays clean. The badge is the same chip on every
   icon (accent, red when urgent, grey when quiet, `99+` at most), and the icon's name read aloud includes the count.
   Counts change live: each new mark redraws the badge at once.
 - **Project rows.** A project row (and its launcher on the collapsed rail) counts its tabs that
   carry the red unread dot — a terminal or agent that finished or asked something, a tab marked unread; any
-  mark set on that row adds to it. The count is derived live from the tabs and falls as the dotted tabs
-  are read.
+  mark set on that row adds to it, and so do the marks of the repos the project holds (the repos its Git
+  panel lists), so a failed git run shows on the project to open. The count is derived live from the tabs,
+  the marks, the git snapshot and the projects (`repo-holders.ts`), and falls as the dotted tabs are read
+  and the repos opened.
 
 ## Notices while Pomade is closed
 
@@ -139,4 +147,4 @@ queued while Pomade was closed, from a tab since dragged to another project, bel
 tab was opened in when that project's tabs are not loaded yet at launch. Pomade posts no macOS system
 notifications — Runner shows its own when the user is away.
 
-Tickets: T-313, T-332, T-337.
+Tickets: T-286, T-313, T-332, T-337, T-356.

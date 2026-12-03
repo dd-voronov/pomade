@@ -8,10 +8,10 @@ kind: reference
 # App backends and commands — the Host API socket
 
 **Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
-`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts`, `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
+`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts` (`launchSpec`, `rendererProblem`), `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
 **unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
-**e2e:** `app-socket.spec.ts`, `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
+**e2e:** `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
 ## What it does
@@ -58,7 +58,10 @@ the event bus when it subscribes, as does `theme.changed` (its `welcome` carries
 socket client opens (`tabs.openFile`, `tabs.openTerminal`, `tabs.openApp`, with or without a `key`) and the Files panel a
 `files.reveal` shows go to the project they
 name, else the Workspace project — a backend is in no project. A call waits up to 10 s for the window
-(start-up, a reload) and answers `not-ready` if it never answers. Methods that only make sense for
+(start-up, a reload) and answers `not-ready` if it never answers. `project.list` also waits until the
+workspace's projects are loaded — the window is ready (and answering) before its workspace config is — so
+a backend that asks right after connecting gets every project, never a partial list; with no workspace
+open it ends in the same `not-ready`. Methods that only make sense for
 a frame — the folder and file pickers, git watches, the overlay's, and a tab frame's own-tab methods
 (`tabs.setRoute`, `tabs.setTitle`, `tabs.close`) — are refused over the socket (`capability-denied`);
 a method the kit knows and this Pomade does not serve is `unknown-method`.
@@ -128,7 +131,11 @@ same one its backend gets, so a command finds the backend's control socket and h
 they can reach their app's API through Pomade — or, with Pomade closed, do what they can on their
 own: the home also holds the current workspace root (`workspace`, rewritten on every workspace switch)
 and how to start this Pomade (`host.json`: the socket and a launch record), so `pomade-planner
-today` reads the planner's files with Pomade closed and a backend can launch Pomade.
+today` reads the planner's files with Pomade closed and a backend can launch Pomade. The launch
+record is absolute — the app path and a relative `POMADE_DEV_APPS` folder are resolved against the
+folder this Pomade started in — so it starts this Pomade from any folder. A packaged Pomade is started
+through its bundle (`open -a`); a dev Pomade as it was started, minus the dev server's address
+(`ELECTRON_RENDERER_URL`) and the debugging flags, so the launched one shows the built renderer.
 
 **Which project am I in?** Agents write project-bound app data — a Runner job file names its
 project by its stable id. Every Pomade terminal has `POMADE_PROJECT_ID` (the project its tab was
@@ -168,7 +175,12 @@ Always-on backends are off in a Pomade without a resolved launch-agents folder (
 the hooks); the icon then reads "always-on backends are off in this Pomade".
 
 The backend talks to Pomade whenever Pomade runs, and reconnects when it starts again. When it
-needs Pomade — a job that opens a terminal tab — it can launch it and wait until it is ready.
+needs Pomade — a job that opens a terminal tab — it can launch it and wait until it is ready
+(`launchPomade()` of `pomade-kit/node`). A dev Pomade started without a dev server and without a built
+renderer (`out/renderer/index.html`) has no window to show: it quits at once, before its socket
+listens, with exit code 1 and the reason on stderr, so a launch fails at once instead of timing out. A
+backend that reconnects tells the Pomade it left from the one it meets by `host.info().startId`
+([event bus](./event-bus.md) "Platform events"): the same id is the same launch, a new one a new start.
 
 ## Removing an app
 
@@ -227,3 +239,5 @@ kit's `postNotice` picks the way, so the app never has to ([notices](./notices.m
 frame; the badge goes to every window. Its session ends with its connection: its watches and
 subscriptions go with it.
 
+
+Tickets: T-287, T-288.

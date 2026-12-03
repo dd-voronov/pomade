@@ -11,9 +11,9 @@ kind: reference
 `src/renderer/modules/side-panels/` (`IconStrip.tsx`, `SidePanel.tsx`, `shown-panel.ts`, `strip-model.ts`,
 `builtin-panels.tsx`, `app-panel-routes.ts`), `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
 `src/main/app-icon-tint.ts`, `src/renderer/stores/side-panel-store.ts`, badges in
-`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`) · **unit:** `strip-model.unit.test.ts`,
+`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`,
 `backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`,
-`git-panel.spec.ts`, `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward) ·
+`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §3 `welcome`, §4 `strip`, §4 `panel`
 
 ## What it does
@@ -107,7 +107,10 @@ capped at `99+`; the icon's accessible name gains the count ("Planner (3)").
 Badges are runtime-only: an app that reloads (update, relink) or becomes unavailable starts
 badge-less and sets them again when it runs. Every icon — Files, Git, Notices and app icons — draws
 its badge from the same marks ([notices](./notices.md) "Marks and badges"): the
-Notices icon counts unread notices; Pomade's own producers mark Files and Git the same way.
+Notices icon counts unread notices. The Git icon counts the failure marks of the repos the active
+project holds (a failed git operation or `pomade-git` run, until the repo is opened): the mark is per
+project, so a failure in a repo that is not in the project's Git panel leaves its icon clean, while the
+Workspace project's icon counts every repo's.
 
 ## Collapse and width
 
@@ -135,4 +138,4 @@ and collapse are layout settings in `.pomade/state/view.json`.
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341.
+Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341, T-356.

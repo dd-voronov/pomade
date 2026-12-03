@@ -223,5 +223,5 @@ while Pomade was closed keeps the project of the terminal tab it ran in.
 ### Other badges
 
 Numbers on strip icons and project rows are separate from notices: a red number on **Git** means a git
-operation failed in a repository (it clears when you open that repo); a number on a project row counts its
-unread tabs. An app can put a number on its own icon.
+operation failed in a repository of the project in front (it clears when you open that repo); a number on a
+project row counts its unread tabs plus the failed repositories it holds. An app can put a number on its own icon.

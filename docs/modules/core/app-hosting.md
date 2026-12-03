@@ -17,7 +17,7 @@ kind: reference
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts` ·
+`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
@@ -265,7 +265,11 @@ can type at once; an input the app focused before its frame finished loading kee
 in `AppPane.tsx` re-focuses through the frame's window when the frame already has focus, which leaves
 the app's focused element alone). Escape (pressed in Pomade, or forwarded by the frame), a click on the dimmed area, or the app itself (`overlay.close`, after saving) closes it,
 and the keyboard goes back exactly where it was — the terminal prompt, the editor caret, the other
-app's field. Pressing the shortcut again while it is open just puts the focus back in it; another app's overlay
+app's field — unless a file was opened meanwhile: when the overlay's app calls `tabs.openFile` for the
+project in front (a quick-add form that opens the note it saved), the overlay keeps the keyboard until it
+closes and then the opened editor tab takes it, with the focus the call gives it
+([workspace data API](./workspace-data-api.md) "Opening tabs"); the last file opened wins
+(`overlay-store.ts#focusOnClose`). Pressing the shortcut again while it is open just puts the focus back in it; another app's overlay
 shortcut, or an `overlay.open`, replaces the open overlay and keeps the first open's focus target.
 An overlay whose app becomes unavailable closes. Each open
 starts a fresh frame, so an overlay keeps what it must remember in the app state.
@@ -328,4 +332,4 @@ people to see what an app touches; Pomade does not fence the app in.
 - Which apps a packaged Pomade has is its bundle plus what was installed by hand; a bundled app the
   user removed stays removed until a release carries a newer build.
 
-Tickets: E-027, E-045, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326.
+Tickets: E-027, E-045, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358.

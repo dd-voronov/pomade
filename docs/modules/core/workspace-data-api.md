@@ -11,10 +11,10 @@ kind: reference
 `src/main/host-api-fs.ts`, `src/main/host-api.ts` (watches), `src/main/watch-scope.ts`, `src/shared/settle.ts`, `src/main/atomic-write.ts`,
 `src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/git-calls.ts`,
 `src/renderer/modules/apps/app-git.ts`, `src/renderer/modules/apps/project-list.ts`, `src/renderer/stores/reveal-store.ts`,
-`src/renderer/modules/git/panel/git-panel-store.ts` (`revealRepo`), `src/renderer/modules/git/panel/RepoList.tsx` · **unit:**
+`src/renderer/modules/git/panel/git-panel-store.ts` (`revealRepo`), `src/renderer/stores/jump-store.ts`, `src/renderer/modules/apps/overlay-store.ts` · **unit:**
 `host-api-data-core.unit.test.ts`, `host-api-data-git.unit.test.ts`, `host-api-pomade-folder.unit.test.ts`, `app-git.unit.test.ts`,
 `project-list.unit.test.ts`, `git-panel-store.unit.test.ts` · **e2e:** `app-workspace-data.spec.ts`, `app-files-delete.spec.ts`,
-`app-open-terminal.spec.ts`, `app-git-state.spec.ts`, `app-files-reveal.spec.ts`, `app-git-reveal.spec.ts`, `app-project-activate.spec.ts` ·
+`app-open-terminal.spec.ts`, `app-git-state.spec.ts`, `app-files-reveal.spec.ts`, `app-git-reveal.spec.ts`, `app-project-activate.spec.ts`, `app-open-file-focus.spec.ts` (the focus of an opened file), `host-start-id.spec.ts` (`project.list` before ready) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 · **Internal surface:** [contracts/host-api-frames](../../contracts/host-api-frames.md) "Workspace data methods", "Delegated calls"
 
 ## What it does
@@ -88,7 +88,13 @@ command (`tabs.openTerminal` — e.g. Runner's "open the service's folder" or a 
 "Open"). The tab lands right of the active tab of the chosen project (default: the active one for a frame,
 the Workspace project for a backend or a command), and Pomade switches to that project so the user sees
 it; a project id that names none is `not-found`. A file already open is focused, not
-opened twice. An app-titled terminal keeps its title; Relaunch re-runs its command. `tabs.openAttached` opens a
+opened twice. The editor tab takes the keyboard focus — typing goes into the opened note — when its
+project is the one in front: a fresh tab has its caret at the start of the document (past a frontmatter
+block in the raw view; the live and rendered views show the body only), a tab that was already open
+keeps its caret. Opened for a project that stays behind (a tab frame's call naming no project), the tab
+takes no focus. With an app overlay open, the overlay keeps the keyboard until it closes — the quick-add
+form that opens the note it just saved — and then the opened tab takes it, not the element the overlay
+would have returned it to ([app hosting](./app-hosting.md) "The overlay"). An app-titled terminal keeps its title; Relaunch re-runs its command. `tabs.openAttached` opens a
 terminal tab attached to one of an app's keeper sessions ([attached terminals](../terminal/attached-terminals.md)),
 placed the same way. Needs the `tabs.open` capability. A tab for a file outside its project carries the editor tab's orange ⚠
 mark ([scope marks](../tabs/scope-marks.md)); the app avoids it by naming the project that holds the file.
@@ -127,7 +133,9 @@ first so it cannot overwrite Files afterwards, then `reveal-store` takes the req
   window (`delegated-calls.ts`, `showProject`) resolves it with `targetProject`, hydrates the
   project's tabs and sets it active.
 - **The tree.** `project.list` returns the Projects panel's groups and projects in Projects panel order, each
-  project with its group path ("Building tools › Tools") for two-level pickers.
+  project with its group path ("Building tools › Tools") for two-level pickers. It answers once the
+  workspace's projects are loaded (`delegated-calls.ts#workspaceLoaded`): a backend that asks before
+  Pomade is ready waits and gets the whole list, never an empty or partial one.
 - **Stable ids.** A project keeps its id through renames, moves and regrouping; an app stores ids
   and looks names and roots up when it needs them.
 - **Per-project app settings.** An app keeps small per-project settings (the Board's backlog
@@ -158,9 +166,9 @@ runs no git command and the app never sees a different picture from the user's. 
 me this repo" for a Runner job's target or a `pomade-git` run's result. `path` is the repo's
 working-tree root, absolute (`GitRepoState.absPath`, or a run's `GitRunResult.path`); symlinks are
 resolved on both sides, so `/tmp/…` and `/private/tmp/…` name the same repo. Pomade switches to the
-project, expands a collapsed side panel, brings Git forward and scrolls the repo's row into view; a
-panel drilled into another repo goes back to the list, and a project whose panel shows only this repo
-shows its view. `projectId` names the project whose panel shows it (default the active project for a
+project, expands a collapsed side panel, brings Git forward and opens the repo's view — the one a click
+on its row opens — whatever the number of repos in the project's scope and whichever repo the panel
+showed before. `projectId` names the project whose panel shows it (default the active project for a
 frame, the Workspace project for a backend or a command); a repo outside that project's scope
 (`reposInScope`) is shown in the Workspace project's panel. A relative path is `invalid-params`; a
 path that does not exist, lies outside the workspace or is not a repo root of the git snapshot is
@@ -169,9 +177,7 @@ path that does not exist, lies outside the workspace or is not a repo root of th
 Main resolves the path (`host-api-data.ts#revealRoot`, `host-api-data-core.ts#revealRepoRoot`) to a
 workspace-relative root and delegates with it. The window (`delegated-calls.ts`, `gitRevealProject`)
 checks the root against `loadGitState()`, hydrates and switches to the project, selects the Git
-panel, then `git-panel-store.revealRepo` leaves a one-shot request: `GitPanel` hands it to the list's
-row (`RepoList`), which scrolls with `block: 'nearest'` and consumes it, or drops it when a repo view
-already shows the repo or the list lacks it.
+panel, then `git-panel-store.revealRepo` drills the project into the repo (`drill`).
 
 ## Scoped symlinks
 
@@ -204,4 +210,4 @@ Compare (disk ↔ my edits in a [comparison tab](../git/comparison-tab.md)), and
 file is open without edits, the editor shows *"This file changed on disk outside Pomade."* with
 Reload / Dismiss. Details: [external changes](../editor/external-changes.md).
 
-Tickets: T-275, T-320, T-324.
+Tickets: T-275, T-288, T-320, T-324, T-353, T-358.

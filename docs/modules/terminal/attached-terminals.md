@@ -11,7 +11,7 @@ kind: reference
 ("Coda web · Runner") · **Code:** `src/main/attached-terminals.ts`,
 `src/renderer/modules/terminal/AttachedTerminalPane.tsx`, `useAttachedXterm.ts`, `attached-status.ts`,
 `open-attached.ts`; the keeper and the protocol in `pomade-kit` (`pomade-kit/keeper`,
-`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts` (testid `attached-status-<tabId>` for the chip)
+`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts` (the status chip, testid `attached-status-<tabId>`, and the `openAttached` notice)
 
 ## What it does
 
@@ -27,9 +27,12 @@ tab.
 
 Example: Runner runs `npm run dev` for Coda as a service. Its "Running now" list calls
 `tabs.openAttached({ session: { app: "pomade-runner", session: "svc:coda-web" } })`; a tab "Coda web ·
-Runner" opens, showing the dev server's log and taking Ctrl+C. A notice the app posts can open it too: a click on the notice runs its
-`openAttached` action, the same call served by `notice-actions.ts`; the tab opens and comes forward, and the
-app's own tab is untouched.
+Runner" opens, showing the dev server's log and taking Ctrl+C.
+
+A notice opens the tab too: a notice whose action is `openAttached` (`{ kind: "openAttached", session,
+title?, projectId? }`) runs `tabs.openAttached` on click, so "Nightly is waiting for you" takes the user
+to the session in one step (`notice-actions.ts`). The posting app's own tab is not touched
+([notices](../core/notices.md) "Notices").
 
 ## Who runs what
 
@@ -50,13 +53,14 @@ app's own tab is untouched.
 - **Header** (the editor header's look): the title, the owner's name after a dot ("Ticker · Demo
   Runner" — the app's manifest name, its id when it is not installed), a status chip, and on the
   right the header actions the owner contributed (Restart) and **Stop**.
-- **Status chip:** `Attaching…` / `Reconnecting…` (a keeper update) · `Running` (green dot) ·
-  the owner's own **status** (`SessionInfo.status`, e.g. `Waiting for you`; green dot, tooltip "<App>: <status>. Running in …"),
-  which stands in for `Running` while the session runs, set when the owner spawns the session or updates it and
-  cleared when it sets none or the session ends · `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
+- **Status chip:** `Attaching…` / `Reconnecting…` (a keeper update) · `Running` (green dot) — or, while the
+  session runs and its owner has set a **session status**, that word in the green chip instead
+  ("Waiting for you"; its tooltip reads "<owner>: <status>. Running in …") ·
+  `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
   limit` · `Lost · keeper crashed` · `Keeper not running` (the owner's background part is down;
   retried) · `Session not found` (retried — the tab attaches when the owner starts that id again) ·
-  `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it; not retried, the screen stays read-only). Its tooltip explains it. When nothing could be shown yet (keeper down, session gone),
+  `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it; not retried while the app is gone, the screen stays read-only; when the app is installed or linked again the tab follows its session again). Its tooltip explains it. The connection's state comes first, then how the session ended, then the owner's
+  session status, then `Running` (`attachedStatus`, `attached-status.ts`). When nothing could be shown yet (keeper down, session gone),
   the body shows the same words as a centred notice.
 - **Terminal:** the same xterm as a PTY tab — the user's font, Unicode 11 widths, Cmd+click file and
   URL links (resolved against the session's folder, then the project and the workspace),
@@ -110,6 +114,15 @@ terminal takes that size until it is shown or resized again.
 - A keeper crash ends its sessions (the kernel hangs up their PTYs); the restarted keeper reports
   them `Lost · keeper crashed`.
 
+## Session status
+
+The owner sets one line of status on a session — `status` in the keeper's `spawn` and `update`, at most
+40 characters, `null` clears it — and every client of the session sees it in the session's `info`. The
+attached tab's header shows it in the status chip while the session runs. The keeper clears it when the
+session ends, so an ended session reads its end ("Stopped"), and a session spawned again under the same
+id brings its own status from its first screen. The tab's title does not change with it. The owner's word
+is its own: Pomade shows it without interpreting it.
+
 ## Header actions
 
 The owner sets header actions per session when it spawns it (`actions: [{ id, title }]`, at most
@@ -130,7 +143,7 @@ socket from Pomade but attach traffic.
   time falls in the window recorded at spawn). One keeper runs per state folder. The owner can watch
   session `info` and `exit` without the output stream (`watch`, owner-only) — see the kit README.
 - A tab on a session of an app that left Pomade — removed while the tab is open, or before Pomade
-  started — follows nothing and reads `App removed`; closing it is all that is left to do. Removing
+  started — follows nothing and reads `App removed` until the app is back; closing it is all that is left to do meanwhile. Removing
   the app ends its keeper and sessions ([app-backends](../core/app-backends.md) "Removing an app").
 - A tab attaches while its pane is mounted — when its project's tabs are loaded.
 - X10-encoded mouse reports (the default encoding, used by few programs) past column 95 are sent as

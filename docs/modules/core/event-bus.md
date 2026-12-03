@@ -12,7 +12,7 @@ and socket connections), `src/main/pty-manager.ts` (`agentTab.exited`), `src/mai
 `src/main/attached-terminals.ts` (`attachedTab.action`), `src/renderer/modules/apps/platform-events.ts`,
 `src/renderer/modules/agents/agent-tabs.ts` (`agentTab.changed`), `src/renderer/stores/pty-tab-refs.ts`; the bus core is `EventBus` in `pomade-kit/protocol` ·
 **unit:** `src/renderer/modules/apps/platform-events.unit.test.ts` (`projectEvents`, `projectUpdates`), `src/shared/app-manifest.unit.test.ts`;
-the kit's `bus.test.ts`, `events.test.ts` · **e2e:** `app-event-bus.spec.ts`, `app-agent-tab-exited.spec.ts`, `app-kit-hello.spec.ts` (hello's live group and agents lines) ·
+the kit's `bus.test.ts`, `events.test.ts` · **e2e:** `app-event-bus.spec.ts`, `host-start-id.spec.ts` (the start id), `app-agent-tab-exited.spec.ts`, `app-kit-hello.spec.ts` (hello's live group and agents lines) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1 `events`, §4 `events` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md) "The bus"
 
@@ -28,7 +28,7 @@ can only ask whether anyone does — so an event is not a dependency between two
 
 | Event | Fires when |
 |---|---|
-| `pomade.ready` | the workspace's tabs are restored — at launch and after a workspace switch. It stays "raised" until the workspace closes: a frame that subscribes later (a panel loaded after launch, a reloaded tab) gets it at once |
+| `pomade.ready` | the workspace's tabs are restored — at launch and after a workspace switch. It stays "raised" until the workspace closes: a frame that subscribes later (a panel loaded after launch, a reloaded tab) gets it at once. Its payload is `{ startId }`: the id of this launch of Pomade, the one `host.info` answers (below) |
 | `project.created` | a project is added (the New project dialog, starting a project from a folder) |
 | `project.renamed` | a project's name or folder changes; the payload carries the project before and after |
 | `project.removed` | a project is removed from the workspace (the Projects panel's Delete). The payload is the project as it was; its id is never used again, so an app drops what it keeps for it. When it was the active project, `project.changed` to the Workspace project follows |
@@ -54,6 +54,13 @@ is closed with its tab and reports **tab-closed**. The attention dot ignores a r
 nobody needs to look at a tab they closed — but this event does not: every end counts. After the
 agent hands its shell back, the tab is a plain terminal; an agent started in it later reports its
 own end.
+
+**The start id** names one launch of Pomade: `config-store.ts#pomadeStartId()` is one `randomUUID()` per
+main process, so every frame and socket connection, every reconnect and every workspace switch within a
+launch sees the same id, and the next launch has a new one. `pomade.ready` carries it and so does every
+client's `host.info`. A backend that acts once per Pomade start ("Pomade started") keys on it: after a
+reconnect, an equal id means the same launch, a different one a new start. The renderer reports
+`pomade.ready` with no payload; main stamps the id on it, because only main knows it.
 
 Two sides publish: the renderer reports what it owns (ready, project created / renamed / removed /
 opened / changed / updated) over `events.platform`, to one app when the event is for one app
@@ -99,3 +106,5 @@ itself does not change. Pomade's own main process joins the same way when it lis
 event (the Git panel listens to `pomade-runner:jobs.changed` and `pomade-runner:runs.changed`, and
 asks Runner again for each repo row's scheduled jobs when either arrives; In progress listens to
 `pomade-agents:sessions.changed` and `pomade-agents:liveNow.changed` and reads its rows again).
+
+Tickets: T-288.
