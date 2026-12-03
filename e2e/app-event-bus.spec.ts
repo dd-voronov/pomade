@@ -3,12 +3,14 @@
 // sticky —, project created / renamed / removed / opened / changed, the Workspace project included),
 // app events from one app to another app's frames (hidden ones too) and to the publisher's own
 // other frames when it subscribes to its own event, subscription-aware publishing
-// (`events.hasSubscribers`, `events.subscribersChanged`), the manifest gate, subscriptions
-// ending with the frame, and `project.updated` (a project's group, visible agents or one app's
-// settings changed). Two apps: the hello fixture and a copy of it with another id.
+// (`events.hasSubscribers`, `events.subscribersChanged`), the manifest gate — a platform event
+// this Pomade does not have installs with a warning and subscribing to it is harmless —,
+// subscriptions ending with the frame, and `project.updated` (a project's group, visible agents or
+// one app's settings changed). Two apps: the hello fixture and a copy of it with another id.
 
+import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
@@ -16,6 +18,9 @@ import { firstAppWindow, launchApp } from './fixtures/app'
 import { callIn, connectedFrame, eventsOf, HELLO_DIR, openHelloFromMenu, setActiveProject } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
+
+/** A platform event no Pomade publishes: what a newer Pomade's event looks like to this one. */
+const UNKNOWN_EVENT = 'project.purged'
 
 test.describe('E-031 event bus', () => {
   let fixture: Fixture
@@ -38,7 +43,7 @@ test.describe('E-031 event bus', () => {
         capabilities: [...(manifest.capabilities as string[]), 'project.write'],
         strip: [],
         shortcuts: [],
-        events: { publish: ['pinged'], subscribe: ['hello:pinged', 'project.renamed', 'project.updated'] }
+        events: { publish: ['pinged'], subscribe: ['hello:pinged', 'project.renamed', 'project.updated', UNKNOWN_EVENT] }
       })
     )
     eventLog = join(fixture.userDataDir, 'bus-events.jsonl')
@@ -273,5 +278,26 @@ test.describe('E-031 event bus', () => {
     expect(await code('events.publish', { name: 'pinged', payload: 'x'.repeat(70 * 1024) })).toBe('invalid-params')
     expect(await code('events.hasSubscribers', { name: 'other' })).toBe('capability-denied')
     expect(await callIn(other, 'events.unsubscribe', { name: 'never.subscribed' })).toEqual({ ok: true, value: {} })
+  })
+
+  test('T-250 a platform event this Pomade does not have: install warns and succeeds; subscribing to it is harmless', async () => {
+    const userData = await tempDir('pomade-t250-userdata-')
+    try {
+      const out = execFileSync(resolve(__dirname, '../bin/pomade'), ['apps', 'install', otherDir], {
+        env: { ...process.env, POMADE_USER_DATA: userData },
+        encoding: 'utf8'
+      })
+      expect(out).toContain('  Events:        publishes pinged · subscribes to hello:pinged, project.renamed, project.updated\n')
+      expect(out).toContain(`  Warning: this Pomade has no event ${UNKNOWN_EVENT} — ignored; the app never hears it\n`)
+      expect(out).toContain(`Installed into ${join(userData, 'apps')}`)
+    } finally {
+      await fs.rm(userData, { recursive: true, force: true })
+    }
+    // The dev-linked copy declares it too: the app loads, its subscribe resolves and nothing arrives.
+    const other = await otherTab()
+    expect(await callIn(other, 'events.subscribe', { name: UNKNOWN_EVENT })).toEqual({ ok: true, value: {} })
+    expect(await callIn(other, 'events.subscribe', { name: 'project.archived' })).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+    await callIn(other, 'host.info')
+    expect(await eventsOf(other, UNKNOWN_EVENT)).toEqual([])
   })
 })

@@ -133,6 +133,13 @@ at most 64 characters) — and `subscribe` the events it listens to: platform ev
 and apps' events as `<appId>:<event>` — other apps' and the app's own (its backend publishes, its
 frames hear it). Each list is unique. An invalid entry makes the
 manifest invalid (`"events.subscribe[1]"`). The install summary lists both.
+Subscribing to a platform event this Pomade doesn't have — a name shaped like one (an event name,
+no `<appId>:`) that §4 `events` doesn't list, as a newer Pomade's event is to an older one — is
+harmless: install drops it from `subscribe` with a warning line in the install summary (`pomade apps
+install` and `link` alike: `Warning: this Pomade has no event project.purged — ignored; the app never
+hears it`), the app's `events.subscribe` call for it succeeds, and the app simply never hears it. So
+a new platform event never raises the Pomade an app needs. An app event keeps its check: a malformed
+`<appId>:<event>` makes the manifest invalid.
 
 **Start on launch** (`startOnLaunch`, boolean, default `false`): Pomade loads the app's **launch
 panel** — the panel of its first strip icon with action `panel` or `both` — hidden when it starts
@@ -1234,7 +1241,9 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
   The event reaches every frame subscribed to `<appId>:<name>` — of any app, hidden frames
   included — except the frame that published it.
 - `hasSubscribers` is true while any frame, of any app, subscribes to the event.
-- An undeclared name is `capability-denied`; a malformed name or payload is `invalid-params`.
+- An undeclared name is `capability-denied`; a malformed name or payload is `invalid-params`. A
+  platform event this Pomade doesn't have, declared in the manifest (§1 "Events"), is accepted —
+  `{}`, and nothing ever arrives; undeclared, it is `invalid-params`.
 - Subscriptions belong to the frame's handshake: a reload or a closed frame ends them (§3).
 - Events are not replayed, except `pomade.ready`: a subscription made after Pomade was ready gets
   it at once, right after the `subscribe` result.

@@ -266,8 +266,32 @@ describe('shortcuts', () => {
     if (!plain.ok) throw new Error('invalid')
     expect(plain.manifest.events).toEqual({ publish: [], subscribe: [] })
     expect(manifestSummary(plain.manifest, [])).toContain('  Events:        (none)')
-    const bad = validateManifest({ ...VALID, events: { subscribe: ['project.deleted'] } })
+    const bad = validateManifest({ ...VALID, events: { subscribe: ['Project.Deleted'] } })
     expect(bad.ok).toBe(false)
+  })
+
+  it('T-250: an unknown platform event is dropped with a summary warning; a malformed app event still fails', () => {
+    const r = validateManifest({ ...VALID, events: { subscribe: ['project.purged', 'project.renamed', 'workspace.switched'] } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.events).toEqual({ publish: [], subscribe: ['project.renamed'], unknown: ['project.purged', 'workspace.switched'] })
+    const summary = manifestSummary(r.manifest, r.unsupportedKeys)
+    const events = summary.indexOf('  Events:        publishes (none) · subscribes to project.renamed')
+    expect(events).toBeGreaterThan(-1)
+    expect(summary[events + 1]).toBe(
+      '  Warning: this Pomade has no events project.purged, workspace.switched — ignored; the app never hears them'
+    )
+    const one = validateManifest({ ...VALID, events: { subscribe: ['project.purged'] } })
+    if (!one.ok) throw new Error('invalid')
+    expect(manifestSummary(one.manifest, [])).toContain(
+      '  Warning: this Pomade has no event project.purged — ignored; the app never hears it'
+    )
+    expect(manifestSummary(one.manifest, [])).toContain('  Events:        (none)')
+    const known = validateManifest({ ...VALID, events: { subscribe: ['project.renamed'] } })
+    if (!known.ok) throw new Error('invalid')
+    expect(known.manifest.events).not.toHaveProperty('unknown')
+    expect(manifestSummary(known.manifest, []).some((l) => l.includes('Warning'))).toBe(false)
+    const app = validateManifest({ ...VALID, events: { subscribe: ['pomade-agents:Session'] } })
+    expect(app.ok === false && app.errors).toEqual([expect.stringContaining('"events.subscribe[0]"')])
   })
 
   it('the summary lists shortcuts and the conflicts Pomade wins', () => {

@@ -21,7 +21,10 @@ skips the publishing connection, the sticky event, `events.subscribersChanged` t
   session.
 - `callEvents(member, manifest.events, method, params, deliverAfter)` serves `events.publish` /
   `subscribe` / `unsubscribe` / `hasSubscribers` for any connection; a sticky event is delivered
-  after the call's answer (`setImmediate`). Payloads: JSON ≤ 64 KiB.
+  after the call's answer (`setImmediate`). Payloads: JSON ≤ 64 KiB. A subscribed platform event
+  this Pomade does not have rides in `manifest.events.unknown` (the kit's manifest check moves it
+  out of `subscribe`; the install summary warns): `subscribe` on it is accepted and the bus holds a
+  subscription nothing ever publishes to.
 - `publishPlatformEvent(name, payload)` — `pomade.ready` is sticky (cleared on workspace teardown);
   everything else plain. `publishPlatformEventTo(appId, name, payload)` — one app's subscribers only.
 - Frame delivery: `apps:event` (`AppBusEvent { frameId, name, payload }`) to the frame's

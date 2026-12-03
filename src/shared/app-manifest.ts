@@ -119,7 +119,8 @@ export function parseManifest(text: string): ManifestResult {
   return validateManifest(raw)
 }
 
-/** The install summary `pomade apps install` prints (§1: declares what the manifest carries). */
+/** The install summary `pomade apps install` and `link` print (§1: declares what the manifest
+ *  carries; a subscribed platform event this Pomade does not have gets a warning line). */
 export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]): string[] {
   const lines = [
     `${manifest.name} ${manifest.version} (${manifest.id})`,
@@ -160,6 +161,14 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
         : '(none)'
     }`
   )
+  const unknownEvents = manifest.events.unknown ?? []
+  if (unknownEvents.length > 0) {
+    lines.push(
+      unknownEvents.length === 1
+        ? `  Warning: this Pomade has no event ${unknownEvents[0]} — ignored; the app never hears it`
+        : `  Warning: this Pomade has no events ${unknownEvents.join(', ')} — ignored; the app never hears them`
+    )
+  }
   lines.push(`  Backend:       ${backendLine(manifest.backend)}`)
   lines.push(`  API offered:   ${manifest.api.length > 0 ? manifest.api.join(', ') : '(none)'}`)
   lines.push(`  Calls apps:    ${manifest.calls.length > 0 ? manifest.calls.join(', ') : '(none)'}`)
