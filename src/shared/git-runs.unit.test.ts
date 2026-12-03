@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import type { GitRunResult } from 'pomade-kit/protocol'
+import type { GitRunResult, RepoJob } from 'pomade-kit/protocol'
 
 import {
   autoCommitMessage,
   cleanJobName,
   jobCommitLabel,
+  jobHoverLines,
+  jobLineLabel,
   parseRunLogLine,
   summarizeRuns
 } from './git-runs'
@@ -58,5 +60,30 @@ describe('job wording', () => {
     expect(cleanJobName('')).toBeNull()
     expect(cleanJobName('a\nb')).toBeNull()
     expect(cleanJobName('x'.repeat(101))).toBeNull()
+  })
+})
+
+describe("Runner's jobs on a repo row", () => {
+  const now = new Date(2026, 10, 12, 10, 0).getTime()
+  const scheduled: RepoJob = {
+    id: 'notes/commit',
+    name: 'Notes commit',
+    operation: 'commit-push',
+    schedule: 'daily at 9:00',
+    nextRun: new Date(2026, 10, 13, 9, 0).toISOString(),
+    lastResult: { status: 'failed', at: new Date(2026, 10, 12, 9, 0).toISOString() },
+    route: 'jobs/notes.commit'
+  }
+  const manual: RepoJob = { ...scheduled, id: 'notes/pull', name: 'Pull notes', operation: 'pull', schedule: 'manual', nextRun: null, lastResult: null }
+
+  it('a job with a planned run is Scheduled; its hover gives the next and the last run', () => {
+    expect(jobLineLabel(scheduled)).toBe('Scheduled:')
+    expect(jobHoverLines(scheduled, now)).toEqual(['Job "Notes commit" in Runner', 'Next run Nov 13 09:00', 'Last run 09:00 · failed'])
+  })
+
+  it('a job with no planned run (manual, or the switch off) is a Job; its hover says so, and that it never ran', () => {
+    expect(jobLineLabel(manual)).toBe('Job:')
+    expect(jobHoverLines(manual, now)).toEqual(['Job "Pull notes" in Runner', 'No run planned', 'Not run yet'])
+    expect(jobLineLabel({ ...manual, nextRun: 'not a date' })).toBe('Job:')
   })
 })

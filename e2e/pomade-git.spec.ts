@@ -228,11 +228,31 @@ test('Pomade open: a run that fails marks its repo at once', async () => {
   await expect(page.getByTestId('strip-badge-git')).toBeVisible()
 })
 
-test('Runner answering "jobs for repo X": the Scheduled line, which opens the job; not answering → no line', async () => {
+test('Runner answering "jobs for repo X": the Scheduled line, whose hover gives next and last run and which opens the job; not answering → no line', async () => {
+  // A repo nested in alpha with a manual job, as Runner answers it (no next run, never run).
+  const nested = join(fx.alpha, 'alpha-pull')
+  await fs.mkdir(nested, { recursive: true })
+  g(nested, 'init', '-q', '-b', 'main')
+  await write(join(nested, 'README.md'), '# Alpha pull\n')
+  g(nested, 'add', '-A')
+  g(nested, 'commit', '-q', '-m', 'Alpha pull')
   await launch({ POMADE_DEV_APPS: RUNNER_DIR })
   const line = page.getByTestId('git-scheduled-Projects/alpha')
   await expect(line).toHaveText('Scheduled: Commit & push · 13:00, 20:00 — edit in Runner')
   await expect(line).toHaveAttribute('data-job', 'alpha-twice-daily')
+  await line.hover()
+  const tip = page.getByTestId('git-scheduled-tip-Projects/alpha')
+  await expect(tip).toBeVisible()
+  await expect(tip).toHaveText(/^Job "Alpha twice daily" in RunnerNext run .+Last run .+ · done$/)
+  await shot('scheduled-line-hover')
+
+  const manual = page.getByTestId('git-scheduled-Projects/alpha/alpha-pull')
+  await expect(manual).toHaveText('Job: Pull · manual — edit in Runner')
+  await expect(manual).toHaveAttribute('data-job', 'alpha/pull-alpha')
+  await manual.hover()
+  await expect(tip).toHaveCount(0)
+  await expect(page.getByTestId('git-scheduled-tip-Projects/alpha/alpha-pull')).toHaveText('Job "Pull alpha" in RunnerNo run plannedNot run yet')
+  await shot('scheduled-line-manual-hover')
   // beta: Runner has no job for it; gamma: Runner never answers (rule 7) — neither has a line.
   await expect(page.getByTestId('git-scheduled-Projects/beta')).toHaveCount(0)
   expect(await page.evaluate(() => window.pomade.git.scheduled('Apps/gamma'))).toBeNull()
@@ -275,11 +295,14 @@ test('A scheduled run ends while the panel is open: Runner publishes runs.change
   await launch({ POMADE_DEV_APPS: RUNNER_DIR })
   const line = page.getByTestId('git-scheduled-Projects/alpha')
   await expect(line).toHaveText('Scheduled: Commit & push · 13:00, 20:00 — edit in Runner')
-  await expect(line).toHaveAttribute('title', /Last run .* · done$/)
+  await line.hover()
+  const tip = page.getByTestId('git-scheduled-tip-Projects/alpha')
+  await expect(tip).toHaveText(/Last run .* · done$/)
 
   // The run ends: Runner's answer carries the new last result, and only runs.changed is published.
+  // The hover, still open, follows.
   const lastResult = { status: 'failed', at: '2026-11-12T13:00:00.000Z' }
   await steer({ serving: true, alpha: { ...ALPHA_JOB, lastResult }, ran: 1 })
-  await expect(line).toHaveAttribute('title', /Last run .* · failed$/)
+  await expect(tip).toHaveText(/Last run .* · failed$/)
   await shot('scheduled-line-after-run-ends')
 })

@@ -1,8 +1,10 @@
 // Runner (test) backend — a stand-in for pomade-runner's published API (docs/HOST-API.md §4
-// "Platform reads of app APIs"): `jobs.forRepo` answers the jobs that target a repo. `alpha` has
-// one Commit & push job; `gamma` is never answered (Runner not responding); any other repo has
-// none. The fixture is dev-linked from the repo, so `pomade-kit/node` resolves from its
-// node_modules.
+// "Platform reads of app APIs"): `jobs.forRepo` answers the jobs that target a repo, in the real
+// Runner's shape (its ids are `<folder>/<file>`, its routes `jobs/<folder>.<file>`, a manual job's
+// schedule reads "manual" with no next run). `alpha` has one Commit & push job; `alpha-pull` (a repo
+// nested in alpha) one manual Pull job, matched by name and real path as Runner does; `gamma` is
+// never answered (Runner not responding); any other repo has none. The fixture is dev-linked from
+// the repo, so `pomade-kit/node` resolves from its node_modules.
 //
 // A spec steers it with `<userData>/runner-ctl.json` (read every 100 ms; absent = serve at once,
 // alpha's job as above): `serving: false` holds `api.serve` back until it turns true; `alpha`
@@ -21,6 +23,16 @@ const ALPHA_JOB = {
   nextRun: '2026-11-12T13:00:00.000Z',
   lastResult: { status: 'done', at: '2026-11-11T13:00:00.000Z' },
   route: 'jobs/alpha-twice-daily'
+}
+
+const ALPHA_PULL_JOB = {
+  id: 'alpha/pull-alpha',
+  name: 'Pull alpha',
+  operation: 'pull',
+  schedule: 'manual',
+  nextRun: null,
+  lastResult: null,
+  route: 'jobs/alpha.pull-alpha'
 }
 
 const keyFile = process.env.POMADE_APP_KEY_FILE
@@ -47,9 +59,13 @@ function serveNow() {
     .serve({
       'jobs.forRepo': (params) => {
         const name = params?.repo?.name
+        const path = params?.repo?.path
         if (name === 'gamma') return new Promise(() => undefined)
+        if (typeof path !== 'string') return { jobs: [] }
         const alpha = 'alpha' in control() ? control().alpha : ALPHA_JOB
-        return { jobs: name === 'alpha' && alpha && typeof params?.repo?.path === 'string' ? [alpha] : [] }
+        if (name === 'alpha') return { jobs: alpha ? [alpha] : [] }
+        if (name === 'alpha-pull' && path.endsWith('/alpha/alpha-pull')) return { jobs: [ALPHA_PULL_JOB] }
+        return { jobs: [] }
       }
     })
     .catch(() => undefined)

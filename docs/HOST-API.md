@@ -1478,14 +1478,16 @@ behavior.
     id: string;
     name: string;                            // "Knowledge twice daily"
     operation: "commit-push" | "pull" | "push" | "fetch";
-    schedule: string;                        // when it runs, in words: "13:00, 20:00"
-    nextRun: string | null;                  // ISO 8601
+    schedule: string;                        // when it runs, in words: "13:00, 20:00", "manual"
+    nextRun: string | null;                  // ISO 8601; null when no run is planned (a manual job)
     lastResult: { status: "done" | "skipped" | "failed"; at: string } | null;
     route: string;                           // Runner's tab route that opens the job
   }
   ```
 
-  The row shows *Scheduled: Commit & push · 13:00, 20:00 — edit in Runner* per job; the link opens Runner's tab
+  The row shows *Scheduled: Commit & push · 13:00, 20:00 — edit in Runner* per job — *Job: Pull · manual — edit in
+  Runner* for one with no `nextRun` — and its hover gives the job's name, its next run (or "No run planned") and its
+  last run (or "Not run yet"); the link opens Runner's tab
   at `route` (`tabs.openApp` semantics, in the active project). A malformed job is dropped; a malformed answer, an
   absent Runner or one not answering in time → no line. The contract (`REPO_JOBS_APP_ID`, `REPO_JOBS_METHOD`,
   `RepoJob`, `checkRepoJobs`, and `GitRunOutput` — what `pomade-git --json` prints) is in `pomade-kit/protocol`.

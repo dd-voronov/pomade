@@ -9,7 +9,9 @@
 // and the run log keeps) and `pomade-runner`'s `jobs.forRepo` (`RepoJob`) — lives in
 // `pomade-kit/protocol` (git-runs).
 
-import { JOB_NAME_MAX_LENGTH, isGitRunResult, type GitRunOp, type GitRunResult } from 'pomade-kit/protocol'
+import { JOB_NAME_MAX_LENGTH, isGitRunResult, type GitRunOp, type GitRunResult, type RepoJob } from 'pomade-kit/protocol'
+
+import { commitDateLabel } from './git-history'
 
 export const GIT_RUN_TITLE: Record<GitRunOp, string> = {
   'commit-push': 'Commit & push',
@@ -110,4 +112,29 @@ export function autoCommitMessage(job: string | null, at: number): string {
 /** How History shows a commit carrying the trailer: `Committed automatically · job "<name>" · 13:00`. */
 export function jobCommitLabel(job: string, at: number): string {
   return `Committed automatically · job "${job}" · ${clockLabel(at)}`
+}
+
+/** "13:00" today, "Nov 9 13:00" before. */
+export function runWhen(ms: number, now: number): string {
+  const sameDay = new Date(ms).toDateString() === new Date(now).toDateString()
+  return sameDay ? clockLabel(ms) : `${commitDateLabel(ms, now)} ${clockLabel(ms)}`
+}
+
+// ── Runner's jobs on a repo row ───────────────────────────────────────────────
+
+/** A job's hover: its name, its next run ("No run planned" when Runner plans none — a manual job,
+ *  or a scheduled one while Runner's switch is off) and its last run ("Not run yet"). */
+export function jobHoverLines(job: RepoJob, now: number): string[] {
+  const next = job.nextRun ? Date.parse(job.nextRun) : NaN
+  const last = job.lastResult ? Date.parse(job.lastResult.at) : NaN
+  return [
+    `Job "${job.name}" in Runner`,
+    Number.isFinite(next) ? `Next run ${runWhen(next, now)}` : 'No run planned',
+    job.lastResult && Number.isFinite(last) ? `Last run ${runWhen(last, now)} · ${job.lastResult.status}` : 'Not run yet'
+  ]
+}
+
+/** The line's label: "Scheduled:" while Runner plans a run, "Job:" when it plans none. */
+export function jobLineLabel(job: RepoJob): string {
+  return job.nextRun && Number.isFinite(Date.parse(job.nextRun)) ? 'Scheduled:' : 'Job:'
 }
