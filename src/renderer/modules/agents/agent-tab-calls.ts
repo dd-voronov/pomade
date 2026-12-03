@@ -33,9 +33,9 @@ function error(code: 'not-found' | 'invalid-params', message: string): AppCallOu
   return { ok: false, error: { code, message } }
 }
 
-/** The project a call targets (default the active one), the Workspace project included. */
-function targetProject(projectId: string | undefined, active: ProjectRef): Project | null {
-  return useWorkspaceStore.getState().projectById(projectId ?? active.id) ?? null
+/** The project a call targets (default `home`, the calling surface's project), the Workspace project included. */
+function targetProject(projectId: string | undefined, home: ProjectRef): Project | null {
+  return useWorkspaceStore.getState().projectById(projectId ?? home.id) ?? null
 }
 
 /** An agent tab anywhere in the workspace, with its project. */
@@ -47,11 +47,12 @@ function findAgentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
   return null
 }
 
-/** Show `projectId` with its tabs loaded, so a tab opened now is never replaced by hydration. */
-async function showProject(projectId: Id): Promise<void> {
+/** Load `projectId`'s tabs, so a tab opened now is never replaced by hydration, and show the project
+ *  — unless `stayPut`: the project in front stays in front. */
+async function showProject(projectId: Id, stayPut = false): Promise<void> {
   await useTabsStore.getState().hydrateProject(projectId)
   const ws = useWorkspaceStore.getState()
-  if (ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
 }
 
 async function rosterAgent(agentId: string): Promise<AgentInfo | undefined> {
@@ -68,7 +69,8 @@ function folderOf(cwd: string | undefined, project: Project): string {
  *  The agent must be in the roster and the session in its store for that folder. */
 export async function resumeAgentSession(
   project: Project,
-  { agentId, sessionId, cwd }: { agentId: string; sessionId: string; cwd?: string }
+  { agentId, sessionId, cwd }: { agentId: string; sessionId: string; cwd?: string },
+  stayPut = false
 ): Promise<AppCallOutcome> {
   const agent = await rosterAgent(agentId)
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
@@ -83,16 +85,22 @@ export async function resumeAgentSession(
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
-  await showProject(project.id)
+  await showProject(project.id, stayPut)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, { cwd: folder })
   return { ok: true, value: { tabId } }
 }
 
-export async function serveAgentTabs(call: AgentTabsCall, active: ProjectRef): Promise<AppCallOutcome> {
+export async function serveAgentTabs(
+  call: AgentTabsCall,
+  home: ProjectRef,
+  /** The call came from a tab frame and names no project: a new tab opens in `home` without
+   *  bringing it forward. */
+  stayPut: boolean
+): Promise<AppCallOutcome> {
   switch (call.method) {
     case 'agentTabs.list': {
       const { projectId } = call.params
-      if (projectId !== undefined && projectId !== WORKSPACE_PROJECT_ID && !targetProject(projectId, active)) {
+      if (projectId !== undefined && projectId !== WORKSPACE_PROJECT_ID && !targetProject(projectId, home)) {
         return error('not-found', `No project ${JSON.stringify(projectId)}`)
       }
       const tabs = currentAgentTabs().filter((t) => projectId === undefined || t.projectId === projectId)
@@ -125,7 +133,7 @@ export async function serveAgentTabs(call: AgentTabsCall, active: ProjectRef): P
     }
     case 'agentTabs.launch': {
       const { agentId, mode, prompt, cwd } = call.params
-      const project = targetProject(call.params.projectId, active)
+      const project = targetProject(call.params.projectId, home)
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
       const agent = await rosterAgent(agentId)
       if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
@@ -133,7 +141,7 @@ export async function serveAgentTabs(call: AgentTabsCall, active: ProjectRef): P
         return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
       }
       if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
-      await showProject(project.id)
+      await showProject(project.id, stayPut)
       const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
         cwd: folderOf(cwd, project),
         ...(mode !== undefined ? { mode } : {}),
@@ -142,9 +150,9 @@ export async function serveAgentTabs(call: AgentTabsCall, active: ProjectRef): P
       return { ok: true, value: { tabId } }
     }
     case 'agentTabs.resume': {
-      const project = targetProject(call.params.projectId, active)
+      const project = targetProject(call.params.projectId, home)
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
-      return resumeAgentSession(project, call.params)
+      return resumeAgentSession(project, call.params, stayPut)
     }
   }
 }

@@ -158,14 +158,16 @@ export function iconForRoute(app: HostedApp, route: string): string | undefined 
   return app.strip.find((s) => s.action !== 'panel' && s.route === route)?.id
 }
 
-/** Open or focus `app`'s tab at `route` in `projectId` and bring the user there: with `keyed`, that
- *  keyed tab (T-268); else the matching icon's tab, else the app's one icon-less tab — either
- *  navigated to `route` when its recorded route differs. */
+/** Open or focus `app`'s tab at `route` in `projectId` and bring the user there (unless `stayPut`: the
+ *  project in front stays in front): with `keyed`, that keyed tab (T-268); else the matching icon's
+ *  tab, else the app's one icon-less tab — either navigated to `route` when its recorded route
+ *  differs. */
 export function openAppRoute(
   app: HostedApp,
   route: string,
   projectId: Id,
-  keyed?: Omit<KeyedAppTabOpen, 'route'>
+  keyed?: Omit<KeyedAppTabOpen, 'route'>,
+  stayPut = false
 ): void {
   if (keyed) openKeyedAppTab(projectId, app, { ...keyed, route })
   else {
@@ -173,5 +175,5 @@ export function openAppRoute(
     openAppTab(projectId, app, icon, route)
   }
   const ws = useWorkspaceStore.getState()
-  if (ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
 }

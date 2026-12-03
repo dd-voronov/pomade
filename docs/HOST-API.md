@@ -769,8 +769,8 @@ interface FileChange {
   panel showing Files), the tree expands down to `path`, selects it and scrolls it into view —
   the same reveal as the file tree's "Reveal in tree". A folder is also expanded itself. `path` is
   workspace-relative and may be `""` (the workspace root, which only opens the panel). `projectId`
-  names the project whose panel shows it — default the active project for a frame, the Workspace
-  project for a backend or a command (§3 "Socket"); `"__workspace__"` is its id; an unknown id is
+  names the project whose panel shows it — default the frame's own project (§4 "tabs.open"), the
+  Workspace project for a backend or a command (§3 "Socket"); `"__workspace__"` is its id; an unknown id is
   `not-found`. A path outside that project's folder (but inside the workspace) is shown in the
   Workspace project's panel instead. Pomade switches to the project that shows it. A missing path is
   `not-found`, a path escaping the workspace `outside-workspace`, one at or inside `.pomade`
@@ -921,9 +921,19 @@ other.
 | `tabs.openTerminal` | `{ cwd, command?: string, title?: string, projectId?: string }` | `{}` |
 | `tabs.openAttached` | `{ session: { app, session }, title?: string, projectId?: string }` | `{}` |
 
-- The tab opens in `projectId`'s tab strip — default the active project for a frame, the
-  Workspace project for a backend or a command (§3 "Socket"); `"__workspace__"` is its id; an unknown id is `not-found` — right of that project's active tab, becomes its active
-  tab, and Pomade switches to that project.
+- The tab opens in `projectId`'s tab strip — default the frame's own project, the Workspace project
+  for a backend or a command (§3 "Socket"); `"__workspace__"` is its id; an unknown id is `not-found` —
+  right of that project's active tab, becomes its active tab, and Pomade switches to that project.
+- **A frame's own project.** A call that names no project acts in the project of the frame that made
+  it ([[PLATFORM]] rule 9): a **tab** frame's is the project whose tab strip holds its tab (the
+  `welcome` project), even while another project is in front; a **panel** or **overlay** frame's is the
+  active project. The same default holds for every call whose `projectId` is optional (`files.reveal`,
+  `git.reveal`, `tabs.openApp`, `agentTabs.launch` / `resume`). A tab frame's call that names no
+  project is a background act of a tab the user may not be looking at: when its project is not the one
+  in front, the tab opens there and the project in front **stays in front** (Pomade does not switch).
+  Naming the project, even the tab's own, switches as above; `files.reveal` and `git.reveal` always
+  switch — showing the result is their whole effect. `project.getActive` and `host.info` still report
+  the project in front.
 - `openFile` opens the file in an editor tab, or focuses the tab already showing it. `path` must
   be a file (`not-found` / `io-error` for a folder). A tab whose file lies outside the project it
   is in carries Pomade's orange ⚠ mark, tooltip "Outside this project" (red, "Outside the
@@ -997,7 +1007,7 @@ interface AgentTabInfo {
 - **`focus`** — the tab's project becomes active and the tab its active tab.
 - **`launch`** starts a roster agent (§4 "Platform reads of app APIs") in a new tab, right of the
   project's active tab, and switches to it. The project of `launch` and `resume` is `projectId`,
-  default as for `tabs.open` (the active project for a frame, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
+  default as for `tabs.open` (the frame's own project, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
   project's folder) must be a folder. `mode` (default `"normal"`) is one of the agent's modes: its
   `args` follow the command. `prompt` (non-empty, at most 16384 characters) is submitted as the
   first prompt once the agent is ready — a multi-line prompt as one paste — and starts the tab's
@@ -1051,9 +1061,10 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 | `route.changed` | `{ route }` | Pomade navigated this frame's tab to a new route |
 
 - Opens or focuses **the calling app's own tab** at `route` (default `""`) in `projectId` (a
-  `ProjectRef.id`, the Workspace project included; default the active project for a frame, the
+  `ProjectRef.id`, the Workspace project included; default the frame's own project, the
   Workspace project for a backend or a command) and brings the user
-  there — like `tabs.openFile`, but needing no capability: an app may always open itself — that project becomes active and the tab is focused. An unknown project id is
+  there — like `tabs.openFile`, but needing no capability: an app may always open itself — that project becomes active and the tab is focused
+  (a tab frame's call with no `projectId` opens or focuses the tab in its own project without making that project active: §4 "tabs.open", "A frame's own project"). An unknown project id is
   `not-found`.
 - A route that a strip icon's tab renders (an icon with action `tab` or `both` whose `route`
   equals it) is that icon's tab — one per icon per project, as when the icon is clicked. Any other
@@ -1213,8 +1224,8 @@ interface GitFileChange {
   `pomade-git` run's `GitRunResult.path`; symlinks are resolved, so either spelling of the same
   folder works. No repo with that root among Pomade's repos — a missing path, a folder that is not a
   repo root, a path outside the workspace — is `not-found`; a relative path is `invalid-params`.
-  `projectId` names the project whose Git panel shows it, as for `files.reveal`: default the active
-  project for a frame, the Workspace project for a backend or a command (§3 "Socket");
+  `projectId` names the project whose Git panel shows it, as for `files.reveal`: default the frame's
+  own project, the Workspace project for a backend or a command (§3 "Socket");
   `"__workspace__"` is its id; an unknown id is `not-found`. A repo outside that project's scope
   (the **Scope** rule above) is shown in the Workspace project's panel instead. It answers a frame
   and the socket alike.

@@ -69,4 +69,21 @@ test.describe('E-030 tabs.openTerminal', () => {
     expect(tabs.active).toBe(tabs.ids[1])
     await expect(page.getByTestId(`tab-${tabs.ids[1]}`)).toContainText('Where am I')
   })
+
+  test("T-331 without a project, a hidden tab's terminal opens in the tab's project; the project in front stays in front", async () => {
+    const { alpha, beta } = fixture.projects
+    await page.getByTestId(`project-${beta}`).click()
+    await expect.poll(() => page.evaluate(() => window.__pomadeStores.useWorkspaceStore.getState().activeProjectId)).toBe(beta)
+    const res = await frame.evaluate(() =>
+      window.__hello.call('tabs.openTerminal', { cwd: 'Projects/alpha', command: 'pwd > t331-terminal.txt', title: 'Own project' })
+    )
+    expect(res).toMatchObject({ ok: true, value: {} })
+    const out = join(fixture.workspaceRoot, 'Projects/alpha/t331-terminal.txt')
+    await expect.poll(() => fs.readFile(out, 'utf8').catch(() => ''), { timeout: 20000 }).toMatch(/Projects\/alpha\n$/)
+    const titles = (pid: string): Promise<string[]> =>
+      page.evaluate((p) => window.__pomadeStores.useTabsStore.getState().tabsFor(p).map((t) => t.title), pid)
+    expect(await titles(alpha)).toContain('Own project')
+    expect(await titles(beta)).not.toContain('Own project')
+    expect(await page.evaluate(() => window.__pomadeStores.useWorkspaceStore.getState().activeProjectId)).toBe(beta)
+  })
 })

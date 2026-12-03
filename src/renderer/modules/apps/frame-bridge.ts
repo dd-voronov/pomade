@@ -238,7 +238,9 @@ export class FrameBridge {
           this.answer(call, SESSION_ENDED)
           return
         }
-        const res = await serveDelegated(answer.delegate, activeProject, frameId, this.ownProject(), {
+        // A call that names no project acts in the frame's own project (a tab frame's tab's), else in the one in front.
+        const own = this.ownProject()
+        const res = await serveDelegated(answer.delegate, own === undefined ? activeProject : projectRefOf(own), frameId, own, {
           isShown: () => this.isShown(),
           element: this.iframe,
           ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),

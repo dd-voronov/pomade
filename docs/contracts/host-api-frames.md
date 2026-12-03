@@ -113,7 +113,7 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   manifest (`invalid-params` otherwise) and sends `apps:badge`. A badge is a mark on
   `strip:<key>` from source `app:<appId>` ([stores](./stores.md) §"marks-store"), cleared when the
   app's revision changes, it goes unavailable or is removed.
-- **`tabs.openApp`** — delegated: target project (`projectId` else active; unknown → `not-found`),
+- **`tabs.openApp`** — delegated: target project (`projectId` else the caller's own, see "Delegated calls"; unknown → `not-found`),
   then `open-app.ts#openAppRoute(app, route, projectId)`, the one way to open an app at a route: the
   first `tab`/`both` icon with that route, else the icon-less tab (an existing one is navigated via
   `updateTab({ route })`). The new-tab menu's `openAppTab(projectId, app, icon?)` keeps one tab per
@@ -248,9 +248,17 @@ app's id on the call, never a param.
   switches to that project and its side-panel selection, expands a collapsed side panel, selects
   `GIT_PANEL`, then `git-panel-store.revealRepo(projectId, root)`: `GitPanel` hands the request to the
   list's row, which scrolls into view (`block: 'nearest'`) and consumes it.
-- Target project = `params.projectId ?? activeProject.id` (a store project or `__workspace__`, else
+- Target project = `params.projectId ?? home.id` (a store project or `__workspace__`, else
   `not-found`); the renderer hydrates and switches to it, then `tabs-store.openDocByPath` or
-  `terminals-store.newCommandTerminal(projectId, { cwd, command?, title? })`.
+  `terminals-store.newCommandTerminal(projectId, { cwd, command?, title? })`. `home` is the
+  `ProjectRef` the caller's bridge hands `serveDelegated` as the default project
+  (PLATFORM rule 9): `FrameBridge` passes the frame's own project — a tab frame's tab's, resolved now
+  by `ownProject()`, so a moved tab follows — and the active project for a panel or overlay frame;
+  `socket-bridge.ts` passes the Workspace project. A call from a tab frame that names no project
+  (`stayPut`) hydrates its target but does not switch: `showProject(projectId, stayPut)`,
+  `openAppRoute(…, stayPut)` and `agent-tab-calls.ts#serveAgentTabs(…, stayPut)` leave the project in
+  front in front. `files.reveal` and `git.reveal` still switch (their effect is the display).
+  `project.getActive` and `host.info` keep reporting the active project, from `ctx.activeProject`.
 - `project.activate` (`tabs.open`) — main validates `{ projectId }` only (a string) and delegates; the
   renderer resolves it with `targetProject` (a store project or `__workspace__`, else `not-found`) and
   calls `showProject`: hydrate the project's tabs, then `workspace-store.setActiveProject` unless it is

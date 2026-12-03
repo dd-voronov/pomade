@@ -5,7 +5,9 @@
 //   files.reveal       — T-275: the Files panel of the target project (the Workspace project when the path
 //                        lies outside its folder) shows, expanded to the path, which is selected
 //   tabs.openFile      — open (or focus) the file's doc tab in the target project, right of its
-//                        active tab, and switch to that project
+//                        active tab, and switch to that project — except for a tab frame's call that
+//                        names no project: it opens in the frame's own project, which stays behind
+//                        the project in front
 //   tabs.openTerminal  — a terminal tab in `cwd` running `command`, same placement and switch
 //   tabs.openAttached  — E-034: a terminal tab attached to an app's session, same placement and switch
 //   project.list       — the Projects panel's groups → projects tree (`project-list.ts`)
@@ -36,9 +38,10 @@
 //                        a project belongs to the caller's project (`postingProject`)
 //   agentTabs.*        — E-033: the agent tabs (`modules/agents/agent-tab-calls.ts`)
 //
-// A tab's target project is `params.projectId`, else `active` — the active project for a frame, the
-// Workspace project for a backend or a command (`socket-bridge.ts`); an id that names no project (nor the
-// Workspace project) is `not-found`.
+// A call's target project is `params.projectId`, else `home` — the project of the calling surface
+// (PLATFORM rule 9): a tab frame's tab's project, even while another project is in front; the active
+// project for a panel or an overlay frame; the Workspace project for a backend or a command
+// (`socket-bridge.ts`). An id that names no project (nor the Workspace project) is `not-found`.
 
 import { mergeProjectSettings, settingsSizeProblem, type JsonValue, type ProjectRef } from 'pomade-kit/protocol'
 
@@ -97,17 +100,18 @@ function findTab(tabId: Id): { projectId: Id; tab: AppTab } | null {
 }
 
 /** The project a call targets, or null when the id names none. */
-function targetProject(projectId: string | undefined, active: ProjectRef): Id | null {
-  const id = projectId ?? active.id
+function targetProject(projectId: string | undefined, home: ProjectRef): Id | null {
+  const id = projectId ?? home.id
   if (id === WORKSPACE_PROJECT_ID) return id
   return useWorkspaceStore.getState().projects.some((p) => p.id === id) ? id : null
 }
 
-/** Show `projectId` with its tabs loaded, so a tab opened now is never replaced by hydration. */
-async function showProject(projectId: Id): Promise<void> {
+/** Load `projectId`'s tabs, so a tab opened now is never replaced by hydration, and show the project
+ *  — unless `stayPut`: the project in front stays in front. */
+async function showProject(projectId: Id, stayPut = false): Promise<void> {
   await useTabsStore.getState().hydrateProject(projectId)
   const ws = useWorkspaceStore.getState()
-  if (ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
 }
 
 /** The project whose Files panel shows `path`: `projectId` when `path` lies in its folder, else the
@@ -154,14 +158,19 @@ function withAppSettings(
 
 export async function serveDelegated(
   call: AppDelegatedCall,
-  active: ProjectRef,
+  /** Where a call that names no project acts: the calling surface's project (see the header). */
+  home: ProjectRef,
   frameId: string,
-  /** The caller's own project — a tab frame's tab's project; default `active`. A notice posted
-   *  without a project belongs to it. */
+  /** The project a notice posted without a project belongs to: a tab frame's tab's project, a command's
+   *  terminal tab's; default `home`. */
   postingProject?: Id,
   /** The calling frame; a socket client has none and never asks for what needs one. */
   caller?: CallerFrame
 ): Promise<AppCallOutcome> {
+  // A tab frame's call that names no project opens its tab in the frame's own project and leaves the
+  // project in front where it is: a hidden tab's background work never moves the user.
+  const named = 'projectId' in call.params ? call.params.projectId : undefined
+  const stayPut = named === undefined && caller?.tabId !== undefined
   switch (call.method) {
     case 'git.getState':
     case 'git.watch':
@@ -207,13 +216,13 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'project.activate': {
-      const projectId = targetProject(call.params.projectId, active)
+      const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       await showProject(projectId)
       return { ok: true, value: {} }
     }
     case 'files.reveal': {
-      const target = targetProject(call.params.projectId, active)
+      const target = targetProject(call.params.projectId, home)
       if (target === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const projectId = revealProject(target, call.params.path)
       await showProject(projectId)
@@ -226,7 +235,7 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'git.reveal': {
-      const target = targetProject(call.params.projectId, active)
+      const target = targetProject(call.params.projectId, home)
       if (target === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const snapshot = await loadGitState()
       if (!snapshot.repos.some((r) => r.root === call.root)) return notFound(`No repository at ${JSON.stringify(call.params.path)}`)
@@ -241,16 +250,16 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'tabs.openFile': {
-      const projectId = targetProject(call.params.projectId, active)
+      const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId)
+      await showProject(projectId, stayPut)
       useTabsStore.getState().openDocByPath(projectId, call.params.path)
       return { ok: true, value: {} }
     }
     case 'tabs.openTerminal': {
-      const projectId = targetProject(call.params.projectId, active)
+      const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId)
+      await showProject(projectId, stayPut)
       const { cwd, command, title } = call.params
       await useTerminalsStore.getState().newCommandTerminal(projectId, {
         cwd,
@@ -260,18 +269,18 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'tabs.openAttached': {
-      const projectId = targetProject(call.params.projectId, active)
+      const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId)
+      await showProject(projectId, stayPut)
       openAttachedTab(projectId, call.params.session, call.params.title)
       return { ok: true, value: {} }
     }
     case 'tabs.openApp': {
-      const projectId = targetProject(call.params.projectId, active)
+      const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
-      await showProject(projectId)
+      await showProject(projectId, stayPut)
       const { route, key, title, kind } = call.params
       openAppRoute(
         app,
@@ -279,7 +288,8 @@ export async function serveDelegated(
         projectId,
         key === undefined
           ? undefined
-          : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) }
+          : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) },
+        stayPut
       )
       return { ok: true, value: {} }
     }
@@ -347,10 +357,10 @@ export async function serveDelegated(
     case 'agentTabs.focus':
     case 'agentTabs.launch':
     case 'agentTabs.resume':
-      return serveAgentTabs(call, active)
+      return serveAgentTabs(call, home, stayPut)
     case 'notices.post':
       // E-032 — main checked the notice and its action's capability; it joins the list and shows.
-      useNoticesStore.getState().post({ source: call.appId, ...call.params, postingProject: postingProject ?? active.id })
+      useNoticesStore.getState().post({ source: call.appId, ...call.params, postingProject: postingProject ?? home.id })
       return { ok: true, value: {} }
   }
 }
