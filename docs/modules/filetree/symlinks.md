@@ -59,12 +59,15 @@ the **final** target; the state decides the body:
 
 - "Open target" is hidden for directory targets (reveal covers them).
 - Broken links offer no open/reveal — just the path, so you can fix the link.
-- A link under an outside-workspace [mount](./mounts.md) shows the glyph, but its popover cannot
-  resolve: `fs.linkTarget` takes workspace-relative paths only, so the popover stays on `Resolving…`.
+- A link under an outside-workspace [mount](./mounts.md) resolves through `fs.linkTargetOutside`. A
+  target under one of the active project's mounts is treated like an in-workspace one (Open target,
+  Reveal in tree under its mount, no note); only a target outside the workspace and every mount gets
+  the "outside the workspace" note with Copy full path and Reveal in Finder.
+- A resolve that fails shows a red error line in the popover instead of `Resolving…`.
 - Detection is one `lstat` per entry plus one follow-`stat` for links — cheap enough that it is
   always on; there is no setting.
 
 Hosted apps create and remove symlinks only inside the folders their manifest declares — see
 [workspace data API](../core/workspace-data-api.md); the tree shows those links like any other.
 
-Tickets: E-012.
+Tickets: E-012, T-304.
