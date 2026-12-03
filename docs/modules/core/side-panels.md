@@ -72,7 +72,8 @@ changes.
 - **Files** is the file tree, unchanged (see [the tree](../filetree/the-tree.md)), and the
   default panel.
 - An **app panel** is the app's UI in an `<iframe>` on the `panel` surface, under a header with
-  the icon's title and a collapse button. Its `welcome` tells it the surface, icon and route
+  the icon's title, a collapse button and a `⋯` menu (**Panel options**) holding **Reload**, which
+  loads that panel's frame again. Its `welcome` tells it the surface, icon and route
   (HOST-API §3). It mounts the first time it is shown — or, for an app that starts on launch,
   hidden at launch ([app hosting](./app-hosting.md)) — and then stays mounted — across panel
   switches, project switches and side panel collapse — so the app keeps its state and keeps

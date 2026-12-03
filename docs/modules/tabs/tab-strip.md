@@ -177,6 +177,8 @@ it unread, without clearing its dot). Items:
 - **Close** / **Close others** / **Close to the right** — all guarded, see
   [closing-tabs](./closing-tabs.md).
 - **Mark unread** — sets the red dot on any kind, even the active tab.
+- **Reload** (app tabs) — loads that tab's frame again: a fresh welcome; tab, route, key and project
+  stay. Disabled with `The app is not available.` when the app is missing.
 - **Rename document** (doc) / **Rename tab** (every other kind) — same inline rename as
   double-click. On a version tab **Rename document** is disabled, with the tooltip `A version can't
   be renamed — rename the document from its own tab.` (`menu-tab-rename-doc-tooltip`).

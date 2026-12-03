@@ -55,7 +55,8 @@ in several takes the highest:
 one rescan 150 ms later. An install, update, removal or (un)link takes effect without a restart:
 main pushes the new list to the window, and an app whose manifest text, origin, icon colours or
 files changed gets a new `revision`, which replaces its open frames, so they reload on the new
-build. A dev link to a folder serves from that folder and shows a change at the next frame load
+build. The user's **Reload** (an app tab's menu, an app panel's `⋯`) replaces one frame the same
+way: a per-frame reload count joins the frame's key (`frame-reloads.ts`). A dev link to a folder serves from that folder and shows a change at the next frame load
 (files are served `no-store`).
 
 An app is **available** when its `manifest.json` parses and validates, its `id` matches the install
