@@ -156,8 +156,10 @@ export function commonParent(paths: string[]): string {
 }
 
 // Guard: a drop into its own current folder is a no-op; into itself or a descendant is
-// forbidden (would orphan/duplicate a folder into its own subtree).
+// forbidden (would orphan/duplicate a folder into its own subtree); across the workspace boundary
+// it is refused by the rule Paste follows (`crossesBoundary`), so the folder never lights up.
 export function canDrop(src: string, destDir: string): boolean {
+  if (crossesBoundary(src, destDir)) return false
   if (src === destDir) return false
   if (destDir === parentOf(src)) return false
   if (destDir === src || destDir.startsWith(src + '/')) return false
@@ -182,6 +184,13 @@ export function fetchTree(path: string, depth: number, includeIgnored: boolean):
 // mixes inside+outside is blocked upstream, so a clip is always uniformly inside OR outside — the
 // boundary is never crossed in one op.
 export const isOutside = (p: string): boolean => p.startsWith('/')
+
+/** True when moving or copying `src` into `destDir` would cross the workspace boundary — one side
+ *  inside the workspace, the other in an outside mount. Paste and drop both refuse it: the two fs
+ *  doors each stay on their own side. Two outside mounts are the same side. */
+export function crossesBoundary(src: string, destDir: string): boolean {
+  return isOutside(src) !== isOutside(destDir)
+}
 
 export function createFileD(path: string): Promise<void> {
   return isOutside(path) ? window.pomade.fs.createFileOutside(path) : window.pomade.fs.createFile(path)
@@ -586,7 +595,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     async (src: string, destDir: string): Promise<void> => {
       if (!canDrop(src, destDir)) return
       const dest = joinRel(destDir, nameOf(src))
-      if (await window.pomade.fs.exists(dest)) {
+      if (await existsD(dest)) {
         void openCollision(src, destDir)
         return
       }
@@ -651,7 +660,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
   const pasteBlocked = useCallback(
     (target: FileNode | null): boolean => {
       if (!clip || clip.paths.length === 0) return true
-      return isOutside(targetDirFor(target)) !== isOutside(clip.paths[0])
+      return crossesBoundary(clip.paths[0], targetDirFor(target))
     },
     [clip, targetDirFor]
   )
