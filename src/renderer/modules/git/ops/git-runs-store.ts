@@ -1,14 +1,14 @@
 // Pomade — E-042: the `pomade-git` runs in the renderer. Each repo's last run (main/git-runs.ts reads
 // the run log) for its row in All repositories, and the attention mark of a run that failed unseen:
-// on the Git strip icon and the repo's row (marks-store source `git-run:<root>`), until the repo is
-// opened — which records it as seen, so the mark does not come back at the next launch. Started
-// once, in `App`: a run that failed while Pomade was closed marks the repo right at launch.
+// on the repo's row (marks-store source `git-run:<root>`; it rolls up to the Git icon and the rows of
+// the projects holding the repo), until the repo is opened — which records it as seen, so the mark
+// does not come back at the next launch. Started once, in `App`: a run that failed while Pomade was
+// closed marks the repo right at launch.
 
 import { create } from 'zustand'
 
 import type { GitRunSummary } from '@shared/git-runs'
-import { repoRowTarget, stripTarget, useMarksStore } from '../../../stores/marks-store'
-import { GIT_PANEL } from '../panel/GitPanel'
+import { repoRowTarget, useMarksStore } from '../../../stores/marks-store'
 
 interface GitRunsState {
   /** By repo root. */
@@ -32,7 +32,6 @@ function publish(runs: Record<string, GitRunSummary>): void {
   for (const root of new Set([...Object.keys(before), ...Object.keys(runs)])) {
     const source = runFailureSource(root)
     if (runs[root]?.unseenFailure) {
-      marks.setMark(stripTarget(GIT_PANEL), source, { count: 1, urgent: true })
       marks.setMark(repoRowTarget(root), source, { count: 1, urgent: true })
     } else marks.clearSource(source)
   }

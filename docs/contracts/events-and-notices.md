@@ -107,9 +107,17 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
   `row:project:<id>`, `row:repo:<root>`.
 - Sources: `app:<appId>` (`strip.setBadge`), `notices` / `notices-muted` (unread notices of unmuted /
   muted sources on `strip:notices`), `git:<root>` (a failed git operation), `git-run:<root>` (an
-  unseen failed `pomade-git` run) — the last two on `strip:git` and `row:repo:<root>`.
-- `combinedMark`: counts summed, urgent if any, quiet only if all. A project row's count =
-  its dotted (`attention`) tabs plus any marks on `row:project:<id>` (`useProjectRowCounts`).
+  unseen failed `pomade-git` run) — the last two on `row:repo:<root>` only.
+- `combinedMark`: counts summed, urgent if any, quiet only if all.
+- Repo rows roll up to the projects that hold the repo (`modules/git/repo-holders.ts`
+  `projectsHoldingRepos`: the repos a project's Git panel lists, `reposInScope`; the Workspace project
+  holds every repo; one repo may be held by several projects). Derived on every change of the marks,
+  the git snapshot and the projects — never stored.
+- The Git icon (`useStripMark('git')`) = marks on `strip:git` plus the `row:repo:<root>` marks of the
+  repos the active project holds. Every other strip icon is its own target, project-agnostic.
+- A project row's count (`useProjectRowCounts`) = the sum of its dotted (`attention`) tabs, the marks
+  on `row:project:<id>` and the `row:repo:<root>` marks of the repos it holds — never one replacing
+  another.
 
 ## The closed-Pomade queue
 

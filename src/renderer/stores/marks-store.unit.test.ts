@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Tab } from '@shared/types'
-import { combinedMark, projectRowCounts, projectRowTarget, stripTarget, tabAttentionCounts, withMark, withoutSource, type Marks } from './marks-store'
+import {
+  combinedMark,
+  markedRepoRoots,
+  projectRowCounts,
+  projectRowTarget,
+  repoRowsMark,
+  repoRowTarget,
+  stripTarget,
+  tabAttentionCounts,
+  withMark,
+  withoutSource,
+  type Marks
+} from './marks-store'
 
 describe('marks', () => {
   const icon = stripTarget('app:planner/board')
@@ -62,5 +74,28 @@ describe('project rows', () => {
     expect(projectRowCounts(fromTabs, withMark({}, stripTarget('git'), 'git', { count: 1, urgent: true }))).toBe(fromTabs)
     const marks = withMark(withMark({}, projectRowTarget('a'), 'git', { count: 1, urgent: true }), projectRowTarget('b'), 'git', { count: 3, urgent: false })
     expect(projectRowCounts(fromTabs, marks)).toEqual({ a: 3, b: 3 })
+  })
+
+  it('a row counts the repos it holds on top of its tabs and set marks — summed, never replaced', () => {
+    let marks: Marks = withMark({}, repoRowTarget('Projects/nora'), 'git:Projects/nora', { count: 1, urgent: true })
+    marks = withMark(marks, repoRowTarget('Projects/nora'), 'git-run:Projects/nora', { count: 1, urgent: true })
+    marks = withMark(marks, repoRowTarget('Apps/quizlab'), 'git-run:Apps/quizlab', { count: 1, urgent: true })
+    marks = withMark(marks, projectRowTarget('a'), 'app:planner', { count: 1, urgent: false })
+    const held = { a: ['Projects/nora'], b: ['Projects/nora', 'Apps/quizlab'], c: [] }
+    expect(projectRowCounts({ a: 1 }, marks, held)).toEqual({ a: 4, b: 3 })
+    const fromTabs = { a: 1 }
+    expect(projectRowCounts(fromTabs, {}, held)).toBe(fromTabs)
+  })
+})
+
+describe('repo rows roll up', () => {
+  it('the marked repos, sorted; their marks combined for a set of roots', () => {
+    let marks: Marks = withMark({}, repoRowTarget('b'), 'git:b', { count: 1, urgent: true })
+    marks = withMark(marks, repoRowTarget('a'), 'git-run:a', { count: 1, urgent: true })
+    marks = withMark(marks, stripTarget('git'), 'app:runner', { count: 2, urgent: false })
+    expect(markedRepoRoots(marks)).toEqual(['a', 'b'])
+    expect(repoRowsMark(marks, ['a', 'b'])).toEqual({ count: 2, urgent: true })
+    expect(repoRowsMark(marks, ['c'])).toBeUndefined()
+    expect(markedRepoRoots(withoutSource(marks, 'git:b'))).toEqual(['a'])
   })
 })

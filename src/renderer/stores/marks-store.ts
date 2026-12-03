@@ -7,10 +7,12 @@
 //   row:repo:<root>      — a repository's row in the Git panel's lists (E-039)
 // Sources: `app:<appId>` (`strip.setBadge`), `notices` / `notices-muted` (unread notices of unmuted /
 // muted sources; the latter quiet), and the platform's own
-// producers: `git:<root>` — a failed git operation in that repo, on the Git icon and the repo's
-// row, until the repo is opened (E-039). Terminal attention feeds
-// the project rows as a DERIVED source: a project's count is its tabs carrying the unread dot
-// (T-151), computed from the tab set exactly as before and combined with the rows' set marks.
+// producers: `git:<root>` / `git-run:<root>` — a failed git operation / `pomade-git` run in that
+// repo, on the repo's row until the repo is opened (E-039, E-042). Two DERIVED sources, summed with
+// a target's set marks: terminal attention feeds the project rows — a project's count is its tabs
+// carrying the unread dot (T-151); and the repo rows roll up (T-356) — the Git icon shows the
+// marks of the repos the active project holds, and every project's row counts those it holds
+// (`repo-holders.ts`: the repos its Git panel lists; the Workspace project holds every repo).
 // Runtime only.
 
 import { useMemo } from 'react'
@@ -18,7 +20,9 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { Id, Tab } from '@shared/types'
+import { useProjectsHoldingRepos } from '../modules/git/repo-holders'
 import { useTabsStore } from './tabs-store'
+import { useWorkspaceStore } from './workspace-store'
 
 export interface Mark {
   count: number
@@ -66,20 +70,40 @@ export function withoutSource(marks: Marks, source: string): Marks {
   return next ?? marks
 }
 
-/** What `target` shows: its sources combined, or undefined when none marks it. */
-export function combinedMark(marks: Marks, target: string): Mark | undefined {
-  const bySource = marks[target]
-  if (!bySource) return undefined
+/** Marks combined: counts summed, urgent if any is, quiet only if all are; undefined when none counts. */
+export function combineMarks(all: Iterable<Mark | undefined>): Mark | undefined {
   let count = 0
   let urgent = false
   let quiet = true
-  for (const m of Object.values(bySource)) {
+  for (const m of all) {
+    if (!m) continue
     count += m.count
     urgent ||= m.urgent
     quiet &&= m.quiet === true
   }
   if (count <= 0) return undefined
   return quiet ? { count, urgent, quiet } : { count, urgent }
+}
+
+/** What `target` shows: its sources combined, or undefined when none marks it. */
+export function combinedMark(marks: Marks, target: string): Mark | undefined {
+  const bySource = marks[target]
+  return bySource ? combineMarks(Object.values(bySource)) : undefined
+}
+
+/** The repos whose row carries a mark, sorted. */
+export function markedRepoRoots(marks: Marks): string[] {
+  const prefix = repoRowTarget('')
+  const out: string[] = []
+  for (const target of Object.keys(marks)) {
+    if (target.startsWith(prefix) && combinedMark(marks, target)) out.push(target.slice(prefix.length))
+  }
+  return out.sort()
+}
+
+/** The marks of `roots`' repo rows combined. */
+export function repoRowsMark(marks: Marks, roots: readonly string[]): Mark | undefined {
+  return combineMarks(roots.map((r) => combinedMark(marks, repoRowTarget(r))))
 }
 
 /** Terminal attention, the rows' derived source: per project, its tabs carrying the unread dot. */
@@ -93,19 +117,25 @@ export function tabAttentionCounts(tabsByProject: Readonly<Record<Id, readonly T
   return out
 }
 
-/** Project row counts: the derived tab counts plus the rows' set marks. Without row marks it is
- *  `fromTabs` itself (the same object, so a consumer does not re-render). */
-export function projectRowCounts(fromTabs: Record<Id, number>, marks: Marks): Record<Id, number> {
+/** Project row counts: the sum of the derived tab counts, the rows' set marks and the marks of the
+ *  repos each project holds (`heldRepos`: project → repo roots). With neither row nor repo marks it
+ *  is `fromTabs` itself (the same object, so a consumer does not re-render). */
+export function projectRowCounts(
+  fromTabs: Record<Id, number>,
+  marks: Marks,
+  heldRepos: Readonly<Record<Id, readonly string[]>> = {}
+): Record<Id, number> {
   const prefix = projectRowTarget('')
   let out: Record<Id, number> | null = null
-  for (const target of Object.keys(marks)) {
-    if (!target.startsWith(prefix)) continue
-    const mark = combinedMark(marks, target)
-    if (!mark) continue
+  const add = (id: Id, mark: Mark | undefined): void => {
+    if (!mark) return
     out ??= { ...fromTabs }
-    const id = target.slice(prefix.length)
     out[id] = (out[id] ?? 0) + mark.count
   }
+  for (const target of Object.keys(marks)) {
+    if (target.startsWith(prefix)) add(target.slice(prefix.length), combinedMark(marks, target))
+  }
+  for (const [id, roots] of Object.entries(heldRepos)) add(id, repoRowsMark(marks, roots))
   return out ?? fromTabs
 }
 
@@ -121,9 +151,25 @@ export const useMarksStore = create<MarksState>((set) => ({
   clearSource: (source) => set((s) => ({ marks: withoutSource(s.marks, source) }))
 }))
 
-/** A strip icon's badge. */
+/** The strip icon the repo rows roll up to: the Git panel's. */
+const REPO_ROLLUP_STRIP = 'git'
+const NO_ROOTS: readonly string[] = []
+
+/** The repos with a marked row, as a stable array (`enabled` false → none). */
+function useMarkedRepoRoots(enabled = true): readonly string[] {
+  return useMarksStore(useShallow((s) => (enabled ? markedRepoRoots(s.marks) : NO_ROOTS)))
+}
+
+/** A strip icon's badge. The Git icon adds the marks of the repos the active project holds. */
 export function useStripMark(stripKey: string): Mark | undefined {
-  return useMarksStore(useShallow((s) => combinedMark(s.marks, stripTarget(stripKey)) ?? null)) ?? undefined
+  const held = useProjectsHoldingRepos(useMarkedRepoRoots(stripKey === REPO_ROLLUP_STRIP))
+  const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
+  const roots = held[activeProjectId] ?? NO_ROOTS
+  return (
+    useMarksStore(
+      useShallow((s) => combineMarks([combinedMark(s.marks, stripTarget(stripKey)), repoRowsMark(s.marks, roots)]) ?? null)
+    ) ?? undefined
+  )
 }
 
 /** A Git panel repo row's mark. */
@@ -137,5 +183,6 @@ export function useProjectRowCounts(): Record<Id, number> {
   // keeps the same counts object, so the Projects panel does not re-render for it.
   const fromTabs = useTabsStore(useShallow((s) => tabAttentionCounts(s.tabsByProject)))
   const marks = useMarksStore((s) => s.marks)
-  return useMemo(() => projectRowCounts(fromTabs, marks), [fromTabs, marks])
+  const held = useProjectsHoldingRepos(useMarkedRepoRoots())
+  return useMemo(() => projectRowCounts(fromTabs, marks, held), [fromTabs, marks, held])
 }

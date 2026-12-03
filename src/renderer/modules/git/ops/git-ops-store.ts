@@ -1,17 +1,17 @@
 // Pomade — E-039: the renderer side of git operations. Which repo has an operation running (the
 // buttons wait), the last failure per repo (shown where the operation was started), the one open
-// operation dialog, and the failure marks: a failed operation puts a mark on the Git strip icon and
-// the repo's row (marks-store source `git:<root>`) until the repo is opened.
+// operation dialog, and the failure marks: a failed operation puts a mark on the repo's row
+// (marks-store source `git:<root>`; it rolls up to the Git icon and the rows of the projects holding
+// the repo) until the repo is opened.
 
 import { create } from 'zustand'
 
 import { GIT_OP_TITLE, opTitle, type GitFailure, type GitOp, type GitOpRequest, type GitOpResult, type GitOpRun } from '@shared/git-ops'
 import { useToastStore } from '../../../hooks/useToast'
 import { cleanIpcError } from '../../../lib/ipc-errors'
-import { repoRowTarget, stripTarget, useMarksStore } from '../../../stores/marks-store'
+import { repoRowTarget, useMarksStore } from '../../../stores/marks-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
 import { openConflictTab } from '../open-git-tabs'
-import { GIT_PANEL } from '../panel/GitPanel'
 import { seeRuns } from './git-runs-store'
 
 /** What an operation is called in buttons, toasts and dialog titles. */
@@ -69,10 +69,9 @@ export function failureSource(root: string): string {
   return `git:${root}`
 }
 
-/** A failed operation: a mark on the Git icon and the repo's row, until the repo is opened. */
+/** A failed operation: a mark on the repo's row (rolled up to the Git icon and project rows), until the repo is opened. */
 export function markFailure(root: string): void {
   const marks = useMarksStore.getState()
-  marks.setMark(stripTarget(GIT_PANEL), failureSource(root), { count: 1, urgent: true })
   marks.setMark(repoRowTarget(root), failureSource(root), { count: 1, urgent: true })
 }
 

@@ -172,7 +172,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `workspace-ui-store` | `{ collapsedGroups, lastActiveProjectId, overlayPositions, hydrated, hydrate() → WorkspaceUiState, isCollapsed, toggleGroupCollapsed, setLastActiveProject, setOverlayPosition(appId, pos) }` — each save a partial patch of the field it owns |
 | `app-settings-store` | `AppSettings` + `hydrated`, `hydrate()`, one setter per setting (optimistic, then `app.setSettings`); `setProjectsPanelWidth` / `setFileTreeWidth` are live-only (clamped to `LAYOUT_LIMITS`) until `persistLayout()`; collapse toggles persist at once. Hydrated at start and again after a workspace pick or switch (`WorkspacePicker`, `workspace-store.changeWorkspace`): settings live in the workspace, and one without them gets the defaults |
 | `apps-store` | `{ apps: HostedApp[], loaded, hydrate, refresh }`; `applyBadge(badge)` sets strip marks, `appsWithStaleBadges(prev, next)` names apps whose badges go |
-| `marks-store` | `marks: target → source → Mark`, `setMark`, `clearSource` ([events-and-notices](./events-and-notices.md)) |
+| `marks-store` | `marks: target → source → Mark`, `setMark`, `clearSource`; `useStripMark`, `useProjectRowCounts` add the repo rows' roll-up ([events-and-notices](./events-and-notices.md)) |
 | `notices-store` | notices and notice toasts ([events-and-notices](./events-and-notices.md)) |
 | `agent-live-store` | `{ states: Record<termId, 'working' \| 'needs-you' \| 'idle'>, set }` from `pty.onAgentState` |
 | `jump-store` | `{ request: { tabId, line, nonce } \| null, jumpTo(tabId, line), take(tabId) }` — a one-time navigation intent, never a tab field |
@@ -189,8 +189,8 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/git/git-state-store` | `{ snapshot: GitSnapshot, index: GitTreeIndex, loaded }`; subscribes `git.onState` on first use, never polls; `loadGitState()` = the first snapshot |
 | `modules/git/git-ui-store` | `{ diff: DiffTarget \| null, deleted: string \| null, openDiff, closeDiff, openDeleted, closeDeleted }`; `DiffTarget { path, tabId, title, repo, mode: 'saved-vs-unsaved' \| DiffMode }` |
 | `modules/git/panel/git-panel-store` | session-only Git panel view state (drill-down, toggles, History / Not pushed pages keyed by a branch stamp); `revealRequest: { projectId, root, nonce } \| null` with `revealRepo(projectId, root)` (a drill into another repo goes back to the list) and `consumeReveal(nonce)` — the panel of `projectId`, once shown, scrolls the repo's row into view (`RepoList`), or drops the request when a repo view already shows the repo or the list lacks it (`git.reveal`) |
-| `modules/git/ops/git-ops-store` | `{ running, failures, dialog, composer, draftsNonce }`; `runGitOp`, `runDirect`, `openDialog`; failure marks under `git:<root>` |
-| `modules/git/ops/git-runs-store` | `{ runs, jobsEpoch }`; `startGitRuns()`, `seeRuns(root)`; marks under `git-run:<root>` |
+| `modules/git/ops/git-ops-store` | `{ running, failures, dialog, composer, draftsNonce }`; `runGitOp`, `runDirect`, `openDialog`; failure marks under `git:<root>` on the repo row |
+| `modules/git/ops/git-runs-store` | `{ runs, jobsEpoch }`; `startGitRuns()`, `seeRuns(root)`; marks under `git-run:<root>` on the repo row |
 | `modules/git/branches/branches-store` | In progress per repo; `load(repo)`, `backgroundFetch(repo)` (at most every 5 min) |
 | `modules/git/history/doc-history-store` | `{ open: Record<tabId, true>, toggle, show, hide }` |
 | `modules/git/compare/version-chip-store` | `{ open: Record<tabId, 'left' \| 'right'>, show(tabId, side), hide(tabId) }` — the comparison tab whose version chip's list is open, session-only; Cmd+Shift+H shows `left` on the active comparison tab |
