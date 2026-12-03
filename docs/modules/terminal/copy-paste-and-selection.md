@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/terminal/copy-paste-and-selection.md
 audience: engineers, product
-holds: copy on select, the terminal right-click menu, Cmd+C / Cmd+V behavior, Option+click cursor positioning; how it is built
+holds: copy on select, the terminal right-click menu, Cmd+C / Cmd+V behavior, Option+arrow word moves, Option+click cursor positioning; how it is built
 kind: reference
 ---
 
@@ -50,6 +50,9 @@ column. Cmd+C and Cmd+V behave as you would expect, with the terminal-specific n
   With no selection Cmd+C passes through.
 - **Ctrl+C is never intercepted:** selection or not, it sends SIGINT to the foreground process. The
   ordinary terminal and the attached pane share this key handler.
+- **Option+Left / Option+Right** move the shell's cursor a word back / forward: Pomade sends `ESC b`
+  / `ESC f`, as macOS Terminal does (`option-arrows.ts`, in the same key handler). An Option+arrow does
+  not clear the tab's unread dot.
 - **Cmd+V is not intercepted.** The Edit menu's native paste reaches xterm's input and is written to
   the shell (xterm wraps it in bracketed paste when the program asked for it). Intercepting it too
   would double-paste.

@@ -362,3 +362,33 @@ test.describe('Option+click moves the shell cursor (T-085)', () => {
     await expect.poll(() => readBuffer(termId), { timeout: 10_000 }).toContain('HEAD_XTAIL')
   })
 })
+
+test.describe('Option+Left / Option+Right move by a word at the prompt', () => {
+  test('the keys send backward-word / forward-word, so typing lands at the word boundary', async () => {
+    await page.getByTestId(`project-${fixture.projects.beta}`).click()
+    const termId = await openTerminal()
+    // zle's emacs keymap, whatever $EDITOR says (an EDITOR of vi gives zsh the vi keymap, where
+    // `ESC b` means something else), then a command left UNSUBMITTED for the cursor to move in.
+    await writeWhenReady(page, termId, 'bindkey -e\r')
+    await writeWhenReady(page, termId, 'echo ONE TWO THREE')
+    const pane = page.locator(`[data-term-id="${termId}"]`)
+    await expect
+      .poll(() => pane.locator('.xterm-rows > div').allTextContents().then((r) => r.join('\n')), {
+        timeout: 10_000
+      })
+      .toContain('ONE TWO THREE')
+    // Focus the pane with a plain click (never a modified one — that is a link gesture).
+    await pane.click({ position: { x: 30, y: 10 } })
+
+    // Back two words (before TWO), forward one (the start of THREE): X lands before THREE. Back
+    // one word from there is the start of XTHREE: Y lands before it.
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowRight')
+    await page.keyboard.type('X')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.type('Y')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => readBuffer(termId), { timeout: 10_000 }).toContain('ONE TWO YXTHREE')
+  })
+})

@@ -14,12 +14,9 @@
   width: 100%;
 }
 
-/* xterm's own viewport scrollbar: keep it subtle and on-theme. */
-.xterm :global(.xterm-viewport)::-webkit-scrollbar {
-  width: 10px;
-}
-.xterm :global(.xterm-viewport)::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+/* xterm's own scrollbar: keep it subtle and on-theme. xterm draws it as an element of its own and
+   colours the slider from the theme (`scrollbarSlider*` in buildTheme); the shape is set here. */
+.xterm :global(.xterm-scrollable-element > .scrollbar > .slider) {
   border-radius: var(--radius-sm);
 }
 

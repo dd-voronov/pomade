@@ -19,7 +19,7 @@ import type { AttachedEvent, AttachedState } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import type { LinkContext } from './term-link-open'
-import { attachCopyOnSelect, attachLinkProvider, createTerminal, type PickerState } from './useXtermSession'
+import { attachCopyOnSelect, attachKeyHandler, attachLinkProvider, createTerminal, type PickerState } from './useXtermSession'
 import { untrackTerminal } from '../perf/live-terminals'
 
 /** xterm's core data path (private, pinned with the xterm version). */
@@ -94,6 +94,7 @@ export function useAttachedXterm(opts: AttachedXtermOptions): void {
     const clearAttention = (): void => useTabsStore.getState().clearTabAttention(projectIdRef.current, tabId)
     const disposeLinks = attachLinkProvider(xterm, container, { metaRef, buildLinkContextRef, setPicker })
     const disposeCopy = attachCopyOnSelect(xterm, container, { autoCopyRef, copyTextRef, lastCopiedRef })
+    attachKeyHandler(xterm, { copyTextRef })
     const disposeInput = forwardUserInput(xterm, (data) => void window.pomade.attached.input(tabId, data))
     const keys = xterm.onKey(() => clearAttention())
     // A paste goes to the keeper as text (it knows the program's bracketed-paste mode).

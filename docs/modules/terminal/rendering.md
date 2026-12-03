@@ -27,7 +27,9 @@ width mismatches, and stale or garbled terminals after overnight sleep. Claude C
 `altClickMovesCursor` is `true` and `rightClickSelectsWord` is `false`, both set explicitly
 ([copy-paste-and-selection](./copy-paste-and-selection.md)). The theme is read from the app's CSS tokens when the terminal is
 created: background and cursor-accent `--panel-raised`, text `--text`, cursor `--accent`, selection
-`--selection`. Pomade has one (light) theme; a live xterm keeps the colors it was created with.
+`--selection`. Pomade has one (light) theme; a live xterm keeps the colors it was created with. The
+scrollbar is xterm's own overlay: it shows while scrolling or on hover and fades out; its slider takes
+`--border-strong` from the theme, with the token radius.
 
 ## Unicode 11 widths
 

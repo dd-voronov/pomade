@@ -26,7 +26,7 @@ feature behaves and is built is in `docs/modules/`; what apps code against is [H
 | Build | **electron-vite 5** (Vite 5 + TS 5.9) | Main / preload / renderer split, fast HMR |
 | UI | **React 18 + TypeScript (strict)** | |
 | State | **Zustand 5** | Simple per-slice stores |
-| Terminal | **node-pty** (main) + **@xterm/xterm 5.5** (renderer) | What VS Code uses |
+| Terminal | **node-pty** (main) + **@xterm/xterm 6** (renderer) | What VS Code uses |
 | Raw editor | **CodeMirror 6** | Any text format, highlighting by extension |
 | Rendered MD editor | **Milkdown 7** (ProseMirror) | Markdown-native WYSIWYG; canonicalizes on save |
 | Live MD editor | **CodeMirror 6** decorations (`cm-live.ts`) | Rendered-looking editing over the raw source; only typed bytes change the file |

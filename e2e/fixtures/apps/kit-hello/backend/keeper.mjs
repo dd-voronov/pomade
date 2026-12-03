@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, accessSync, constants, chmodSync, write, mkdirSync, statSync, renameSync, appendFileSync, unlinkSync, readFileSync, rmSync, readdirSync, createWriteStream, writeFileSync } from "node:fs";
+import { existsSync, accessSync, constants, chmodSync, write, statSync, readdirSync, fstatSync, closeSync, mkdirSync, renameSync, appendFileSync, unlinkSync, readFileSync, rmSync, createWriteStream, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { userInfo, constants as constants$1 } from "node:os";
 import { dirname, join, basename } from "node:path";
@@ -362,6 +362,60 @@ function nodePty() {
   loaded = { pty, resize: (fd, c, r) => native.resize(fd, c, r) };
   return loaded;
 }
+function major(rdev) {
+  return process.platform === "darwin" ? rdev >>> 24 & 255 : Number(BigInt(rdev) >> 8n & 0xfffn) | Number(BigInt(rdev) >> 32n & ~0xfffn);
+}
+let ptmxMajorCache;
+function ptmxMajor() {
+  if (ptmxMajorCache !== void 0) return ptmxMajorCache;
+  try {
+    ptmxMajorCache = major(statSync("/dev/ptmx").rdev);
+  } catch {
+    ptmxMajorCache = null;
+  }
+  return ptmxMajorCache;
+}
+function openDevices() {
+  const devices = /* @__PURE__ */ new Map();
+  let names;
+  try {
+    names = readdirSync("/dev/fd");
+  } catch {
+    return devices;
+  }
+  for (const name of names) {
+    const fd = Number(name);
+    if (!Number.isInteger(fd)) continue;
+    try {
+      const st = fstatSync(fd);
+      if (st.isCharacterDevice()) devices.set(fd, st.rdev);
+    } catch {
+    }
+  }
+  return devices;
+}
+function openPtyCount() {
+  const ptmx = ptmxMajor();
+  if (ptmx === null) return 0;
+  return [...openDevices().values()].filter((rdev) => major(rdev) === ptmx).length;
+}
+function closeSpawnLeftovers(before, master, ttyPath) {
+  const ptmx = ptmxMajor();
+  let ttyMajor = null;
+  try {
+    ttyMajor = major(statSync(ttyPath).rdev);
+  } catch {
+  }
+  for (const [fd, rdev] of openDevices()) {
+    if (fd === master || before.get(fd) === rdev) continue;
+    const m = major(rdev);
+    if (m !== ptmx && m !== ttyMajor) continue;
+    try {
+      closeSync(fd);
+    } catch {
+    }
+  }
+}
 function killGroup(pid, signal) {
   try {
     process.kill(-pid, signal);
@@ -386,8 +440,10 @@ function thawStream(stream) {
 }
 function spawnPty(file, args, options) {
   const { pty, resize } = nodePty();
+  const before = openDevices();
   const p = pty.spawn(file, args, { name: "xterm-256color", ...options });
   const internals = p;
+  closeSpawnLeftovers(before, internals._fd, internals._pty);
   const hold = {
     pid: p.pid,
     fd: internals._fd,
@@ -401,7 +457,11 @@ function spawnPty(file, args, options) {
     },
     kill: (signal) => killGroup(p.pid, signal),
     freeze: (drain) => freezeStream(internals._socket, drain),
-    thaw: () => thawStream(internals._socket)
+    thaw: () => thawStream(internals._socket),
+    // node-pty's own `destroy` would also SIGHUP the pid, which by now may name another process.
+    close: () => {
+      internals._socket.destroy();
+    }
   };
   return {
     hold,
@@ -460,7 +520,11 @@ function adoptPty(fd, pid) {
     },
     kill: (signal) => killGroup(pid, signal),
     freeze: (drain) => freezeStream(stream, drain),
-    thaw: () => thawStream(stream)
+    thaw: () => thawStream(stream),
+    close: () => {
+      queue.length = 0;
+      stream.destroy();
+    }
   };
   return {
     hold,
@@ -829,6 +893,7 @@ async function runKeeper(options = {}) {
     s.ending = exit;
     if (s.killTimer) clearTimeout(s.killTimer);
     s.killTimer = null;
+    s.hold?.close();
     s.hold = null;
     const stream = s.logStream;
     s.logStream = null;
@@ -836,7 +901,7 @@ async function runKeeper(options = {}) {
       if (s.exit) return;
       s.ending = null;
       s.exit = exit;
-      log(`session ${s.id} ended: ${exit.reason} (code ${exit.code}, signal ${exit.signal})`);
+      log(`session ${s.id} ended: ${exit.reason} (code ${exit.code}, signal ${exit.signal}); PTYs open: ${openPtyCount()}`);
       if (sessions.get(s.id) === s) writeRecord(s);
       for (const c of audience(s)) send(c, { type: "exit", session: s.id, exit });
       pruneExited();
@@ -1204,6 +1269,7 @@ async function runKeeper(options = {}) {
     }
     if (ready) {
       log(`update: pid ${child.pid} took ${fds.length} sessions; exiting`);
+      for (const s of sessions.values()) s.hold?.close();
       child.unref();
       exitProcess(0);
       return;

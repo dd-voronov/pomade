@@ -89,8 +89,28 @@ const POMADE_ENV = {
   /** `backend` or `command` (`ClientRole`). */
   role: "POMADE_CLIENT",
   /** Backends only: where the app's keeper binds its socket (`keeperSocketPath`, pomade:E-034). */
-  keeperSocket: "POMADE_KEEPER_SOCKET"
+  keeperSocket: "POMADE_KEEPER_SOCKET",
+  /** Pomade's terminals only: the id of the tab the terminal runs in (pomade:E-033). */
+  tabId: "POMADE_TAB_ID",
+  /** Pomade's terminals only: the id of the project the tab was opened in (`__workspace__` for the Workspace project). */
+  projectId: "POMADE_PROJECT_ID"
 };
+const COMMAND_TAB_ID_MAX_LENGTH = 200;
+function tabIdPart(value) {
+  return typeof value === "string" && value !== "" && value.length <= COMMAND_TAB_ID_MAX_LENGTH ? value : void 0;
+}
+function commandTabOf(value) {
+  if (typeof value !== "object" || value === null) return void 0;
+  const o = value;
+  const tabId = tabIdPart(o.tabId);
+  if (tabId === void 0) return void 0;
+  const projectId = tabIdPart(o.projectId);
+  return projectId === void 0 ? { tabId } : { tabId, projectId };
+}
+function commandTabFromEnv(env) {
+  if ((env[POMADE_ENV.role] ?? "command") !== "command") return void 0;
+  return commandTabOf({ tabId: env[POMADE_ENV.tabId], projectId: env[POMADE_ENV.projectId] });
+}
 const HOME_FILES = {
   /** `HostRecord` as JSON. */
   host: "host.json"
@@ -905,10 +925,11 @@ function resolveOptions(options) {
     throw new Error(`pomade-kit: ${POMADE_ENV.role} must be one of ${CLIENT_ROLES.join(", ")} (got ${JSON.stringify(roleValue)})`);
   }
   const socketPath2 = options.socketPath || env[POMADE_ENV.socket] || readHostRecord(env)?.socket || null;
-  return { socketPath: socketPath2, appId: appId2, key, role: roleValue };
+  const role = roleValue;
+  return { socketPath: socketPath2, appId: appId2, key, role, tab: role === "command" ? commandTabFromEnv({ ...env, [POMADE_ENV.role]: role }) : void 0 };
 }
 function connectSocket(options = {}) {
-  const { socketPath: socketPath2, appId: appId2, key, role } = resolveOptions(options);
+  const { socketPath: socketPath2, appId: appId2, key, role, tab } = resolveOptions(options);
   if (socketPath2 === null) return Promise.resolve({ status: "not-running", reason: "no Pomade socket is recorded" });
   return new Promise((resolve2) => {
     const socket = createConnection(socketPath2);
@@ -939,7 +960,8 @@ function connectSocket(options = {}) {
           settle({ status: "connected", host: createClient(transport, { hostApi, pomadeVersion, appId: id, surface, route, project, theme }, () => socket.end()) });
         }
       });
-      transport.send({ channel: CHANNEL, type: "hello", hostApi: HOST_API_VERSION, client: { appId: appId2, key, role } });
+      const client = { appId: appId2, key, role, ...tab };
+      transport.send({ channel: CHANNEL, type: "hello", hostApi: HOST_API_VERSION, client });
     });
   });
 }

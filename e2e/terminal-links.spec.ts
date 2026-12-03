@@ -299,10 +299,16 @@ function visibleEditorTitle(): ReturnType<Page['locator']> {
   return page.locator('[data-testid="editor-pane"]:visible [data-testid="editor-title"]')
 }
 
-/** xterm's viewport scrollTop — non-zero exactly when the buffer has scrolled (ydisp > 0). */
-function viewportScrollTop(termId: string): Promise<number> {
+/** Where xterm's scrollbar slider sits, in px from the top — non-zero exactly when the buffer has
+ *  scrolled (ydisp > 0). xterm positions the slider itself; the viewport has no native scrollTop. */
+function scrollbarSliderTop(termId: string): Promise<number> {
   return page.evaluate(
-    (tid) => document.querySelector(`[data-term-id="${tid}"] .xterm-viewport`)?.scrollTop ?? 0,
+    (tid) =>
+      parseFloat(
+        document.querySelector<HTMLElement>(
+          `[data-term-id="${tid}"] .xterm-scrollable-element > .scrollbar.vertical > .slider`
+        )?.style.top ?? '0'
+      ) || 0,
     termId
   )
 }
@@ -555,7 +561,7 @@ test.describe('terminal file links (T-086)', () => {
     await expect.poll(() => readBuffer(alphaTerm), { timeout: 10_000 }).toContain(SCROLL_DOC)
     await expect.poll(() => rowsText(alphaTerm), { timeout: 10_000 }).toContain(SCROLL_DOC)
     // Guard: the assertion below only means something while the buffer really is scrolled.
-    expect(await viewportScrollTop(alphaTerm)).toBeGreaterThan(0)
+    expect(await scrollbarSliderTop(alphaTerm)).toBeGreaterThan(0)
 
     await cmdClickChar(alphaTerm, 'scrolled-target.md', 3)
 

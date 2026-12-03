@@ -11,7 +11,8 @@
 // full-screen TUI state). The effect reaches the tab's CURRENT project through `projectIdRef`.
 //
 // E-020 (the copy-out / navigation UX) mount wiring lives here:
-//   T-084 — auto-copy-on-select + Cmd+C (attachCopyOnSelect).
+//   T-084 — auto-copy-on-select (attachCopyOnSelect) + Cmd+C (attachKeyHandler).
+//   Option+Left / Option+Right — backward-word / forward-word (attachKeyHandler, option-arrows.ts).
 //   T-085 — Option+click moves the shell's cursor (xterm's altClickMovesCursor, set at creation).
 //   T-086/T-092 — the Cmd+click file/URL link provider (attachLinkProvider), always running; Cmd
 //                 only toggles the decorations. The buffer→link geometry is `computeRowLinks`
@@ -28,6 +29,7 @@ import { fontStackFor } from '../../font-catalog'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { computeRowLinks, type CellPos } from './term-link-rows'
+import { optionArrowSequence } from './option-arrows'
 import { activateResolved, type LinkContext } from './term-link-open'
 import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
 
@@ -60,7 +62,12 @@ export function buildTheme(): Record<string, string> {
     foreground: cssVar('--text') || '#1f2933',
     cursor: cssVar('--accent') || '#4fb8d8',
     cursorAccent: cssVar('--panel-raised') || '#ffffff',
-    selectionBackground: cssVar('--selection') || 'rgba(79,184,216,0.18)'
+    selectionBackground: cssVar('--selection') || 'rgba(79,184,216,0.18)',
+    // The scrollbar slider (TerminalPane.module.css gives it its shape): the border token, as
+    // subtle as the pane's other chrome, at rest, hovered and dragged alike.
+    scrollbarSliderBackground: cssVar('--border-strong') || '#cdd6dc',
+    scrollbarSliderHoverBackground: cssVar('--border-strong') || '#cdd6dc',
+    scrollbarSliderActiveBackground: cssVar('--border-strong') || '#cdd6dc'
   }
 }
 
@@ -185,7 +192,7 @@ export function attachLinkProvider(
   // T-092 — Meta (Cmd) tracking. A modifier change can NOT make xterm re-query the provider
   // (one cached reply per active line; `_handleMouseMove` early-returns on same-cell moves, so
   // the old synthetic-mousemove "nudge" was structurally a no-op — it is deleted). Instead we
-  // flip the decorations on the reply we already handed over: xterm 5.5's `_handleNewLink`
+  // flip the decorations on the reply we already handed over: xterm's `_handleNewLink`
   // replaces the ACTIVE link's `decorations` object with live accessors whose setters fire the
   // underline show/hide and toggle the pointer-cursor class — so a stationary pointer repaints.
   const syncMeta = (held: boolean): void => {
@@ -290,7 +297,7 @@ export function attachLinkProvider(
   }
 }
 
-// ── T-084: auto-copy when a selection COMMITS + Cmd+C ─────────────────────────
+// ── T-084: auto-copy when a selection COMMITS ─────────────────────────────────
 export function attachCopyOnSelect(
   xterm: Terminal,
   container: HTMLElement,
@@ -327,28 +334,46 @@ export function attachCopyOnSelect(
   container.addEventListener('mousedown', onMouseDown)
   window.addEventListener('mouseup', onMouseUp)
 
-  // T-084 — Cmd+C copies the selection whatever the auto-copy setting says. Handled here
-  // because xterm paints to a canvas: there is no DOM selection for the platform's own Copy
-  // command to pick up. With NO selection the key is passed straight through. Ctrl+C is never
-  // intercepted — selection or not, it reaches the shell as SIGINT (T-305); on macOS the copy
-  // chord is Cmd only. Cmd+V is deliberately NOT intercepted — the
-  // browser's paste event already reaches xterm's textarea, which writes it to the pty.
-  // (No dispose: the handler dies with `xterm.dispose()`, exactly as pre-T-171.)
+  return () => {
+    window.removeEventListener('mouseup', onMouseUp)
+    container.removeEventListener('mousedown', onMouseDown)
+  }
+}
+
+// ── The view's own keys: Cmd+C (T-084), Option+Left / Option+Right ─────────────
+/** The view's own keys, ahead of xterm's: Cmd+C copies the selection, Option+Left / Option+Right
+ *  move by a word. xterm takes one handler, so every key of the view's goes through this one; it
+ *  dies with `xterm.dispose()`. */
+export function attachKeyHandler(
+  xterm: Terminal,
+  opts: { copyTextRef: MutableRefObject<(text: string) => void> }
+): void {
+  const { copyTextRef } = opts
   xterm.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true
+    // T-084 — Cmd+C copies the selection whatever the auto-copy setting says. Handled here
+    // because xterm paints to a canvas: there is no DOM selection for the platform's own Copy
+    // command to pick up. With NO selection the key is passed straight through. Ctrl+C is never
+    // intercepted — selection or not, it reaches the shell as SIGINT (T-305); on macOS the copy
+    // chord is Cmd only. Cmd+V is deliberately NOT intercepted — the
+    // browser's paste event already reaches xterm's textarea, which writes it to the pty.
     if (e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
       const selection = xterm.getSelection()
       if (!selection) return true
       copyTextRef.current(selection)
       return false
     }
+    // Option+Left / Option+Right — backward-word / forward-word, as macOS Terminal sends them
+    // (option-arrows.ts). Sent as user input, so a PTY tab writes it to the pty and an attached
+    // tab forwards it to the session.
+    const word = optionArrowSequence(e)
+    if (word !== null) {
+      e.preventDefault()
+      xterm.input(word, true)
+      return false
+    }
     return true
   })
-
-  return () => {
-    window.removeEventListener('mouseup', onMouseUp)
-    container.removeEventListener('mousedown', onMouseDown)
-  }
 }
 
 // ── The pty-write forward (with the T-128 replay guard) ───────────────────────
@@ -704,6 +729,7 @@ export function useXtermSession(opts: XtermSessionOptions): void {
       copyTextRef,
       lastCopiedRef
     })
+    attachKeyHandler(xterm, { copyTextRef })
     const disposeForward = attachPtyForwarding(xterm, { termId, paintGate })
     const disposeInput = attachGenuineInput(xterm, container, { projectIdRef, tabId })
     const disposeReplay = replayScrollback(xterm, { termId, projectIdRef, tabId, paintGate })
