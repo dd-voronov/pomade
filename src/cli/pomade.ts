@@ -271,9 +271,16 @@ async function remove(ud: string, id: string, print: Print): Promise<void> {
   const r = await readFolderManifest(dest)
   // A dev link of the app stays: it still runs, and owns what runs.
   await stopLeftoversIfLast(ud, id, async () => (await readLinks(ud)).some((l) => l.id === id), join(ud, APP_LINKS_FILE), print)
-  await removeInstalled(ud, id)
   // A bundled app removed by the user is not put back by the Pomade release carrying this build.
+  // Recorded before the folder goes: a running Pomade sweeps the app's scope folders on the
+  // registry change the removal causes, and reads this record then.
   if (r.ok) await recordRemoval(ud, id, r.manifest.version)
+  try {
+    await removeInstalled(ud, id)
+  } catch (err) {
+    if (r.ok) await clearRemoval(ud, id)
+    throw err
+  }
   await removeAppKey(ud, id)
   await collectRetiredBuilds(ud)
   print(`Removed ${id}`)

@@ -115,8 +115,9 @@ test.describe('E-052 removing an app leaves nothing running', () => {
     await expect.poll(() => alive(r.backend), { timeout: 10000 }).toBe(false)
     await expect.poll(() => alive(r.keeper), { timeout: 10000 }).toBe(false)
     for (const pid of Object.values(r.sessions)) await expect.poll(() => groupMembers(pid!), { timeout: 10000 }).toEqual([])
-    expect(await exists(keeperSocketPath(fixture.userDataDir, APP_ID))).toBe(false)
-    expect(await exists(join(fixture.userDataDir, 'app-state', APP_ID, 'keeper'))).toBe(false)
+    // The socket and state go after the keeper process (`stopKeeper`).
+    await expect.poll(() => exists(keeperSocketPath(fixture.userDataDir, APP_ID)), { timeout: 10000 }).toBe(false)
+    await expect.poll(() => exists(join(fixture.userDataDir, 'app-state', APP_ID, 'keeper')), { timeout: 10000 }).toBe(false)
   }
 
   /** Pomade outside ~/Documents: cloned Electron.app, built `out/`, package.json, node-pty. */
