@@ -11,7 +11,7 @@ kind: reference
 discard arrow on a change row, the `⋯` menu in the repo head, the **Discarded** section; **Track with git** in
 the project dialog ([groups & projects](../projects/groups-and-projects.md)) · **Code:** `src/main/git-ops.ts`,
 `src/main/git-run.ts` + `src/git-core/` (the rails, shared with [`pomade-git`](./pomade-git.md)), `src/shared/git-ops.ts`, `src/shared/git-glossary.ts`, `src/renderer/modules/git/ops/`,
-`src/renderer/modules/git/GitTerm.tsx` · **e2e:** `git-ops.spec.ts`, `git-ops-new-project.spec.ts` ·
+`src/renderer/modules/git/GitTerm.tsx`, `src/renderer/modules/git/repo-holders.ts`, `src/renderer/stores/marks-store.ts` · **e2e:** `git-ops.spec.ts`, `git-ops-new-project.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` ·
 **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "Entry points", "Requests", "Previews and results", "Rails"
 
 ## What it does
@@ -178,11 +178,25 @@ commit stays; the box then offers **Push**, or **Get their changes, then push…
 
 ## Failure marks
 
-A failed operation shows a toast, stays in the box or dialog where it was started, and puts a badge on
-the **Git strip icon** and the **repo's row** in the repo lists — E-032's marks (`marks-store`, source
-`git:<root>`, targets `strip:git` and `row:repo:<root>`). Opening that repository's view clears them. A refusal
-Pomade made before touching anything (a stale preview, another operation running, a blocked preview) marks
-nothing.
+A failed operation shows a toast, stays in the box or dialog where it was started, and marks the **repo's row**
+in the repo lists (`marks-store`, source `git:<root>`, target `row:repo:<root>`; a failed
+[`pomade-git`](./pomade-git.md) run marks the same row, source `git-run:<root>`). The mark is a count of one per source
+and rolls up, derived and never stored per project, to:
+
+- the **Git strip icon** of every project that holds the repo — a project holds the repos its Git panel lists
+  (`reposInScope`), the Workspace project every repo; one repo may be held by several projects, and a project that does
+  not hold it shows no mark;
+- the **rows of those projects** in the Projects panel, summed with the row's other reasons
+  — unread terminal tabs, app marks, other failed repos — never one replacing another.
+
+A repo with both a failed operation and a failed run counts 2. Opening that repository's view clears every mark of
+the failure, in every project. Projects added, removed or re-rooted, and repos discovered later, re-evaluate the
+marks. A refusal Pomade made before touching anything (a stale preview, another operation running, a blocked
+preview) marks nothing. See [events and notices](../../contracts/events-and-notices.md) "Marks and badges".
+
+**One outcome toast per repo.** The operation's outcome toasts carry the tag `git-op:<repo>`: a newer outcome for the
+same repo replaces the older one, so a failure the next operation has moved past (a turned-down push, then **Get their
+changes, then push…**) does not stay beside the conflict tab it led to.
 
 ## Explanations
 
@@ -201,4 +215,4 @@ repository → its remote, or *Local only — commits exist only on this Mac*, a
 repository tracks → *Tracked by the <name> repository*. When the first commit cannot be made (no identity), the
 project is still created and the dialog stays open with the reason and what to run.
 
-Tickets: E-039, T-221, T-225, T-232, T-308, T-309, T-310, T-339.
+Tickets: E-039, T-221, T-225, T-232, T-308, T-309, T-310, T-339, T-353, T-356.

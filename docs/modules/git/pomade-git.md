@@ -7,9 +7,9 @@ kind: reference
 
 # `pomade-git` — git operations as a command, and scheduled jobs in the Git panel
 
-**Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo rows (last run, Scheduled line, badge) and History (automatic-commit wording) · **Code:** `src/git-core/` (the command and the git logic the
+**Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo rows (last run, Scheduled / Job line, badge) and History (automatic-commit wording) · **Code:** `src/git-core/` (the command and the git logic the
 main process shares), `src/shared/git-runs.ts`, `src/main/git-runs.ts`, `src/renderer/modules/git/ops/git-runs-store.ts`,
-`src/renderer/modules/git/panel/RepoList.tsx`, `bin/pomade-git` · **e2e:** `pomade-git.spec.ts` · **Unit:**
+`src/renderer/modules/git/panel/RepoList.tsx`, `src/renderer/modules/git/repo-holders.ts`, `bin/pomade-git` · **e2e:** `pomade-git.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` · **Unit:**
 `src/git-core/*.unit.test.ts`, `src/shared/git-runs.unit.test.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "git-core and the pomade-git command", [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "pomade-git runs and Runner's jobs", [HOST-API](../../HOST-API.md) §4
 "Platform reads of app APIs"
 
@@ -70,15 +70,20 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   (`agents.liveIn` — the agents in its terminals and, when `pomade-agents` answers, its agent tabs and Runner runs,
   each with its `state` when known and the shells of the Pomade terminals it runs in, `terminalPids`)
   **and** the `claude` / `codex` processes on this Mac whose
-  working directory is in the repo (`ps` + `lsof`, `git-core/agent-processes.ts`, each with its ancestors' pids) —
-  an agent started in another terminal app counts too. The repo is **skipped**, reason `agent working`, for an
+  working directory reaches the repo (`ps` + `lsof`, `git-core/agent-processes.ts`, each with its ancestors' pids) —
+  an agent started in another terminal app counts too. **Reaches** = the repo's folder, inside it, **or a folder that
+  holds it** (`reaches`; real paths): an agent working in a project can change a repo nested in that project, and one
+  at the workspace root holds every repo. Both sources are cut to this rule (`agents-live.ts` `agentsReaching`, the
+  socket's `agents.liveIn`). The repo is **skipped**, reason `agent working`, for an
   agent that works or waits for the person: an entry whose `state` is `working` or `needs-you`, or has none
   (not known counts as working), and an agent process unless it runs under the terminal shell of an entry Pomade
   reports `idle`. An `idle` agent and the process in its own terminal do not hold the repo; the step is done
   and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). Pomade closed → only the
-  processes answer, and every one holds the repo. The Git panel reads the repository's own checkout the same way
-  (`isBusyAgent`: Merge into main, Pull, Rebase and Switch branch wait for a busy agent, not an idle one); in a branch's
-  worktree it counts every live agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?").
+  processes answer, and every one holds the repo. The Git panel reads the repository's own checkout by the same busy / idle
+  reading (`isBusyAgent`: Merge into main, Pull, Rebase and Switch branch wait for a busy agent, not an idle one), but
+  counts only agents in the folder or below it, not above (`agentsLiveIn`); in a branch's worktree it counts every live
+  agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?"). The run's `agents`
+  step names an agent by its own folder (`agent working: claude in …/delta (per Pomade)`).
 - **Nothing changes unless their changes can come in.** commit-push fetches first; a fetch that fails (network,
   auth) commits nothing. A rebase that conflicts is aborted, the commit this run made is taken back
   (`reset --soft` to the commit before + the index file restored byte for byte) and the repository is checked
@@ -120,21 +125,26 @@ Without `--json`, one block per repo: `Knowledge · Commit & push · done`, then
   `runs.1.jsonl` past 1 MB), with Pomade open or closed. Pomade watches it.
 - **The repo row** (All repositories / a project's repos) shows the last run under the remote line:
   `Commit & push done 13:00 · committed a1b2c3d`, `… skipped 13:00 · agent working`, or the failure in red, its
-  reason on up to two lines. Its hover lists the job, the reason and every step.
-- **The badge.** A failed run marks the Git strip icon and the repo row — at once when Pomade is open, at
-  the next launch when it was closed — until the repo is opened. Opening it writes a `seen` line into the log, so
-  the badge does not come back.
+  reason on up to two lines. Its hover (the shared `Tooltip`) lists the job, the reason and every step.
+- **The badge.** A failed run marks the repo row (marks-store source `git-run:<root>`) — at once when Pomade is
+  open, at the next launch when it was closed — until the repo is opened. The mark rolls up to the **Git strip icon**
+  of every project that holds the repo (the repos its Git panel lists; the Workspace project holds every repo), not
+  of the others, and to the **rows of those projects** in the Projects panel, where it is summed with the row's other
+  marks ([operations and safety rails](./operations-and-safety-rails.md) "Failure marks"). Opening the repo clears
+  every mark of the failure, in every project, and writes a `seen` line into the log, so the badge does not come back.
 - **History** shows a commit carrying `Pomade-Job:` as *Committed automatically · job "<name>" · 13:00* (its full
   subject on hover).
 - **Scheduled line (rule 7).** When `pomade-runner` is installed and serving, each row asks it "which jobs target
   this repo" (`jobs.forRepo`, HOST-API §4) and shows one line per job: *Scheduled: Commit & push · 13:00, 20:00 —
-  edit in Runner*; the hover gives the next and last run; **edit in Runner** opens Runner's tab at the job's
-  route. Runner absent, not answering within 1.5 s, or answering something else → no line. Asked when the row
+  edit in Runner*, or *Job: Pull · manual — edit in Runner* when Runner plans no run for the job (`jobLineLabel`:
+  no `nextRun` — a manual job, or any job while Runner's switch is off). The hover is the shared `Tooltip` and always
+  has three lines (`jobHoverLines`): `Job "Pull delta" in Runner`, `Next run 13:00` or `No run planned`, `Last run
+  13:00 · done` or `Not run yet`. **edit in Runner** opens Runner's tab at the job's route. Runner absent, not answering within 1.5 s, or answering something else → no line. Asked when the row
   shows, when the window regains focus, and when Runner starts or stops serving or publishes `jobs.changed`
   (its jobs changed) or `runs.changed` (a run ended, moving a job's next and last run) — the panel listens once
   for all rows.
-- **Reveal.** A repo's `path` from a run result is what an app passes to `git.reveal` to bring that repo's row
-  into view ([Git panel](./git-panel.md) "Reveal a repo").
+- **Reveal.** A repo's `path` from a run result is what an app passes to `git.reveal` to open that repo's view in
+  the Git panel ([Git panel](./git-panel.md) "Reveal a repo").
 
 ## Module layout (git-core)
 
@@ -148,9 +158,9 @@ code. Lint refuses an `electron`, main-process or renderer import there.
 | `lock.ts` | the cross-process repo lock |
 | `commit.ts` | commit every listed change; take a commit back |
 | `sync.ts` | rebase onto the upstream, aborting and checking a failure (the command's pull) |
-| `agent-processes.ts` | agent processes in a folder, each with its ancestors' pids (also `agents.liveIn`'s path test) |
+| `agent-processes.ts` | agent processes whose folder reaches a folder (is it, is inside it, or holds it), each with its ancestors' pids; the path tests `isAtOrBelow` (the Git panel's) and `reaches` (`agents.liveIn`'s) |
 | `run-log.ts` | the run log on disk |
 | `command.ts` | the command: arguments, repo names, the operations, output |
 | `pomade-git.ts` | the entry: environment, the socket probe; built to `out/main/pomade-git.js` |
 
-Tickets: E-042, T-199, T-248, T-320, T-321, T-322, T-323.
+Tickets: E-042, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356.

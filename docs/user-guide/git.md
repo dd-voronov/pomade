@@ -40,8 +40,11 @@ when everything is committed and pushed. The Workspace row sums every repo; hove
 collapsed rail a project gets a corner dot: amber when anything is uncommitted, blue when only unpushed.
 
 **In the Git panel.** A repo row shows `● n` uncommitted files, `↑n` commits not pushed, `↓n` commits on the remote
-you do not have — *as of the last fetch*. A red dot on a repo row, and a mark on the Git icon in the side strip,
-means the last git operation or a `pomade-git` run failed; opening that repo clears it.
+you do not have — *as of the last fetch*. A red dot on a repo row
+means the last git operation or a `pomade-git` run failed. The Git icon in the side strip shows a red number only in
+a project that holds that repo (one whose Git panel lists it; the Workspace project holds every repo), and so does
+that project's row in the Projects panel, added to its other counts (unread terminal tabs, app marks). Opening the
+repo clears all of it, in every project.
 
 ## The Git panel
 
@@ -52,6 +55,9 @@ Click the **Git** icon in the icon strip (under Files).
 | The Workspace row | **All repositories** — every repo found in the workspace |
 | A project that is one repo, or inside one | that repo directly |
 | A project holding 2 or more repos | **Repositories in &lt;project&gt;** — click a row to open one; the back arrow returns |
+
+An app can take you to a repo (for example from a failed job): Pomade switches to the project, opens the Git panel and
+shows that repo's own view, also in a project with several repos.
 
 A row shows the repo name, branch, the marks above, and the remote on the second line as `github.com/owner/name`.
 **Local only — commits exist only on this Mac** means no remote: losing the disk loses the history (see
@@ -318,16 +324,19 @@ A repo is its name in the Git panel (`Knowledge`, `Pomade`) or a path.
 
 - **commit-push** commits every change (*Committed automatically · &lt;date time&gt;*), gets their changes, pushes.
 - **pull**, **push**, **fetch** do what they say. pull only on a repo with nothing uncommitted.
-- It **skips** a repo where an agent is working or waiting for you (`agent working`), or another operation holds it
+- It **skips** a repo where an agent is working or waiting for you (`agent working`) — in the repo's folder, below
+  it, or in a folder that holds it, such as the project's — or another operation holds it
   for longer than `--wait` (default 30 s). An agent that Pomade sees idle at its prompt, and the process in its
-  terminal, do not hold the repo. With Pomade closed, any `claude` or `codex` running in the repo holds it.
+  terminal, do not hold the repo. With Pomade closed, any `claude` or `codex` running in the repo's folder or one that holds it holds the repo.
 - It **fails** without changing anything if their changes conflict — the repo ends exactly as before. A push that
   fails keeps the commit; the next run pushes it.
 - Exit code: 0 done or skipped, 1 a repo failed, 2 bad command line. `--json` prints the structured result.
 
 The Git panel shows each repo's last run under its remote line (*Commit & push done 13:00 · committed a1b2c3d*), marks
 a failed run until you open the repo, and — when Runner is installed — lists the jobs that target it (*Scheduled:
-Commit & push · 13:00, 20:00 — edit in Runner*).
+Commit & push · 13:00, 20:00 — edit in Runner*; a job Runner plans no run for, such as a manual one, reads *Job: Pull ·
+manual — edit in Runner*). Hover a job line to see its next and last run (*No run planned* · *Not run yet*), and a run
+line to see each step.
 
 ## Explanations in the interface
 

@@ -81,8 +81,10 @@ own too.
 
 ## Agent live here?
 
-`agents-live.ts` `agentsLiveIn(folder)` — the one answer for every caller (the Host API's `agents.liveIn`, so
-`pomade-git` too; these blocks; the rows' **agent** pill). Two sources, joined:
+`agents-live.ts` `agentsLiveIn(folder)` — the answer for the Git panel (these blocks; the rows' **agent** pill): agents
+at or below the folder. An agent in the project above a worktree is not that worktree's. `pomade-git` asks the Host
+API's `agents.liveIn`, which is `agentsReaching(folder)`: the same two sources cut to agents at or below the folder
+**or in a folder that holds it** ([`pomade-git`](./pomade-git.md) "Rails"). Two sources, joined:
 
 - agents running in Pomade's terminals whose **folder at launch** is the folder or inside it. An agent counts
   where it started, so the way to work in a worktree is to open a terminal there (**Open terminal there**) and

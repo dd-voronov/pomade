@@ -9,8 +9,8 @@ kind: reference
 
 **Module:** `git` · **UI:** the **Git** icon on the icon strip, under Files · **Code:**
 `src/renderer/components/CheckToggle.tsx`, `src/renderer/modules/git/panel/` (`GitPanel.tsx`, `RepoList.tsx`, `RepoView.tsx`, `RepoStatus.tsx`,
-`git-panel-store.ts`; `git.reveal` is served in `src/renderer/modules/apps/delegated-calls.ts`), `src/renderer/modules/git/RefChips.tsx` + `refs-store.ts` (chips and notes), `src/shared/git-history.ts` (`remoteLabel`, `parseRefs`, `chipRefs`, `mergedBranch`), `src/main/git-history.ts`; operations in
-`src/renderer/modules/git/ops/`, In progress in `src/renderer/modules/git/branches/` · **e2e:** `git-panel.spec.ts`, `git-not-pushed.spec.ts`, `git-ops.spec.ts`, `git-operator.spec.ts`, `git-branches.spec.ts`, `git-history-refs.spec.ts`, `app-git-reveal.spec.ts` · **Contract:** [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History", "Repo state"; [contracts/git-operations](../../contracts/git-operations.md) "Requests", "Rails", "Conflicts", "In progress and branches"
+`git-panel-store.ts`; `git.reveal` is served in `src/renderer/modules/apps/delegated-calls.ts`), `src/renderer/modules/git/repo-holders.ts` (which projects hold a repo) + `src/renderer/stores/marks-store.ts` (failure marks), `src/renderer/modules/git/RefChips.tsx` + `refs-store.ts` (chips and notes), `src/shared/git-history.ts` (`remoteLabel`, `parseRefs`, `chipRefs`, `mergedBranch`), `src/main/git-history.ts`; operations in
+`src/renderer/modules/git/ops/`, In progress in `src/renderer/modules/git/branches/` · **e2e:** `git-panel.spec.ts`, `git-not-pushed.spec.ts`, `git-ops.spec.ts`, `git-operator.spec.ts`, `git-branches.spec.ts`, `git-history-refs.spec.ts`, `app-git-reveal.spec.ts`, `git-reveal-conflict.spec.ts`, `git-state-settle.spec.ts`, `git-failure-marks.spec.ts` · **Contract:** [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History", "Repo state"; [contracts/git-operations](../../contracts/git-operations.md) "Requests", "Rails", "Conflicts", "In progress and branches"
 
 ## What it does
 
@@ -48,10 +48,10 @@ An app's Host API call `git.reveal { path, projectId? }` ([HOST-API](../../HOST-
 person to a repo: main resolves `path` (real paths) to a workspace-relative repo root, and the renderer
 (`delegated-calls.ts`) matches it against the git-state snapshot — no such repo is `not-found`. The target project is
 `projectId`, else the active one; a repo outside that project's scope is shown in the Workspace project instead. Pomade
-switches to that project, expands a collapsed side panel, selects Git and files a one-shot request in
-`git-panel-store.ts` (`revealRepo`): a panel drilled into another repo returns to the list, a drill into this repo
-stays. The list's row scrolls into view (`scrollIntoView`, nearest) once the panel shows; a repo view already showing the repo (one
-repo in scope, or drilled into it) is the reveal itself, and the request is dropped. A newer request replaces an older one.
+switches to that project, expands a collapsed side panel, selects Git and drills the project into the repo
+(`git-panel-store.ts` `revealRepo`, the same `drill` a click on its row makes), whatever the number of repos in
+scope: the panel shows the repo's view, with the back arrow to the list when the project holds several. A project
+that is one repo shows its view anyway. A drill into another repo is replaced.
 
 ## A repo's row and header
 
@@ -74,14 +74,20 @@ before…*, and a bar under the head says so with the same two buttons ([conflic
 operation stopped half-way (a cherry-pick or revert from a terminal) gets a bar saying to finish it in a terminal.
 A branch that went a different way from its upstream (commits on both sides, as of the last fetch) gets a bar: *Your
 branch and origin/main went different ways — 3 commits yours, 1 theirs.* · **Get their changes, then push…**.
-A failed operation puts a red dot before the repo's row name in the lists and a mark on the Git strip icon,
-until the repo's view is opened.
+A failed operation puts a red dot before the repo's row name in the lists, until the repo's view is opened. The mark
+is on the repo's row only; the **Git strip icon** of every project that holds the repo carries it (a count, red), and
+so do those projects' rows in the Projects panel ([operations and safety rails](./operations-and-safety-rails.md)
+"Failure marks"). A project holds the repos its own Git panel lists; the Workspace project holds every repo.
 
 A repo a [`pomade-git`](./pomade-git.md) run touched shows that run under the remote line (*Commit & push done
-13:00 · committed a1b2c3d*; a failure in red, also marking the row and the Git icon — even when it ran while Pomade
-was closed). When `pomade-runner` answers, a line per job that targets the repo follows: *Scheduled: Commit & push
-· 13:00, 20:00 — edit in Runner*; it is asked again when Runner's jobs change or one of its runs ends, so the
-next and last run stay current.
+13:00 · committed a1b2c3d*; a failure in red, also marking the row, the Git icon and the rows of the projects holding
+the repo — even when it ran while Pomade was closed). When `pomade-runner` answers, a line per job that targets the
+repo follows: *Scheduled: Commit & push · 13:00, 20:00 — edit in Runner*, or *Job: Pull · manual — edit in Runner*
+for a job Runner plans no run for (a manual one, or any job while Runner's switch is off); it is asked again when
+Runner's jobs change or one of its runs ends, so the next and last run stay current. The job line's hover and the
+run line's hover are the shared `Tooltip` box (white, at once on hover) — the job line's names the job, then
+*Next run …* or *No run planned*, then *Last run … · done* or *Not run yet*; the run line's lists the job, the reason and
+each step.
 
 ## Changes
 
@@ -176,7 +182,9 @@ that moves (a commit from a terminal, an agent, a push, a fetch, a pull), the sh
 ## Live
 
 Repos, marks, Changes and whether Not pushed shows come from the git-state snapshot ([git in the tree](./git-in-the-tree.md)),
-which main refreshes on watcher and git-metadata changes — the panel never polls. Relative dates
+which main refreshes on watcher and git-metadata changes — the panel never polls. A git-metadata change also
+re-reads the repos it named at bounded delays (the settle, [git in the tree](./git-in-the-tree.md) "Freshness"), so
+the panel does not keep a state the disk has left — *rebasing* after a rebase that was aborted. Relative dates
 re-render once a minute while the panel is shown.
 
 ## Single click, right-click
@@ -197,4 +205,4 @@ The panel takes the side panel's width (160–560 px). Below 200 px the "Every c
 and the box stays (its tooltip names it; the head's container query hides the label through `labelClassName`); repo names keep at least three characters while the
 branch gives way first.
 
-Tickets: T-276, T-320, T-322, T-338.
+Tickets: T-276, T-320, T-322, T-338, T-353, T-355, T-356.

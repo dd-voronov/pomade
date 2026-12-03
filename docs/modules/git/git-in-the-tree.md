@@ -10,7 +10,7 @@ kind: reference
 **Module:** `git` · **UI:** file-tree rows, Projects panel project rows and rail launchers · **Code:**
 `src/main/git-state.ts`, `src/shared/git-state.ts`, `src/renderer/modules/git/` (`tree-marks.tsx`,
 `GitBadge.tsx`, `DeletedFileOverlay.tsx`, `git-state-store.ts`), `filetree/TreeNodes.tsx` ·
-**e2e:** `git-tree.spec.ts` · **unit:** `shared/git-state.unit.test.ts`
+**e2e:** `git-tree.spec.ts`, `git-state-settle.spec.ts` · **unit:** `shared/git-state.unit.test.ts`
 
 ## What it does
 
@@ -74,6 +74,14 @@ discovery. The service holds the workspace root's watcher entry, so every discov
 tree roots are mounted. Window focus re-discovers and refreshes everything (at most every 3 s), the
 safety net for events the native watcher dropped. Refreshes coalesce over 250 ms and never overlap.
 
+**Settle.** The native watcher (FSEvents) can coalesce or drop the second change to a path changed moments before, and
+a git operation writes `HEAD` twice in quick succession (a rebase detaches it, its abort puts it back). So a
+git-metadata change also kicks a settler (`@shared/settle`, re-checks at 300 ms and 1200 ms): the repos that change
+named are re-read, and one whose state differs from the snapshot is refreshed. Working-file changes are not re-read
+this way. Without it the Git panel could keep *rebasing* on a repo whose rebase `pomade-git` had already aborted. The
+settling set empties when a sequence ends idle and on `stop()`. `git-state-settle.spec.ts` pins it with simulated watcher loss
+(`POMADE_TEST_WATCH_LOSS_MS`, [test hooks](../../contracts/test-hooks.md)).
+
 **One model.** The snapshot (`GitSnapshot`, `shared/git-state.ts`) is a typed, pure data shape —
 every repo's name, path, remote, branch, upstream, ahead/behind and changes. Hosted apps read the same snapshot through
 the Host API (`git.read`, [workspace data API](../core/workspace-data-api.md) "Git state"); no app
@@ -92,4 +100,4 @@ call runs git.
 - There is no repo list, staging, committing or pushing here — that is the [Git panel](./git-panel.md) and
   [safe operations](./operations-and-safety-rails.md).
 
-Tickets: E-036, E-030.
+Tickets: E-036, E-030, T-353.
