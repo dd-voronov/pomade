@@ -36,6 +36,7 @@ import {
   type LinkPoint,
   type RegionOutcome
 } from './editor-links'
+import { focusView } from './cm-focus'
 
 /** A resolved, on-screen link range in DOC coordinates, kept for click hit-testing. */
 interface ActiveLink {
@@ -267,7 +268,7 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
                 userEvent: 'input.replace'
               })
             },
-            focusEditor: () => view.focus()
+            focusEditor: () => focusView(view)
           })
         const mySeq = ++this.clickSeq
         if (region.kind !== 'plain' || ('candidate' in region && region.candidate.kind === 'url')) {

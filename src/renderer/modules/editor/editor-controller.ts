@@ -51,7 +51,7 @@ export interface EditorController {
   /** Replace the range [from, to) with `text` ('' deletes it). Used by Cut/Paste with the
    *  range captured at right-click time (from === to inserts at the caret). */
   replaceRange(from: number, to: number, text: string): void
-  /** Return focus to the editor. */
+  /** Return focus to the editor; the next key typed lands at its own caret. */
   focus(): void
   /** T-358 — the caret at the start of the document's first line, as the engine shows it (raw: the
    *  line after a frontmatter block; live and rendered show the body only), that line in view, and

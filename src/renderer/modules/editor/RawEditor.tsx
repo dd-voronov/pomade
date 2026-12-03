@@ -51,6 +51,7 @@ import { checkboxCompletion } from './cm-checkbox'
 import { emDashReplace } from './cm-emdash'
 import { colorSwatches, findColorAt, type ColorSwatchOpen } from './cm-color-swatch'
 import { pairedElements } from './cm-pairs'
+import { focusView } from './cm-focus'
 import { nudgeSpellcheck, proseSpellcheckAttrs } from './cm-spellcheck'
 import { formatColorCode, type RGBA } from './color-codes'
 import { ColorPickerPopover } from './ColorPickerPopover'
@@ -268,19 +269,19 @@ export function RawEditor({
           changes: { from: f, to: t, insert: text },
           selection: { anchor: f + text.length }
         })
-        view.focus()
+        focusView(view)
       },
-      focus: () => view.focus(),
+      focus: () => focusView(view),
       focusStart: () => {
         if (!view.dom.isConnected) return
         const at = Math.min(bodyStartOffset(view.state.doc.toString()), view.state.doc.length)
         view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'nearest' }) })
-        view.focus()
+        focusView(view)
       },
       replaceDocument: (text) => {
         const change = minimalChange(view.state.doc.toString(), text)
         if (change) view.dispatch({ changes: change, annotations: isolateHistory.of('full') })
-        view.focus()
+        focusView(view)
         return true
       },
       // E-020 (T-086) — jump to a 1-based line (from a `path:line` terminal link). Clamped to
@@ -308,12 +309,12 @@ export function RawEditor({
           selection: { anchor: line.from },
           effects: EditorView.scrollIntoView(line.from, { y: 'center' })
         })
-        view.focus()
+        focusView(view)
         requestAnimationFrame(() => {
           if (!view.dom.isConnected) return
           const at = view.state.doc.line(clampLine()).from
           view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'center' }) })
-          if (!view.hasFocus) view.focus()
+          if (!view.hasFocus) focusView(view)
         })
       },
       // T-004 — caret anchor (raw side). The markdown AST tells us which characters of the
@@ -362,7 +363,7 @@ export function RawEditor({
           selection: { anchor: Math.min(Math.max(0, target), view.state.doc.length) },
           scrollIntoView: true
         })
-        view.focus()
+        focusView(view)
         traceCaret('landed-raw', { target, focused: view.hasFocus })
       },
       // T-185 — the reading position (viewport top): the block at the top of the visible scroller,
@@ -397,7 +398,7 @@ export function RawEditor({
             ? { effects: EditorView.scrollIntoView(scrollPos, { y: viewport ? 'start' : 'center' }) }
             : {})
         })
-        view.focus()
+        focusView(view)
       },
       openFind: (prefill) => {
         openSearchPanel(view)
@@ -407,7 +408,7 @@ export function RawEditor({
       },
       closeFind: () => {
         closeSearchPanel(view)
-        view.focus()
+        focusView(view)
       }
     }
     onControllerRef.current?.(controller)
@@ -457,7 +458,7 @@ export function RawEditor({
       ...(p.selectionPos != null ? { selection: { anchor: p.selectionPos } } : {}),
       ...(p.scrollPos != null ? { effects: EditorView.scrollIntoView(p.scrollPos, { y: p.place }) } : {})
     })
-    if (p.selectionPos != null) view.focus()
+    if (p.selectionPos != null) focusView(view)
   }, [visible])
 
   // ── E-019 · T-068 — commit a picked color ────────────────────────────────────────
@@ -467,7 +468,7 @@ export function RawEditor({
   // document may have changed while the popup was open.
   const closeSwatch = (): void => {
     setSwatch(null)
-    viewRef.current?.focus()
+    if (viewRef.current) focusView(viewRef.current)
   }
 
   const applySwatch = (next: RGBA): void => {
@@ -486,7 +487,7 @@ export function RawEditor({
         userEvent: 'input.replace'
       })
     }
-    view.focus()
+    focusView(view)
   }
 
   return (

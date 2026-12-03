@@ -28,6 +28,7 @@ import { useStableLinkNav } from './useEditorLinkNav'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { checkboxCompletion } from './cm-checkbox'
 import { emDashReplace } from './cm-emdash'
+import { focusView } from './cm-focus'
 import { nudgeSpellcheck, proseSpellcheckAttrs } from './cm-spellcheck'
 import {
   anchorForOffset,
@@ -195,19 +196,19 @@ export function LiveEditor({
           changes: { from: f, to: t, insert: text },
           selection: { anchor: f + text.length }
         })
-        view.focus()
+        focusView(view)
       },
-      focus: () => view.focus(),
+      focus: () => focusView(view),
       focusStart: () => {
         if (!view.dom.isConnected) return
         view.dispatch({ selection: { anchor: 0 } })
         scrollLiveOuter(view, 0, 'start')
-        view.focus()
+        focusView(view)
       },
       replaceDocument: (text) => {
         const change = minimalChange(view.state.doc.toString(), text)
         if (change) view.dispatch({ changes: change, annotations: isolateHistory.of('full') })
-        view.focus()
+        focusView(view)
         return true
       },
       // T-004 caret bridge — same block-plain-text anchors as the raw editor, computed on
@@ -253,7 +254,7 @@ export function LiveEditor({
           selection: { anchor: Math.min(Math.max(0, target), view.state.doc.length) },
           scrollIntoView: true
         })
-        view.focus()
+        focusView(view)
         // The outer .liveScroll owns scrolling (CM's own scroller has natural height), so
         // re-assert visibility against the real container after layout, like the rendered
         // caret restore does.
@@ -267,7 +268,7 @@ export function LiveEditor({
           } catch {
             /* best-effort */
           }
-          if (!view.hasFocus) view.focus()
+          if (!view.hasFocus) focusView(view)
         })
         traceCaret('landed-live', { target, focused: view.hasFocus })
       },
@@ -294,7 +295,7 @@ export function LiveEditor({
         const scrollPos = viewport ? clamp(resolveAnchorOffset(source, viewport)) : selPos
         if (selPos != null) view.dispatch({ selection: { anchor: selPos } })
         if (scrollPos != null) scrollLiveOuter(view, scrollPos, viewport ? 'start' : 'center')
-        view.focus()
+        focusView(view)
       },
       openFind: (prefill) => {
         openSearchPanel(view)
@@ -304,7 +305,7 @@ export function LiveEditor({
       },
       closeFind: () => {
         closeSearchPanel(view)
-        view.focus()
+        focusView(view)
       }
     }
     onControllerRef.current?.(controller)
@@ -341,7 +342,7 @@ export function LiveEditor({
     const p = initialCMParts(iv, view.state.doc.toString())
     if (p.selectionPos != null) {
       view.dispatch({ selection: { anchor: p.selectionPos } })
-      view.focus()
+      focusView(view)
     }
     if (p.scrollPos != null) scrollLiveOuter(view, p.scrollPos, p.place)
   }, [visible])

@@ -57,6 +57,8 @@ import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
+import { focusView } from './cm-focus'
+
 // ─── ==highlight== (Obsidian mark syntax) as a lezer inline extension ──────────
 // Modeled on @lezer/markdown's own Strikethrough extension (`~~` → Strikethrough/
 // StrikethroughMark): `==` delimiters resolve to Highlight/HighlightMark nodes. Only a
@@ -193,7 +195,7 @@ class CheckboxWidget extends WidgetType {
       })
       // The mousedown was prevented (no selection move), so the editor never took focus —
       // take it back here or the very next Cmd+S would fall outside the pane.
-      view.focus()
+      focusView(view)
     })
     return box
   }

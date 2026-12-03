@@ -18,6 +18,13 @@ import { saveShot, shotsDir } from './fixtures/shots'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
+declare global {
+  interface Window {
+    /** Set by the app-tab test: let `selectionchange` through again. */
+    __releaseSelectionChange?: () => void
+  }
+}
+
 const SHOTS = shotsDir(__filename)
 const APP = 'hello-focus'
 const NOTE = '---\ntitle: Nora\ntags: [plan]\n---\nFirst line.\n\nSecond line.\n'
@@ -148,9 +155,26 @@ test.describe('T-358 a file an app opens takes the keyboard focus', () => {
     // Back in the app tab, the same call focuses the open tab with its caret where it was.
     await page.getByTestId(`tab-${tab!.id}`).click()
     await frame.locator('body').click()
+    // The page's selection has moved out of the editor (onto the tab's title) and the editor has not
+    // seen the move yet — a busy renderer delivers `selectionchange` late. Held back until the typing
+    // is done, so the focus cannot lean on the editor's own late repair.
+    await page.evaluate(() => {
+      const hold = (e: Event): void => e.stopImmediatePropagation()
+      window.addEventListener('selectionchange', hold, true)
+      window.__releaseSelectionChange = () => window.removeEventListener('selectionchange', hold, true)
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.textContent === 'notes.txt' && !n.parentElement?.closest('.cm-editor')) {
+          document.getSelection()?.collapse(n, 0)
+          return
+        }
+      }
+      throw new Error('no tab title to put the selection on')
+    })
     expect(await callIn(frame, 'tabs.openFile', { path: 'Projects/alpha/notes.txt' })).toEqual({ ok: true, value: {} })
     await expect.poll(inEditor).toBe(true)
     await page.keyboard.type('Y')
+    await page.evaluate(() => window.__releaseSelectionChange?.())
     await page.keyboard.press('Meta+s')
     await expect.poll(() => onDisk('Projects/alpha/notes.txt')).toBe('ZYalpha notes\n')
   })
