@@ -199,7 +199,6 @@ also open it from a notification: clicking the notice opens that tab.
 - **Closing the tab only disconnects** — nothing is stopped, and no confirmation is asked. Quit and
   reopen Pomade: the tab comes back with everything printed in the meantime.
 - A red dot appears if the program rings the bell or the session ends on its own.
-- A notice from the app can open the tab for you: click the notice and the session's tab opens.
 
 ## Settings
 
