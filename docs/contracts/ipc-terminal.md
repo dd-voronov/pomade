@@ -224,6 +224,10 @@ onEvent(tabId, cb: (e: AttachedEvent) => void): () => void                 // EV
   `state` event) for a tab whose app the registry does not know — at `open` (after the first scan)
   and on every registry change — and stops following that tab's session; when the app is back (installed
   or linked again) the tab follows its session again.
+- The header's status chip is `attachedStatus(state, info, owner, everAttached)`
+  (`attached-status.ts`): the connection's state, else the exit label, else the owner's
+  `SessionInfo.status` while the session runs (set and cleared through the keeper's `spawn` /
+  `update`; the keeper clears it at the end), else "Running".
 - `input` carries only what the user caused (keystrokes, mouse, focus) — the keeper answers the
   program's terminal queries. `paste` is bracketed by the keeper when the program asked.
 - `tabs.openAttached` (Host API data method, capability `tabs.open`, delegated): an open tab on the

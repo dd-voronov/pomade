@@ -33,7 +33,8 @@ export function exitLabel(exit: SessionExit): { label: string; tone: AttachedTon
 }
 
 /**
- * The header's status for a session: where the connection stands, else the session's own state.
+ * The header's status for a session: where the connection stands, else the session's own state —
+ * the status its owner set while it runs, else "Running".
  * `owner` is the owning app's name; `everAttached` tells a reconnect from a first attach.
  */
 export function attachedStatus(state: AttachedState, info: SessionInfo | null, owner: string, everAttached: boolean): AttachedStatus {
@@ -68,7 +69,10 @@ export function attachedStatus(state: AttachedState, info: SessionInfo | null, o
         const { label, tone } = exitLabel(current.exit)
         return { label, tone, detail: `The session ended at ${new Date(current.exit.at).toLocaleTimeString()}.` }
       }
-      return { label: 'Running', tone: 'live', detail: `Running in ${owner}'s keeper (pid ${current.pid ?? '?'}). Closing this tab leaves it running.` }
+      const running = `Running in ${owner}'s keeper (pid ${current.pid ?? '?'}). Closing this tab leaves it running.`
+      // The owner's own word on the session ("Waiting for you") stands in for the generic state.
+      if (current.status) return { label: current.status, tone: 'live', detail: `${owner}: ${current.status}. ${running}` }
+      return { label: 'Running', tone: 'live', detail: running }
     }
   }
 }

@@ -1,7 +1,8 @@
 // Pomade — E-032: what clicking a notice does. Each action is the Host API call it names, served by
 // the same code the call uses (`serveDelegated`): `openFile` is `tabs.openFile`, `openTerminal` is
-// `tabs.openTerminal`, `openApp` is the posting app's `tabs.openApp` (→ `openAppRoute`). A click
-// that cannot run (the project or the app is gone) says why in a toast.
+// `tabs.openTerminal`, `openAttached` is `tabs.openAttached`, `openApp` is the posting app's
+// `tabs.openApp` (→ `openAppRoute`). A click that cannot run (the project or the app is gone) says
+// why in a toast.
 
 import type { AppCallOutcome, AppDelegatedCall } from '@shared/types'
 import { serveDelegated } from '../apps/delegated-calls'
@@ -21,6 +22,10 @@ function callFor(notice: Notice): AppDelegatedCall | null {
         method: 'tabs.openTerminal',
         params: { cwd, ...(command !== undefined ? { command } : {}), ...(title !== undefined ? { title } : {}), ...project }
       }
+    }
+    case 'openAttached': {
+      const { session, title } = action
+      return { method: 'tabs.openAttached', params: { session, ...(title !== undefined ? { title } : {}), ...project } }
     }
     case 'openApp':
       return { method: 'tabs.openApp', params: { route: action.route ?? '', ...project }, appId: notice.source }

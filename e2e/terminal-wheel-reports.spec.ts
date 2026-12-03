@@ -145,7 +145,9 @@ test.describe('T-351 wheel reports', () => {
     await waitForPrompt(page, termId)
     await writePty(page, termId, 'seq 1 400\r')
     const rows = page.getByTestId(`terminal-${tabId}`).locator('.xterm-rows')
-    await expect(rows).toContainText('400')
+    // The output's own last line — the typed command holds "400" too, and the screen before the
+    // output is not the bottom the scrolls come back to.
+    await expect(rows.locator('> div').filter({ hasText: /^400$/ })).toHaveCount(1)
     const topRow = (): Promise<string> => rows.locator('> div').first().innerText()
     const bottomTop = await topRow()
 

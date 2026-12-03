@@ -971,7 +971,13 @@ other.
   earlier and live output, takes input, and closing it only detaches. `title` (trimmed, non-empty)
   replaces the session's own title; the tab always shows the owner's name after it ("Coda web ·
   Runner"). The session need not exist yet, nor the keeper run: the tab says so and attaches when it
-  appears. A malformed reference is `invalid-params`.
+  appears. A malformed reference is `invalid-params`. A notice whose action is `openAttached` (§4
+  `notices`) opens this tab in one click; the posting app's own tab stays as it is.
+- **The tab's header** shows the session's state: "Running", how it ended, or where the connection
+  stands. While the session runs, the **status** its owning app sets in its keeper (`spawn` /
+  `update` `status`, one line of at most 40 characters, `null` clears it; `pomade-kit`'s README
+  "Attached terminals") shows there in place of "Running" — "Waiting for you". The keeper clears it
+  when the session ends.
 ### `agentTabs`
 
 The agent tabs Pomade runs: which session each one is bound to, its title, what the agent is doing
@@ -1362,7 +1368,7 @@ interface AgentTabSessionChange {
   opened the tab. The owner acts on its own (Restart = stop, then start the same session id; the
   attached tab follows the new session).
 
-### `notices` (no capability; an action that opens a file or a terminal needs `tabs.open`)
+### `notices` (no capability; an action that opens a file, a terminal or an attached terminal needs `tabs.open`)
 
 | Method | Params | Result |
 |---|---|---|
@@ -1377,7 +1383,8 @@ interface NoticeParams {
 type NoticeAction =
   | { kind: "openApp"; route?: string; projectId?: string }        // the posting app's own tab — exactly tabs.openApp
   | { kind: "openFile"; path: string; projectId?: string }         // exactly tabs.openFile
-  | { kind: "openTerminal"; cwd: string; command?: string; title?: string; projectId?: string };  // exactly tabs.openTerminal
+  | { kind: "openTerminal"; cwd: string; command?: string; title?: string; projectId?: string }  // exactly tabs.openTerminal
+  | { kind: "openAttached"; session: { app: string; session: string }; title?: string; projectId?: string };  // exactly tabs.openAttached
 ```
 
 - Pomade shows the notice as a notice toast (source, title, body) and keeps it in its Notices panel for the
@@ -1402,7 +1409,7 @@ type NoticeAction =
   Workspace project's — it opens the Notices panel there. "N more from <app>" always opens the
   Notices panel in the project in front.
 - Paths follow the path rule (`outside-workspace`; `.pomade` is `capability-denied`); an
-  `openFile` / `openTerminal` action without the `tabs.open` capability is `capability-denied`; a
+  `openFile` / `openTerminal` / `openAttached` action without the `tabs.open` capability is `capability-denied`; a
   malformed notice is `invalid-params`.
 - **From a backend or a command**, with Pomade open or closed: `pomade-kit/node`'s
   `postNotice(notice, { source })` writes the notice into Pomade's queue,

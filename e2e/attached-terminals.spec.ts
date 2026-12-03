@@ -250,6 +250,56 @@ test.describe('E-034 attached terminals', () => {
     await page.getByTestId(`close-${tab.id}`).click()
   })
 
+  test('T-286 — a notice opens the attached tab in one step, the app tab untouched; the owner’s status shows in the header and clears', async () => {
+    const ref = { app: OWNER, session: 'nightly' }
+    await owner.spawn({ id: 'nightly', title: 'Nightly', command: TICKER, cwd: fixture.workspaceRoot })
+    // The app's own tab is in front, as Runner's would be.
+    await viewer.tabs.openApp({ route: 'runs', projectId: alpha })
+    await expect.poll(async () => (await page.evaluate((pid) => window.__pomadeStores.useTabsStore.getState().tabsByProject[pid] ?? [], alpha)).some((t) => t.kind === 'app')).toBe(true)
+    const tabsNow = (): Promise<{ id: string; kind: string; route?: string }[]> =>
+      page.evaluate(
+        (pid) => (window.__pomadeStores.useTabsStore.getState().tabsByProject[pid] ?? []).map((t) => ({ id: t.id, kind: t.kind, ...('route' in t ? { route: t.route } : {}) })),
+        alpha
+      )
+    const before = await tabsNow()
+    const appTab = present(before.find((t) => t.kind === 'app'), 'the app tab')
+    expect(appTab.route).toBe('runs')
+
+    await viewer.notices.post({ title: 'Nightly is waiting for you', action: { kind: 'openAttached', session: ref, projectId: alpha } })
+    const toast = page.getByTestId('notice-toast')
+    await expect(toast).toHaveCount(1)
+    await toast.getByTestId('notice-toast-open').click()
+    const tab = await tabFor(page, alpha, 'nightly')
+    // One step: the attached tab opened and is in front; every other tab — the app's too — is as it was.
+    const after = await tabsNow()
+    expect(after.filter((t) => t.id !== tab.id)).toEqual(before)
+    expect(after).toHaveLength(before.length + 1)
+    await expect.poll(() => page.evaluate((pid) => window.__pomadeStores.useTabsStore.getState().activeTabByProject[pid], alpha)).toBe(tab.id)
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Running')
+
+    // The owner's status stands in for Running; the tab's title stays.
+    await owner.update('nightly', { status: 'Waiting for you' })
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Waiting for you')
+    await expect(page.getByTestId(`tab-title-${tab.id}`)).toHaveText('Nightly · Demo Runner')
+    await saveShot(SHOTS, page.getByTestId(`attached-${tab.id}`), 'status-waiting-for-you.png')
+    await saveShot(SHOTS, page, 'status-waiting-for-you-window.png')
+    await owner.update('nightly', { status: null })
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Running')
+
+    // A session that ends drops its status; a new one brings its own, from its first screen.
+    await owner.update('nightly', { status: 'Waiting for you' })
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Waiting for you')
+    await owner.stop('nightly')
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Stopped')
+    expect(await sessionOf(owner, 'nightly')).toMatchObject({ state: 'exited', status: null })
+    await owner.spawn({ id: 'nightly', title: 'Nightly', command: TICKER, cwd: fixture.workspaceRoot, status: 'Starting' })
+    await expect(page.getByTestId(`attached-status-${tab.id}`)).toHaveText('Starting')
+
+    await owner.stop('nightly')
+    await page.getByTestId(`close-${tab.id}`).click()
+    await page.getByTestId(`close-${appTab.id}`).click()
+  })
+
   test('T-352 — an attached tab\'s scrollbar is as thin as a regular terminal\'s and leaves the text area its place', async () => {
     await owner.spawn({ id: 'bar', title: 'Bar', command: 'seq 1 200; while :; do sleep 1; done', cwd: fixture.workspaceRoot })
     await viewer.tabs.openAttached({ session: { app: OWNER, session: 'bar' }, projectId: alpha })

@@ -66,8 +66,8 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
 ## `notices.post`
 
 Main runs the kit's `checkNotice` (title one line ≤ 200; body ≤ 2000; action paths by the
-workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `openTerminal`, none
-for `openApp`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
+workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `openTerminal` /
+`openAttached`, none for `openApp`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
 the notices store with `source = appId` and a posting project: a tab frame's own project, the
 active project for a panel or overlay, the Workspace project for a socket client or the queue —
 except a command's notice that carries its `origin` (`CommandTab { tabId, projectId? }` of `pomade-kit/protocol`, main
@@ -87,7 +87,8 @@ interface NoticeToast { id; source; noticeId; more: number; seq: number }
 
 - `NOTICES_MAX` 200 (oldest dropped), `NOTICE_TOAST_MS` 6000 (never leaves while hovered).
 - `runNoticeAction(notice)` serves the action as the Host API call it names (`tabs.openFile`,
-  `tabs.openTerminal`, `tabs.openApp` with `appId = notice.source`); a failure is an error toast.
+  `tabs.openTerminal`, `tabs.openAttached`, `tabs.openApp` with `appId = notice.source`); a failure is
+  an error toast.
 - **Mute and coalescing.** `AppSettings.mutedNoticeSources`: a muted source gets no notice toast and its
   unread notices count only as a quiet mark; while a source's notice toast is up, a new notice from it takes
   the notice toast over (`more += 1`, timer restarted). Pure model in `modules/notices/notice-model.ts`.

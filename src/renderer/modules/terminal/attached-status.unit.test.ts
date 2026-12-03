@@ -39,6 +39,20 @@ describe('attachedStatus', () => {
     expect(attachedStatus({ kind: 'attached', info: info() }, ended, 'Runner', true)).toMatchObject({ label: 'Stopped by you', tone: 'muted' })
   })
 
+  it("the owner's status stands in for Running while the session runs; the end and the connection win over it", () => {
+    const waiting = info({ status: 'Waiting for you' })
+    expect(attachedStatus({ kind: 'attached', info: info() }, waiting, 'Runner', true)).toMatchObject({
+      label: 'Waiting for you',
+      tone: 'live',
+      detail: expect.stringMatching(/^Runner: Waiting for you\. Running in Runner's keeper/) as string
+    })
+    expect(attachedStatus({ kind: 'attached', info: waiting }, null, 'Runner', true).label).toBe('Waiting for you')
+    expect(attachedStatus({ kind: 'attached', info: waiting }, info({ status: null }), 'Runner', true).label).toBe('Running')
+    const ended = { ...waiting, state: 'exited' as const, pid: null, exit: { code: 0, signal: null, reason: 'exited' as const, at: 1 } }
+    expect(attachedStatus({ kind: 'attached', info: waiting }, ended, 'Runner', true).label).toBe('Exited')
+    expect(attachedStatus({ kind: 'connecting' }, waiting, 'Runner', true).label).toBe('Reconnecting…')
+  })
+
   it.each([
     [{ code: 0, signal: null, reason: 'exited' as const }, 'Exited'],
     [{ code: 3, signal: null, reason: 'crashed' as const }, 'Crashed · code 3'],
