@@ -159,10 +159,11 @@ interface BranchSession { id; agentId; agentName; name: string | null; live: Ses
 interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[]; more; files: CommitFile[] /* ws-relative */; totalFiles? }
 ```
 
-- **Agents live** (`main/agents-live.ts#agentsLiveIn(folder)`): agents in Pomade's terminals whose
-  launch folder is `folder` or inside it (real paths, `isAtOrBelow`), joined with the agents app's
-  answer by `joinLiveAgents` (shared/git-branches.ts). The one source for In progress, the
-  merge/rebase/remove blocks and the socket's `agents.liveIn`. A terminal's entry carries its shell's
+- **Agents live** (`main/agents-live.ts`): agents in Pomade's terminals and the agents app's answer,
+  each cut to the caller's rule by real path and joined by `joinLiveAgents` (shared/git-branches.ts).
+  `agentsLiveIn(folder)` — launch folder `folder` or inside it (`isAtOrBelow`) — answers In progress
+  and the merge/rebase/remove blocks; `agentsReaching(folder)` — also a launch folder that holds
+  `folder` (`reaches`) — answers the socket's `agents.liveIn`. A terminal's entry carries its shell's
   pid (`terminalPids`) and `readAgentState(scanner.state)` — `idle` only when the scanner reads idle,
   nothing while it reads `unknown` or has not read yet (the tab's dot starts idle; this does not). The
   join keeps one entry per agent and folder with the busiest state (working > not known > needs-you >
@@ -209,7 +210,8 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   `commits` key; `detail` keeps its sentence ("got 2 commits from origin/main"). The kit's `isGitRunResult`
   accepts it absent or as a non-negative integer.
 - The `agents` step (`agentCheck`; probe: `AgentProbe.pomade` = `agents.liveIn`'s entries, null with
-  Pomade closed; `AgentProbe.processes` = `agentProcessesIn`) is skipped (`agent working: …`) for an
+  Pomade closed; `AgentProbe.processes` = `agentProcessesIn`, agent processes whose working directory
+  is the repo, inside it or holds it — `reaches`) is skipped (`agent working: …`) for an
   entry whose `state` is not `idle` (absent included) and for an agent process unless it or an
   ancestor is a `terminalPids` shell of an `idle` entry. Done: `no agent working here`, with
   `— idle: <agent> in <cwd> (per Pomade)` naming idle entries. A needs-you entry reads

@@ -199,6 +199,10 @@ test.describe('E-028 Host API socket', () => {
     // never sets the title the scanner reads).
     expect(r.agents).toEqual([{ agentId: 'claude-test', cwd: await fs.realpath(alpha), terminalPids: [expect.any(Number)] }])
     await expect(platform.agents.liveIn(fixture.workspaceRoot)).resolves.toMatchObject({ live: true })
+    // T-354 — the agent's folder holds a repo nested in it: it can change that repo, so it is live there.
+    const nested = resolve(alpha, 'alpha-notes')
+    await fs.mkdir(nested, { recursive: true })
+    await expect(platform.agents.liveIn(nested)).resolves.toEqual({ live: true, agents: r.agents })
     await expect(platform.agents.liveIn(beta)).resolves.toEqual({ live: false, agents: [] })
     const bad = await platform.agents.liveIn('relative').catch((e: unknown) => e)
     expect((bad as HostError).code).toBe('invalid-params')

@@ -555,9 +555,11 @@ ones above; what differs:
   |---|---|---|
   | `agents.liveIn` | `{ folder: string }` — absolute | `{ live: boolean, agents: LiveAgentEntry[] }` |
 
-  The agents running now in Pomade's terminals whose launch directory (physical path) is `folder`
-  or below it, joined with what `pomade-agents` answers to `sessions.liveIn` (§4 `apps`, Platform
-  reads of app APIs) when it is installed and answering — what `pomade-git` asks before committing. Its capability is `platform`, which no
+  The agents that can change `folder` now: those running in Pomade's terminals whose launch
+  directory (physical path) is `folder`, below it, or holds it (a project holds the repos nested in
+  it), joined with what `pomade-agents` answers to `sessions.liveIn` (§4 `apps`, Platform reads of
+  app APIs) when it is installed and answering, cut to the same rule — what `pomade-git` asks before
+  committing. Its capability is `platform`, which no
   manifest can declare: for an app it is `capability-denied`.
 
   ```ts
@@ -1531,7 +1533,8 @@ behavior.
   The row links the live session, else the latest (`pickBranchSession`): *agent name · session name* (*unnamed
   session* in italics); the link resumes it in a new agent tab — or goes to the live tab already on it — in the
   session's project; in the Workspace project when it names none or that project is gone ([[PLATFORM]] rule 9). A malformed session is dropped; a malformed `forRepo` answer, an absent app or
-  one not answering → no link. "Agent live here?" joins the app's answer with Pomade's own terminals; a malformed
+  one not answering → no link. "Agent live here?" joins the app's answer with Pomade's own terminals, both cut to
+  the caller's rule (at or below the folder for the Git panel; also a session whose folder holds it for `agents.liveIn`); a malformed
   `liveIn` answer, an absent app or one not answering leaves Pomade's terminals alone. A session's `state`
   is optional; any other value refuses the answer whole. Pomade takes no `idle` from a run, and a tab with no
   `state` takes Pomade's own reading of its terminal (`agents.liveIn` above).

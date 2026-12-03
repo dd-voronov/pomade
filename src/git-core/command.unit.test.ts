@@ -125,6 +125,37 @@ async function theyPush(f: Fixture, text = 'theirs\n'): Promise<void> {
   git(f.other, 'push', '-q')
 }
 
+interface StandIn {
+  /** The spawned process: the agent itself, or the shell it runs under. */
+  proc: ChildProcess
+  stop(): void
+}
+
+/** A stand-in agent: a `claude` script that loops, working in `cwd` — run directly, or under a
+ *  "terminal shell" that runs it as its child (`shell`; no exec — `; true` keeps the shell). It
+ *  starts its own process group and `stop` kills the group, so no stand-in outlives its test: a
+ *  killed shell alone would leave its agent running, orphaned. */
+async function standIn(f: Fixture, cwd: string, shell = false): Promise<StandIn> {
+  const bin = join(f.root, 'bin')
+  const agent = join(bin, 'claude')
+  await write(agent, '#!/bin/sh\nwhile true; do sleep 1; done\n')
+  await fs.chmod(agent, 0o755)
+  const proc = shell
+    ? spawn('/bin/sh', ['-c', `true; ${agent}; true`], { cwd, stdio: 'ignore', detached: true })
+    : spawn(agent, [], { cwd, stdio: 'ignore', detached: true })
+  await new Promise((r) => setTimeout(r, 300))
+  return {
+    proc,
+    stop: () => {
+      try {
+        process.kill(-proc.pid!, 'SIGKILL')
+      } catch {
+        // The group is gone already.
+      }
+    }
+  }
+}
+
 beforeAll(async () => {
   scratch = await fs.realpath(await mkdtemp(join(tmpdir(), 'pomade-git-')))
   await write(join(scratch, 'gitconfig'), '[user]\n\tname = Pomade Test\n\temail = t@pomade.test\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n')
@@ -233,23 +264,19 @@ describe('pomade-git commit-push', () => {
 
   it('skips while an agent process works in the repo — Pomade closed', async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
-    const bin = join(f.root, 'bin')
-    await write(join(bin, 'claude'), '#!/bin/sh\nwhile true; do sleep 1; done\n')
-    await fs.chmod(join(bin, 'claude'), 0o755)
-    const agent: ChildProcess = spawn(join(bin, 'claude'), [], { cwd: join(f.repo), stdio: 'ignore' })
+    const agent = await standIn(f, f.repo)
     try {
-      await new Promise((r) => setTimeout(r, 300))
       const before = await snapshot(f.repo)
       const probe: AgentProbe = { pomade: async () => null, processes: agentProcessesIn }
       const { code, json } = await run(f, ['commit-push', 'Knowledge'], probe)
       expect(code).toBe(0)
       expect(json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working', commit: null })
       expect(json.results[0].steps).toEqual([
-        { step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${await fs.realpath(f.repo)} (pid ${agent.pid})` }
+        { step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${await fs.realpath(f.repo)} (pid ${agent.proc.pid})` }
       ])
       expect(await snapshot(f.repo)).toEqual(before)
     } finally {
-      agent.kill('SIGKILL')
+      agent.stop()
     }
   })
 
@@ -300,14 +327,10 @@ describe('pomade-git commit-push', () => {
 
   it("an idle tab's own agent process does not hold the repo; a process Pomade does not know does", async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
-    const bin = join(f.root, 'bin')
-    await write(join(bin, 'claude'), '#!/bin/sh\nwhile true; do sleep 1; done\n')
-    await fs.chmod(join(bin, 'claude'), 0o755)
-    // The "terminal shell": a shell that runs the agent as its child (no exec — `; true` keeps it).
-    const shell: ChildProcess = spawn('/bin/sh', ['-c', `true; ${join(bin, 'claude')}; true`], { cwd: f.repo, stdio: 'ignore' })
-    let stray: ChildProcess | null = null
+    const tabShell = await standIn(f, f.repo, true)
+    const shell = tabShell.proc
+    let stray: StandIn | null = null
     try {
-      await new Promise((r) => setTimeout(r, 300))
       const repoReal = await fs.realpath(f.repo)
       const inRepo = await agentProcessesIn(f.repo)
       expect(inRepo).toHaveLength(1)
@@ -335,14 +358,71 @@ describe('pomade-git commit-push', () => {
       expect(closed.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working' })
 
       // A stray `claude` started outside Pomade, next to the idle tab: it vetoes, the tab's does not.
-      stray = spawn(join(bin, 'claude'), [], { cwd: f.repo, stdio: 'ignore' })
-      await new Promise((r) => setTimeout(r, 300))
+      stray = await standIn(f, f.repo)
       const mixed = await run(f, ['commit-push', 'Knowledge'], tab('idle'))
-      expect(mixed.json.results[0].steps).toEqual([{ step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${repoReal} (pid ${stray.pid})` }])
+      expect(mixed.json.results[0].steps).toEqual([{ step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${repoReal} (pid ${stray.proc.pid})` }])
     } finally {
-      stray?.kill('SIGKILL')
-      shell.kill('SIGKILL')
-      for (const p of await agentProcessesIn(f.repo).catch(() => [])) process.kill(p.pid, 'SIGKILL')
+      stray?.stop()
+      tabShell.stop()
+    }
+  })
+
+  // T-354 — an agent whose folder holds the repo (a project with the repo nested in it) can change
+  // it: it holds the repo like one in the repo itself, by the same T-323 rules.
+  it('skips commit-push and pull while an agent process works in a folder that holds the repo — Pomade closed', async () => {
+    const agent = await standIn(f, f.ws)
+    try {
+      const closed: AgentProbe = { pomade: async () => null, processes: agentProcessesIn }
+      const held = `agent working: claude in ${await fs.realpath(f.ws)} (pid ${agent.proc.pid})`
+      await theyPush(f)
+      const before = await snapshot(f.repo)
+      const pulled = await run(f, ['pull', 'Knowledge'], closed)
+      expect(pulled.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working' })
+      expect(pulled.json.results[0].steps).toEqual([{ step: 'agents', outcome: 'skipped', detail: held }])
+      await write(join(f.repo, 'notes.md'), 'changed\n')
+      const before2 = await snapshot(f.repo)
+      const pushed = await run(f, ['commit-push', 'Knowledge'], closed)
+      expect(pushed.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working', commit: null })
+      expect(pushed.json.results[0].steps).toEqual([{ step: 'agents', outcome: 'skipped', detail: held }])
+      expect(await snapshot(f.repo)).toEqual(before2)
+      expect(before.head).toBe(before2.head)
+    } finally {
+      agent.stop()
+    }
+  })
+
+  it('an agent beside the repo, not above it, does not hold it', async () => {
+    await write(join(f.repo, 'notes.md'), 'changed\n')
+    const agent = await standIn(f, f.other)
+    try {
+      const { json } = await run(f, ['commit-push', 'Knowledge'], { pomade: async () => null, processes: agentProcessesIn })
+      expect(json.results[0]).toMatchObject({ status: 'done' })
+      expect(json.results[0].steps[0]).toEqual({ step: 'agents', outcome: 'done', detail: 'no agent working here' })
+    } finally {
+      agent.stop()
+    }
+  })
+
+  it('the same agent above the repo, idle in its Pomade tab, does not hold it; working, it does', async () => {
+    await write(join(f.repo, 'notes.md'), 'changed\n')
+    const tabShell = await standIn(f, f.ws, true)
+    try {
+      const tab = (state: LiveAgentEntry['state']): AgentProbe => ({
+        pomade: async () => [{ agentId: 'claude', cwd: f.ws, state, terminalPids: [tabShell.proc.pid!] }],
+        processes: agentProcessesIn
+      })
+      const working = await run(f, ['commit-push', 'Knowledge'], tab('working'))
+      expect(working.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working', commit: null })
+      expect(working.json.results[0].steps[0].detail).toContain(`claude in ${f.ws} (per Pomade)`)
+      const pulled = await run(f, ['pull', 'Knowledge'], tab('working'))
+      expect(pulled.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working' })
+
+      const idle = await run(f, ['commit-push', 'Knowledge'], tab('idle'))
+      expect(idle.json.results[0]).toMatchObject({ status: 'done' })
+      expect(idle.json.results[0].steps[0]).toEqual({ step: 'agents', outcome: 'done', detail: `no agent working here — idle: claude in ${f.ws} (per Pomade)` })
+      expect(git(f.remote, 'rev-parse', 'main').trim()).toBe(idle.json.results[0].commit)
+    } finally {
+      tabShell.stop()
     }
   })
 

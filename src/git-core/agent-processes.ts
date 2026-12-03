@@ -3,9 +3,10 @@
 // answer when something does (an agent started in another terminal app is not in Pomade's list).
 //
 //   An agent process is a `claude` or `codex` executable, or a script by that name run by an
-//   interpreter (`node …/codex`, `/bin/zsh …/claude`). Its working directory (lsof) at or below the
-//   folder, compared by real path, makes it live there. Each carries its ancestors' pids, so the
-//   command can tell one that runs in a Pomade terminal (under that terminal's shell).
+//   interpreter (`node …/codex`, `/bin/zsh …/claude`). It is live in a folder when its working
+//   directory (lsof) reaches the folder — is the folder, inside it, or holds it — compared by real
+//   path: an agent working in a project can change a repo nested in it. Each carries its ancestors'
+//   pids, so the command can tell one that runs in a Pomade terminal (under that terminal's shell).
 
 import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -81,14 +82,25 @@ async function realOr(p: string): Promise<string> {
   return fs.realpath(p).catch(() => resolve(p))
 }
 
-/** True when `path` is `folder` or inside it (both absolute; real paths). */
-export async function isAtOrBelow(path: string, folder: string): Promise<boolean> {
-  const [p, f] = await Promise.all([realOr(path), realOr(folder)])
-  const rel = relative(f, p)
+function within(path: string, folder: string): boolean {
+  const rel = relative(folder, path)
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-/** The agent processes whose working directory is `folder` or below it. */
+/** True when `path` is `folder` or inside it (both absolute; real paths). */
+export async function isAtOrBelow(path: string, folder: string): Promise<boolean> {
+  const [p, f] = await Promise.all([realOr(path), realOr(folder)])
+  return within(p, f)
+}
+
+/** True when an agent working in `cwd` can change files in `folder`: `cwd` is `folder`, inside it,
+ *  or holds it (both absolute; real paths). */
+export async function reaches(cwd: string, folder: string): Promise<boolean> {
+  const [c, f] = await Promise.all([realOr(cwd), realOr(folder)])
+  return within(c, f) || within(f, c)
+}
+
+/** The agent processes whose working directory reaches `folder`: is it, is inside it, or holds it. */
 export async function agentProcessesIn(folder: string): Promise<AgentProcess[]> {
   const { agents, parents } = parsePs(await run('ps', ['-axo', 'pid=,ppid=,args=']))
   if (agents.length === 0) return []
@@ -96,7 +108,7 @@ export async function agentProcessesIn(folder: string): Promise<AgentProcess[]> 
   const out: AgentProcess[] = []
   for (const a of agents) {
     const cwd = cwds.get(a.pid)
-    if (cwd && (await isAtOrBelow(cwd, folder))) out.push({ pid: a.pid, agent: a.agent, cwd, ancestors: ancestorsOf(a.pid, parents) })
+    if (cwd && (await reaches(cwd, folder))) out.push({ pid: a.pid, agent: a.agent, cwd, ancestors: ancestorsOf(a.pid, parents) })
   }
   return out
 }

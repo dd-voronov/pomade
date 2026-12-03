@@ -6,28 +6,56 @@
 // physical folder at launch), which alone answer when the app is absent or not responding. Each
 // agent carries what it is doing when known (T-323): `pomade-git` skips only for one that works or
 // waits, while the Git panel counts every live agent, idle or not.
+//
+// The two callers ask different questions of a folder. The Git panel asks who works in it — at or
+// below it (`agentsLiveIn`): an agent in the project above a worktree is not that worktree's.
+// `pomade-git` asks who can change it (`agentsReaching`): also an agent whose folder holds it, as a
+// project holds the repos nested in it. Both sources are cut to the caller's rule.
+
+import type { LiveSession } from 'pomade-kit/protocol'
 
 import { joinLiveAgents, type LiveAgent } from '@shared/git-branches'
 
-import { isAtOrBelow } from '../git-core/agent-processes'
+import { isAtOrBelow, reaches } from '../git-core/agent-processes'
 import { appAgentsLiveIn } from './agent-sessions'
 import { ptyManager } from './pty-manager'
 
-/** Agents running in Pomade's terminals whose folder at launch is `folder` (absolute) or inside it,
- *  with what each is doing when its scanner has read it and its terminal shell's pid. An agent that
- *  `cd`s elsewhere after it started still counts where it started. */
-async function terminalAgentsIn(folder: string): Promise<LiveAgent[]> {
+/** Whether an agent working in `cwd` counts for `folder` (both absolute). */
+type Match = (cwd: string, folder: string) => Promise<boolean>
+
+/** Agents running in Pomade's terminals whose folder at launch matches `folder`, with what each is
+ *  doing when its scanner has read it and its terminal shell's pid. An agent that `cd`s elsewhere
+ *  after it started still counts where it started. */
+async function terminalAgents(folder: string, match: Match): Promise<LiveAgent[]> {
   const out: LiveAgent[] = []
   for (const a of ptyManager.liveAgents()) {
-    if (!(await isAtOrBelow(a.cwd, folder))) continue
+    if (!(await match(a.cwd, folder))) continue
     out.push({ agentId: a.agentId, cwd: a.cwd, ...(a.state ? { state: a.state } : {}), terminalPids: [a.pid] })
   }
   return out
 }
 
+/** The agents app's answer cut to the sessions that match `folder`; null without an answer. */
+async function appAgents(folder: string, match: Match): Promise<LiveSession[] | null> {
+  const sessions = await appAgentsLiveIn(folder)
+  if (sessions === null) return null
+  const keep = await Promise.all(sessions.map((s) => match(s.cwd, folder)))
+  return sessions.filter((_, i) => keep[i])
+}
+
+async function liveAgents(folder: string, match: Match): Promise<LiveAgent[]> {
+  const [own, app] = await Promise.all([terminalAgents(folder, match), appAgents(folder, match)])
+  return joinLiveAgents(app, own)
+}
+
 /** Every agent live at or below `folder` (absolute): the agents app's answer and Pomade's own
  *  terminals, each agent and folder once (`joinLiveAgents`: the busier state wins). */
-export async function agentsLiveIn(folder: string): Promise<LiveAgent[]> {
-  const [own, app] = await Promise.all([terminalAgentsIn(folder), appAgentsLiveIn(folder)])
-  return joinLiveAgents(app, own)
+export function agentsLiveIn(folder: string): Promise<LiveAgent[]> {
+  return liveAgents(folder, isAtOrBelow)
+}
+
+/** Every agent live that can change `folder` (absolute) — at or below it, or in a folder that holds
+ *  it: `agents.liveIn`'s answer, for `pomade-git`. */
+export function agentsReaching(folder: string): Promise<LiveAgent[]> {
+  return liveAgents(folder, reaches)
 }

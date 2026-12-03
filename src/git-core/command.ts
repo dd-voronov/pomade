@@ -9,9 +9,10 @@
 // Rails, on top of the panel's (git-core/rails.ts):
 //   - One operation per repo at a time: the same lock as the panel (git-core/lock.ts); a busy repo
 //     is waited for (`--wait`, default 30 s), then skipped as busy.
-//   - Commit & push and Pull are skipped while an agent works in the repo (Pomade's answer over the
-//     socket, plus `claude` / `codex` processes found on this Mac). An agent Pomade reports idle does
-//     not count, nor does a process running in that agent's terminal; one with no state does.
+//   - Commit & push and Pull are skipped while an agent works in the repo or in a folder that holds
+//     it (Pomade's answer over the socket, plus `claude` / `codex` processes found on this Mac). An
+//     agent Pomade reports idle does not count, nor does a process running in that agent's terminal;
+//     one with no state does.
 //   - Nothing changes unless the run can get their changes: commit-push fetches first; a fetch
 //     that fails leaves everything as it was. A conflict is aborted and the commit this run made is
 //     taken back, so the repository ends exactly as before — checked, and said when it is not.
@@ -84,8 +85,8 @@ Exit code: 0 every repo done or skipped · 1 a repo failed · 2 the command line
 const DEFAULT_WAIT_S = 30
 const LOCK_POLL_MS = 500
 
-/** Who is live in a folder now: Pomade's answer (`agents.liveIn`; null = Pomade is not running),
- *  and the agent processes. */
+/** Who can change a folder now — an agent in it, below it, or in a folder that holds it: Pomade's
+ *  answer (`agents.liveIn`; null = Pomade is not running), and the agent processes. */
 export interface AgentProbe {
   pomade(folder: string): Promise<LiveAgentEntry[] | null>
   processes(folder: string): Promise<AgentProcess[]>
@@ -251,9 +252,10 @@ async function branchBlock(state: RepoState): Promise<string | null> {
   return null
 }
 
-/** The `agents` step: skipped while an agent works or waits for the person in the repo — one Pomade
- *  reports working or needs-you, or with no state, and any agent process not running under the
- *  terminal shell of an agent Pomade reports idle. Idle ones are named in the step's detail. */
+/** The `agents` step: skipped while an agent works or waits for the person in the repo or in a
+ *  folder that holds it (a project holds the repos nested in it) — one Pomade reports working or
+ *  needs-you, or with no state, and any agent process not running under the terminal shell of an
+ *  agent Pomade reports idle. Idle ones are named in the step's detail. */
 async function agentCheck(run: Run, agents: AgentProbe): Promise<boolean> {
   const [fromPomade, fromProcesses] = await Promise.all([
     agents.pomade(run.repo.path).catch(() => null),

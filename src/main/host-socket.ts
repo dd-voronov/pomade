@@ -55,7 +55,7 @@ import { pomadeTheme } from './theme'
 import { call, closeSession, openSession, type SessionSink } from './host-api'
 import { callFromPlatform, dropSession, respond as brokerRespond } from './app-broker'
 import { negotiate } from './host-api-core'
-import { agentsLiveIn } from './agents-live'
+import { agentsReaching } from './agents-live'
 import { defineHandler } from './ipc'
 
 /** The socket, relative to user data. */
@@ -262,13 +262,14 @@ function errorOutcome(code: ErrorPayload['code'], message: string): AppCallOutco
   return { ok: false, error: { code, message } }
 }
 
-/** `agents.liveIn` — agents running at or below an absolute folder (the answer `pomade-git` asks
- *  before committing): Pomade's terminals and the agents app's tabs and runs (agents-live.ts), each
- *  with its state when known and the shells of the Pomade terminals it runs in. */
+/** `agents.liveIn` — agents that can change an absolute folder (the answer `pomade-git` asks before
+ *  committing): running in it, below it, or in a folder that holds it — Pomade's terminals and the
+ *  agents app's tabs and runs (agents-live.ts), each with its state when known and the shells of the
+ *  Pomade terminals it runs in. */
 async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
   const folder = (params as { folder?: unknown } | null)?.folder
   if (typeof folder !== 'string' || !isAbsolute(folder)) return errorOutcome('invalid-params', '"folder" must be an absolute path')
-  const agents = await agentsLiveIn(folder)
+  const agents = await agentsReaching(folder)
   return { ok: true, value: { live: agents.length > 0, agents } }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { agentOf, ancestorsOf, parseLsofCwd, parsePs } from './agent-processes'
+import { agentOf, ancestorsOf, isAtOrBelow, parseLsofCwd, parsePs, reaches } from './agent-processes'
 
 describe('agentOf', () => {
   it('knows the agent executables and scripts run by an interpreter', () => {
@@ -47,5 +47,25 @@ describe('parsePs / parseLsofCwd / ancestorsOf', () => {
         [303, '/tmp']
       ])
     )
+  })
+})
+
+// T-354 — an agent working in a project can change the repos nested in it.
+describe('reaches / isAtOrBelow', () => {
+  const repo = '/Users/me/ws/delta/delta-notes'
+
+  it('an agent in the repo, below it, or in a folder that holds it reaches the repo', async () => {
+    for (const cwd of [repo, `${repo}/docs`, '/Users/me/ws/delta', '/Users/me/ws', '/']) expect(await reaches(cwd, repo)).toBe(true)
+  })
+
+  it('one beside it, or in a folder that only shares a prefix of its name, does not', async () => {
+    for (const cwd of ['/Users/me/ws/delta/other', '/Users/me/ws/delta/delta-notes-old', '/Users/me/ws/del', '/Users/me/elsewhere']) {
+      expect(await reaches(cwd, repo)).toBe(false)
+    }
+  })
+
+  it('at or below is the narrower rule: a folder that holds the repo is not in it', async () => {
+    expect(await isAtOrBelow(`${repo}/docs`, repo)).toBe(true)
+    expect(await isAtOrBelow('/Users/me/ws/delta', repo)).toBe(false)
   })
 })
