@@ -23,7 +23,7 @@ A new tab opens **right of the tab you are on** and becomes the active one.
 | An app | **+** ▸ the app's name, or its icon in the icon strip when it has a tab view. An app has one tab per project (per icon): opening it again goes to the open tab, which stays on the view it is on. |
 | A commit, a comparison, a branch | Click a row in the Git panel (History, Changes, In progress). A conflict tab opens when a pull, rebase or merge hits conflicts. See [git.md](./git.md). |
 
-An app can also open tabs on its own — an attached terminal for one of its running services, or extra tabs of its own for the things it shows (Runner's output of a run). Such an app tab has the title and icon the app gives it, and you can rename it like any other ([apps.md](./apps.md) "Open an app").
+An app can also open a file for you; that document tab is ready to type into ([editor.md](./editor.md) "Open a document"). An app can open tabs on its own too — an attached terminal for one of its running services, or extra tabs of its own for the things it shows (Runner's output of a run). Such an app tab has the title and icon the app gives it, and you can rename it like any other ([apps.md](./apps.md) "Open an app").
 
 A tab you open from another project's context (**Copy to another project**, **Move to another project**)
 lands at the **end** of that project's strip instead; see below.

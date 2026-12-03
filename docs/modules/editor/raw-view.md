@@ -10,9 +10,9 @@ kind: reference
 **Module:** `editor` · **UI:** `DocTab.mode === 'raw'`, the mode button reading `Raw`, or no mode button
 at all for code and plain text · **Code:** `src/renderer/modules/editor/RawEditor.tsx` (component +
 controller), `cm-theme.ts` (theme, wikilink highlighter), `doc-kind.ts` (language by extension),
-`cm-search-keys.ts`, `cm-search.ts` · **e2e:** `editor.spec.ts`, `editor-roundtrip.spec.ts`,
+`cm-search-keys.ts`, `cm-search.ts`, `cm-focus.ts` (keyboard focus) · **e2e:** `editor.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-paired-elements.spec.ts`, `editor-color-swatch.spec.ts`, `editor-links.spec.ts`,
-`editor-context-find.spec.ts`
+`editor-context-find.spec.ts`, `app-open-file-focus.spec.ts`
 
 ## What it does
 
@@ -58,7 +58,11 @@ Rendered views have no line numbers or fold gutter.
 `RawEditor` registers an `EditorController` (`editor-controller.ts`, `kind: 'raw'`) with the pane:
 selection read, `replaceRange` (context-menu Cut/Paste), `replaceDocument` (Document history restore as one undo
 step), `gotoLine` (terminal `path:line` links; clamped, centered, re-issued after layout), caret and
-viewport anchors for the toggle bridge, `openFind` / `closeFind`, `focus`. Position at open follows
-[editing-modes.md](./editing-modes.md) (reading position).
+viewport anchors for the toggle bridge, `openFind` / `closeFind`, `focus`, `focusStart` (the caret on the line
+after a frontmatter block, `bodyStartOffset`, scrolled into view, then focus; used when an app opens the file).
+Every focus the raw view gives itself goes through `focusView` (`cm-focus.ts`): the page's selection is put on
+the editor's, so keys typed right after a programmatic focus land at the caret. Position at open follows
+[editing-modes.md](./editing-modes.md) (reading position); the focus rules, including a file an app opens
+("Focus and caret when an app opens a file").
 
-Tickets: E-001, T-012, T-077, T-086, T-153, T-184.
+Tickets: E-001, T-012, T-077, T-086, T-153, T-184, T-358.

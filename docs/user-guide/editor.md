@@ -21,6 +21,10 @@ saves for you: you press **Cmd+S** (below), and until then your edits are held s
 - **From a terminal**: Cmd+click a file path in terminal output. A trailing `:12` opens the file at that line.
 - **Go to path…**: the box in the file tree accepts a path, including one outside your workspace.
 - **From a link in a document**: Cmd+click (see [Links](#links)).
+- **From an app**: an app can open a file for you (a note it just created, for example). The tab comes
+  forward ready to type into: the caret sits at the start of the document's first line (in the source view,
+  the line after the properties block) and you need not click first. A file that is already open keeps your
+  caret where it was.
 
 A file over 2 MB, or one that contains binary data, does not open for editing. The tab explains why and offers
 **Reveal in Finder**; **Save** stays disabled (its tooltip reads "File is not supported: editing is not

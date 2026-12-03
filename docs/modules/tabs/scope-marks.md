@@ -83,7 +83,9 @@ on hover and on keyboard focus:
 A tab an app opens (`tabs.openFile`) is an ordinary doc tab: it opens in the project the app names
 (default the active one), so a file outside that project shows the orange mark like any other. The
 app avoids it by naming the project that holds the file (`projectId`), or `"__workspace__"` for a
-file outside every project.
+file outside every project. When the tab is in front it also takes the keyboard focus, caret at the
+document's start (a tab already open keeps its caret); see [editing-modes.md](../editor/editing-modes.md)
+"Focus and caret when an app opens a file".
 
 ## In the editor header
 
@@ -100,4 +102,4 @@ file-type chip, with the same stacking tooltip. It also drives the header's expa
 
 See [editor-header](../editor/editor-header.md).
 
-Tickets: T-101, T-102, T-290.
+Tickets: T-101, T-102, T-290, T-358.

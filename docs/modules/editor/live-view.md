@@ -9,9 +9,9 @@ kind: reference
 
 **Module:** `editor` · **UI:** `DocTab.mode === 'live'`, the mode button reading `Live` ·
 **Code:** `src/renderer/modules/editor/cm-live.ts` (engine), `LiveEditor.tsx` (component),
-`cm-live-theme.ts` (token theme), `cm-editor-links.ts` (links: Cmd+click and the link popover), `open-mode.ts`
+`cm-live-theme.ts` (token theme), `cm-focus.ts` (keyboard focus), `cm-editor-links.ts` (links: Cmd+click and the link popover), `open-mode.ts`
 (open-mode rule) · **e2e:** `editor-live-inline.spec.ts`, `editor-live-blocks.spec.ts`,
-`editor-live-links.spec.ts`, `editor-live-wiring.spec.ts`, `editor-live-editing.spec.ts`
+`editor-live-links.spec.ts`, `editor-live-wiring.spec.ts`, `editor-live-editing.spec.ts`, `app-open-file-focus.spec.ts`
 
 ## What it does
 
@@ -84,6 +84,9 @@ parity for free.
   Cmd+click link layer, the markdown keymap (Enter continues a list or quote, Backspace
   un-lists level by level), Cmd+B / Cmd+I and Cmd+S. There are no line numbers, no fold gutter,
   no auto-close pairs and no color swatches; those are Raw features.
+- Focus goes through `focusView` (`cm-focus.ts`), so keys typed right after a programmatic focus land at the
+  caret; `focusStart` (a file an app opens) puts the caret at offset 0 of the body and scrolls the outer
+  container to the top ([editing-modes.md](./editing-modes.md) "Focus and caret when an app opens a file").
 - `:line` jumps land via the caret-anchor bridge (like Rendered); the OS spellchecker is on
   ([spellcheck.md](./spellcheck.md)); the whole body scrolls in the pane's outer container,
   shared with the Properties panel above it.
@@ -118,4 +121,4 @@ behind an explicit setting, and it is reversible (Backspace as the very next key
 - The hanging list indent is `ch`-approximate (proportional font); wrapped lines align
   under the text, not pixel-exactly under the first character.
 
-Tickets: E-024, T-126, T-152, T-184, T-198. Design: P-024 (§4 contract, §5 coverage, §6 widget ladder).
+Tickets: E-024, T-126, T-152, T-184, T-198, T-358. Design: P-024 (§4 contract, §5 coverage, §6 widget ladder).

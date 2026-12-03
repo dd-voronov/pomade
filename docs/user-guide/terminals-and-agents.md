@@ -184,7 +184,8 @@ Some apps run long-lived programs outside Pomade — for example Runner's servic
 live in a small background process, so they keep running when you quit Pomade. The app can open an
 **attached terminal** — a tab that shows one of them, titled for example `Coda web · Runner`:
 
-- The header shows the session's name, the app that owns it and a status: **Running**, **Exited**,
+- The header shows the session's name, the app that owns it and a status: **Running** (or a word from the
+  app in its place, such as **Waiting for you**), **Exited**,
   **Crashed · code N**, **Stopped**, **Stopped by you**, **Lost · keeper crashed**, **Keeper not
   running** (retrying), **Session not found**.
 - The tab shows what the session printed before and live, takes typing and pasting, and works with the
@@ -194,6 +195,7 @@ live in a small background process, so they keep running when you quit Pomade. T
 - **Closing the tab only disconnects** — nothing is stopped, and no confirmation is asked. Quit and
   reopen Pomade: the tab comes back with everything printed in the meantime.
 - A red dot appears if the program rings the bell or the session ends on its own.
+- A notice from the app can open the tab for you: click the notice and the session's tab opens.
 
 ## Settings
 

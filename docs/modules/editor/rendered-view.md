@@ -13,7 +13,7 @@ node view), `md-config.ts` (shared pipeline + plugins), `md-roundtrip.ts` (headl
 `pm-search.ts` (find), `pm-editor-links.ts` (links: Cmd+click and the link popover), `pm-focus-sync.ts` (caret after focus) ·
 **e2e:** `editor.spec.ts`, `editor-rendered-url-literals.spec.ts`, `editor-render-default.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-checkboxes.spec.ts`, `editor-linebreak.spec.ts`, `editor-nested-lists.spec.ts`,
-`editor-list-spacing.spec.ts`, `editor-rendered-startup-typing.spec.ts`
+`editor-list-spacing.spec.ts`, `editor-rendered-startup-typing.spec.ts`, `app-open-file-focus.spec.ts`
 
 ## What it does
 
@@ -71,6 +71,9 @@ line. A line break inside a paragraph is one
   replaces that timer: if a key was pressed since the focus, the DOM selection is read into the state
   (text selections only, never while composing); otherwise ProseMirror's state is written onto the DOM.
   It steps aside when ProseMirror's internals are not the expected shape.
+- **Start of the document:** the controller's `focusStart` puts the selection at the document's start, scrolls
+  to the top and focuses; a file an app opens gets it ([editing-modes.md](./editing-modes.md) "Focus and
+  caret when an app opens a file").
 - **Spellcheck:** the OS squiggles are on ([spellcheck.md](./spellcheck.md)).
 - **Keyboard:** Milkdown's commonmark/gfm keymaps apply (Cmd+I italic, Cmd+B bold, Cmd+E inline code,
   Cmd+Alt+0 to 6 paragraph/headings, Cmd+Alt+7/8 lists, Cmd+Alt+C code block, Cmd+Alt+X strikethrough,
@@ -83,4 +86,4 @@ line. A line break inside a paragraph is one
 - A doc whose body Milkdown cannot parse never enters this view: it opens Raw, and a Raw → Rendered click
   leaves it Raw with a note at the mode button.
 
-Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336.
+Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336, T-358.

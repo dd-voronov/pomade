@@ -13,11 +13,12 @@ kind: reference
 `md-config.ts` (shared Milkdown pipeline), `doc-kind.ts` (`isMarkdownPath`, `richKindFor`),
 `caret-anchor.ts` (caret bridge + reading-position anchors), `initial-view.ts` (first-paint
 position), `useEditorController.ts` (controller registration, restore after a toggle),
+`stores/jump-store.ts` (the one-shot caret request), `cm-focus.ts` (keyboard focus for the CodeMirror views),
 `stores/viewport-capture.ts` (capture registry), `RawEditor.tsx` / `LiveEditor.tsx` /
 `RenderedMarkdown.tsx` · **e2e:** `editor-mode-control.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-toggle-guard.spec.ts`, `editor-md-guard-unsaved.spec.ts`, `editor-render-default.spec.ts`, `editor-toggle-caret.spec.ts`,
 `editor-toggle-viewport.spec.ts`, `editor-live-wiring.spec.ts`, `editor-untitled-markdown.spec.ts`,
-`editor-viewport-position.spec.ts`
+`editor-viewport-position.spec.ts`, `app-open-file-focus.spec.ts`
 
 ## What it does
 
@@ -151,12 +152,51 @@ that becomes the new position. `EditorController` exposes `getViewportAnchor()` 
 `scrollToViewportAnchor()` (re-show restore); the first-paint baking lives in each engine's mount (raw: CM
 `scrollTo`; live: outer-container scroll; rendered: synchronous in `mounted`, best-effort).
 
+## Focus and caret when an app opens a file
+
+A doc tab opened by an app's `tabs.openFile` takes the keyboard focus, so the next key typed lands in it
+([HOST-API](../../HOST-API.md) `tabs.openFile`). `delegated-calls.ts` asks `jump-store` for it
+(`focusTab(tabId, 'start' | 'focus')`; the request is `{ tabId, target, nonce }` with `target` a 1-based
+line, `'start'` or `'focus'`):
+
+- **`'start'`** — a tab the call opened fresh. The caret goes to the start of the document's first line, as
+  the engine shows the document: raw puts it on the line right after a frontmatter block (the very next
+  line, even when blank; with none, the first line), live and rendered show the body only, so their first
+  line. That line is brought into view. A file that is only a frontmatter block with no newline after its
+  closing `---` has no body line: raw puts the caret at the end of that `---` line.
+- **`'focus'`** — a tab already open for the file. It takes the focus with its caret and reading position
+  where they were.
+
+`useEditorController.ts` consumes the request once a settled engine has registered its controller, the same
+wait as a `:line` jump (the parse-health gate's transient raw view never consumes it). `'start'` calls
+`EditorController.focusStart` (raw: `bodyStartOffset`; live: offset 0 and the outer scroller to the top;
+rendered: the selection at the document's start); an engine without it, the CSV table, only focuses.
+`getInitialView` ignores a `'start'` or `'focus'` request: the view opens by the usual rule and the request
+applies after mount. A `'start'` or `'focus'` request that landed in a discarded StrictMode controller is
+re-posted once for the survivor, like a `:line` jump.
+
+Called while an app's overlay is open, the request waits: the overlay keeps the keyboard until it closes, and
+its close hands the focus to the opened tab instead of returning it to where it was
+(`useOverlayStore.focusOnClose`; the last tab opened wins). Only `tabs.openFile` hands the focus over;
+`openTerminal`, `openAttached` and `openApp` from an overlay leave the overlay's return rule alone. A tab
+opened in a project that is not in front takes no focus.
+
+**Every CodeMirror focus goes through `focusView`** (`cm-focus.ts`; the raw and live controllers, the link
+popover's `focusEditor`, the live checkbox, the colour swatch). `EditorView.focus()` copies the page's
+selection onto the editor's only when CodeMirror's cached copy of the page selection says they differ, and
+that copy is refreshed by `selectionchange`, which a busy renderer delivers late. After a click on a tab,
+panel or app frame moved the page's selection out of the editor and the event is still pending, the cache
+still shows the editor's caret: focusing leaves the page's selection at the start of the content, and keys
+typed at once land there. `focusView` calls `view.focus()`, then reads the page's selection and, when it is
+not the editor's main selection, sets it with `setBaseAndExtent`. Rendered has its own counterpart,
+`pm-focus-sync.ts` ([rendered-view.md](./rendered-view.md) "Caret after focus").
+
 ## Boundaries worth knowing
 
 - **One-shot restores survive a double mount.** A development build runs React StrictMode, which mounts every
   editor twice and discards the first controller. The post-toggle caret restore applies only to the controller
   still current when its deferred apply runs, and a `:line` jump that landed in a discarded controller is
-  re-posted once for the survivor (`useEditorController.ts`); every engine's controller no-ops on a destroyed
+  re-posted once for the survivor, as is a `tabs.openFile` focus request (`useEditorController.ts`); every engine's controller no-ops on a destroyed
   view. Production builds mount once. E2E runs a production bundle, so `strictmode-caret-swallow.spec.ts` builds
   with `electron.vite.dev-react.config.ts` to reproduce the double mount.
 - The gate checks that the body **parses**, not that it round-trips; cosmetic canonicalization is applied
@@ -164,4 +204,4 @@ that becomes the new position. `EditorController` exposes `getViewportAnchor()` 
 - The mode button has no tooltip; its label is the whole affordance.
 - A non-markdown tab whose persisted mode says `live` shows Raw.
 
-Tickets: T-004, T-014, T-015, T-041, T-042, T-075, T-185, T-192, T-194, T-293, T-336, E-023, E-024.
+Tickets: T-004, T-014, T-015, T-041, T-042, T-075, T-185, T-192, T-194, T-293, T-336, T-358, E-023, E-024.

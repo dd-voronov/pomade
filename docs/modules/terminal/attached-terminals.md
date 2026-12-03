@@ -11,7 +11,7 @@ kind: reference
 ("Coda web · Runner") · **Code:** `src/main/attached-terminals.ts`,
 `src/renderer/modules/terminal/AttachedTerminalPane.tsx`, `useAttachedXterm.ts`, `attached-status.ts`,
 `open-attached.ts`; the keeper and the protocol in `pomade-kit` (`pomade-kit/keeper`,
-`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts`
+`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts` (testid `attached-status-<tabId>` for the chip)
 
 ## What it does
 
@@ -27,7 +27,9 @@ tab.
 
 Example: Runner runs `npm run dev` for Coda as a service. Its "Running now" list calls
 `tabs.openAttached({ session: { app: "pomade-runner", session: "svc:coda-web" } })`; a tab "Coda web ·
-Runner" opens, showing the dev server's log and taking Ctrl+C.
+Runner" opens, showing the dev server's log and taking Ctrl+C. A notice the app posts can open it too: a click on the notice runs its
+`openAttached` action, the same call served by `notice-actions.ts`; the tab opens and comes forward, and the
+app's own tab is untouched.
 
 ## Who runs what
 
@@ -49,7 +51,9 @@ Runner" opens, showing the dev server's log and taking Ctrl+C.
   Runner" — the app's manifest name, its id when it is not installed), a status chip, and on the
   right the header actions the owner contributed (Restart) and **Stop**.
 - **Status chip:** `Attaching…` / `Reconnecting…` (a keeper update) · `Running` (green dot) ·
-  `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
+  the owner's own **status** (`SessionInfo.status`, e.g. `Waiting for you`; green dot, tooltip "<App>: <status>. Running in …"),
+  which stands in for `Running` while the session runs, set when the owner spawns the session or updates it and
+  cleared when it sets none or the session ends · `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
   limit` · `Lost · keeper crashed` · `Keeper not running` (the owner's background part is down;
   retried) · `Session not found` (retried — the tab attaches when the owner starts that id again) ·
   `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it; not retried, the screen stays read-only). Its tooltip explains it. When nothing could be shown yet (keeper down, session gone),
@@ -134,4 +138,4 @@ socket from Pomade but attach traffic.
 - On macOS the PTY's own output processing occasionally doubles a CR under a flood (`\r\r\n`); those
   bytes are the terminal's, and they reach every client alike.
 
-Tickets: E-034.
+Tickets: E-034, T-286.
