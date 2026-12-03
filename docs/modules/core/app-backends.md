@@ -10,7 +10,7 @@ kind: reference
 **Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
 `src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts`, `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
-**unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
+**unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
 **e2e:** `app-socket.spec.ts`, `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
@@ -195,7 +195,7 @@ takes over its login item and keeps its keeper.
 - **Only a confirmed absence counts.** An apps folder or links file that is missing means "no copy";
   one that cannot be read (EACCES, EMFILE, EIO) is never read as empty. The registry then keeps the
   apps it knew, sends no change and scans again 2 s later — the start-up sweep waits for the first scan
-  that succeeds — and the  command does what it was asked but leaves the job and keeper
+  that succeeds — and the `pomade` command does what it was asked but leaves the job and keeper
   running, saying why.
 
 Stopping a keeper (`app-teardown-core.ts#stopKeeper`): Pomade connects as a viewer and stops every
