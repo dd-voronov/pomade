@@ -1,18 +1,19 @@
 ---
 doc: docs/modules/terminal/rendering.md
 audience: engineers, product
-holds: how terminals are drawn — xterm configuration, Unicode 11 widths, the terminal font, sleep/wake and re-show repaint, repainting a restored recording; how it is built
+holds: how terminals are drawn — xterm configuration, Unicode 11 widths, the terminal font, wheel reports to a program, sleep/wake and re-show repaint, repainting a restored recording; how it is built
 kind: reference
 ---
 
-# Terminal rendering — xterm setup, unicode widths, font, sleep/wake repaint
+# Terminal rendering — xterm setup, unicode widths, font, wheel reports, sleep/wake repaint
 
 **Module:** `terminal` · **UI:** the *Terminal font* setting (Settings ▸ General ▸ Terminal);
 otherwise none (correctness — agent TUIs render like VS Code's terminal) · **Code:**
 `src/renderer/modules/terminal/useXtermSession.ts` (`createTerminal`, fit/resize, the attach paint),
 `TerminalPane.tsx` (visibility and wake refit, font restyle), `src/renderer/font-catalog.ts`,
 `src/main/index.ts` (window options, wake events) · **e2e:** `terminal-render.spec.ts`,
-`font-settings.spec.ts`, `terminal-scrollback.spec.ts` (the replay-paint rules)
+`font-settings.spec.ts`, `terminal-scrollback.spec.ts` (the replay-paint rules),
+`terminal-wheel-reports.spec.ts`
 
 ## What it does
 
@@ -54,6 +55,24 @@ catalog and bundling.
   terminal, then refits (reflow to the new cell metrics), resizes the PTY and repaints — scrollback
   and any full-screen TUI survive. The pane is never rebuilt.
 
+## Wheel reports to a program
+
+A program that turns mouse reporting on (`?1000h` and up, as agent TUIs like Claude Code do on the
+alternate screen) receives the wheel as reports and scrolls a fixed distance per report. xterm sends
+at most one report per wheel event, and only when the event's line count — pixel delta over cell
+height, times 0.3 for a likely-trackpad delta under 50 px, partial lines carried between events —
+comes out non-zero; on a trackpad that is about one report per three lines of finger travel.
+
+While the program has wheel reporting on, every terminal (PTY tab, agent tab, attached tab) sends
+**`MOUSE_WHEEL_REPORT_FACTOR` (4) times xterm's reports**: per event, xterm's own line count is
+taken at four times its delta and that many reports are sent, at most four. A slow trackpad gets
+four times the reports through the larger line count; a fast trackpad or a mouse wheel notch (one
+report from xterm) gets four. The reports go through xterm's own encoding and are input like any
+other mouse report.
+
+Everything else is xterm's own: the normal buffer's scrollback, and the alternate screen without
+mouse reporting (`less`, `man`), where xterm turns the wheel into up/down arrow keys.
+
 ## Sleep/wake and hidden panes
 
 - **No background throttling:** the window runs with `backgroundThrottling: false`; a renderer
@@ -91,4 +110,4 @@ to the paint, both view-only:
   corruption; an old tab keeps its garbage until relaunched or cleared.
 - A terminal's colors follow the CSS tokens at creation; there is no per-terminal theme.
 
-Tickets: T-081, T-128, T-153.
+Tickets: T-081, T-128, T-153, T-351.

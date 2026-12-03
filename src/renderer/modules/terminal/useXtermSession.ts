@@ -32,6 +32,7 @@ import { computeRowLinks, type CellPos } from './term-link-rows'
 import { optionArrowSequence } from './option-arrows'
 import { activateResolved, type LinkContext } from './term-link-open'
 import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
+import { attachWheelReportScaling } from './wheel-reports'
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -654,6 +655,9 @@ export function createTerminal(terminalFont: string): { xterm: Terminal; fit: Fi
   // ships the same addon, default terminal.integrated.unicodeVersion = "11").
   xterm.loadAddon(new Unicode11Addon())
   xterm.unicode.activeVersion = '11'
+  // T-351 — a program with mouse reporting on (an agent TUI) gets MOUSE_WHEEL_REPORT_FACTOR times
+  // xterm's wheel reports; xterm's own scrolling is untouched (wheel-reports.ts).
+  attachWheelReportScaling(xterm)
   // T-334 — counted by the performance log until its owner disposes it (`untrackTerminal`).
   trackTerminal(xterm)
   return { xterm, fit }

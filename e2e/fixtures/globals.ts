@@ -115,6 +115,7 @@ declare global {
     __pomadeAttachedBuffer?: Record<string, () => string>
     __pomadeCaretTrace?: { at: string; stage: string; [k: string]: unknown }[]
     __pomadeRenderCounts?: Record<string, number>
+    __pomadeWheelReportFactor?: number
     __spellStable: SpellStableProbe
     __hello: HelloState
     __agents: AgentsState

@@ -116,6 +116,7 @@ screenshot; set, each spec saves its review screenshots in `<dir>/<spec file nam
 | `__pomadeAttachedBuffer[tabId]()` | an attached tab's whole buffer as text |
 | `__pomadeCaretTrace` | ring of caret-restore trace entries (diagnostics) |
 | `__pomadeRenderCounts` | per-component render counts (dev diagnostics) |
+| `__pomadeWheelReportFactor` | set by a spec: overrides `MOUSE_WHEEL_REPORT_FACTOR` (wheel reports per xterm report while a program has mouse reporting on); `1` hands the wheel back to xterm's own one-report path |
 
 ## Menu accelerators
 

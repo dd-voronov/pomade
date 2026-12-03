@@ -135,6 +135,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-render',
   'terminal-scrollback',
   'terminal-scrollback-command',
+  'terminal-wheel-reports',
   'terminals'
 ]
 const HEAVY_ZSH_SPECS = HEAVY_ZSH_NAMES.map((name) => `**/${name}.spec.ts`)
