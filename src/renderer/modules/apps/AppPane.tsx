@@ -3,7 +3,7 @@
 // with the side panel (E-029), whose app panels are the same frame on the `panel` surface. Like every pane it is hidden, never
 // unmounted (PaneHost), so the app's JS state survives tab and project switches and events still
 // reach it while hidden. The frame element itself is replaced only when the app changes on disk
-// (a new revision: install / update / relink) — that is the "open frames reload" of §2. A
+// (a new revision: install / update / relink — the "open frames reload" of §2 — or the user's Reload). A
 // missing, removed or invalid app renders the in-tab "App unavailable" state instead; Pomade is
 // unaffected either way.
 
@@ -14,6 +14,7 @@ import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
+import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
 import { AppGlyph } from './AppIcon'
 import styles from './AppPane.module.css'
@@ -185,6 +186,7 @@ export function AppPane({ tab }: PaneProps): React.JSX.Element | null {
   const appId = tab.kind === 'app' ? tab.appId : ''
   const app = useAppsStore((s) => s.apps.find((a) => a.id === appId))
   const loaded = useAppsStore((s) => s.loaded)
+  const reloads = useFrameReloads((s) => s.counts[tabFrameOwner(tab.id)] ?? 0)
   if (tab.kind !== 'app') return null
 
   let body: React.JSX.Element | null = null
@@ -192,10 +194,10 @@ export function AppPane({ tab }: PaneProps): React.JSX.Element | null {
   else if (!app || app.unavailable || !app.entryUrl) {
     body = <AppUnavailable appId={appId} app={app} surface="tab" testId={`app-unavailable-${tab.id}`} />
   } else {
-    // A new revision (or entry URL) is a new frame element: the app reloads on its new files.
+    // A new revision (or entry URL) or a reload is a new frame element: the app loads again.
     body = (
       <AppFrame
-        key={`${app.revision}|${app.entryUrl}`}
+        key={frameKey(app, reloads)}
         app={app}
         request={{
           surface: 'tab',

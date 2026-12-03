@@ -181,6 +181,11 @@
   white-space: nowrap;
 }
 
+.headerActions {
+  display: flex;
+  gap: 2px;
+}
+
 .headerBtn {
   display: inline-flex;
   align-items: center;

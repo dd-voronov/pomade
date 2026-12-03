@@ -438,7 +438,10 @@ field in the message.
 - The app may resend `hello` until it gets an answer. With no answer within **1500 ms** the app is
   standalone (opened in a browser) and shows its "no Pomade host" state.
 - Calls before `welcome` are answered with error `not-ready`.
-- A reload of the frame starts a new handshake; Pomade drops the old frame's watches.
+- A reload of the frame starts a new handshake; Pomade drops the old frame's watches. The user's **Reload**
+  (an app tab's context menu, an app panel's ⋯ menu) is one: that frame's document loads again and gets a
+  fresh `welcome` — at the tab's current route, in the tab's own project — while the app's other frames
+  are untouched.
 
 **Calls** — request/response, matched by `id` (unique per frame, chosen by the app). `params`
 may be omitted for methods without parameters; unknown keys in `params` are ignored:

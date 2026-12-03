@@ -32,6 +32,8 @@ import { useUnboundStore } from '../stores/unbound-store'
 import { FileIcon, TerminalIcon, AgentIcon, SymlinkGlyph } from '../modules/filetree/icons'
 import { SymlinkPopover } from '../modules/filetree/SymlinkPopover'
 import { AppIcon } from '../modules/apps/AppIcon'
+import { tabFrameOwner, useFrameReloads } from '../modules/apps/frame-reloads'
+import { useAppsStore } from '../stores/apps-store'
 import { useOwnerName } from '../modules/terminal/owner-name'
 import { BranchTabIcon, CommitIcon, CompareIcon, ConflictIcon } from '../modules/git/icons'
 import { InlineRenameInput } from '../components/InlineRenameInput'
@@ -209,6 +211,9 @@ export function TabStrip(): React.JSX.Element {
   }, [menu, stripMenu])
 
   const menuTab = menu ? tabs.find((t) => t.id === menu.tabId) : undefined
+  const reloadFrame = useFrameReloads((s) => s.reload)
+  const menuApp = useAppsStore((s) => (menuTab?.kind === 'app' ? s.apps.find((a) => a.id === menuTab.appId) : undefined))
+  const menuAppAvailable = !!menuApp && !menuApp.unavailable && !!menuApp.entryUrl
 
   const startRename = (tab: Tab): void => {
     // A version tab is an old text of its document at the document's path — it has no name of
@@ -707,6 +712,7 @@ export function TabStrip(): React.JSX.Element {
           onMoveToProject={(pid) => moveToProject(menuTab, pid)}
           onCopyToProject={(pid) => copyToProject(menuTab, pid)}
           onRevealInFinder={() => revealInFinder(menuTab)}
+          onReloadApp={menuAppAvailable ? () => reloadFrame(tabFrameOwner(menuTab.id)) : undefined}
           onShowDetails={() => setDetailsTabId(menuTab.id)}
         />
       )}

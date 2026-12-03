@@ -37,6 +37,8 @@ export interface TabContextMenuProps {
   // T-103 — reveal this tab's path in the OS file manager (all kinds): a doc reveals its file,
   // a terminal/agent reveals its cwd. Works for in- and out-of-workspace paths.
   onRevealInFinder: () => void
+  // T-216 — "Reload" (app tabs): load the tab's frame again. Undefined while the app is not available.
+  onReloadApp: (() => void) | undefined
   // T-150 — "Show tab details" (all kinds): open the raw-persisted-JSON admin/debug popup.
   onShowDetails: () => void
 }
@@ -92,6 +94,19 @@ export function TabContextMenu(props: TabContextMenuProps): React.JSX.Element {
     { separator: true },
     // T-061 — Mark unread: the SAME red dot as the attention counter, on any tab kind.
     { label: 'Mark unread', testId: 'menu-tab-mark-unread', onSelect: props.onMarkUnread },
+    // T-216 — Reload: an app tab's frame loads again (a fresh welcome); the tab, route and key stay.
+    ...(tab.kind === 'app'
+      ? [
+          {
+            label: 'Reload',
+            testId: 'menu-tab-reload',
+            onSelect: () => props.onReloadApp?.(),
+            ...(props.onReloadApp
+              ? {}
+              : { disabled: true, tooltip: ['The app is not available.'], tooltipTestId: 'menu-tab-reload-tooltip' })
+          } satisfies MenuItem
+        ]
+      : []),
     { separator: true },
     isDoc
       ? {

@@ -14,7 +14,10 @@ import type { HostedApp } from '@shared/types'
 import { Tooltip } from '../../components/Tooltip'
 import { useRevealStore } from '../../stores/reveal-store'
 import { useSidePanelStore } from '../../stores/side-panel-store'
+import { ContextMenu } from '../../components/ContextMenu'
 import { AppFrame, AppUnavailable } from '../apps/AppPane'
+import { frameKey, panelFrameOwner, useFrameReloads } from '../apps/frame-reloads'
+import { KebabIcon } from '../filetree/icons'
 import { useAppPanelRoutes } from './app-panel-routes'
 import { BUILTIN_PANELS } from './builtin-panels'
 import { stripTestKey, useShownPanel } from './shown-panel'
@@ -52,6 +55,10 @@ function AppPanel({
   const testKey = stripTestKey(entry.key)
   // T-325 — the route the app named with `panel.show`; none = the icon's panel route.
   const route = useAppPanelRoutes((s) => s.routes[entry.key])
+  const reloads = useFrameReloads((s) => s.counts[panelFrameOwner(entry.key)] ?? 0)
+  const reload = useFrameReloads((s) => s.reload)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const available = !!app && !app.unavailable && !!app.entryUrl
   return (
     <section
       className={`${styles.slot} ${styles.appSlot}`}
@@ -61,12 +68,46 @@ function AppPanel({
     >
       <header className={styles.header}>
         <span className={styles.headerTitle}>{entry.title}</span>
-        <CollapseButton onClick={onCollapse} />
+        <span className={styles.headerActions}>
+          <CollapseButton onClick={onCollapse} />
+          <Tooltip lines={['Panel options']}>
+            <button
+              type="button"
+              className={styles.headerBtn}
+              aria-label="Panel options"
+              data-testid={`panel-kebab-${testKey}`}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setMenuAt({ x: r.left, y: r.bottom + 2 })
+              }}
+            >
+              <KebabIcon />
+            </button>
+          </Tooltip>
+        </span>
       </header>
+      {menuAt && (
+        <ContextMenu
+          x={menuAt.x}
+          y={menuAt.y}
+          onClose={() => setMenuAt(null)}
+          testId={`panel-menu-${testKey}`}
+          items={[
+            {
+              label: 'Reload',
+              testId: `panel-menu-reload-${testKey}`,
+              onSelect: () => reload(panelFrameOwner(entry.key)),
+              ...(available
+                ? {}
+                : { disabled: true, tooltip: ['The app is not available.'], tooltipTestId: `panel-menu-reload-${testKey}-tooltip` })
+            }
+          ]}
+        />
+      )}
       <div className={styles.frameWrap}>
         {app && !app.unavailable && app.entryUrl ? (
           <AppFrame
-            key={`${app.revision}|${app.entryUrl}`}
+            key={frameKey(app, reloads)}
             app={app}
             request={{ surface: 'panel', icon: entry.icon, ...(route !== undefined ? { route } : {}) }}
             testId={`panel-frame-${testKey}`}
