@@ -178,14 +178,14 @@ test('deleted files and folders show as ghost rows in their old place', async ()
   await expect(page.getByTestId(`tree-ghost-${A}/gone/b.md`)).toBeVisible()
 })
 
-// T-220 — a ghost (deleted) row has no Rename: a double-click opens no prompt, and a ghost folder
+// T-220 — a ghost (deleted) row has no Rename: a double-click starts no rename, and a ghost folder
 // toggles once (not twice) like a single click.
-test('double-clicking a ghost row opens no Rename prompt and toggles a ghost folder once', async () => {
+test('double-clicking a ghost row starts no rename and toggles a ghost folder once', async () => {
   const ghostDir = page.getByTestId(`tree-ghost-${A}/gone`)
   await expect(page.getByTestId(`tree-ghost-${A}/gone/a.md`)).toBeVisible() // open from the test above
   await ghostDir.dblclick()
   await expect(page.getByTestId(`tree-ghost-${A}/gone/a.md`)).toHaveCount(0) // one toggle → collapsed
-  await expect(page.getByTestId('name-prompt')).toHaveCount(0)
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
   await ghostDir.click()
   await expect(page.getByTestId(`tree-ghost-${A}/gone/a.md`)).toBeVisible()
 })

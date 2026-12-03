@@ -96,8 +96,9 @@ async function openDoc(path: string): Promise<void> {
 async function renameInTree(path: string, name: string): Promise<void> {
   await page.getByTestId(`tree-node-${path}`).click({ button: 'right' })
   await page.getByTestId('menu-rename').click()
-  await page.getByTestId('name-input').fill(name)
-  await page.getByTestId('name-submit').click()
+  const input = page.getByTestId(`tree-node-${path}`).getByTestId('tree-rename-input')
+  await input.fill(name)
+  await input.press('Enter')
 }
 
 async function saveTyped(path: string, text: string): Promise<void> {

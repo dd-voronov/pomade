@@ -17,6 +17,7 @@ import { useGitUiStore } from '../git/git-ui-store'
 import { MuteGlyph } from '../notices/notice-glyphs'
 import { GIT_LETTER, GitFolderDot, GitLetter, ghostClasses, gitTintClass } from '../git/tree-marks'
 import { canDrop } from './filetree-ops'
+import { TreeRenameField } from './TreeRenameField'
 import { ChevronIcon, FileIcon, FolderIcon, SymlinkGlyph } from './icons'
 import styles from './FileTree.module.css'
 
@@ -41,6 +42,10 @@ export interface TreeCtx {
   moveTo: (src: string, destDir: string) => Promise<void>
   setSymlinkPop: (v: { rel: string; isDir: boolean; rect: DOMRect } | null) => void
   toggle: (path: string) => void
+  /** The row whose name is being renamed in place, if any. */
+  renamingPath: string | null
+  submitRename: (name: string) => Promise<string | null>
+  cancelRename: (path: string) => void
 }
 
 type Row = { ghost: false; node: FileNode } | { ghost: true; entry: GhostEntry }
@@ -119,6 +124,7 @@ export function TreeNodes({ dir, ctx }: { dir: string; ctx: TreeCtx }): React.JS
     const change = showGit ? git.statusOf(node.path) : null
     const gitIgnored = showGit && !change && git.isIgnored(node.path)
     const dot = showGit && isDir && !change && git.hasChangesInside(node.path)
+    const isRenaming = ctx.renamingPath === node.path
     return (
       <div key={node.path} className={styles.branch}>
         <div
@@ -133,7 +139,9 @@ export function TreeNodes({ dir, ctx }: { dir: string; ctx: TreeCtx }): React.JS
           data-symlink={node.symlink ? 'true' : undefined}
           data-unwatched={node.unwatched ? 'true' : undefined}
           data-selected={isSelected ? 'true' : undefined}
-          draggable
+          data-renaming={isRenaming ? 'true' : undefined}
+          // Off while renaming, so a drag inside the input selects text instead of moving the row.
+          draggable={!isRenaming}
           onClick={(e) => ctx.onRowClick(e, node)}
           onDoubleClick={(e) => ctx.onRowDoubleClick(e, node)}
           onContextMenu={(e) => ctx.openMenu(e, node)}
@@ -187,7 +195,17 @@ export function TreeNodes({ dir, ctx }: { dir: string; ctx: TreeCtx }): React.JS
           <span className={styles.icon} aria-hidden="true">
             {isDir ? <FolderIcon open={isOpen} /> : <FileIcon name={node.name} />}
           </span>
-          <span className={`${styles.rowName} ${gitTintClass(change)}`}>{node.name}</span>
+          {isRenaming ? (
+            <TreeRenameField
+              path={node.path}
+              name={node.name}
+              kind={node.kind}
+              submit={ctx.submitRename}
+              cancel={ctx.cancelRename}
+            />
+          ) : (
+            <span className={`${styles.rowName} ${gitTintClass(change)}`}>{node.name}</span>
+          )}
           {node.symlink && (
             <Tooltip lines={['Symbolic link — click to see target']}>
               <button

@@ -690,3 +690,56 @@
   outline: none;
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
+
+/* The in-place rename of a row: the input takes the name's place without moving it — the
+   negative margin cancels the input's border + padding, so the name's text stays exactly where
+   the label drew it, at the row's own font, size and height. */
+.renameField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+}
+
+.renameInput {
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--tree-row-h) - var(--space-1));
+  margin: 0 0 0 -2px;
+  padding: 0 calc(var(--space-1) - 1px) 0 1px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  cursor: text;
+  user-select: text;
+}
+
+.renameInputError {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+/* A refused name's reason hangs under the input, over the rows below, so nothing shifts. The
+   rows are not positioned, so this positioned box paints above them without a z-index. */
+.renameError {
+  position: absolute;
+  top: 100%;
+  left: -2px;
+  right: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  white-space: normal;
+  cursor: default;
+}

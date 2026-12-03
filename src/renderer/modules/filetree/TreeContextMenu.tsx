@@ -49,7 +49,7 @@ export interface TreeMenuActions {
   bulkReveal: (items: SelItem[]) => void
   setPrompt: (v: { kind: 'file' | 'dir'; dir: string }) => void
   startProjectFromFolder: (path: string) => void
-  setRename: (v: { path: string; name: string }) => void
+  setRename: (v: { path: string }) => void
   reveal: (node: FileNode | null) => void
 }
 
@@ -288,7 +288,7 @@ export function buildTreeMenu(m: MenuState, a: TreeMenuActions): MenuItem[] {
       {
         label: 'Rename',
         testId: 'menu-rename',
-        onSelect: () => a.setRename({ path: target.path, name: target.name })
+        onSelect: () => a.setRename({ path: target.path })
       },
       {
         label: 'Move to Trash',

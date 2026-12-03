@@ -109,10 +109,10 @@ test('a tree file single click is a preview too; a real double click on the tree
 
   await page.keyboard.press('Escape')
   await humanDoubleClick(page, node)
-  await expect(page.getByTestId('name-prompt')).toBeVisible()
-  await expect(page.getByTestId('name-input')).toHaveValue('notes.txt')
+  await expect(node.getByTestId('tree-rename-input')).toBeFocused()
+  await expect(node.getByTestId('tree-rename-input')).toHaveValue('notes.txt')
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('name-prompt')).toHaveCount(0)
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
 })
 
 test('a double click on a Git panel row does not pin: the tab stays the preview, the next click replaces it', async () => {

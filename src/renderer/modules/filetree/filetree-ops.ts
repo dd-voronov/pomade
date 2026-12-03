@@ -12,6 +12,7 @@ import type { Scope } from '@shared/paths'
 import { useTabsStore } from '../../stores/tabs-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { basename, parentOf as parentOfPath, splitPath } from '../../lib/path-display'
+import { entryNameError } from './entry-name'
 
 type Toast = (message: string, kind?: 'info' | 'error') => void
 
@@ -233,8 +234,8 @@ export interface TreeOps {
   setClip: React.Dispatch<React.SetStateAction<ClipState | null>>
   prompt: PromptState | null
   setPrompt: React.Dispatch<React.SetStateAction<PromptState | null>>
-  rename: { path: string; name: string } | null
-  setRename: React.Dispatch<React.SetStateAction<{ path: string; name: string } | null>>
+  rename: { path: string } | null
+  setRename: React.Dispatch<React.SetStateAction<{ path: string } | null>>
   collision: CollisionState | null
   setCollision: React.Dispatch<React.SetStateAction<CollisionState | null>>
   openMany: SelItem[] | null
@@ -246,7 +247,9 @@ export interface TreeOps {
   copyToClipboard: (text: string, label: string) => void
   dropFromClip: (path: string) => void
   submitName: (name: string) => Promise<void>
-  submitRename: (newName: string) => Promise<void>
+  submitRename: (newName: string) => Promise<string | null>
+  /** Ends the rename session of `path`; a no-op when another row's session is open. */
+  cancelRename: (path: string) => void
   requestDelete: (items: SelItem[]) => void
   performMove: (src: string, dest: string, onCollision?: 'rename' | 'overwrite') => Promise<void>
   pasteInto: (dir: string) => Promise<void>
@@ -278,7 +281,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
   // paste applies the E-012 rules item-wise.
   const [clip, setClip] = useState<ClipState | null>(null)
   const [prompt, setPrompt] = useState<PromptState | null>(null)
-  const [rename, setRename] = useState<{ path: string; name: string } | null>(null)
+  const [rename, setRename] = useState<{ path: string } | null>(null)
   // E-016 — move/paste collision: raised when a move (drag-and-drop or Cut→Paste) lands on an
   // existing name. `canOverwrite` is true only when BOTH sides are files (a folder can only be
   // renamed or cancelled). Resolving it re-runs the move with the chosen strategy.
@@ -391,15 +394,19 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     [prompt, setExpanded, loadDir, toast]
   )
 
+  // The in-place rename's commit. Resolves to the reason the rename was refused (the input stays
+  // open and shows it at the row), or null once the rename is done or there was nothing to do.
   const submitRename = useCallback(
-    async (newName: string): Promise<void> => {
-      if (!rename) return
+    async (newName: string): Promise<string | null> => {
+      if (!rename) return null
+      const invalid = entryNameError(newName)
+      if (invalid) return invalid
       const trimmed = newName.trim()
       const dir = parentOf(rename.path)
       const dest = joinRel(dir, trimmed)
-      if (!trimmed || dest === rename.path) {
+      if (dest === rename.path) {
         setRename(null)
-        return
+        return null
       }
       try {
         // Outside nodes rename via the T-133 door (a sibling `newName`, collision-refusing); in-
@@ -407,24 +414,32 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
         // either way (parent dir + new name), so the tab retarget below is uniform.
         if (isOutside(rename.path)) await window.pomade.fs.renameOutside(rename.path, trimmed)
         else await window.pomade.fs.move(rename.path, dest)
-        setClip((c) =>
-          c?.paths.includes(rename.path)
-            ? { paths: c.paths.map((p) => (p === rename.path ? dest : p)), op: c.op }
-            : c
-        )
-        clearSelIfAffected(rename.path)
-        // E-016 — open doc tabs pointing at the renamed file (or, for a folder, its descendants)
-        // follow to the new path.
-        retargetPaths(rename.path, dest)
-        await loadDir(dir)
       } catch (err) {
-        toast(cleanIpcError(err), 'error')
+        return cleanIpcError(err)
+      }
+      setClip((c) =>
+        c?.paths.includes(rename.path)
+          ? { paths: c.paths.map((p) => (p === rename.path ? dest : p)), op: c.op }
+          : c
+      )
+      clearSelIfAffected(rename.path)
+      // E-016 — open doc tabs pointing at the renamed file (or, for a folder, its descendants)
+      // follow to the new path.
+      retargetPaths(rename.path, dest)
+      // Closed once the folder shows the new name, so the row never flashes the old one.
+      try {
+        await loadDir(dir)
       } finally {
         setRename(null)
       }
+      return null
     },
-    [rename, clearSelIfAffected, retargetPaths, loadDir, toast]
+    [rename, clearSelIfAffected, retargetPaths, loadDir]
   )
+
+  const cancelRename = useCallback((path: string): void => {
+    setRename((r) => (r?.path === path ? null : r))
+  }, [])
 
   const doDelete = useCallback(
     async (node: FileNode): Promise<void> => {
@@ -670,6 +685,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     dropFromClip,
     submitName,
     submitRename,
+    cancelRename,
     requestDelete,
     performMove,
     pasteInto,

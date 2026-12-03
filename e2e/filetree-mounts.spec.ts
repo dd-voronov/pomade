@@ -276,8 +276,9 @@ test('full-peer file ops work inside a mounted subtree', async () => {
   // Rename it.
   await page.getByTestId('tree-node-Knowledge/sub/peer.md').click({ button: 'right' })
   await page.getByTestId('menu-rename').click()
-  await page.getByTestId('name-input').fill('peer2.md')
-  await page.getByTestId('name-submit').click()
+  const peerInput = page.getByTestId('tree-node-Knowledge/sub/peer.md').getByTestId('tree-rename-input')
+  await peerInput.fill('peer2.md')
+  await peerInput.press('Enter')
   await expect(page.getByTestId('tree-node-Knowledge/sub/peer2.md')).toBeVisible()
   await expect.poll(() => onDisk('Knowledge/sub/peer2.md')).toBe(true)
   await expect.poll(() => onDisk('Knowledge/sub/peer.md')).toBe(false)
@@ -417,8 +418,9 @@ test('T-133: New file and New folder inside an outside subtree land via the outs
 test('T-133: rename inside an outside subtree (via renameOutside)', async () => {
   await page.getByTestId(`tree-node-${outW}/note.md`).click({ button: 'right' })
   await page.getByTestId('menu-rename').click()
-  await page.getByTestId('name-input').fill('note2.md')
-  await page.getByTestId('name-submit').click()
+  const noteInput = page.getByTestId(`tree-node-${outW}/note.md`).getByTestId('tree-rename-input')
+  await noteInput.fill('note2.md')
+  await noteInput.press('Enter')
   await expect(page.getByTestId(`tree-node-${outW}/note2.md`)).toBeVisible()
   await expect.poll(() => onDiskAbs(join(outW, 'note2.md'))).toBe(true)
   await expect.poll(() => onDiskAbs(join(outW, 'note.md'))).toBe(false)

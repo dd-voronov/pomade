@@ -274,12 +274,12 @@ export function FileTree(): React.JSX.Element | null {
     else ops.openDoc(node)
   }
 
-  // Double-click → the same Rename prompt as the context menu's Rename. A modified double-click
+  // Double-click → the same in-place rename as the context menu's Rename. A modified double-click
   // is selection-only, like a modified click.
   const onRowDoubleClick = (e: React.MouseEvent, node: FileNode): void => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) return
     e.preventDefault()
-    ops.setRename({ path: node.path, name: node.name })
+    ops.setRename({ path: node.path })
   }
 
   const openMenu = useCallback(
@@ -420,6 +420,9 @@ export function FileTree(): React.JSX.Element | null {
     moveTo: ops.moveTo,
     setSymlinkPop,
     toggle: data.toggle,
+    renamingPath: ops.rename?.path ?? null,
+    submitRename: ops.submitRename,
+    cancelRename: ops.cancelRename,
     collapsedSet,
     missingRoots: data.missingRoots,
     rootRename,
@@ -516,16 +519,6 @@ export function FileTree(): React.JSX.Element | null {
           placeholder={ops.prompt.kind === 'file' ? 'name.md' : 'folder-name'}
           onSubmit={(name) => void ops.submitName(name)}
           onClose={() => ops.setPrompt(null)}
-        />
-      )}
-
-      {ops.rename && (
-        <NamePrompt
-          title="Rename"
-          initial={ops.rename.name}
-          submitLabel="Rename"
-          onSubmit={(name) => void ops.submitRename(name)}
-          onClose={() => ops.setRename(null)}
         />
       )}
 

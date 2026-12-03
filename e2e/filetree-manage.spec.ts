@@ -54,6 +54,15 @@ async function dragNodeOnto(sourcePath: string, targetPath: string): Promise<voi
   await target.dispatchEvent('drop', { dataTransfer: dt, clientX, clientY })
 }
 
+// The in-place rename input of the row at `path` (it only exists while that row is renamed).
+const renameInput = (path: string) => page.getByTestId(`tree-node-${path}`).getByTestId('tree-rename-input')
+const renameError = (path: string) => page.getByTestId(`tree-node-${path}`).getByTestId('tree-rename-error')
+// The input's selected text.
+const selectedText = (path: string): Promise<string> =>
+  renameInput(path).evaluate((el: HTMLInputElement) =>
+    el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)
+  )
+
 async function openMenuOn(path: string): Promise<void> {
   await page.getByTestId(`tree-node-${path}`).click({ button: 'right' })
   await expect(page.getByTestId('tree-menu')).toBeVisible()
@@ -90,6 +99,12 @@ test.beforeAll(async () => {
   await fs.mkdir(join(root, 'mng/dbl-mod'), { recursive: true })
   await fs.writeFile(join(root, 'mng/dbl-mod/m.md'), 'm\n')
 
+  // T-229 fixtures: a folder of its own for the in-place rename's edge cases.
+  await fs.mkdir(join(root, 'mng/inl'), { recursive: true })
+  for (const name of ['.env', 'inl-a.md', 'inl-b.md', 'inl-c.md']) {
+    await fs.writeFile(join(root, 'mng/inl', name), `${name}\n`)
+  }
+
   app = await launchApp({ workspaceRoot: root, userDataDir: fixture.userDataDir })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
@@ -115,26 +130,39 @@ test('symlink indicator shows on a symlinked file and folder (not on plain entri
   await expect(page.getByTestId('tree-symlink-mng/a.md')).toHaveCount(0)
 })
 
-test('Rename via the context menu renames on disk and refuses a collision', async () => {
+test('Rename via the context menu renames in place on disk and refuses a collision at the row', async () => {
   await openMenuOn('mng/a.md')
   await page.getByTestId('menu-rename').click()
-  await page.getByTestId('name-input').fill('renamed.md')
-  await page.getByTestId('name-submit').click()
+  await expect(renameInput('mng/a.md')).toBeFocused()
+  await expect(renameInput('mng/a.md')).toHaveValue('a.md')
+  await expect(page.getByTestId('name-prompt')).toHaveCount(0)
+  await renameInput('mng/a.md').fill('renamed.md')
+  await renameInput('mng/a.md').press('Enter')
 
   await expect(page.getByTestId('tree-node-mng/renamed.md')).toBeVisible()
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
   await expect.poll(() => onDisk('mng/renamed.md')).toBe(true)
   await expect.poll(() => onDisk('mng/a.md')).toBe(false)
 
-  // Collision: renaming b.md → renamed.md is refused; nothing is clobbered.
+  // Collision: renaming b.md → renamed.md is refused at the row; the input stays open with the
+  // attempted name, and nothing is clobbered.
   await openMenuOn('mng/b.md')
   await page.getByTestId('menu-rename').click()
-  await page.getByTestId('name-input').fill('renamed.md')
-  await page.getByTestId('name-submit').click()
+  await renameInput('mng/b.md').fill('renamed.md')
+  await renameInput('mng/b.md').press('Enter')
 
-  await expect(page.getByTestId('tree-node-mng/b.md')).toBeVisible()
+  await expect(renameError('mng/b.md')).toHaveText('A file named "renamed.md" already exists')
+  await expect(renameInput('mng/b.md')).toBeFocused()
+  await expect(renameInput('mng/b.md')).toHaveValue('renamed.md')
+  await saveShot(SHOTS, page.getByTestId('tree-body'), 'rename-collision.png')
   await expect.poll(() => onDisk('mng/b.md')).toBe(true)
   // renamed.md is still a.md's content (AAA), not overwritten by b.md (BBB).
   expect(await fs.readFile(join(root, 'mng/renamed.md'), 'utf8')).toBe('AAA\n')
+
+  // Escape leaves the name as it was.
+  await renameInput('mng/b.md').press('Escape')
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+  await expect(page.getByTestId('tree-node-mng/b.md')).toBeVisible()
 })
 
 test('Cut then Paste moves a file into a folder', async () => {
@@ -467,17 +495,19 @@ const docTabs = (): Promise<{ path?: string }[]> =>
     return tabs.filter((t) => t.kind === 'doc').map((t) => ({ path: t.path }))
   })
 
-test('Double-clicking a file opens the Rename prompt (one tab, no second open) and renames it', async () => {
+test('Double-clicking a file renames it in place, the name before the extension selected (one tab, no second open)', async () => {
   await page.getByTestId('tree-node-mng/dbl-file.md').dblclick()
-  await expect(page.getByTestId('name-prompt')).toBeVisible()
-  await expect(page.getByTestId('name-input')).toBeFocused()
-  await expect(page.getByTestId('name-input')).toHaveValue('dbl-file.md')
+  await expect(renameInput('mng/dbl-file.md')).toBeFocused()
+  await expect(renameInput('mng/dbl-file.md')).toHaveValue('dbl-file.md')
+  expect(await selectedText('mng/dbl-file.md')).toBe('dbl-file')
   await saveShot(SHOTS, page, 'dblclick-rename-file.png')
   // The first click opened the file once; the second added nothing.
   expect((await docTabs()).filter((t) => t.path === 'mng/dbl-file.md')).toHaveLength(1)
 
-  await page.getByTestId('name-input').fill('dbl-renamed.md')
-  await page.getByTestId('name-submit').click()
+  // Typing replaces the selected stem and keeps the extension.
+  await page.keyboard.type('dbl-renamed')
+  await expect(renameInput('mng/dbl-file.md')).toHaveValue('dbl-renamed.md')
+  await page.keyboard.press('Enter')
   await expect(page.getByTestId('tree-node-mng/dbl-renamed.md')).toBeVisible()
   await expect.poll(() => onDisk('mng/dbl-renamed.md')).toBe(true)
   await expect.poll(() => onDisk('mng/dbl-file.md')).toBe(false)
@@ -486,17 +516,17 @@ test('Double-clicking a file opens the Rename prompt (one tab, no second open) a
   expect((await docTabs()).filter((t) => t.path === 'mng/dbl-file.md')).toHaveLength(0)
 })
 
-test('Double-clicking a folder opens the Rename prompt and toggles it once, not twice', async () => {
+test('Double-clicking a folder renames it in place, the whole name selected, and toggles it once, not twice', async () => {
   await expect(page.getByTestId('tree-node-mng/dbl-dir/inner.md')).toHaveCount(0) // starts collapsed
   await page.getByTestId('tree-node-mng/dbl-dir').dblclick()
-  await expect(page.getByTestId('name-prompt')).toBeVisible()
-  await expect(page.getByTestId('name-input')).toHaveValue('dbl-dir')
+  await expect(renameInput('mng/dbl-dir')).toBeFocused()
+  expect(await selectedText('mng/dbl-dir')).toBe('dbl-dir')
   await saveShot(SHOTS, page, 'dblclick-rename-folder.png')
   // Exactly one toggle: the folder is open (two toggles would leave it collapsed).
   await expect(page.getByTestId('tree-node-mng/dbl-dir/inner.md')).toBeVisible()
 
-  await page.getByTestId('name-input').fill('dbl-dir-renamed')
-  await page.getByTestId('name-submit').click()
+  await renameInput('mng/dbl-dir').fill('dbl-dir-renamed')
+  await renameInput('mng/dbl-dir').press('Enter')
   await expect(page.getByTestId('tree-node-mng/dbl-dir-renamed')).toBeVisible()
   await expect.poll(() => onDisk('mng/dbl-dir-renamed/inner.md')).toBe(true)
   await expect.poll(() => onDisk('mng/dbl-dir')).toBe(false)
@@ -504,12 +534,106 @@ test('Double-clicking a folder opens the Rename prompt and toggles it once, not 
 
 test('Cancelling the double-click Rename changes nothing; modified double-clicks never rename', async () => {
   await page.getByTestId('tree-node-mng/dbl-keep.md').dblclick()
-  await expect(page.getByTestId('name-prompt')).toBeVisible()
+  await renameInput('mng/dbl-keep.md').fill('dbl-escaped.md')
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('name-prompt')).toHaveCount(0)
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+  await expect(page.getByTestId('tree-node-mng/dbl-keep.md')).toBeVisible()
   await expect.poll(() => onDisk('mng/dbl-keep.md')).toBe(true)
+  expect(await onDisk('mng/dbl-escaped.md')).toBe(false)
 
   await page.getByTestId('tree-node-mng/dbl-mod').dblclick({ modifiers: ['Shift'] })
   await page.getByTestId('tree-node-mng/dbl-mod').dblclick({ modifiers: [MOD] })
-  await expect(page.getByTestId('name-prompt')).toHaveCount(0)
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+})
+
+// ── T-229: rename in place ───────────────────────────────────────────────────
+
+test('A click away cancels the in-place rename; a dotfile starts with its whole name selected', async () => {
+  await page.getByTestId('tree-node-mng/inl').click()
+  await expect(page.getByTestId('tree-node-mng/inl/.env')).toBeVisible()
+
+  await openMenuOn('mng/inl/.env')
+  await page.getByTestId('menu-rename').click()
+  expect(await selectedText('mng/inl/.env')).toBe('.env')
+
+  await renameInput('mng/inl/.env').fill('.env-away')
+  await page.getByTestId('tree-node-mng/inl/inl-c.md').click({ position: { x: 4, y: 4 } })
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+  await expect(page.getByTestId('tree-node-mng/inl/.env')).toBeVisible()
+  await expect.poll(() => onDisk('mng/inl/.env')).toBe(true)
+  expect(await onDisk('mng/inl/.env-away')).toBe(false)
+})
+
+test('An invalid name shows its error at the row and keeps the input open; the row never moves', async () => {
+  const row = page.getByTestId('tree-node-mng/inl/inl-a.md')
+  const next = page.getByTestId('tree-node-mng/inl/inl-b.md')
+  const label = row.locator('span', { hasText: /^inl-a\.md$/ })
+  const rowBefore = present(await row.boundingBox(), 'row box')
+  const nextBefore = present(await next.boundingBox(), 'next row box')
+  const labelBefore = present(await label.boundingBox(), 'label box')
+  await saveShot(SHOTS, row, 'inplace-row-before.png')
+
+  await row.dblclick()
+  const input = renameInput('mng/inl/inl-a.md')
+  await expect(input).toBeFocused()
+  await saveShot(SHOTS, row, 'inplace-row-editing.png')
+
+  // Same row box, same next row, and the name's text starts exactly where the label drew it.
+  expect(await row.boundingBox()).toEqual(rowBefore)
+  expect(await next.boundingBox()).toEqual(nextBefore)
+  const textLeft = await input.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return el.getBoundingClientRect().left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)
+  })
+  expect(Math.abs(textLeft - labelBefore.x)).toBeLessThanOrEqual(0.5)
+  expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
+    await next.locator('span', { hasText: /^inl-b\.md$/ }).evaluate((el) => getComputedStyle(el).fontSize)
+  )
+
+  for (const [name, reason] of [
+    ['', 'Enter a name'],
+    ['sub/inl-a.md', 'A name can\'t contain "/"'],
+    ['..', '".." is not a valid name']
+  ]) {
+    await input.fill(name)
+    await input.press('Enter')
+    await expect(renameError('mng/inl/inl-a.md')).toHaveText(reason)
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue(name)
+    expect(await row.boundingBox()).toEqual(rowBefore)
+    expect(await next.boundingBox()).toEqual(nextBefore)
+  }
+  await saveShot(SHOTS, page.getByTestId('tree-body'), 'inplace-row-error.png')
+  expect(await onDisk('mng/inl/sub')).toBe(false)
+
+  // Typing clears the error; Enter then renames.
+  await input.fill('inl-a2.md')
+  await expect(renameError('mng/inl/inl-a.md')).toHaveCount(0)
+  await input.press('Enter')
+  await expect(page.getByTestId('tree-node-mng/inl/inl-a2.md')).toBeVisible()
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+  await expect.poll(() => onDisk('mng/inl/inl-a2.md')).toBe(true)
+  await saveShot(SHOTS, page.getByTestId('tree-node-mng/inl/inl-a2.md'), 'inplace-row-after.png')
+})
+
+test('The rename input stays put, focused and keeps what was typed while the tree refreshes', async () => {
+  const row = page.getByTestId('tree-node-mng/inl/inl-b.md')
+  await row.dblclick()
+  const input = renameInput('mng/inl/inl-b.md')
+  await expect(input).toBeFocused()
+  await page.keyboard.type('half')
+  const handle = present(await input.elementHandle(), 'rename input handle')
+  const boxBefore = present(await input.boundingBox(), 'input box')
+
+  // A file appears on disk next to it (sorted below it): the watcher refreshes the folder.
+  await fs.writeFile(join(root, 'mng/inl/inl-z.md'), 'z\n')
+  await expect(page.getByTestId('tree-node-mng/inl/inl-z.md')).toBeVisible()
+
+  expect(await handle.evaluate((el) => el.isConnected && el === document.activeElement)).toBe(true)
+  await expect(input).toHaveValue('half.md')
+  expect(await input.boundingBox()).toEqual(boxBefore)
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('tree-rename-input')).toHaveCount(0)
+  await expect.poll(() => onDisk('mng/inl/inl-b.md')).toBe(true)
 })
