@@ -46,6 +46,11 @@ const history = (): Locator => page.getByTestId('git-history')
 const row = (name: string): Locator => history().getByTestId(`git-commit-${h[name].slice(0, 7)}`).first()
 const chipNames = (r: Locator): Promise<string[]> =>
   r.locator('[data-testid^="git-ref-"]').evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.refKind}:${e.textContent}`))
+/** Where a row's text starts (its second line, which no tag precedes), in page pixels: it must not move
+ *  with the chevron's presence or the mode. */
+const textLeft = (name: string): Promise<number> =>
+  row(name).getByTestId(`git-commit-meta-${h[name].slice(0, 7)}`).evaluate((el) => el.getBoundingClientRect().left)
+let textLeftFirstParent = 0
 const meta = (name: string): Locator => row(name).getByTestId(`git-commit-meta-${h[name].slice(0, 7)}`)
 
 async function commit(message: string, date: string, file?: string): Promise<string> {
@@ -119,6 +124,10 @@ test('History: chips for other branches, remotes ahead and tags — none for mai
   await expect(row('m').getByTestId('git-merged-note')).toHaveText('feat → main · ')
   await expect(meta('c4')).not.toContainText('on ')
   await expect(row('c4').getByTestId('git-merge-tag')).toHaveCount(0)
+  // The merge row's chevron sits in the gutter every row has: its text lines up with a plain row's.
+  await expect(history().getByTestId(`git-merge-toggle-${h.m.slice(0, 7)}`)).toHaveCount(1)
+  textLeftFirstParent = await textLeft('m')
+  expect(await textLeft('c1')).toBe(textLeftFirstParent)
   await shot('01-history-chips')
 })
 
@@ -149,6 +158,10 @@ test('Every commit: feat\'s commits read "on feat"; main\'s own read no branch',
   await expect(history().getByTestId('git-ref-branch-feat')).toHaveCount(0)
   // Its commits are rows of their own: the merge has no chevron here.
   await expect(history().getByTestId(`git-merge-toggle-${h.m.slice(0, 7)}`)).toHaveCount(0)
+  // No row has a chevron, and the text stays where it was with the chevron.
+  await expect(history().locator('[data-testid^="git-merge-toggle-"]')).toHaveCount(0)
+  expect(await textLeft('m')).toBe(textLeftFirstParent)
+  expect(await textLeft('c1')).toBe(textLeftFirstParent)
   await shot('03-every-commit')
 })
 
