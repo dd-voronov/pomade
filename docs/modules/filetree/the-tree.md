@@ -152,9 +152,17 @@ four buttons:
 
 A quiet `Go to path…` input under the header. Paste or type a path and press **Enter**; the
 clipboard button (`Paste path`) fills the input from the clipboard (Enter still submits). **Esc**
-clears the input. A path is **workspace-relative**, **absolute**, or **`~`-prefixed** (expanded
-through `window.pomade.env.home`); a leading `./` and trailing `/` are dropped, and a path with a `..`
-segment is resolved by main rather than matched against the project root. The inline error is `Not found`, cleared on the next edit.
+clears the input. A path is **relative**, **absolute**, or **`~`-prefixed** (expanded through
+`window.pomade.env.home`); a leading `./` and trailing `/` are dropped. The inline error is `Not found`,
+cleared on the next edit. Switching the active project clears the box: the text, the error and the
+suggestion popover (the row is keyed on the active project id).
+
+A **relative** path is read against the **active project's root first** — the form agents and
+terminals print — and, when nothing is there, against the **workspace root**. So `private/prototypes`
+and `Projects/QuizLab/private/prototypes` reveal the same folder in QuizLab. The project
+reading is a stat of `<project root>/<path>`; a path with a `..` segment is resolved by main
+(`fs.probePath`), from the project's absolute root first and then from the workspace root. In the Workspace project (root `''`) the two readings
+coincide. Only a relative path has two readings: an absolute or `~` path is read as written.
 
 A target **under the active project's root** is stat'ed; if it exists the tree reveals it (expands
 the ancestors, selects the row, scrolls it into view) and, for a file, opens it as a doc tab. Any

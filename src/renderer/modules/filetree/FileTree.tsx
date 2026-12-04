@@ -487,6 +487,7 @@ export function FileTree(): React.JSX.Element | null {
       />
 
       <GotoBox
+        key={activeProjectId}
         rootPath={rootPath}
         wsRoot={wsRoot}
         activeProjectId={activeProjectId}

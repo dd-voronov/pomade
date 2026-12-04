@@ -120,8 +120,11 @@ mounted folder ask `Delete “name”?` first.
 ## Go to a path
 
 The `Go to path…` box under the header takes a path and jumps there on Enter. The clipboard button in the
-box pastes from the clipboard. **Esc** clears the box.
+box pastes from the clipboard. **Esc** clears the box; so does switching to another project.
 
+- A relative path is read from the current project's folder first (`private/prototypes`, as an agent or
+  terminal prints it); if nothing is there, from the workspace folder (`Projects/QuizLab/private/prototypes`).
+  Both reach the same item. Absolute and `~` paths are read as written.
 - A path in the current project, or inside any of its mounted folders: the tree opens the folders above it
   (and unfolds the section if it was collapsed), selects the item and scrolls it into view; a folder stays
   closed, and a file opens as a tab. A mounted folder's own path scrolls to its header.

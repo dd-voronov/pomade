@@ -12,6 +12,7 @@ import { Popover } from '../../components/Popover'
 import { routeProbe } from '../terminal/term-link-open'
 import { ClipboardIcon } from './icons'
 import { GOTO_HINT_WIDTH, nameOf } from './filetree-ops'
+import { expandHome, inProject, planGoto } from './goto-path'
 import styles from './FileTree.module.css'
 
 export interface GotoBoxProps {
@@ -39,6 +40,15 @@ export function GotoBox({
   // popover anchored under the box instead. `suggestion` is the `~/…` variant Apply submits; `anchor`
   // is the box's screen rect measured when the hint is raised.
   const [gotoHint, setGotoHint] = useState<{ suggestion: string; anchor: DOMRect } | null>(null)
+  // The box is keyed on the active project, so a project switch unmounts it. A submit still awaiting
+  // the disk then stops: it must not reveal or open anything in the project switched to.
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   // T-122 — Escape dismisses the go-to-path suggestion popover (keeps the typed text), consistent
   // with the other popovers. A window listener covers the case where focus isn't in the input; the
@@ -52,49 +62,39 @@ export function GotoBox({
     return () => window.removeEventListener('keydown', onKey)
   }, [gotoHint])
 
-  // P-021 / T-105 — go-to-path: accept an absolute path, a `~`-prefixed path, or a
-  // workspace-relative path. A target under the active project's root reveals in the tree and opens
-  // the doc. Any other target is resolved on disk by main and routed through the SHARED
-  // terminal-link matrix (`routeProbe`): under a visible mount it is revealed in that mount's
-  // section (a file also opens); elsewhere a file opens a tab (workspace-relative → orange
-  // triangle; absolute → red triangle) and a folder or an unsupported file reveals in Finder.
-  // Reusing `routeProbe` keeps this entry point identical to a terminal Cmd+click — the two can't
-  // drift. Inline error states never disturb the tree.
+  // P-021 / T-105 — go-to-path: accept an absolute path, a `~`-prefixed path, or a relative path
+  // (read against the active project's root first, then the workspace root — see `planGoto`). A
+  // target under the active project's root reveals in the tree and opens the doc. Any other
+  // target is resolved on disk by main and routed through the SHARED terminal-link matrix
+  // (`routeProbe`): under a visible mount it is revealed in that mount's section (a file also
+  // opens); elsewhere a file opens a tab (workspace-relative → orange triangle; absolute → red
+  // triangle) and a folder or an unsupported file reveals in Finder. Reusing `routeProbe` keeps
+  // this entry point identical to a terminal Cmd+click — the two can't drift. Inline error states
+  // never disturb the tree.
   const submitGoto = async (override?: string): Promise<void> => {
     // T-122 — Apply passes the `~/…` suggestion explicitly so the re-submit never races setState.
     const raw = (override ?? goto).trim()
     if (!raw) return
     // Any fresh submit dismisses a stale suggestion popover.
     setGotoHint(null)
-    // Expand a leading `~` to the home dir (paths users paste straight from a shell).
-    let input = raw
-    if (input === '~' || input.startsWith('~/')) input = (window.pomade.env.home ?? '') + input.slice(1)
+    const input = expandHome(raw, window.pomade.env.home ?? '')
     const base = wsRoot ?? ''
-    // The workspace-relative form when the path is inside the workspace, else null (outside it).
-    let rel: string | null
-    if (input.startsWith('/')) {
-      if (input === base) rel = ''
-      else if (base && input.startsWith(base + '/')) rel = input.slice(base.length + 1)
-      else rel = null
-    } else {
-      const r = input.replace(/^\.\//, '').replace(/\/+$/, '')
-      // A `..` escape can't map cleanly into the workspace — treat it as out of scope and let
-      // main resolve/canonicalize it.
-      rel = r.split('/').includes('..') ? null : r
+    const plan = planGoto(input, base, rootPath)
+    const finish = (): void => {
+      setGoto('')
+      setGotoError(null)
+      setGotoHint(null)
     }
-    const inActiveProject =
-      rel !== null && (rootPath === '' || rel === rootPath || rel.startsWith(rootPath + '/'))
-
-    if (inActiveProject) {
-      // In scope — reveal in the CURRENT project tree and open a file (unchanged P-021 behaviour).
-      const inRel = rel as string
+    // Stat a workspace-relative path in the active project; reveal it (and open a file) when it
+    // exists. False when nothing is there.
+    const revealInProject = async (inRel: string): Promise<boolean> => {
       let st
       try {
         st = await window.pomade.fs.stat(inRel)
       } catch {
-        setGotoError('Not found')
-        return
+        return false
       }
+      if (!mountedRef.current) return true
       requestReveal(inRel, activeProjectId)
       if (st.isFile) {
         openDoc({
@@ -103,11 +103,38 @@ export function GotoBox({
           ...(st.isSymbolicLink ? { symlink: true } : {})
         })
       }
+      return true
+    }
+
+    // A relative path is read against the project root first; nothing there falls through to the
+    // workspace-relative reading below.
+    if (plan.projectRel !== null && (await revealInProject(plan.projectRel))) {
+      if (mountedRef.current) finish()
+      return
+    }
+    if (plan.projectProbeBase !== null) {
+      const projectProbe = await window.pomade.fs.probePath(input, plan.projectProbeBase)
+      if (!mountedRef.current) return
+      if (projectProbe) {
+        await routeProbe(projectProbe)
+        finish()
+        return
+      }
+    }
+
+    const { rel } = plan
+    if (inProject(rel, rootPath)) {
+      // In scope — reveal in the CURRENT project tree and open a file (unchanged P-021 behaviour).
+      if (!(await revealInProject(rel))) {
+        if (mountedRef.current) setGotoError('Not found')
+        return
+      }
     } else {
       // T-105 — out of the current tree's scope. Main can stat outside the workspace and
       // canonicalize (macOS /var → /private/var), which a renderer-side string test can't; the
       // shared `routeProbe` then opens the file/reveals the folder exactly as a terminal link does.
       const probe = await window.pomade.fs.probePath(input, base)
+      if (!mountedRef.current) return
       if (!probe) {
         // T-105 follow-up (the Owner's user test): the most common miss is a path that exists under
         // the HOME dir but was typed root-anchored — e.g. `/Downloads/x` after deleting the `~`
@@ -118,6 +145,7 @@ export function GotoBox({
         if (home && !input.startsWith(home + '/')) {
           const homeVariant = `~/${input.replace(/^\/+/, '')}`
           const rescued = await window.pomade.fs.probePath(`${home}/${input.replace(/^\/+/, '')}`, base)
+          if (!mountedRef.current) return
           if (rescued) {
             // T-122 — the long hint would collapse the inline flex-row input; show it as a
             // cancelable popover anchored under the box, with an Apply button that submits the
@@ -134,9 +162,7 @@ export function GotoBox({
       }
       await routeProbe(probe)
     }
-    setGoto('')
-    setGotoError(null)
-    setGotoHint(null)
+    if (mountedRef.current) finish()
   }
 
   return (

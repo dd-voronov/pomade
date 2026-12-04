@@ -357,4 +357,20 @@ test.describe('T-105 — go-to-path for out-of-scope paths (E-021)', () => {
     // Not a popover in this case.
     await expect(page.getByTestId('tree-goto-hint')).toHaveCount(0)
   })
+
+  // T-360 — a project switch clears the suggestion popover along with the text and the error.
+  test('switching the active project dismisses the popover and clears the input', async () => {
+    await switchToAlpha()
+    await submitGoto(rootAnchored())
+    await expect(page.getByTestId('tree-goto-hint')).toBeVisible()
+
+    await page.evaluate(
+      (p) => window.__pomadeStores.useWorkspaceStore.getState().setActiveProject(p),
+      fixture.projects.beta
+    )
+
+    await expect(page.getByTestId('tree-goto-hint')).toHaveCount(0)
+    await expect(page.getByTestId('tree-goto')).toHaveValue('')
+    await expect(page.getByTestId('tree-goto-error')).toHaveCount(0)
+  })
 })
