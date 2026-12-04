@@ -28,7 +28,7 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { present } from './fixtures/assert'
 import { launchApp } from './fixtures/app'
 import { expectQuiet } from './fixtures/timing'
-import { writeWhenReady } from './fixtures/stores'
+import { promptCount, waitForPrompt, writeWhenReady } from './fixtures/stores'
 import { tempDir } from './fixtures/temp'
 
 let fixture: Fixture
@@ -185,8 +185,13 @@ async function openTerminal(): Promise<string> {
 async function alphaTerminal(): Promise<string> {
   await page.getByTestId(`project-${fixture.projects.alpha}`).click()
   const termId = await openTerminal()
-  await writeWhenReady(page, termId, "printf 'ALPHA_TERM_READY\\n'\r")
-  await expect.poll(() => readBuffer(termId), { timeout: 10_000 }).toContain('ALPHA_TERM_READY')
+  await waitForPrompt(page, termId)
+  // Awaited by the shell's NEXT prompt, not by the token in the buffer: the echoed command line
+  // holds the token too. The test starts on an idle shell whose prompt count is settled.
+  const prompts = await promptCount(page, termId)
+  await writePty(termId, "printf 'ALPHA_TERM_READY\\n'\r")
+  await expect.poll(() => promptCount(page, termId), { timeout: 10_000 }).toBeGreaterThan(prompts)
+  expect(await readBuffer(termId)).toContain('ALPHA_TERM_READY')
   return termId
 }
 
@@ -318,6 +323,17 @@ function scrollbarSliderTop(termId: string): Promise<number> {
       ) || 0,
     termId
   )
+}
+
+/** Whether the rendered rows hold `marker` with a drawn row somewhere BELOW it. Once the shell is
+ *  back at a fresh prompt, a non-blank row under the output means the renderer has painted that
+ *  prompt too: nothing is left to arrive, so no later newline can scroll the rows a click aims at. */
+function renderedWithRowBelow(termId: string, marker: string): Promise<boolean> {
+  return rowsText(termId).then((text) => {
+    const rows = text.split('\n')
+    const at = rows.findIndex((r) => r.includes(marker))
+    return at >= 0 && rows.slice(at + 1).some((r) => r.trim() !== '')
+  })
 }
 
 test.beforeAll(async () => {
@@ -604,15 +620,27 @@ test.describe('terminal file links (T-086)', () => {
     // usually past the end of the buffer, i.e. no candidates at all. Unscrolled panes (ydisp 0)
     // worked by accident, which is why the whole suite stayed green while real agent sessions had
     // no links. 200 rows of filler is what makes this test able to fail.
+    //
+    // T-361 — a full screen scrolls one row per newline, so the click's pixel geometry holds only
+    // once the shell has printed everything. Each command is therefore awaited by the shell's fresh
+    // prompt (every byte it prints is in), and the click row by the renderer having painted it with
+    // that prompt below it. The `wrote ` prefix makes the marker match the OUTPUT row only: the
+    // echoed command line holds the bare path as well and satisfies a bare-path wait while the
+    // output and the prompt are still to come — their two newlines then scroll the row out from
+    // under the click.
+    const promptsAtStart = await promptCount(page, alphaTerm)
     await writePty(alphaTerm, "for i in $(seq 1 200); do printf 'filler %s\\n' \"$i\"; done\r")
-    await expect.poll(() => readBuffer(alphaTerm), { timeout: 20_000 }).toContain('filler 200')
-    await writePty(alphaTerm, `printf '%s\\n' ${SCROLL_DOC}\r`)
-    await expect.poll(() => readBuffer(alphaTerm), { timeout: 10_000 }).toContain(SCROLL_DOC)
-    await expect.poll(() => rowsText(alphaTerm), { timeout: 10_000 }).toContain(SCROLL_DOC)
+    await expect.poll(() => promptCount(page, alphaTerm), { timeout: 20_000 }).toBeGreaterThan(promptsAtStart)
+    expect(await readBuffer(alphaTerm)).toContain('filler 200')
+    const scrolledRow = `wrote ${SCROLL_DOC}`
+    const promptsBefore = await promptCount(page, alphaTerm)
+    await writePty(alphaTerm, `printf 'wrote %s\\n' ${SCROLL_DOC}\r`)
+    await expect.poll(() => promptCount(page, alphaTerm), { timeout: 10_000 }).toBeGreaterThan(promptsBefore)
+    await expect.poll(() => renderedWithRowBelow(alphaTerm, scrolledRow), { timeout: 10_000 }).toBe(true)
     // Guard: the assertion below only means something while the buffer really is scrolled.
     expect(await scrollbarSliderTop(alphaTerm)).toBeGreaterThan(0)
 
-    await cmdClickChar(alphaTerm, 'scrolled-target.md', 3)
+    await cmdClickChar(alphaTerm, scrolledRow, 'wrote Projects/alpha/'.length + 3)
 
     await expect
       .poll(() => tabsOf(fixture.projects.alpha).then((t) => t.some((x) => x.path === SCROLL_DOC)), {
