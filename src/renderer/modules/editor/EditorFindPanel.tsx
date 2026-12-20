@@ -2,6 +2,13 @@
 // uses CodeMirror's own themed panel instead, so this component is rendered-mode only. Find
 // with match count + step-through (Enter / Shift+Enter, or the arrows); Esc closes. Replace
 // is raw-only for v1 — stated in the panel, never failing silently.
+//
+// The find field keeps keyboard focus while the panel is open (T-344): a click anywhere in the
+// panel — an arrow, the count, the note — leaves focus in the field, so the next Enter /
+// Shift+Enter still steps from there. Without that a click moved focus to the arrow (Enter then
+// pressed it, Shift+Enter included) or, off the controls, out of the panel to the pane, where
+// Enter did nothing. Each `focusRequest` change (Cmd+F, the panel already open) focuses and
+// selects the field again.
 
 import { useEffect, useRef } from 'react'
 
@@ -16,6 +23,8 @@ interface EditorFindPanelProps {
   // T-096 — the panel serves BOTH the rendered-markdown view and the CSV table; `data-mode`
   // reflects which, instead of the old hardcoded `rendered`.
   mode: 'rendered' | 'table'
+  /** Changes on every request to focus the field (each Cmd+F); the field takes focus and selects. */
+  focusRequest: number
   onQueryChange: (q: string) => void
   onCaseSensitiveChange: (v: boolean) => void
   onNext: () => void
@@ -28,6 +37,7 @@ export function EditorFindPanel({
   caseSensitive,
   info,
   mode,
+  focusRequest,
   onQueryChange,
   onCaseSensitiveChange,
   onNext,
@@ -36,20 +46,34 @@ export function EditorFindPanel({
 }: EditorFindPanelProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement | null>(null)
 
-  // Focus + select on open so a prefilled selection is easy to replace.
+  // Focus + select on open and on every Cmd+F, so a prefilled selection is easy to replace.
   useEffect(() => {
     const el = inputRef.current
     if (el) {
       el.focus()
       el.select()
     }
-  }, [])
+  }, [focusRequest])
+
+  // A press anywhere in the panel but the field keeps focus in the field; a button's click still
+  // fires. Focus that had left the field (Tab to a button) comes back to it.
+  const keepFieldFocus = (e: React.MouseEvent): void => {
+    if (e.target === inputRef.current) return
+    e.preventDefault()
+    inputRef.current?.focus()
+  }
 
   const count = info.count
   const label = count === 0 ? (query ? 'No results' : '') : `${info.current} of ${count}`
 
   return (
-    <div className={styles.findPanel} role="search" data-testid="find-panel" data-mode={mode}>
+    <div
+      className={styles.findPanel}
+      role="search"
+      data-testid="find-panel"
+      data-mode={mode}
+      onMouseDown={keepFieldFocus}
+    >
       <input
         ref={inputRef}
         className={styles.findInput}

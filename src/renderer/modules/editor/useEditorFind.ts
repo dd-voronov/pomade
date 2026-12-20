@@ -16,6 +16,8 @@ export interface EditorFind {
   findQuery: string
   findCase: boolean
   findInfo: FindMatchInfo
+  /** Bumped on every open request; the find panel focuses and selects its field on each change. */
+  findFocusRequest: number
   /** Open find in the mounted editor; `prefill` seeds the query (e.g. from the selection, T-011). */
   openFind: (prefill?: string) => void
   onFindQueryChange: (q: string) => void
@@ -35,9 +37,11 @@ export function useEditorFind(
   const [findQuery, setFindQuery] = useState('')
   const [findCase, setFindCase] = useState(false)
   const [findInfo, setFindInfo] = useState<FindMatchInfo>(NO_MATCHES)
+  const [findFocusRequest, setFindFocusRequest] = useState(0)
 
   // Open in-document find in the mounted editor. Raw → CodeMirror's themed panel; rendered →
-  // the custom panel. `prefill` seeds the query (e.g. from the selection, T-011).
+  // the custom panel. `prefill` seeds the query (e.g. from the selection, T-011); with none, an
+  // open panel keeps its query. Either way the panel's field takes focus and selects its text.
   const openFind = (prefill?: string): void => {
     const ctrl = controllerRef.current
     if (!ctrl) return
@@ -45,6 +49,8 @@ export function useEditorFind(
       ctrl.openFind?.(prefill)
       return
     }
+    setFindFocusRequest((n) => n + 1)
+    if (findOpen && prefill === undefined) return
     const q = prefill ?? ''
     setFindOpen(true)
     setFindQuery(q)
@@ -113,6 +119,7 @@ export function useEditorFind(
     findQuery,
     findCase,
     findInfo,
+    findFocusRequest,
     openFind,
     onFindQueryChange,
     onFindCaseChange,

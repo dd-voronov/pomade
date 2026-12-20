@@ -114,31 +114,112 @@ const VIEWS: View[] = [
   findPanel('table', 'scroll-table.csv', '[data-testid="csv-table"] [data-find-current]')
 ]
 
-test.describe('T-344 find scrolls the document to the current match', () => {
+/** A workspace with every view's document open in a tab, the app started on it. */
+async function openViews(): Promise<{ fixture: Fixture; app: ElectronApplication; page: Page }> {
+  const fixture = await createFixtureWorkspace()
+  const root = fixture.workspaceRoot
+  for (const v of VIEWS) await fs.writeFile(join(root, 'Projects/alpha', v.file), v.mode === 'table' ? CSV : MD)
+  await fs.mkdir(join(root, '.pomade/state'), { recursive: true })
+  await fs.writeFile(
+    join(root, '.pomade/state/proj-alpha.json'),
+    JSON.stringify(
+      {
+        openTabs: VIEWS.map((v) => docTab(`doc-${v.mode}`, v.file, v.mode === 'table' ? 'rendered' : v.mode)),
+        activeTabId: 'doc-live'
+      },
+      null,
+      2
+    )
+  )
+  const app = await launchApp(fixture)
+  const page = await firstAppWindow(app)
+  await expect(page.getByTestId('app-shell')).toBeVisible()
+  await page.getByTestId('project-proj-alpha').click()
+  return { fixture, app, page }
+}
+
+/** Cmd+F, through the app menu. */
+const triggerFind = (app: ElectronApplication): Promise<unknown> =>
+  app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('menu-editor-find')?.click())
+
+/** Switch to `v`'s tab and wait for its view. */
+async function showView(page: Page, v: View): Promise<void> {
+  await page.getByTestId(`tab-doc-${v.mode}`).click()
+  await expect(vis(page, '[data-testid="editor-pane"]')).toHaveAttribute('data-mode', v.mode === 'table' ? 'rendered' : v.mode)
+}
+
+/** The current match is in "Para `n`" and fully on screen. */
+async function expectShownIn(page: Page, v: View, n: number): Promise<void> {
+  await expect.poll(() => placement(page, v.current)).toMatchObject({ para: `Para ${n}`, onScreen: true })
+}
+
+// The far jumps (down to Para 120 and 230, back up to Para 122) run once by the find bar's buttons and
+// once by its keys: Enter / Shift+Enter keep focus in the find field, a button click takes it.
+for (const far of ['button', 'key'] as const) {
+  test.describe(`T-344 find scrolls the document to the current match (far jumps by ${far})`, () => {
+    let fixture: Fixture
+    let app: ElectronApplication
+    let page: Page
+
+    test.beforeAll(async () => {
+      ;({ fixture, app, page } = await openViews())
+    })
+
+    test.afterAll(async () => {
+      await app?.close()
+      await fixture?.cleanup()
+    })
+
+    for (const v of VIEWS) {
+      test(`${v.mode}: each step shows the current match, both directions and across the wrap`, async () => {
+        await showView(page, v)
+        const where = (): Promise<Placement | null> => placement(page, v.current)
+        const expectShown = (n: number): Promise<void> => expectShownIn(page, v, n)
+
+        /** Step with `step`, land on "Para `n`", and leave the scroll position where it was. */
+        const expectStays = async (step: () => Promise<void>, n: number): Promise<void> => {
+          const before = (await where())?.scrollTop
+          await step()
+          await expectShown(n)
+          expect((await where())?.scrollTop).toBe(before)
+        }
+
+        await triggerFind(app)
+        await v.start(page)
+        await expectShown(3)
+        // Para 4 is already on screen: the step does not scroll.
+        await expectStays(() => v.next(page, 'key'), 4)
+        await v.next(page, far)
+        await expectShown(120)
+        await saveShot(SHOTS, page, `${v.mode}-${far}-down-to-120`)
+        // Para 122 shows together with Para 120, mid-document.
+        await expectStays(() => v.next(page, 'key'), 122)
+        await v.next(page, far)
+        await expectShown(230)
+        // Wrap from the last match to the first, and back.
+        await v.next(page, 'key')
+        await expectShown(3)
+        await v.prev(page, 'key')
+        await expectShown(230)
+        await saveShot(SHOTS, page, `${v.mode}-${far}-wrap-up-to-230`)
+        await v.prev(page, far)
+        await expectShown(122)
+        await expectStays(() => v.prev(page, 'key'), 120)
+      })
+    }
+  })
+}
+
+// Enter / Shift+Enter step from the find field wherever the last click in the find bar landed: on an
+// arrow, on the count, or — after a click into the document — once Cmd+F is pressed again. The keys go
+// to whatever holds focus (`page.keyboard`), never to a field the spec focuses first.
+test.describe('T-344 Enter / Shift+Enter keep stepping after a click in the find bar', () => {
   let fixture: Fixture
   let app: ElectronApplication
   let page: Page
 
   test.beforeAll(async () => {
-    fixture = await createFixtureWorkspace()
-    const root = fixture.workspaceRoot
-    for (const v of VIEWS) await fs.writeFile(join(root, 'Projects/alpha', v.file), v.mode === 'table' ? CSV : MD)
-    await fs.mkdir(join(root, '.pomade/state'), { recursive: true })
-    await fs.writeFile(
-      join(root, '.pomade/state/proj-alpha.json'),
-      JSON.stringify(
-        {
-          openTabs: VIEWS.map((v) => docTab(`doc-${v.mode}`, v.file, v.mode === 'table' ? 'rendered' : v.mode)),
-          activeTabId: 'doc-live'
-        },
-        null,
-        2
-      )
-    )
-    app = await launchApp(fixture)
-    page = await firstAppWindow(app)
-    await expect(page.getByTestId('app-shell')).toBeVisible()
-    await page.getByTestId('project-proj-alpha').click()
+    ;({ fixture, app, page } = await openViews())
   })
 
   test.afterAll(async () => {
@@ -146,50 +227,44 @@ test.describe('T-344 find scrolls the document to the current match', () => {
     await fixture?.cleanup()
   })
 
-  const triggerFind = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('menu-editor-find')?.click())
-
-  for (const v of VIEWS) {
-    test(`${v.mode}: each step shows the current match, both directions and across the wrap`, async () => {
-      await page.getByTestId(`tab-doc-${v.mode}`).click()
-      await expect(vis(page, '[data-testid="editor-pane"]')).toHaveAttribute(
-        'data-mode',
-        v.mode === 'table' ? 'rendered' : v.mode
-      )
-      const where = (): Promise<Placement | null> => placement(page, v.current)
-      /** The current match is in "Para `n`" and fully on screen. */
-      const expectShown = async (n: number): Promise<void> => {
-        await expect.poll(where).toMatchObject({ para: `Para ${n}`, onScreen: true })
-      }
-
-      /** Step with `step`, land on "Para `n`", and leave the scroll position where it was. */
-      const expectStays = async (step: () => Promise<void>, n: number): Promise<void> => {
-        const before = (await where())?.scrollTop
-        await step()
-        await expectShown(n)
-        expect((await where())?.scrollTop).toBe(before)
-      }
-
-      await triggerFind()
+  for (const v of VIEWS.filter((x) => x.mode === 'rendered' || x.mode === 'table')) {
+    test(`${v.mode}: the find field keeps focus, and each key step shows the far match`, async () => {
+      await showView(page, v)
+      const fieldFocused = (): Promise<boolean> => findInput(page).evaluate((el) => el === document.activeElement)
+      await triggerFind(app)
       await v.start(page)
-      await expectShown(3)
-      // Para 4 is already on screen: the step does not scroll.
-      await expectStays(() => v.next(page, 'key'), 4)
+      await expectShownIn(page, v, 3)
+
+      // An arrow click leaves focus in the field: Shift+Enter then goes up, not where the arrow points.
       await v.next(page, 'button')
-      await expectShown(120)
-      await saveShot(SHOTS, page, `${v.mode}-down-to-120`)
-      // Para 122 shows together with Para 120, mid-document.
-      await expectStays(() => v.next(page, 'key'), 122)
-      await v.next(page, 'button')
-      await expectShown(230)
-      // Wrap from the last match to the first, and back.
-      await v.next(page, 'key')
-      await expectShown(3)
-      await v.prev(page, 'key')
-      await expectShown(230)
-      await saveShot(SHOTS, page, `${v.mode}-wrap-up-to-230`)
-      await v.prev(page, 'button')
-      await expectShown(122)
-      await expectStays(() => v.prev(page, 'key'), 120)
+      await expectShownIn(page, v, 4)
+      expect(await fieldFocused()).toBe(true)
+      await page.keyboard.press('Shift+Enter')
+      await expectShownIn(page, v, 3)
+      await page.keyboard.press('Shift+Enter')
+      await expectShownIn(page, v, 230)
+
+      // A click on the count, off the controls, leaves focus in the field too.
+      await vis(page, '[data-testid="find-count"]').click()
+      expect(await fieldFocused()).toBe(true)
+      await page.keyboard.press('Shift+Enter')
+      await expectShownIn(page, v, 122)
+      await page.keyboard.press('Enter')
+      await expectShownIn(page, v, 230)
     })
   }
+
+  test('rendered: after a click into the document, Cmd+F gives focus back to the field, query kept', async () => {
+    const v = VIEWS.find((x) => x.mode === 'rendered')!
+    await showView(page, v)
+    const fieldFocused = (): Promise<boolean> => findInput(page).evaluate((el) => el === document.activeElement)
+    await vis(page, '[data-testid="rendered-editor"] p').filter({ hasText: 'Para 228 ' }).click()
+    await expect.poll(fieldFocused).toBe(false)
+    await triggerFind(app)
+    await expect.poll(fieldFocused).toBe(true)
+    await expect(findInput(page)).toHaveValue('needle')
+    await page.keyboard.press('Enter')
+    await expectShownIn(page, v, 3)
+    await saveShot(SHOTS, page, 'rendered-refocused-enter-to-3')
+  })
 })

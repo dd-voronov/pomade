@@ -138,6 +138,7 @@ export function EditorBody(props: {
             caseSensitive={find.findCase}
             info={find.findInfo}
             mode={tableShown ? 'table' : 'rendered'}
+            focusRequest={find.findFocusRequest}
             onQueryChange={find.onFindQueryChange}
             onCaseSensitiveChange={find.onFindCaseChange}
             onNext={find.onFindNext}
