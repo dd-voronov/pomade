@@ -23,7 +23,8 @@
 // folder and its name.
 //   - Never force, `reset --hard`, `clean` or `stash`.
 //
-//   readInProgress(repo) / readBranch(repo, branch)          the panel's list, the branch tab
+//   readInProgress(repo) / readBranch(repo, branch)          the panel's list (with which branches the
+//                                                            remote fetches, git-fetch-scope.ts), the branch tab
 //   branchesPreview(state, req) / branchesRun(state, req, run) the operations, for git-ops.ts
 //   readMerge(state) / finishMerge(state, env)                the conflict tab, for git-operator.ts
 
@@ -35,6 +36,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import {
   BRANCH_COMMITS_LIMIT,
   countStatusEntries,
+  fetchScopeOf,
   parseWorktrees,
   pullRequestUrl,
   statusPaths,
@@ -49,6 +51,7 @@ import {
   type LandMode,
   type LiveAgent,
   type PullRequestLink,
+  type RemoteFetch,
   type RemoteRef,
   type WorktreeEntry
 } from '@shared/git-branches'
@@ -77,6 +80,8 @@ import { worktreesExcludeLine, worktreesParent, worktreesProject } from '@shared
 import {
   CHANGED,
   conflictedPaths,
+  fetchRefspecs,
+  fetchRemoteOf,
   fingerprint,
   hasIdentity,
   ignoredOverwrites,
@@ -175,7 +180,7 @@ async function isAncestor(cwd: string, a: string, b: string): Promise<boolean> {
 }
 
 /** The branch work lands on: `main`, else `master`. */
-async function mainOf(cwd: string): Promise<string | null> {
+export async function mainOf(cwd: string): Promise<string | null> {
   for (const name of ['main', 'master']) if (await revOf(cwd, `refs/heads/${name}`)) return name
   return null
 }
@@ -419,7 +424,16 @@ export async function readInProgress(repo: unknown, request: unknown = {}): Prom
     })
   }
 
-  const picked = pickRemoteBranches(await remoteRefs(cwd, main, remoteList, localNames), await userEmail(cwd), req)
+  const refs = await remoteRefs(cwd, main, remoteList, localNames)
+  const picked = pickRemoteBranches(refs, await userEmail(cwd), req)
+  const fetchRemote = fetchRemoteOf(state, remoteList)
+  const fetch: RemoteFetch | null = fetchRemote
+    ? {
+        remote: fetchRemote.name,
+        mode: fetchScopeOf(fetchRemote.name, await fetchRefspecs(cwd, fetchRemote.name)).mode,
+        branches: refs.filter((r) => r.name.startsWith(`${fetchRemote.name}/`)).length
+      }
+    : null
   const remoteRows = await mapLimit([...picked.yours, ...picked.others], REMOTE_READS, async (r): Promise<InProgressRow> => {
     const remote = remoteList.filter((x) => r.name.startsWith(`${x.name}/`)).sort((a, z) => z.name.length - a.name.length)[0]
     const short = r.name.slice((remote?.name.length ?? 0) + 1)
@@ -450,7 +464,7 @@ export async function readInProgress(repo: unknown, request: unknown = {}): Prom
     })
   )
   const newest = (a: InProgressRow, z: InProgressRow): number => z.activity - a.activity
-  return { repo: state.root, main, checkout, rows: [...local.sort(newest), ...remoteRows], remote: picked.summary }
+  return { repo: state.root, main, checkout, rows: [...local.sort(newest), ...remoteRows], remote: picked.summary, fetch }
 }
 
 function requestOf(x: unknown): InProgressRequest {
@@ -459,7 +473,7 @@ function requestOf(x: unknown): InProgressRequest {
 }
 
 /** The repository's `user.email` (its own config, then the global one); null when unset. */
-async function userEmail(cwd: string): Promise<string | null> {
+export async function userEmail(cwd: string): Promise<string | null> {
   return (await readOk(cwd, ['config', '--get', 'user.email']))?.trim() || null
 }
 

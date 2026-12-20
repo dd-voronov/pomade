@@ -5,23 +5,36 @@
 // a live agent, and its last activity; most recent first. A row opens its branch tab. With the
 // agents app installed, a local row also names the agent session working on it (E-043); the link
 // focuses the session's live tab or resumes the session in a new tab.
+// E-053: a remote fetching every branch, with more than NARROW_OFFER_MIN main does not have, is
+// offered to fetch only main and yours (or Keep all, remembered per repo); while it does, the
+// Remote group's head says so and offers Fetch a branch… and Fetch all branches….
 
 import { useEffect, useMemo, useRef } from 'react'
 
 import { glossaryLines } from '@shared/git-glossary'
 import { relativeTime } from '@shared/git-history'
-import { OTHER_REMOTE_LIMIT, type BranchSession, type InProgressRow, type LiveAgent, type RemoteBranches } from '@shared/git-branches'
+import {
+  NARROW_OFFER_MIN,
+  OTHER_REMOTE_LIMIT,
+  type BranchSession,
+  type InProgressRow,
+  type LiveAgent,
+  type RemoteBranches,
+  type RemoteFetch
+} from '@shared/git-branches'
 import type { RepoState } from '@shared/git-state'
 import type { Id, BranchTab } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
 import { useToast } from '../../../hooks/useToast'
 import { useWorkspaceStore, WORKSPACE_PROJECT } from '../../../stores/workspace-store'
+import { useWorkspaceUiStore } from '../../../stores/workspace-ui-store'
 import { resumeAgentSession } from '../../agents/agent-tab-calls'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { BranchGlyph, Chevron, RemoteGlyph, WorktreeGlyph } from '../icons'
 import { openBranchTab } from '../open-git-tabs'
 import { openInNewTabItem, useRowMenu } from '../row-menu'
 import { useGitPanelStore } from '../panel/git-panel-store'
+import { useGitOpsStore } from '../ops/git-ops-store'
 import styles from '../panel/GitPanel.module.css'
 import { backgroundFetch, useAgentsKey, useBranchesStore } from './branches-store'
 
@@ -275,6 +288,81 @@ function OthersGroup({
   )
 }
 
+/** "Fetch only main and yours?" — above the Remote group's rows. */
+function FetchOffer({ repo, fetch }: { repo: RepoState; fetch: RemoteFetch }): React.JSX.Element {
+  const openDialog = useGitOpsStore((s) => s.openDialog)
+  const keepAll = useWorkspaceUiStore((s) => s.keepAllBranchesIn)
+  return (
+    <div className={styles.fetchOffer} data-testid="git-fetch-offer">
+      <span className={styles.fetchOfferText} data-testid="git-fetch-offer-text">
+        This repository has {countText(fetch.branches)} remote branches. Fetch only main and yours?
+      </span>
+      <div className={styles.opBarActions}>
+        <Tooltip
+          lines={[
+            `${fetch.remote} fetches only main, your branches and the ones your local branches follow — the others go from here`,
+            'Shows what stays and what goes first',
+            ...glossaryLines('fetch').map((text) => ({ text, muted: true as const }))
+          ]}
+        >
+          <button
+            type="button"
+            className={styles.opBarBtn}
+            data-variant="primary"
+            data-testid="git-fetch-offer-narrow"
+            onClick={() => openDialog(repo.root, repo.name, { op: 'fetch-main-and-yours' })}
+          >
+            Fetch only main and yours
+          </button>
+        </Tooltip>
+        <Tooltip lines={[`Keep fetching every branch of ${fetch.remote} — this question doesn’t come back for this repository`]}>
+          <button type="button" className={styles.opBarBtn} data-testid="git-fetch-offer-keep" onClick={() => keepAll(repo.root)}>
+            Keep all
+          </button>
+        </Tooltip>
+      </div>
+    </div>
+  )
+}
+
+/** While the remote fetches only main and yours: says so, and offers one more branch by name or
+ *  every branch again. */
+function NarrowedLine({ repo, fetch }: { repo: RepoState; fetch: RemoteFetch }): React.JSX.Element {
+  const openDialog = useGitOpsStore((s) => s.openDialog)
+  const muted = glossaryLines('fetch').map((text) => ({ text, muted: true as const }))
+  return (
+    <div className={styles.remoteScopeLine}>
+      <Tooltip lines={[`${fetch.remote} fetches only main, your branches and the ones your local branches follow`, 'Its other branches are not downloaded']}>
+        <span className={styles.remoteScopeLabel} data-testid="git-progress-remote-scope">
+          Fetching main and yours
+        </span>
+      </Tooltip>
+      <div className={styles.remoteScopeActions}>
+      <Tooltip lines={[`Fetch one more branch of ${fetch.remote} by its name — it comes with main and yours from now on`, ...muted]}>
+        <button
+          type="button"
+          className={styles.inlineLink}
+          data-testid="git-fetch-branch"
+          onClick={() => openDialog(repo.root, repo.name, { op: 'fetch-branch', name: '' })}
+        >
+          Fetch a branch…
+        </button>
+      </Tooltip>
+      <Tooltip lines={[`Fetch every branch of ${fetch.remote} again — shows what it will do first`, ...muted]}>
+        <button
+          type="button"
+          className={styles.inlineLink}
+          data-testid="git-fetch-all-branches"
+          onClick={() => openDialog(repo.root, repo.name, { op: 'fetch-all-branches' })}
+        >
+          Fetch all branches…
+        </button>
+      </Tooltip>
+      </div>
+    </div>
+  )
+}
+
 export function InProgressSection({
   repo,
   visible,
@@ -290,6 +378,7 @@ export function InProgressSection({
   const load = useBranchesStore((s) => s.load)
   const collapsed = useGitPanelStore((s) => s.toggles[repo.root]?.progressCollapsed === true)
   const others = useBranchesStore((s) => s.others[repo.root])
+  const keptAll = useWorkspaceUiStore((s) => s.keepAllBranches.includes(repo.root))
   const setToggle = useGitPanelStore((s) => s.setToggle)
   const activeBranch = useTabsStore((s) => {
     const id = s.activeTabByProject[projectId]
@@ -320,6 +409,9 @@ export function InProgressSection({
   const main = list?.data?.main ?? null
   const summary = data?.remote ?? null
   const total = local.length + (summary?.total ?? 0)
+  const fetch = data?.fetch ?? null
+  const narrowed = fetch?.mode === 'narrowed'
+  const offer = fetch !== null && fetch.mode === 'all' && fetch.branches > NARROW_OFFER_MIN && !keptAll
   const remoteRow = (r: InProgressRow): React.JSX.Element => (
     <Row key={`remote:${r.branch}`} row={r} main={main} now={now} repo={repo} projectId={projectId} selected={r.branch === activeBranch} />
   )
@@ -352,7 +444,7 @@ export function InProgressSection({
           </div>
         ) : !list?.data ? (
           <div className={styles.note}>Loading…</div>
-        ) : total === 0 ? (
+        ) : total === 0 && !narrowed ? (
           <div className={styles.note} data-testid="git-progress-empty">
             Nothing in progress — every branch is in {main ?? 'main'}.
           </div>
@@ -361,7 +453,7 @@ export function InProgressSection({
             {local.map((r) => (
               <Row key={`${r.kind}:${r.path ?? r.branch}`} row={r} main={main} now={now} repo={repo} projectId={projectId} selected={!!r.branch && r.branch === activeBranch} />
             ))}
-            {summary && summary.total > 0 && (
+            {summary && (summary.total > 0 || narrowed) && (
               <div className={styles.groupHead} data-testid="git-progress-remote">
                 <span>Remote</span>
                 <span className={styles.groupCount} data-testid="git-progress-remote-count">
@@ -369,6 +461,8 @@ export function InProgressSection({
                 </span>
               </div>
             )}
+            {narrowed && fetch && <NarrowedLine repo={repo} fetch={fetch} />}
+            {offer && fetch && <FetchOffer repo={repo} fetch={fetch} />}
             {yours.map(remoteRow)}
             {summary?.grouped ? (
               <OthersGroup repoRoot={repo.root} summary={summary} query={others ? others.query : null} rows={theirs} renderRow={remoteRow} />

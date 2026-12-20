@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { LiveSession, RepoSession } from 'pomade-kit/protocol'
 
 import {
+  allRefspec,
+  branchRefspec,
   countStatusEntries,
+  fetchScopeOf,
+  isYours,
   isBusyAgent,
   joinLiveAgents,
   parseWorktrees,
@@ -218,5 +222,40 @@ describe('pickRemoteBranches (T-362)', () => {
     expect(names(some.others)).toEqual(['origin/team/b129', 'origin/team/b128', 'origin/team/b127', 'origin/team/b126', 'origin/team/b125', 'origin/team/b124', 'origin/team/b123', 'origin/team/b122', 'origin/team/b121', 'origin/team/b120'])
     expect(some.summary).toEqual({ total: 300, others: 300, grouped: true, matched: 10, query: 'B12' })
     expect(pickRemoteBranches(refs, null, { others: { query: 'nothing' } }).summary.matched).toBe(0)
+  })
+})
+
+describe('fetchScopeOf (T-363)', () => {
+  const all = allRefspec('origin')
+  it('reads every branch, one by one, or a setting of its own', () => {
+    expect(all).toBe('+refs/heads/*:refs/remotes/origin/*')
+    expect(branchRefspec('origin', 'fix/a')).toBe('+refs/heads/fix/a:refs/remotes/origin/fix/a')
+    expect(fetchScopeOf('origin', [all])).toEqual({ mode: 'all', branches: [] })
+    expect(fetchScopeOf('origin', ['refs/heads/*:refs/remotes/origin/*'])).toEqual({ mode: 'all', branches: [] })
+    expect(fetchScopeOf('origin', [branchRefspec('origin', 'main'), 'refs/heads/fix/a:refs/remotes/origin/fix/a'])).toEqual({
+      mode: 'narrowed',
+      branches: ['main', 'fix/a']
+    })
+  })
+  it('refspecs outside refs/heads/ count neither way', () => {
+    expect(fetchScopeOf('origin', [all, '+refs/pull/*/head:refs/remotes/origin/pr/*'])).toEqual({ mode: 'all', branches: [] })
+    expect(fetchScopeOf('origin', [branchRefspec('origin', 'main'), '+refs/tags/*:refs/tags/*'])).toEqual({ mode: 'narrowed', branches: ['main'] })
+  })
+  it('a branch mapped elsewhere, a partial pattern, a negative refspec or no branch refspec: custom', () => {
+    expect(fetchScopeOf('origin', ['+refs/heads/*:refs/remotes/upstream/*']).mode).toBe('custom')
+    expect(fetchScopeOf('origin', ['+refs/heads/main:refs/remotes/origin/trunk']).mode).toBe('custom')
+    expect(fetchScopeOf('origin', ['+refs/heads/feat/*:refs/remotes/origin/feat/*']).mode).toBe('custom')
+    expect(fetchScopeOf('origin', [all, '^refs/heads/wip/*']).mode).toBe('custom')
+    expect(fetchScopeOf('origin', []).mode).toBe('custom')
+    expect(fetchScopeOf('origin', ['+refs/tags/*:refs/tags/*']).mode).toBe('custom')
+  })
+})
+
+describe('isYours (T-363)', () => {
+  it('the author or committer email, any case; nothing without an email', () => {
+    expect(isYours({ emails: ['nora@example.com', 'User@Example.com'] }, 'user@example.com')).toBe(true)
+    expect(isYours({ emails: ['nora@example.com'] }, ' user@example.com ')).toBe(false)
+    expect(isYours({ emails: ['user@example.com'] }, null)).toBe(false)
+    expect(isYours({ emails: [''] }, '')).toBe(false)
   })
 })

@@ -9,6 +9,9 @@
 //   pickBranchSession(sessions)               the session a row links to (E-043)
 //   pickRemoteBranches(refs, email, request)  which remote branches In progress shows: yours, then
 //                                             the others — all of them, or grouped when many
+//   isYours(ref, email)                       a remote branch whose tip the repository's user made
+//   fetchScopeOf(remote, refspecs)            which branches a remote fetches: all, main and yours, or
+//                                             a setting Pomade leaves alone; branchRefspec / allRefspec
 //   readAgentState(state)                     a terminal agent's scanner reading as `agents.liveIn` says it
 //   isBusyAgent(agent)                        works, waits for the person, or not known — not idle
 //   joinLiveAgents(app, own)                  "is an agent live here?": the agents app's answer and
@@ -130,6 +133,59 @@ export interface InProgress {
    *  each group most recent first. */
   rows: InProgressRow[]
   remote: RemoteBranches
+  /** Which branches the remote Fetch uses fetches; null without a remote. */
+  fetch: RemoteFetch | null
+}
+
+/** Past this many remote branches main does not have, a remote fetching all of them is offered to
+ *  fetch only main and yours. */
+export const NARROW_OFFER_MIN = 200
+
+/** What a remote's `remote.<name>.fetch` refspecs fetch: every branch (`all`), main and the kept
+ *  branches one by one (`narrowed`), or something Pomade leaves alone (`custom`: a mapping of
+ *  branches elsewhere, a negative refspec, no branch refspec at all). */
+export type FetchMode = 'all' | 'narrowed' | 'custom'
+
+export interface RemoteFetch {
+  /** The remote Fetch uses (the upstream's, else origin, else the only one). */
+  remote: string
+  mode: FetchMode
+  /** Its branches main does not have, as of the last fetch (the offer's count). */
+  branches: number
+}
+
+/** `+refs/heads/<branch>:refs/remotes/<remote>/<branch>`: one branch, fetched into its usual place. */
+export function branchRefspec(remote: string, branch: string): string {
+  return `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`
+}
+
+/** `+refs/heads/*:refs/remotes/<remote>/*`: every branch — what `git clone` and `git remote add` set. */
+export function allRefspec(remote: string): string {
+  return branchRefspec(remote, '*')
+}
+
+/** The mode of `remote`'s fetch refspecs, and the branches fetched one by one. Refspecs outside
+ *  `refs/heads/` (pull-request refs, tags) do not count either way. */
+export function fetchScopeOf(remote: string, refspecs: readonly string[]): { mode: FetchMode; branches: string[] } {
+  let all = false
+  let custom = false
+  const branches: string[] = []
+  for (const spec of refspecs) {
+    if (spec.startsWith('^')) {
+      custom = true
+      continue
+    }
+    const [src, dst] = spec.replace(/^\+/, '').split(':')
+    if (!src?.startsWith('refs/heads/')) continue
+    const name = src.slice('refs/heads/'.length)
+    if (dst !== `refs/remotes/${remote}/${name}` || !name) custom = true
+    else if (name === '*') all = true
+    else if (name.includes('*')) custom = true
+    else branches.push(name)
+  }
+  if (custom) return { mode: 'custom', branches: [] }
+  if (all) return { mode: 'all', branches: [] }
+  return branches.length > 0 ? { mode: 'narrowed', branches } : { mode: 'custom', branches: [] }
 }
 
 /** A branch only on a remote, as `for-each-ref` lists it — before anything else is read for it. */
@@ -144,6 +200,13 @@ export interface RemoteRef {
   emails: string[]
 }
 
+/** Yours: the tip commit's author or committer email is the repository's `user.email` (any case).
+ *  Without a `user.email`, nothing is. */
+export function isYours(ref: Pick<RemoteRef, 'emails'>, email: string | null): boolean {
+  const me = email?.trim().toLowerCase()
+  return !!me && ref.emails.some((e) => e.toLowerCase() === me)
+}
+
 /** Which remote branches In progress lists: yours (the tip's author or committer is `email`)
  *  always; the others below them when there are at most OTHER_REMOTE_LIMIT, else none unless the
  *  group is expanded (`request.others`) — then the most recent OTHER_REMOTE_LIMIT whose name
@@ -153,9 +216,8 @@ export function pickRemoteBranches(
   email: string | null,
   request: InProgressRequest
 ): { yours: RemoteRef[]; others: RemoteRef[]; summary: RemoteBranches } {
-  const me = email?.trim().toLowerCase() || null
   const sorted = [...refs].sort((a, z) => z.date - a.date)
-  const yours = me ? sorted.filter((r) => r.emails.some((e) => e.toLowerCase() === me)) : []
+  const yours = sorted.filter((r) => isYours(r, email))
   const mine = new Set(yours)
   const others = sorted.filter((r) => !mine.has(r))
   const total = refs.length

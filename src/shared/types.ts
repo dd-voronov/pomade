@@ -442,6 +442,9 @@ export interface WorkspaceUiState {
   // Where the user left each app's overlay (its card's top-left corner in window coordinates, px),
   // by app id; that app's next overlay that names no place opens there, clamped into the window.
   overlayPositions: Record<string, OverlayPosition>
+  // Repositories (workspace-relative roots) whose "Fetch only main and yours?" offer was answered
+  // Keep all (or which went back to fetching every branch): the offer never shows for them again.
+  keepAllBranches: string[]
 }
 
 export interface OverlayPosition {

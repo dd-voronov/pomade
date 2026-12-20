@@ -1,14 +1,14 @@
 ---
 doc: docs/contracts/git-operations.md
 audience: engineers
-holds: the write side of git — the preview/run operation entry, every GitOpRequest, previews, results and failures, the safety rails and repo lock, conflicts, In progress and branch reads, worktrees, git-core and the pomade-git command
+holds: the write side of git — the preview/run operation entry, every GitOpRequest, previews, results and failures, the safety rails and repo lock, conflicts, In progress and branch reads, which branches a remote fetches, worktrees, git-core and the pomade-git command
 kind: reference
 ---
 
 # Git: operations, rails, branches, conflicts
 
 Every change to a repository goes through **one entry**: `git.preview` then `git.run`
-(`main/git-ops.ts`, dispatching to `git-operator.ts` and `git-branches.ts`). The git logic lives in
+(`main/git-ops.ts`, dispatching to `git-operator.ts`, `git-branches.ts` and `git-fetch-scope.ts`). The git logic lives in
 `src/git-core/` (no Electron; lint rule `pomade/git-core-imports` refuses `electron`, `**/main/*`,
 `@renderer/*`), shared by main and the `pomade-git` command. The read side is
 [git-state-and-history](./git-state-and-history.md).
@@ -57,6 +57,8 @@ type GitOpRequest =
   | { op: 'merge-continue' } | { op: 'merge-abort' }
   | { op: 'remove-landed'; branch: string }
   | { op: 'rebase-branch'; branch: string }
+  | { op: 'fetch-main-and-yours' } | { op: 'fetch-all-branches' }
+  | { op: 'fetch-branch'; name: string }             // a branch on the remote; a leading `<remote>/` is dropped
 ```
 
 `GIT_OP_TITLE: Record<GitOp, string>`; `opTitle(req)` (`Commit`, `Commit staged & push`, else the
@@ -79,7 +81,10 @@ finished rebase is pushed — Get their changes, then push started it — else n
 `MergeBranchPreview { branch, mode, into, commits, subjects, files, worktree, agents /* its worktree's, then the busy ones in the own checkout */ }` ·
 `MergeContinuePreview { branch, mode, conflicts }` · `MergeAbortPreview { branch, recorded }` ·
 `RemoveLandedPreview { branch, worktree, landed: { by: 'reachable' } | { by: 'squash'; commit } | null,
-remoteStays, remoteWhere }` · `RebaseBranchPreview { branch, target, theirs, mine, worktree }`.
+remoteStays, remoteWhere }` · `RebaseBranchPreview { branch, target, theirs, mine, worktree }` ·
+`FetchMainAndYoursPreview { remote, host, url, stays: { branch, why: 'main' | 'yours' | 'followed', by }[], goes }`
+(`by`: the local branches following it) · `FetchAllBranchesPreview { remote, host, url }` ·
+`FetchBranchPreview { remote, host, url, branch }`.
 
 ```ts
 interface PushTarget { remote; branch; url; host: RemoteHost; setUpstream: boolean }
@@ -151,7 +156,7 @@ the merge. `CONFLICT_MARKER_SIZE` 31, `CONFLICT_MAX_BYTES` 2 MB.
 ## In progress and branches (`shared/git-branches.ts`)
 
 ```ts
-interface InProgress { repo; main; checkout: LiveAgent[]; rows: InProgressRow[]; remote: RemoteBranches }
+interface InProgress { repo; main; checkout: LiveAgent[]; rows: InProgressRow[]; remote: RemoteBranches; fetch: RemoteFetch | null }
   // rows: local rows, then the listed remote rows — yours, then the others; each most recent first
 interface InProgressRow { kind: 'worktree' | 'branch' | 'remote'; branch; tip; path; ahead; behind; activity; subject;
   uncommitted; current; agents: LiveAgent[]; upstream; pr: PullRequestLink | null; landed; session: BranchSession | null;
@@ -159,6 +164,9 @@ interface InProgressRow { kind: 'worktree' | 'branch' | 'remote'; branch; tip; p
 interface InProgressRequest { others?: { query: string } }   // the grouped others expanded, filtered by name
 interface RemoteBranches { total; others; grouped; matched; query }
 const OTHER_REMOTE_LIMIT = 50
+interface RemoteFetch { remote; mode: FetchMode; branches }   // the remote Fetch uses; its branches main lacks
+type FetchMode = 'all' | 'narrowed' | 'custom'
+const NARROW_OFFER_MIN = 200
 type LiveAgent = LiveAgentEntry   // kit: { agentId; cwd; state?: LiveAgentState; terminalPids?: number[] }
 interface BranchSession { id; agentId; agentName; name: string | null; live: SessionLiveState; cwd; projectId: string | null }
 interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[]; more; files: CommitFile[] /* ws-relative */; totalFiles? }
@@ -172,9 +180,38 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   query (any case), with `matched` counting every match. Ahead/behind and `pr` are read only for listed rows,
   up to 8 at a time; the remotes are read once per call. The renderer keeps the expansion and its query per
   repo for the session (`branches-store.others`).
-- **Fetch** (`git-core/rails.ts` `fetchArgs`): every fetch — the panel's Fetch and background fetch, the
-  fetch inside Pull and Get their changes then push, `pomade git` — runs `fetch --prune --no-write-fetch-head
-  <remote>`: remote-tracking refs of branches deleted on the remote go; local branches are never touched.
+- **Fetch** (`git-core/rails.ts` `fetchFrom`, `fetchArgs`): every fetch — the panel's Fetch and background
+  fetch, the fetch inside Pull and Get their changes then push, `pomade git` — runs `fetch --prune
+  --no-write-fetch-head <remote>`, which fetches what the remote's `remote.<name>.fetch` refspecs say:
+  remote-tracking refs of branches deleted on the remote go; local branches are never touched. A one-by-one
+  refspec whose branch was deleted there fails git's whole fetch ("couldn't find remote ref"): `fetchFrom`
+  then lists the remote's branches (`ls-remote --heads`), removes each gone branch's refspec and its
+  remote-tracking ref (`update-ref -d` at its tip), and fetches once more.
+- **Which branches a remote fetches** (`main/git-fetch-scope.ts`; `fetchScopeOf(remote, refspecs)`,
+  `branchRefspec`, `allRefspec` in `shared/git-branches.ts`): the state is git's own — the remote's
+  `remote.<name>.fetch`. `all` = the wildcard `+refs/heads/*:refs/remotes/<name>/*`; `narrowed` = one
+  `+refs/heads/<b>:refs/remotes/<name>/<b>` per branch, no wildcard; `custom` (a mapping elsewhere, a
+  partial pattern, a negative refspec, no branch refspec) is left alone and blocks every op below.
+  Refspecs outside `refs/heads/` count neither way. `InProgress.fetch` reads it on every In progress read,
+  for the remote Fetch uses (`fetchRemoteOf`: the upstream's, else origin, else the only one); `branches`
+  counts its remote branches main lacks (as `remote.total` does). The panel offers
+  `fetch-main-and-yours` when the mode is `all`, `branches > NARROW_OFFER_MIN` and the repo is not in
+  `WorkspaceUiState.keepAllBranches`.
+  - `fetch-main-and-yours` (mode `all`): stays = main (`main`/`master` and the branch the remote's HEAD
+    names), yours (`isYours`, over every remote-tracking ref of that remote) and every branch a local branch
+    follows (`branch.<b>.remote` / `.merge`, read from config — a followed branch not fetched yet keeps a
+    refspec too); the token covers the refspecs, every ref with its tip, the follows and `user.email`. Run:
+    one `update-ref --stdin` transaction deletes every other ref at its previewed tip, then the kept
+    refspecs are added and the wildcard removed (`config --unset-all` with a quoted value pattern).
+  - `fetch-all-branches` (mode `narrowed`): the wildcard is added, the one-by-one refspecs removed, then
+    `fetchFrom`; a failed fetch says the remote fetches every branch again and the next Fetch brings them.
+  - `fetch-branch` (mode `narrowed`; blocked for an empty, invalid or already fetched name): `fetch
+    --no-write-fetch-head <remote> <its refspec>` first — a name the remote lacks fails as `not-found` and
+    adds nothing — then its refspec is added.
+  - **A push covers its branch** (`pushTo` → `coverBranch`): on a `narrowed` remote, the pushed branch's
+    refspec is added before the push, so the push leaves a remote-tracking ref (the upstream `-u` sets).
+  None of them touches a local branch, a worktree, an upstream setting or an object: objects only the
+  removed refs used stay until `git gc`.
 - **Agents live** (`main/agents-live.ts`): agents in Pomade's terminals and the agents app's answer,
   each cut to the caller's rule by real path and joined by `joinLiveAgents` (shared/git-branches.ts).
   `agentsLiveIn(folder)` — launch folder `folder` or inside it (`isAtOrBelow`) — answers In progress

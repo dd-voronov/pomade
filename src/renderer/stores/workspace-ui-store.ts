@@ -1,7 +1,8 @@
 // Pomade — workspace-ui-store (renderer). E-026 (T-140 / T-141): workspace-scoped, machine-local
 // Projects panel UI state persisted to `.pomade/state/workspace-ui.json` (gitignored) — the set of
 // collapsed Projects panel groups/sub-groups (T-140), the last-active project reopened on boot (T-141) and
-// where the user left each app's overlay (T-238).
+// where the user left each app's overlay (T-238), and the repositories whose "Fetch only main and
+// yours?" offer is answered for good (T-363).
 //
 // Persistence discipline mirrors workspace-store: mutations persist IMMEDIATELY via IPC (no
 // renderer-side debounce) so the last toggle before quit is never lost; main coalesces + debounces
@@ -18,6 +19,8 @@ interface WorkspaceUiStore {
   lastActiveProjectId: Id | null
   /** Where the user left each app's overlay (by app id); that app's next overlay opens there. */
   overlayPositions: Record<string, OverlayPosition>
+  /** Repositories (workspace-relative roots) that keep fetching every branch: no offer to narrow. */
+  keepAllBranches: string[]
   hydrated: boolean
 
   /** Load the current workspace's UI state. Called from workspace-store.hydrate (boot) and
@@ -31,12 +34,15 @@ interface WorkspaceUiStore {
   setLastActiveProject: (id: Id) => void
   /** The user left `appId`'s overlay at `position`: its next overlay opens there. */
   setOverlayPosition: (appId: string, position: OverlayPosition) => void
+  /** `repo` keeps fetching every branch: its offer to fetch only main and yours never shows again. */
+  keepAllBranchesIn: (repo: string) => void
 }
 
 export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
   collapsedGroups: [],
   lastActiveProjectId: null,
   overlayPositions: {},
+  keepAllBranches: [],
   hydrated: false,
 
   hydrate: async () => {
@@ -45,6 +51,7 @@ export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
       collapsedGroups: ui.collapsedGroups,
       lastActiveProjectId: ui.lastActiveProjectId,
       overlayPositions: ui.overlayPositions,
+      keepAllBranches: ui.keepAllBranches,
       hydrated: true
     })
     return ui
@@ -73,5 +80,13 @@ export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
     const next = { ...get().overlayPositions, [appId]: position }
     set({ overlayPositions: next })
     void window.pomade.workspaceUi.save({ overlayPositions: next })
+  },
+
+  keepAllBranchesIn: (repo) => {
+    const current = get().keepAllBranches
+    if (current.includes(repo)) return
+    const next = [...current, repo]
+    set({ keepAllBranches: next })
+    void window.pomade.workspaceUi.save({ keepAllBranches: next })
   }
 }))

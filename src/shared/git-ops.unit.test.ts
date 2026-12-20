@@ -280,6 +280,21 @@ describe('previewSentence — the operator layer (E-040)', () => {
       'This will put “feature”’s 1 commit on top of main’s 2 newer commits (rebase), in a temporary folder — this checkout is untouched. If their changes conflict with its own, nothing changes.'
     )
   })
+  it('says what fetching only main and yours, all branches and one branch do (T-363)', () => {
+    const at = { ...base, remote: 'origin', url: 'git@github.com:you/quizlab.git', host: remoteHost('git@github.com:you/quizlab.git') }
+    const stays = [
+      { branch: 'origin/main', why: 'main' as const, by: [] },
+      { branch: 'origin/fix', why: 'yours' as const, by: [] }
+    ]
+    expect(say({ ...at, op: 'fetch-main-and-yours', stays, goes: 2924 })).toBe(
+      'This will fetch only main and yours from GitHub (origin) from now on and remove the other 2,924 remote branches here — 2 stay, listed below. Your local branches, worktrees and commits are not touched, and Fetch all branches brings the others back. The disk space only their commits use is freed when git next cleans up (git gc).'
+    )
+    expect(say({ ...at, op: 'fetch-main-and-yours', stays: stays.slice(0, 1), goes: 1 })).toMatch(/remove the other 1 remote branch here — 1 stays, listed below\./)
+    expect(say({ ...at, op: 'fetch-all-branches' })).toBe('This will fetch every branch from GitHub (origin) again, now and from now on — the Remote group lists them all.')
+    expect(say({ ...at, op: 'fetch-branch', branch: 'fix/a' })).toBe('This will fetch “fix/a” from GitHub (origin/fix/a) now, and with main and yours from now on.')
+    expect(say({ ...at, op: 'fetch-branch', branch: '' })).toBe('This will fetch a branch from GitHub now, and with main and yours from now on.')
+    expect(say({ ...at, op: 'fetch-branch', branch: 'x', remote: null })).toBe('No remote — there is nothing to fetch from.')
+  })
   it('every operation has a title', () => {
     for (const t of Object.values(GIT_OP_TITLE)) expect(t.length).toBeGreaterThan(0)
   })

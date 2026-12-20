@@ -11,6 +11,8 @@ import { useToastStore } from '../../../hooks/useToast'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { repoRowTarget, useMarksStore } from '../../../stores/marks-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
+import { useWorkspaceUiStore } from '../../../stores/workspace-ui-store'
+import { useBranchesStore } from '../branches/branches-store'
 import { openConflictTab } from '../open-git-tabs'
 import { seeRuns } from './git-runs-store'
 
@@ -83,8 +85,9 @@ export function clearFailureMarks(root: string): void {
 
 /** Run an operation on `repo` (its ws-relative root; `name` for messages). Success → a toast; a
  *  rebase or merge stopped on a conflict (`paused`) → its conflict tab opens; a branch landed on
- *  main (`landed`) → the dialog offers to remove it and its worktree; failure → a toast, the failure
- *  kept for the repo view, and the marks. Never throws. */
+ *  main (`landed`) → the dialog offers to remove it and its worktree; a change of which branches
+ *  the remote fetches → In progress reads again; failure → a toast, the failure kept for the repo
+ *  view, and the marks. Never throws. */
 export async function runGitOp(repo: string, name: string, req: GitOpRequest, run: GitOpRun): Promise<GitOpResult> {
   const store = useGitOpsStore
   store.setState((s) => {
@@ -115,12 +118,17 @@ export async function runGitOp(repo: string, name: string, req: GitOpRequest, ru
     if (result.landed) {
       store.getState().openDialog(repo, name, { op: 'remove-landed', branch: result.landed.branch }, 'Landed — remove branch and worktree?')
     }
+    // Back to fetching every branch is the answer to the offer for good.
+    if (req.op === 'fetch-all-branches') useWorkspaceUiStore.getState().keepAllBranchesIn(repo)
   } else {
     toast(`${opTitle(req)} failed in ${name}: ${failureText(result.failure)}`, 'error')
     // A refusal Pomade made before touching anything (the preview went stale, another operation
     // running) is answered in place; a failure of git itself leaves a mark until the repo is seen.
     if (result.failure.kind !== 'changed' && result.failure.kind !== 'busy' && result.failure.kind !== 'blocked') markFailure(repo)
   }
+  // Which branches the remote fetches may have changed: In progress reads again (a deleted
+  // remote-tracking ref moves nothing the repo's state shows).
+  if (req.op === 'fetch-main-and-yours' || req.op === 'fetch-all-branches' || req.op === 'fetch-branch') useBranchesStore.getState().load(repo)
   return result
 }
 

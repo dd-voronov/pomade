@@ -107,12 +107,13 @@ interface WorkspaceUiState {
   lastActiveProjectId: Id | null     // reopened on boot
   collapsedGroups: Id[]              // collapsed Projects panel groups and sub-groups
   overlayPositions: Record<string, OverlayPosition>  // by app id
+  keepAllBranches: string[]          // repo roots whose "Fetch only main and yours?" is answered for good
 }
 interface OverlayPosition { left: number; top: number }  // card's top-left in window coordinates, px
 ```
 
 Workspace-scoped and machine-local (not in `workspace.json`). Saved as a partial patch merged in
-main; on load main keeps only finite overlay positions.
+main; on load main keeps only finite overlay positions and string repo roots.
 
 ## Tabs
 

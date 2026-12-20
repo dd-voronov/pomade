@@ -7,6 +7,8 @@
 // E-041: Check out to a worktree, Merge into main (squash or merge commit, a message box prefilled
 // with the branch's name and commit subjects), Finish / Abort the merge, Remove branch and worktree
 // (offered right after a landing as "Landed — remove branch and worktree?"), Rebase a branch.
+// E-053: Fetch only main and yours (the remote branches that stay, each with why), Fetch all
+// branches, Fetch a branch (a name box).
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -61,6 +63,8 @@ function confirmLabel(req: GitOpRequest, mode: 'undo' | 'revert' | null, n: numb
       return 'Remove'
     case 'rebase-branch':
       return 'Rebase'
+    case 'fetch-branch':
+      return 'Fetch'
     default:
       return OP_TITLE[req.op]
   }
@@ -189,6 +193,19 @@ export function GitOpDialog({ repo, req: initial, title: fixedTitle }: { repo: R
             }}
           />
         )}
+        {req.op === 'fetch-branch' && (
+          <TextInput
+            value={req.name}
+            autoFocus
+            placeholder="e.g. fix/login-typo"
+            aria-label="Branch name on the remote"
+            data-testid="git-fetch-branch-name"
+            onChange={(e) => setReq({ op: 'fetch-branch', name: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void run()
+            }}
+          />
+        )}
         {req.op === 'merge-branch' && (
           <>
             <div className={styles.branchList} role="radiogroup" aria-label="How it lands" data-testid="git-merge-mode">
@@ -280,6 +297,15 @@ export function GitOpDialog({ repo, req: initial, title: fixedTitle }: { repo: R
                 {p.skipped.map((s) => (
                   <li key={s.path} className={styles.skipped} data-testid={`git-op-skipped-${s.path}`}>
                     {skipLine(s)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {p.op === 'fetch-main-and-yours' && p.stays.length > 0 && (
+              <ul className={styles.fileList} data-testid="git-op-stays">
+                {p.stays.map((s) => (
+                  <li key={s.branch} data-testid={`git-op-stays-${s.branch}`} data-why={s.why}>
+                    {s.branch} — {s.why === 'followed' ? `followed by ${s.by.join(', ')}` : s.why}
                   </li>
                 ))}
               </ul>

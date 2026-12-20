@@ -524,14 +524,16 @@ class ConfigStore {
   private static readonly EMPTY_WORKSPACE_UI: WorkspaceUiState = {
     lastActiveProjectId: null,
     collapsedGroups: [],
-    overlayPositions: {}
+    overlayPositions: {},
+    keepAllBranches: []
   }
 
   private normalizeWorkspaceUi(raw: Partial<WorkspaceUiState> | null): WorkspaceUiState {
     return {
       lastActiveProjectId: raw?.lastActiveProjectId ?? null,
       collapsedGroups: raw?.collapsedGroups ?? [],
-      overlayPositions: normalizeOverlayPositions(raw?.overlayPositions)
+      overlayPositions: normalizeOverlayPositions(raw?.overlayPositions),
+      keepAllBranches: Array.isArray(raw?.keepAllBranches) ? raw.keepAllBranches.filter((r): r is string => typeof r === 'string') : []
     }
   }
 

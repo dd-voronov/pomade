@@ -47,7 +47,7 @@ import { commitAll, indexSnapshot, takeBackCommit } from './commit'
 import { lockRepo } from './lock'
 import {
   StepFailure,
-  fetchArgs,
+  fetchFrom,
   fingerprint,
   hasIdentity,
   inProgress,
@@ -57,8 +57,7 @@ import {
   pushTo,
   readOk,
   remotesOf,
-  sameFingerprint,
-  step
+  sameFingerprint
 } from './rails'
 import { discoverRepos, readRemotes, readRepoState } from './repo-state'
 import { appendRunLog } from './run-log'
@@ -288,7 +287,7 @@ function stepFailure(err: unknown): string {
 async function fetchTarget(path: string, env: NodeJS.ProcessEnv, target: PushTarget): Promise<string | null> {
   const net: ErrorContext = { action: 'get', host: target.host, url: target.url }
   try {
-    await step(path, env, fetchArgs(target.remote), { net })
+    await fetchFrom(path, env, target.remote, { net })
     return null
   } catch (err) {
     return stepFailure(err)
@@ -454,7 +453,7 @@ async function fetchOp(run: Run): Promise<GitRunResult> {
   if (!remote) return run.fail('No remote — there is nothing to fetch from.')
   const url = remotes.find((r) => r.name === remote)?.url ?? ''
   try {
-    await step(path, await opsEnv(path), fetchArgs(remote), { net: { action: 'get', host: remoteHost(url), url } })
+    await fetchFrom(path, await opsEnv(path), remote, { net: { action: 'get', host: remoteHost(url), url } })
   } catch (err) {
     run.step('fetch', 'failed', stepFailure(err))
     return run.fail(stepFailure(err))

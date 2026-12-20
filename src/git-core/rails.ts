@@ -19,6 +19,7 @@ import {
   type GitFailure,
   type PushTarget
 } from '@shared/git-ops'
+import { branchRefspec, fetchScopeOf } from '@shared/git-branches'
 import { parseRemotes, REMOTES_ARGS, type GitRemote, type RepoOperation, type RepoState } from '@shared/git-state'
 
 import { operationOf } from './repo-state'
@@ -152,7 +153,12 @@ export async function step(
   opts: { input?: string; net?: ErrorContext; committed?: string; signal?: AbortSignal } = {}
 ): Promise<Ran> {
   const timeoutMs = opts.net ? GIT_NET_TIMEOUT_MS : GIT_LOCAL_TIMEOUT_MS
-  const r = await raw(cwd, args, { env, input: opts.input, timeoutMs, signal: opts.signal })
+  return checked(await raw(cwd, args, { env, input: opts.input, timeoutMs, signal: opts.signal }), opts)
+}
+
+/** A finished step's outcome: `r` itself, or the StepFailure it is. */
+function checked(r: Ran, opts: { net?: ErrorContext; committed?: string }): Ran {
+  const timeoutMs = opts.net ? GIT_NET_TIMEOUT_MS : GIT_LOCAL_TIMEOUT_MS
   if (r.aborted) throw new StepFailure({ kind: 'busy', message: 'Stopped to give way to another operation in this repository.' })
   if (r.timedOut) throw new StepFailure({ ...timeoutFailure(opts.net ?? null, timeoutMs / 1000), committed: opts.committed })
   if (r.code !== 0) {
@@ -314,9 +320,73 @@ export async function shortHead(cwd: string): Promise<string> {
 /** Every fetch Pomade runs (the panel's Fetch and background fetch, the fetch inside Pull and Get
  *  their changes then push, `pomade git`): no FETCH_HEAD, and `--prune` drops the remote-tracking
  *  refs of branches deleted on the remote. Prune touches `refs/remotes/<remote>/` only — a local
- *  branch whose upstream went keeps its commits. */
+ *  branch whose upstream went keeps its commits. The branches fetched are the remote's own
+ *  `remote.<name>.fetch` refspecs, as for git in a terminal. */
 export function fetchArgs(remote: string): string[] {
   return ['fetch', '--prune', '--no-write-fetch-head', remote]
+}
+
+/** The remote Fetch looks at: the branch's upstream's, else `origin`, else the only one. */
+export function fetchRemoteOf(state: RepoState, remotes: readonly GitRemote[]): GitRemote | null {
+  const target = pushTargetOf(state, remotes)
+  if (target && !isBlock(target)) return remotes.find((r) => r.name === target.remote) ?? null
+  return remotes.find((x) => x.name === 'origin') ?? remotes[0] ?? null
+}
+
+/** `remote.<name>.fetch`, in order. */
+export async function fetchRefspecs(cwd: string, remote: string): Promise<string[]> {
+  return ((await readOk(cwd, ['config', '--get-all', `remote.${remote}.fetch`])) ?? '').split('\n').filter(Boolean)
+}
+
+/** `text` as a POSIX extended regular expression matching exactly it (git config's value pattern). */
+export function regexQuote(text: string): string {
+  return `^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+}
+
+/** Fetch `remote` (`fetchArgs`). A remote that fetches branches one by one (fetching only main and
+ *  yours) fails the whole fetch when one of them was deleted there ("couldn't find remote ref"):
+ *  then the remote's branches are listed (`ls-remote --heads`), the refspec of each one gone and its
+ *  remote-tracking ref (at its tip) are removed — what `--prune` does for a remote fetching every
+ *  branch — and the fetch runs once more. */
+export async function fetchFrom(cwd: string, env: NodeJS.ProcessEnv, remote: string, opts: { net: ErrorContext; signal?: AbortSignal }): Promise<void> {
+  const run = (): Promise<Ran> => raw(cwd, fetchArgs(remote), { env, timeoutMs: GIT_NET_TIMEOUT_MS, signal: opts.signal })
+  let r = await run()
+  if (r.code !== 0 && !r.timedOut && !r.aborted && /couldn't find remote ref refs\/heads\//.test(r.stderr)) {
+    if (await dropGoneBranches(cwd, env, remote, opts)) r = await run()
+  }
+  checked(r, opts)
+}
+
+/** The refspecs of `remote`'s one-by-one branches that are not on it any more go, with their
+ *  remote-tracking refs. True when any went. */
+async function dropGoneBranches(cwd: string, env: NodeJS.ProcessEnv, remote: string, opts: { net: ErrorContext; signal?: AbortSignal }): Promise<boolean> {
+  const listed = await step(cwd, env, ['ls-remote', '--heads', remote], opts)
+  const there = new Set(
+    listed.stdout
+      .split('\n')
+      .map((l) => l.split('\t')[1] ?? '')
+      .filter((ref) => ref.startsWith('refs/heads/'))
+      .map((ref) => ref.slice('refs/heads/'.length))
+  )
+  const { mode, branches } = fetchScopeOf(remote, await fetchRefspecs(cwd, remote))
+  if (mode !== 'narrowed') return false
+  const gone = branches.filter((b) => !there.has(b))
+  for (const b of gone) {
+    const ref = `refs/remotes/${remote}/${b}`
+    const tip = (await readOk(cwd, ['rev-parse', '-q', '--verify', ref]))?.trim()
+    if (tip) await step(cwd, env, ['update-ref', '-m', 'pomade: branch deleted on the remote', '-d', ref, tip])
+    await step(cwd, env, ['config', '--unset-all', `remote.${remote}.fetch`, regexQuote(branchRefspec(remote, b)).replace('^\\+', '^\\+?')])
+  }
+  return gone.length > 0
+}
+
+/** Before a push of `branch` to `remote`: a remote that fetches only main and yours gets its
+ *  refspec, so the push leaves a remote-tracking branch here (the upstream a `-u` sets) and later
+ *  fetches follow it — it is yours. */
+export async function coverBranch(cwd: string, env: NodeJS.ProcessEnv, remote: string, branch: string): Promise<void> {
+  const { mode, branches } = fetchScopeOf(remote, await fetchRefspecs(cwd, remote))
+  if (mode !== 'narrowed' || branches.includes(branch)) return
+  await step(cwd, env, ['config', '--add', `remote.${remote}.fetch`, branchRefspec(remote, branch)])
 }
 
 // ── Pushing ─────────────────────────────────────────────────────────────────
@@ -328,6 +398,7 @@ export const CHANGED: GitFailure = {
 
 /** Push `target` (never forced). Returns the porcelain output. */
 export async function pushTo(cwd: string, env: NodeJS.ProcessEnv, branch: string, target: PushTarget, committed?: string): Promise<void> {
+  await coverBranch(cwd, env, target.remote, target.branch)
   const args = ['push', '--porcelain']
   if (target.setUpstream) args.push('-u')
   args.push(target.remote, `refs/heads/${branch}:refs/heads/${target.branch}`)

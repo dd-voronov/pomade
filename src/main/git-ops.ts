@@ -1,6 +1,7 @@
 // Pomade — E-039: git operations that change a repository (main process). The model, the wording
 // and the limits live in shared/git-ops.ts; the rails every operation runs on in git-run.ts; E-040's
-// operator layer (staging, branches, fetch, pull, publish, rebase, conflicts) in git-operator.ts.
+// operator layer (staging, branches, fetch, pull, publish, rebase, conflicts) in git-operator.ts;
+// E-041's branch operations in git-branches.ts; which branches a remote fetches in git-fetch-scope.ts.
 // This module is the one entry: `preview` and `runOp` dispatch every operation.
 //
 //   preview(repo, request)       read-only: exactly what `run` will do, or why it cannot (`blocked`)
@@ -63,7 +64,7 @@ import type { DraftPut } from '@shared/recovery'
 import {
   CHANGED,
   StepFailure,
-  fetchArgs,
+  fetchFrom,
   hasIdentity,
   inProgress,
   inProgressBlock,
@@ -86,6 +87,7 @@ import {
 } from './git-run'
 import { agentBlock, agentsWorkingInCheckout, branchesPreview, branchesRun, isBranchRequest } from './git-branches'
 import { commitAll } from '../git-core/commit'
+import { fetchScopePreview, fetchScopeRun, isFetchScopeRequest } from './git-fetch-scope'
 import { operatorPreview, operatorRun, rebaseOnto } from './git-operator'
 import { gitState, readRemotes } from './git-state'
 import { dropDiscardedFiles, keepDiscardedFiles } from './recovery-store'
@@ -386,6 +388,7 @@ export async function preview(repo: unknown, req: GitOpRequest): Promise<GitOpPr
     case 'connect-remote':
       return previewConnect(state, typeof req.url === 'string' ? req.url : '')
     default:
+      if (req && isFetchScopeRequest(req)) return fetchScopePreview(state, req)
       return req && isBranchRequest(req) ? branchesPreview(state, req) : operatorPreview(state, req)
   }
 }
@@ -424,7 +427,7 @@ async function runSync(state: RepoState, opts: GitOpRun): Promise<GitOpResult> {
   const env = await opsEnv(cwd)
   const target = p.push
   const net: ErrorContext = { action: 'get', host: target.host, url: target.url }
-  await step(cwd, env, fetchArgs(target.remote), { net })
+  await fetchFrom(cwd, env, target.remote, { net })
   const theirs = Number((await readOk(cwd, ['rev-list', '--count', 'HEAD..@{u}']))?.trim()) || 0
   if (theirs > 0) {
     // A conflict stops the rebase for the conflict tab; it pushes once that rebase finishes.
@@ -589,6 +592,7 @@ export async function runOp(repo: unknown, req: GitOpRequest, opts: GitOpRun): P
       case 'connect-remote':
         return runConnect(fresh, typeof req.url === 'string' ? req.url : '', run)
       default:
+        if (isFetchScopeRequest(req)) return fetchScopeRun(fresh, req, run)
         return isBranchRequest(req) ? branchesRun(fresh, req, run) : operatorRun(fresh, req, run, yielded)
     }
   }, { background })

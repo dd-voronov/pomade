@@ -66,6 +66,14 @@ export type GitOpRequest =
   /** Put a branch that is not the checked-out one on top of main, in its worktree (or a
    *  temporary one when it has none). */
   | { op: 'rebase-branch'; branch: string }
+  /** The remote Fetch uses fetches only main, your branches and the ones local branches follow;
+   *  every other remote-tracking branch here goes. */
+  | { op: 'fetch-main-and-yours' }
+  /** That remote fetches every branch again, and they are fetched now. */
+  | { op: 'fetch-all-branches' }
+  /** While it fetches only main and yours: one more branch (`name` on that remote), fetched now
+   *  and from now on. */
+  | { op: 'fetch-branch'; name: string }
 
 /** What Rebase puts the branch on top of: the local main branch (`main`, else `master`), or the
  *  branch's upstream as of the last fetch. */
@@ -97,7 +105,10 @@ export const GIT_OP_TITLE: Record<GitOp, string> = {
   'merge-continue': 'Finish the merge',
   'merge-abort': 'Abort the merge',
   'remove-landed': 'Remove branch and worktree',
-  'rebase-branch': 'Rebase onto main'
+  'rebase-branch': 'Rebase onto main',
+  'fetch-main-and-yours': 'Fetch only main and yours',
+  'fetch-all-branches': 'Fetch all branches',
+  'fetch-branch': 'Fetch a branch'
 }
 
 /** What an operation is called for this request: a commit names whether it pushes ("Commit",
@@ -419,6 +430,37 @@ export interface RebaseBranchPreview extends PreviewBase {
   worktree: string | null
 }
 
+/** Why a remote branch stays when the remote fetches only main and yours. */
+export type KeptWhy = 'main' | 'yours' | 'followed'
+
+export interface FetchMainAndYoursPreview extends PreviewBase {
+  op: 'fetch-main-and-yours'
+  remote: string | null
+  host: RemoteHost
+  url: string
+  /** The remote branches that stay (`origin/main`), main first, then yours, then the followed;
+   *  `by`: the local branches that follow it. */
+  stays: { branch: string; why: KeptWhy; by: string[] }[]
+  /** How many remote-tracking branches go. */
+  goes: number
+}
+
+export interface FetchAllBranchesPreview extends PreviewBase {
+  op: 'fetch-all-branches'
+  remote: string | null
+  host: RemoteHost
+  url: string
+}
+
+export interface FetchBranchPreview extends PreviewBase {
+  op: 'fetch-branch'
+  remote: string | null
+  host: RemoteHost
+  url: string
+  /** The branch's name on the remote (a leading `<remote>/` dropped); '' = not typed yet. */
+  branch: string
+}
+
 export type GitOpPreview =
   | CommitPushPreview
   | SyncPreview
@@ -442,6 +484,9 @@ export type GitOpPreview =
   | MergeAbortPreview
   | RemoveLandedPreview
   | RebaseBranchPreview
+  | FetchMainAndYoursPreview
+  | FetchAllBranchesPreview
+  | FetchBranchPreview
 
 // ── Results ───────────────────────────────────────────────────────────────────
 
@@ -992,7 +1037,43 @@ export function previewSentence(p: GitOpPreview): Seg[] {
         ' with its own, nothing changes.'
       ]
     }
+    case 'fetch-main-and-yours': {
+      if (!p.remote) return ['No remote — there is nothing to fetch from.']
+      return [
+        'This will ',
+        { term: 'fetch', text: 'fetch' },
+        ` only main and yours from ${remoteWhere(p.host, p.url)} (`,
+        { term: 'remote', text: p.remote },
+        `) from now on and remove the other ${p.goes.toLocaleString('en-US')} remote ${p.goes === 1 ? 'branch' : 'branches'} here — ${p.stays.length} ${p.stays.length === 1 ? 'stays' : 'stay'}, listed below. Your local branches, worktrees and commits are not touched, and Fetch all branches brings the others back. The disk space only their commits use is freed when git next cleans up (git gc).`
+      ]
+    }
+    case 'fetch-all-branches': {
+      if (!p.remote) return ['No remote — there is nothing to fetch from.']
+      return [
+        'This will ',
+        { term: 'fetch', text: 'fetch' },
+        ` every branch from ${remoteWhere(p.host, p.url)} (`,
+        { term: 'remote', text: p.remote },
+        ') again, now and from now on — the Remote group lists them all.'
+      ]
+    }
+    case 'fetch-branch': {
+      if (!p.remote) return ['No remote — there is nothing to fetch from.']
+      const where = remoteWhere(p.host, p.url)
+      if (!p.branch) return ['This will ', { term: 'fetch', text: 'fetch' }, ` a branch from ${where} now, and with main and yours from now on.`]
+      return [
+        'This will ',
+        { term: 'fetch', text: 'fetch' },
+        ` “${p.branch}” from ${where} (`,
+        { term: 'remote', text: `${p.remote}/${p.branch}` },
+        ') now, and with main and yours from now on.'
+      ]
+    }
   }
+}
+
+function remoteWhere(host: RemoteHost, url: string): string {
+  return host.kind === 'local' ? remoteLabel(url) : host.name
 }
 
 function landTail(): Seg[] {

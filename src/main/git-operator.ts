@@ -68,7 +68,8 @@ import { isWithin, joinRel, type RepoState } from '@shared/git-state'
 import {
   CHANGED,
   conflictedPaths,
-  fetchArgs,
+  fetchFrom,
+  fetchRemoteOf,
   fingerprint,
   hasIdentity,
   ignoredOverwrites,
@@ -376,16 +377,8 @@ async function runSwitch(state: RepoState, branch: string, opts: GitOpRun): Prom
 
 // ── Fetch / publish ─────────────────────────────────────────────────────────
 
-async function fetchRemote(state: RepoState): Promise<{ name: string; url: string } | null> {
-  const remotes = await remotesOf(state.absPath)
-  const target = pushTargetOf(state, remotes)
-  if (target && !isBlock(target)) return { name: target.remote, url: target.url }
-  const r = remotes.find((x) => x.name === 'origin') ?? remotes[0]
-  return r ? { name: r.name, url: r.url } : null
-}
-
 async function previewFetch(state: RepoState): Promise<FetchPreview> {
-  const remote = await fetchRemote(state)
+  const remote = fetchRemoteOf(state, await remotesOf(state.absPath))
   const token = createHash('sha1').update(`fetch\0${remote?.name ?? ''}\0${remote?.url ?? ''}`).digest('hex')
   const blocked: GitBlock | null = state.error
     ? { message: state.error, copy: state.error }
@@ -400,7 +393,7 @@ async function runFetch(state: RepoState, opts: GitOpRun, yielded?: AbortSignal)
   if (p.token !== opts.token) return { ok: false, failure: CHANGED }
   if (p.blocked || !p.remote) return { ok: false, failure: { kind: 'blocked', ...(p.blocked ?? { message: 'No remote.' }) } }
   const cwd = state.absPath
-  await step(cwd, await opsEnv(cwd), fetchArgs(p.remote), {
+  await fetchFrom(cwd, await opsEnv(cwd), p.remote, {
     net: { action: 'get', host: p.host, url: p.url },
     signal: yielded
   })
@@ -538,7 +531,7 @@ async function runPull(state: RepoState, opts: GitOpRun): Promise<GitOpResult> {
   const cwd = state.absPath
   const env = await opsEnv(cwd)
   const net: ErrorContext = { action: 'get', host: p.push.host, url: p.push.url }
-  await step(cwd, env, fetchArgs(p.push.remote), { net })
+  await fetchFrom(cwd, env, p.push.remote, { net })
   const label = `${p.push.remote}/${p.push.branch}`
   if ((await count(cwd, 'HEAD..@{u}')) === 0) return { ok: true, message: `Nothing new on ${targetLabel(p.push)} — you have everything.` }
   return rebaseOnto(state, env, '@{u}', label)
