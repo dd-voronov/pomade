@@ -124,7 +124,8 @@ inside another repo says *Tracked by the &lt;name&gt; repository*.
 All from the repo view; each opens a dialog with its preview and a confirm button.
 
 - **Fetch** (the button after the remote line) looks at the remote and updates `↓n`. It changes none of your files.
-  Opening a repo also fetches quietly at most every 5 minutes.
+  Opening a repo also fetches quietly at most every 5 minutes. A branch deleted on the remote disappears from the
+  Remote list on the next fetch; your own local branch of that name stays.
 - **Pull…** (`⋯`, a branch with a remote branch) gets their commits and puts yours on top. It needs nothing
   uncommitted.
 - **Publish branch…** (`⋯`, a branch not on the remote yet) pushes it for the first time and makes it follow the
@@ -266,7 +267,8 @@ closes it. The *Recovered unsaved edits* banner's **Compare** opens it too.
 ## In progress: branches and worktrees
 
 **In progress** lists work that has not landed on main: a row per **worktree** (a second folder an agent works in),
-per local branch main lacks, and under **Remote** per branch only on the remote. A row shows the name, an **agent**
+per local branch main lacks, and under **Remote** per branch only on the remote (see
+[Many remote branches](#many-remote-branches)). The count next to **In progress** includes every remote branch, listed or not. A row shows the name, an **agent**
 tag while an agent works there, and `2 ahead · 1 behind · 4 uncommitted · 5 min ago`. On the row of the branch your own folder is on, the tag shows only
 while the agent is busy. With the agents app installed,
 a row also names the agent session behind it; click it to go to that session or resume it.
@@ -294,6 +296,31 @@ While an agent is working in a branch's worktree, **Merge**, **Rebase** and **Re
 *An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* **Merge into main…** also waits
 while an agent is busy in your repo's own folder, where it lands: *An agent is working in this repository's checkout
 (claude), where a merge lands — Merge waits until it ends.*
+
+### Many remote branches
+
+Under **Remote**, **your** branches come first — those whose newest commit is by your git email (`user.email`) —
+then everyone else's. Up to 50 of the others are listed; more than that and they fold into one row, *N other
+remote branches*. Click it to search them by part of a name (Esc clears the search) and list the 50 most recent
+matches. It stays open for the session.
+
+**To fetch less:** a repository that fetches every branch and has more than 200 remote branches shows, above the
+Remote rows, *This repository has N remote branches. Fetch only main and yours?*
+
+- **Fetch only main and yours** opens a preview listing the branches that stay — main, yours, and any branch one of
+  your local branches follows — and how many go. Your local branches, worktrees and commits are not touched. Confirm
+  to remove the other remote branches from this Mac; the disk space only they used is freed when git next cleans up
+  (`git gc`).
+- **Keep all** keeps fetching every branch and does not ask again for this repository.
+
+While a repository fetches only main and yours, the Remote head reads **Fetching main and yours**, with:
+
+- **Fetch a branch…** — type a branch name on the remote (for example `fix/login-typo`); it is fetched now and with
+  main and yours from then on. A name the remote does not have changes nothing.
+- **Fetch all branches…** — every branch comes back, and the question does not return.
+
+Publishing a branch from Pomade keeps it fetched. If a branch you kept is deleted on the remote, the next Fetch drops
+it quietly.
 
 ## Conflicts
 

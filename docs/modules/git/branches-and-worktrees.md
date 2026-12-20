@@ -1,17 +1,17 @@
 ---
 doc: docs/modules/git/branches-and-worktrees.md
 audience: engineers, product
-holds: In progress (worktrees, branches, remote branches), the branch tab, worktree checkout and where its folder goes, merge into main, landed cleanup, rebase, PR hand-off, agent-live checks and the agent session link
+holds: In progress (worktrees, branches, remote branches — yours first, the others grouped when many), which branches a remote fetches (the offer to fetch only main and yours, Fetch a branch, Fetch all branches), the branch tab, worktree checkout and where its folder goes, merge into main, landed cleanup, rebase, PR hand-off, agent-live checks and the agent session link
 kind: reference
 ---
 
 # Branches and worktrees — In progress, the branch tab, landing and cleaning up
 
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo view — the **In progress** section above
-History; the **branch tab** a row opens; the operation dialog · **Code:** `src/main/git-branches.ts`
+History; the **branch tab** a row opens; the operation dialog · **Code:** `src/main/git-branches.ts`, `src/main/git-fetch-scope.ts`
 (Electron-free), `src/main/agents-live.ts`, `src/main/agent-sessions.ts`, `src/shared/git-branches.ts`, `src/shared/worktree-folders.ts`,
 the UI in `src/renderer/modules/git/branches/` · **e2e:** `git-branches.spec.ts`, `git-branches-agent.spec.ts`,
-`git-branch-session.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
+`git-branch-session.spec.ts`, `git-remote-branches.spec.ts`, `git-fetch-scope.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
 
 ## What it does
 
@@ -27,8 +27,8 @@ repository, git that never prompts.
 Shown once the repository has a commit. One row per **linked worktree** (whatever its branch, or a detached one), per **local branch** that has commits
 main does not have (except one a worktree holds — its worktree's row stands for it), then — under a *Remote*
 label — per **branch only on a remote** with commits main does not have (a remote branch with a local branch of
-the same name shows as that local branch). Main is the local `main`, else `master`. Each group is most recent
-first. Empty: *Nothing in progress — every branch is in main.*
+the same name shows as that local branch; see [Remote branches](#remote-branches)). Main is the local `main`, else `master`. Each group is most recent
+first. The section's count is the local rows plus every such remote branch, listed or not. Empty: *Nothing in progress — every branch is in main.*
 
 A row: an icon (folder = worktree, branch mark = branch, cloud = remote), the branch name, an **agent** pill while
 an agent is live there (in the repository's own checkout: while one is busy there), and a line `2 ahead · 1 behind · 4 uncommitted · 5 min ago` (*checked out ·* first when
@@ -50,6 +50,56 @@ live changed (`sessions.changed`, `liveNow.changed` — the panel listens once f
 once every 5 minutes per repository, quietly: a failure or a busy repository is left to the Fetch button. It runs
 as a background operation, so it never makes the user's own operations wait or refuses them — it gives way
 ([operations and safety rails](./operations-and-safety-rails.md) "The rails").
+
+### Remote branches
+
+One `git for-each-ref --no-merged=refs/heads/<main> refs/remotes` lists every branch only on a remote that main
+does not have, with its tip's author and committer email; the *Remote* label's count is that total. Only the
+rows that are listed read anything more (ahead / behind, the pull-request link), eight at a time.
+
+- **Yours** are always listed, first: the tip commit's author or committer email equals the repository's
+  `user.email` (any case; none set = nothing is yours). Their row has no mark of its own; the hover on the group's
+  row explains the rule.
+- **The others** are listed whole while there are at most 50 (`OTHER_REMOTE_LIMIT`). Past that they are **one row**,
+  *N other remote branches*, none of them read. Clicking it expands a search box (*Search other remote branches…*;
+  Esc clears it) and the 50 most recent branches whose name contains the text (any case); *and N more — search to
+  narrow* or *No other remote branch matches “…”* follow. The expansion and its search are kept per repository for
+  the session, and the list is read again with them.
+
+### Which branches a remote fetches
+
+The remote Fetch uses (the upstream's, else `origin`, else the only one) fetches what its `remote.<name>.fetch`
+refspecs say — git's own setting, so a terminal's `git fetch` follows it too. Pomade reads three modes:
+**every branch** (the wildcard `+refs/heads/*:refs/remotes/<name>/*`, what `git clone` sets), **main and yours**
+(one refspec per kept branch, no wildcard), and **custom** (anything else — a mapping elsewhere, a negative
+refspec, a partial pattern), which Pomade leaves alone: every operation below is blocked for it. Refspecs outside
+`refs/heads/` (pull-request refs, tags) count neither way.
+
+Every fetch Pomade runs passes `--prune`: remote-tracking branches of branches deleted on the remote go; a
+local branch is never touched. A narrowed remote whose kept branch was deleted on the remote fails git's whole
+fetch; Pomade then lists the remote's branches, drops each gone branch's refspec and remote-tracking ref, and
+fetches once more.
+
+- **The offer.** A remote fetching every branch with more than 200 remote branches main does not have
+  (`NARROW_OFFER_MIN`) shows above the Remote rows *This repository has N remote branches. Fetch only main and
+  yours?* with **Fetch only main and yours** and **Keep all**. Keep all is remembered per repository, in the
+  workspace's `workspace-ui.json` (`keepAllBranches`); the offer does not return.
+- **Fetch only main and yours** (`fetch-main-and-yours`): the preview lists what stays — main (the local main and
+  the branch the remote's HEAD names), yours, and every branch a local branch (a worktree's included) follows,
+  each with why — and how many go. The run deletes the other remote-tracking refs (one transaction, each at its
+  previewed tip), adds the kept refspecs, then removes the wildcard. Local branches, worktrees, upstream settings
+  and objects are untouched; with nothing to remove the preview is blocked (*Every remote branch here is main or yours — nothing to remove.*); disk space only the removed branches used is freed by git's own `gc`.
+- **While narrowed** the Remote head says *Fetching main and yours* (shown even with no remote rows) with two links:
+  **Fetch a branch…** (`fetch-branch`: a name box, a leading `<remote>/` dropped; fetched by name first — a name the
+  remote lacks fails *has no branch “…” — nothing was changed* — then its refspec is added, so it stays) and
+  **Fetch all branches…** (`fetch-all-branches`: the wildcard back, the one-by-one refspecs removed, a fetch;
+  also answers the offer for good).
+- **A push covers its branch.** Pushing a branch to a narrowed remote adds the branch's refspec first, so it
+  leaves a remote-tracking branch (the upstream `-u` sets) and later fetches follow it.
+
+After each of the three operations In progress is read again. The operations run on the
+[rails](./operations-and-safety-rails.md) — preview, token, repository lock — like every other. Contract:
+[contracts/git-operations](../../contracts/git-operations.md) "In progress and branches".
 
 ## The branch tab
 
@@ -195,4 +245,4 @@ GitHub `https://<host>/<owner>/<repo>/compare/<main>...<branch>?expand=1`, GitLa
 The remote is the branch's upstream's, else `origin`. Hidden for any other host or a local remote. No in-app
 review (P-034).
 
-Tickets: E-041, E-043, T-225, T-252, T-339, T-340.
+Tickets: E-041, E-043, E-053, T-225, T-252, T-339, T-340, T-362, T-363, T-364.

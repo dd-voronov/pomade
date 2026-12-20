@@ -74,8 +74,11 @@ git refuses on its own as well. A remote-only branch becomes a local one followi
 
 ## Fetch, Pull, Rebase
 
-**Fetch** runs `git fetch --no-write-fetch-head <remote>` (the upstream's remote, else `origin`, else the only
-one) and says what is new for the branch; ↓n follows.
+**Fetch** runs `git fetch --prune --no-write-fetch-head <remote>` (the upstream's remote, else `origin`, else the only
+one) and says what is new for the branch; ↓n follows. `--prune` drops the remote-tracking branches of branches
+deleted on the remote; a local branch that followed one keeps its commits. The branches fetched are the remote's
+own `remote.<name>.fetch` refspecs ([branches and worktrees](./branches-and-worktrees.md) "Which branches a
+remote fetches"). The fetch inside **Pull** and **Get their changes, then push** runs the same way.
 
 **Pull** fetches, then rebases the branch onto its upstream; **Rebase** puts it on top of the local `main` (else
 `master`) or of its upstream as of the last fetch. Both need **nothing uncommitted** (untracked files included) —
@@ -94,4 +97,4 @@ ignored files), refuses when their changes would land on a file git ignores here
 The fingerprint is kept per repository in memory until the rebase ends. A rebase started in a terminal (or before
 a restart) has none: its Abort is git's alone, and the message says so.
 
-Tickets: E-040, T-339.
+Tickets: E-040, T-339, T-364.

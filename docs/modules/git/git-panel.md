@@ -21,7 +21,7 @@ Undo last commit, Discard changes, Connect remote ([operations and safety rails]
 Rebase ([operator layer](./operator-layer.md)) — on a row's hover, in the head and one level down in `⋯`; and work
 not landed yet in **In progress** ([branches and worktrees](./branches-and-worktrees.md)). While the panel is
 shown, opening a repo view with a remote fetches in the background at most every 5 minutes; Fetch (or Pull)
-fetches at once. Detail opens as tabs — a
+fetches at once (every fetch passes `--prune`). Detail opens as tabs — a
 [commit-details tab](./commit-details.md) for a commit, a [comparison tab](./comparison-tab.md) for a file, the
 [conflict tab](./conflict-tab.md) for a stopped rebase or merge, a branch tab for an In progress row.
 
@@ -134,7 +134,9 @@ discard makes the row show again. The section re-asks whenever the repo's change
 
 Above History, shown once the repo has a commit: one row per worktree, per local branch main lacks, then per branch
 only on a remote — kind, commits ahead / behind main, uncommitted changes, a live agent (on the row of the checked-out
-branch only a busy one), last activity; a row opens its branch tab. Empty: *Nothing in progress — every branch is in main.* Detail:
+branch only a busy one), last activity; a row opens its branch tab. Remote branches are yours first, then the others
+(past 50 of those, one *N other remote branches* row that expands into a search); a repo fetching more than 200
+remote branches is offered to fetch only main and yours. Empty: *Nothing in progress — every branch is in main.* Detail:
 [branches and worktrees](./branches-and-worktrees.md).
 
 ## History
@@ -205,4 +207,4 @@ The panel takes the side panel's width (160–560 px). Below 200 px the "Every c
 and the box stays (its tooltip names it; the head's container query hides the label through `labelClassName`); repo names keep at least three characters while the
 branch gives way first.
 
-Tickets: T-276, T-320, T-322, T-338, T-353, T-355, T-356.
+Tickets: E-053, T-276, T-320, T-322, T-338, T-353, T-355, T-356, T-362, T-363.

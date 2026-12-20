@@ -47,7 +47,7 @@ reason and an empty `path` (it is not written to the run log).
 | **commit-push** | agents → commit (if anything changed) → pull (fetch + rebase onto the upstream; skipped when the branch is not on the remote yet) → push |
 | **pull** | agents → pull (fetch + rebase); only on a repository with nothing uncommitted |
 | **push** | push this branch's commits (`-u` to its own name when it is not on the remote yet) |
-| **fetch** | fetch the branch's remote (else `origin`, else the only remote) |
+| **fetch** | fetch the branch's remote (else `origin`, else the only remote), with `--prune`: remote-tracking branches deleted on the remote go |
 
 commit-push, pull and push refuse a repo with a rebase, merge, cherry-pick or revert in progress and one on a
 detached HEAD (**failed**, with what to do); commit-push also refuses a conflicted file, and commit-push and pull a
@@ -154,7 +154,7 @@ code. Lint refuses an `electron`, main-process or renderer import there.
 | File | What |
 |---|---|
 | `repo-state.ts` | discovery, a repo's state, remotes, read-only git calls (`main/git-state.ts` schedules and broadcasts them) |
-| `rails.ts` | running git without prompts, steps, the token and fingerprint, push targets, explicit pushes (`main/git-run.ts` re-exports them and adds `stateOf` / `withRepoLock`) |
+| `rails.ts` | running git without prompts, steps, the token and fingerprint, push targets, explicit pushes, every fetch (`fetchFrom`, `--prune`) (`main/git-run.ts` re-exports them and adds `stateOf` / `withRepoLock`) |
 | `lock.ts` | the cross-process repo lock |
 | `commit.ts` | commit every listed change; take a commit back |
 | `sync.ts` | rebase onto the upstream, aborting and checking a failure (the command's pull) |
@@ -163,4 +163,4 @@ code. Lint refuses an `electron`, main-process or renderer import there.
 | `command.ts` | the command: arguments, repo names, the operations, output |
 | `pomade-git.ts` | the entry: environment, the socket probe; built to `out/main/pomade-git.js` |
 
-Tickets: E-042, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356.
+Tickets: E-042, E-053, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356, T-364.

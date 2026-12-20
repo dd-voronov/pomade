@@ -89,6 +89,11 @@ button. A box with nothing to commit has no message field; its **Push** is not g
   run. When the commit fails, the index is put back as it was before the files were added.
 - **Pushes are explicit**: `git push --porcelain <remote> refs/heads/<branch>:refs/heads/<upstream branch>`,
   with `-u` when the branch has no upstream (it then goes to `origin`, or the only remote, under its own name).
+  A remote that fetches only main and yours gets the pushed branch's refspec first, so the push leaves a
+  remote-tracking branch ([branches and worktrees](./branches-and-worktrees.md) "Which branches a remote fetches").
+- **Every fetch is `git fetch --prune --no-write-fetch-head <remote>`** (`fetchFrom` in `git-core/rails.ts`): the
+  panel's Fetch and background fetch, the fetch inside Pull and Get their changes then push, and
+  `pomade-git`. Prune touches `refs/remotes/<remote>/` only.
 - **Git identity.** No `user.name`/`user.email` (config or the `GIT_AUTHOR_*` env) blocks a commit up front with
   *Git doesn’t know your name and email yet…* and the two `git config --global` lines to run (the copy button
   copies them). Never a silent failure.
@@ -215,4 +220,4 @@ repository → its remote, or *Local only — commits exist only on this Mac*, a
 repository tracks → *Tracked by the <name> repository*. When the first commit cannot be made (no identity), the
 project is still created and the dialog stays open with the reason and what to run.
 
-Tickets: E-039, T-221, T-225, T-232, T-308, T-309, T-310, T-339, T-353, T-356.
+Tickets: E-039, E-053, T-221, T-225, T-232, T-308, T-309, T-310, T-339, T-353, T-356, T-364.
