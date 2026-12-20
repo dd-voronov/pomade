@@ -513,12 +513,19 @@ async function main() {
     // At least one: the store lives in the cached workspace, so a file whose text an earlier run's
     // (since removed) burst file held arrives as that file renamed — its versions follow it.
     const done = async (i) => (await page.evaluate((p) => window.pomade.localHistory.list(p), rel(i))).length >= 1
+    // The pool drains in no set order: the burst counts as drained once every sampled file, the
+    // first and the last included, has its snapshot.
+    const sample = []
+    for (let i = 0; i < LOCAL_HISTORY_BURST; i += 7) sample.push(i)
+    if (sample[sample.length - 1] !== LOCAL_HISTORY_BURST - 1) sample.push(LOCAL_HISTORY_BURST - 1)
+    const pending = new Set(sample)
     let drained = false
     while (Date.now() - tBurst < LOCAL_HISTORY_DRAIN_MS) {
       const tp = Date.now()
       await app.evaluate(() => 1)
       worst = Math.max(worst, Date.now() - tp)
-      if ((await done(0)) && (await done(LOCAL_HISTORY_BURST - 1))) {
+      for (const i of [...pending]) if (await done(i)) pending.delete(i)
+      if (pending.size === 0) {
         drained = true
         break
       }
@@ -526,12 +533,11 @@ async function main() {
     }
     burstDrainMs = Date.now() - tBurst
     burstWorstPing = worst
-    let all = 0
-    for (let i = 0; i < LOCAL_HISTORY_BURST; i += 7) if (await done(i)) all += 1
+    const all = sample.length - pending.size
     check(
       `[J] a burst of ${LOCAL_HISTORY_BURST} files is snapshotted (within ${LOCAL_HISTORY_DRAIN_MS} ms)`,
-      drained && all === Math.ceil(LOCAL_HISTORY_BURST / 7),
-      `${burstDrainMs} ms, ${all}/${Math.ceil(LOCAL_HISTORY_BURST / 7)} sampled files have a snapshot`
+      drained,
+      `${burstDrainMs} ms, ${all}/${sample.length} sampled files have a snapshot`
     )
     check(
       `[J] the main process stays responsive while it drains (< ${MAIN_PING_BUDGET_MS} ms per round trip)`,
