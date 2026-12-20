@@ -1,15 +1,16 @@
 // Pomade — E-041: the repo view's In progress section, above History. One row per worktree and
 // per branch main does not have — local rows first, then those only on a remote under a *Remote*
-// label — each with its kind, commits ahead of / behind main, uncommitted changes in a worktree,
+// label: yours, then the others — more than OTHER_REMOTE_LIMIT of those are one grouped row that
+// expands into a search and the most recent matches. Each row shows its kind, commits ahead of / behind main, uncommitted changes in a worktree,
 // a live agent, and its last activity; most recent first. A row opens its branch tab. With the
 // agents app installed, a local row also names the agent session working on it (E-043); the link
 // focuses the session's live tab or resumes the session in a new tab.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import { glossaryLines } from '@shared/git-glossary'
 import { relativeTime } from '@shared/git-history'
-import type { BranchSession, InProgressRow, LiveAgent } from '@shared/git-branches'
+import { OTHER_REMOTE_LIMIT, type BranchSession, type InProgressRow, type LiveAgent, type RemoteBranches } from '@shared/git-branches'
 import type { RepoState } from '@shared/git-state'
 import type { Id, BranchTab } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
@@ -23,6 +24,11 @@ import { openInNewTabItem, useRowMenu } from '../row-menu'
 import { useGitPanelStore } from '../panel/git-panel-store'
 import styles from '../panel/GitPanel.module.css'
 import { backgroundFetch, useAgentsKey, useBranchesStore } from './branches-store'
+
+/** `2,924`. */
+export function countText(n: number): string {
+  return n.toLocaleString('en-US')
+}
 
 export function rowName(row: InProgressRow): string {
   return row.branch ?? `${row.path?.slice(row.path.lastIndexOf('/') + 1) ?? 'worktree'} (detached)`
@@ -180,6 +186,95 @@ function Row({
   )
 }
 
+/** The other remote branches as one row; expanded, a search and the most recent matches. */
+function OthersGroup({
+  repoRoot,
+  summary,
+  query,
+  rows,
+  renderRow
+}: {
+  repoRoot: string
+  summary: RemoteBranches
+  /** Expanded: the search as typed; null = collapsed. */
+  query: string | null
+  rows: readonly InProgressRow[]
+  renderRow: (row: InProgressRow) => React.JSX.Element
+}): React.JSX.Element {
+  const setOthers = useBranchesStore((s) => s.setOthers)
+  const input = useRef<HTMLInputElement>(null)
+  const open = query !== null
+  const label = `${countText(summary.others)} other remote ${summary.others === 1 ? 'branch' : 'branches'}`
+  // The list shown is for the query main last answered; while a newer one is on its way it stays.
+  // Matches without rows: the expanded list is not read yet.
+  const more = rows.length > 0 ? summary.matched - rows.length : 0
+  return (
+    <>
+      <Tooltip
+        lines={[
+          `Remote branches ${open ? 'listed below' : 'in one row'} — ${countText(summary.others)} that aren’t yours`,
+          'Yours: its newest commit’s author or committer is your git email (user.email)',
+          open ? 'Click to fold them into one row' : `Click to search them and list the ${OTHER_REMOTE_LIMIT} most recent`,
+          ...glossaryLines('remote').map((text) => ({ text, muted: true as const }))
+        ]}
+      >
+        <button
+          type="button"
+          className={`${styles.commitRow} ${styles.othersRow}`}
+          aria-expanded={open}
+          data-testid="git-progress-others"
+          data-count={summary.others}
+          onClick={() => {
+            setOthers(repoRoot, open ? undefined : { query: '' })
+            if (!open) requestAnimationFrame(() => input.current?.focus())
+          }}
+        >
+          <span className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`}>
+            <Chevron />
+          </span>
+          <span className={styles.othersLabel}>{label}</span>
+        </button>
+      </Tooltip>
+      {open && (
+        <>
+          <div className={styles.othersSearchRow}>
+            <input
+              ref={input}
+              className={styles.othersSearch}
+              data-testid="git-progress-others-search"
+              type="text"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="Search other remote branches…"
+              aria-label="Search other remote branches"
+              value={query}
+              onChange={(e) => setOthers(repoRoot, { query: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query !== '') {
+                  e.stopPropagation()
+                  setOthers(repoRoot, { query: '' })
+                }
+              }}
+            />
+          </div>
+          {rows.map(renderRow)}
+          {summary.matched === 0 ? (
+            <div className={styles.note} data-testid="git-progress-others-none">
+              No other remote branch matches “{summary.query}”.
+            </div>
+          ) : (
+            more > 0 && (
+              <div className={styles.note} data-testid="git-progress-others-more">
+                and {countText(more)} more — search to narrow
+              </div>
+            )
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 export function InProgressSection({
   repo,
   visible,
@@ -194,6 +289,7 @@ export function InProgressSection({
   const list = useBranchesStore((s) => s.lists[repo.root])
   const load = useBranchesStore((s) => s.load)
   const collapsed = useGitPanelStore((s) => s.toggles[repo.root]?.progressCollapsed === true)
+  const others = useBranchesStore((s) => s.others[repo.root])
   const setToggle = useGitPanelStore((s) => s.setToggle)
   const activeBranch = useTabsStore((s) => {
     const id = s.activeTabByProject[projectId]
@@ -208,7 +304,7 @@ export function InProgressSection({
     if (!visible || !repo.hasCommits) return
     const t = setTimeout(() => load(repo.root), 150)
     return () => clearTimeout(t)
-  }, [visible, repo, load, agentsKey])
+  }, [visible, repo, load, agentsKey, others])
 
   // Opening the repo view fetches in the background (throttled), so others' branches show.
   useEffect(() => {
@@ -218,9 +314,15 @@ export function InProgressSection({
   const data = list?.data
   const rows = useMemo(() => data?.rows ?? [], [data])
   const local = useMemo(() => rows.filter((r) => r.kind !== 'remote'), [rows])
-  const remote = useMemo(() => rows.filter((r) => r.kind === 'remote'), [rows])
+  const yours = useMemo(() => rows.filter((r) => r.kind === 'remote' && r.yours), [rows])
+  const theirs = useMemo(() => rows.filter((r) => r.kind === 'remote' && !r.yours), [rows])
   if (!repo.hasCommits) return null
   const main = list?.data?.main ?? null
+  const summary = data?.remote ?? null
+  const total = local.length + (summary?.total ?? 0)
+  const remoteRow = (r: InProgressRow): React.JSX.Element => (
+    <Row key={`remote:${r.branch}`} row={r} main={main} now={now} repo={repo} projectId={projectId} selected={r.branch === activeBranch} />
+  )
 
   return (
     <section className={styles.section} data-testid="git-progress">
@@ -238,7 +340,7 @@ export function InProgressSection({
             </span>
             <span className={styles.sectionTitle}>In progress</span>
             <span className={styles.sectionCount} data-testid="git-progress-count">
-              {rows.length}
+              {countText(total)}
             </span>
           </button>
         </Tooltip>
@@ -250,7 +352,7 @@ export function InProgressSection({
           </div>
         ) : !list?.data ? (
           <div className={styles.note}>Loading…</div>
-        ) : rows.length === 0 ? (
+        ) : total === 0 ? (
           <div className={styles.note} data-testid="git-progress-empty">
             Nothing in progress — every branch is in {main ?? 'main'}.
           </div>
@@ -259,15 +361,20 @@ export function InProgressSection({
             {local.map((r) => (
               <Row key={`${r.kind}:${r.path ?? r.branch}`} row={r} main={main} now={now} repo={repo} projectId={projectId} selected={!!r.branch && r.branch === activeBranch} />
             ))}
-            {remote.length > 0 && (
+            {summary && summary.total > 0 && (
               <div className={styles.groupHead} data-testid="git-progress-remote">
                 <span>Remote</span>
-                <span className={styles.groupCount}>{remote.length}</span>
+                <span className={styles.groupCount} data-testid="git-progress-remote-count">
+                  {countText(summary.total)}
+                </span>
               </div>
             )}
-            {remote.map((r) => (
-              <Row key={`remote:${r.branch}`} row={r} main={main} now={now} repo={repo} projectId={projectId} selected={r.branch === activeBranch} />
-            ))}
+            {yours.map(remoteRow)}
+            {summary?.grouped ? (
+              <OthersGroup repoRoot={repo.root} summary={summary} query={others ? others.query : null} rows={theirs} renderRow={remoteRow} />
+            ) : (
+              theirs.map(remoteRow)
+            )}
           </div>
         ))}
     </section>

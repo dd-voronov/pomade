@@ -1,12 +1,13 @@
 // Pomade — E-041: the renderer side of branches and worktrees. Each repo's In progress list (read
-// from main, reloaded when the repo's git state moves and after a fetch) and the background fetch:
+// from main, reloaded when the repo's git state moves and after a fetch), whether its grouped other
+// remote branches are expanded and their search (per repo, for the session), and the background fetch:
 // when a repo view opens, at most once per FETCH_EVERY_MS, the remote is fetched quietly — a
 // failure or a busy repo is left to the Fetch button. It runs as a background operation: anything
 // the user starts in the repo meanwhile stops it and runs (the repo lock's give-way).
 
 import { create } from 'zustand'
 
-import type { InProgress } from '@shared/git-branches'
+import type { InProgress, InProgressRequest } from '@shared/git-branches'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { useTabsStore } from '../../../stores/tabs-store'
 
@@ -23,6 +24,9 @@ interface BranchesState {
   /** Counts the times the Agents app's answers may have changed (it started or stopped serving, or
    *  published `sessions.changed` / `liveNow.changed`); the lists read again when it moves. */
   sessionsEpoch: number
+  /** Per repo: the grouped other remote branches expanded, with their search; unset = collapsed. */
+  others: Record<string, InProgressRequest['others']>
+  setOthers: (repo: string, others: InProgressRequest['others']) => void
   load: (repo: string) => void
 }
 
@@ -32,12 +36,15 @@ const again = new Set<string>()
 export const useBranchesStore = create<BranchesState>((set, get) => ({
   lists: {},
   sessionsEpoch: 0,
+  others: {},
+  setOthers: (repo, others) => set((s) => ({ others: { ...s.others, [repo]: others } })),
   load: (repo) => {
     if (inflight.has(repo)) {
       again.add(repo)
       return
     }
-    const run = window.pomade.git.inProgress(repo).then(
+    const others = get().others[repo]
+    const run = window.pomade.git.inProgress(repo, others ? { others } : {}).then(
       (data) => set((s) => ({ lists: { ...s.lists, [repo]: { data, error: null } } })),
       (err: unknown) => set((s) => ({ lists: { ...s.lists, [repo]: { data: s.lists[repo]?.data ?? null, error: cleanIpcError(err) } } }))
     )

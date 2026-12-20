@@ -63,6 +63,7 @@ import type { DraftPut } from '@shared/recovery'
 import {
   CHANGED,
   StepFailure,
+  fetchArgs,
   hasIdentity,
   inProgress,
   inProgressBlock,
@@ -423,7 +424,7 @@ async function runSync(state: RepoState, opts: GitOpRun): Promise<GitOpResult> {
   const env = await opsEnv(cwd)
   const target = p.push
   const net: ErrorContext = { action: 'get', host: target.host, url: target.url }
-  await step(cwd, env, ['fetch', '--no-write-fetch-head', target.remote], { net })
+  await step(cwd, env, fetchArgs(target.remote), { net })
   const theirs = Number((await readOk(cwd, ['rev-list', '--count', 'HEAD..@{u}']))?.trim()) || 0
   if (theirs > 0) {
     // A conflict stops the rebase for the conflict tab; it pushes once that rebase finishes.

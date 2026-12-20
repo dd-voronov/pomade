@@ -44,9 +44,12 @@ import {
   type InProgress,
   type InProgressRow,
   isBusyAgent,
+  pickRemoteBranches,
+  type InProgressRequest,
   type LandMode,
   type LiveAgent,
   type PullRequestLink,
+  type RemoteRef,
   type WorktreeEntry
 } from '@shared/git-branches'
 import type { RebaseState } from '@shared/git-conflict'
@@ -68,7 +71,7 @@ import {
   type RemoveLandedPreview,
   type WorktreeAddPreview
 } from '@shared/git-ops'
-import { joinRel, type RepoState } from '@shared/git-state'
+import { joinRel, type GitRemote, type RepoState } from '@shared/git-state'
 import { worktreesExcludeLine, worktreesParent, worktreesProject } from '@shared/worktree-folders'
 
 import {
@@ -254,12 +257,12 @@ export function agentBlock(agents: readonly LiveAgent[], where: string): GitBloc
 /** The remote a branch would be on: its upstream's remote, else `origin`, else the only one. */
 async function prLink(
   cwd: string,
+  remotes: readonly GitRemote[],
   branch: string,
   upstream: string | null,
   remoteRow: string | null,
   main: string
 ): Promise<PullRequestLink | null> {
-  const remotes = await remotesOf(cwd)
   if (remotes.length === 0) return null
   let remote = remotes.find((r) => remoteRow?.startsWith(`${r.name}/`)) ?? null
   let onRemote: string | null = remoteRow ? remoteRow.slice((remote?.name.length ?? 0) + 1) : null
@@ -308,6 +311,23 @@ async function newestChange(path: string, status: string): Promise<number> {
   return newest
 }
 
+/** `fn` over `items`, at most `limit` at once; results in `items`' order. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array<R>(items.length)
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await fn(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
+
+/** Remote rows read at once: each is a `rev-list` and, on a github.com or GitLab remote, a ref check. */
+const REMOTE_READS = 8
+
 async function aheadBehind(cwd: string, mainRev: string | null, tip: string): Promise<{ ahead: number; behind: number }> {
   if (!mainRev) return { ahead: await count(cwd, tip), behind: 0 }
   const out = ((await readOk(cwd, ['rev-list', '--left-right', '--count', `${mainRev}...${tip}`])) ?? '').trim().split(/\s+/)
@@ -317,18 +337,20 @@ async function aheadBehind(cwd: string, mainRev: string | null, tip: string): Pr
 // ── In progress ────────────────────────────────────────────────────────────────
 
 /** The repo view's In progress: every linked worktree, every local branch main does not have
- *  (except those a worktree holds — their worktree's row stands for them), then every branch only
- *  on a remote that main does not have. */
-export async function readInProgress(repo: unknown): Promise<InProgress> {
+ *  (except those a worktree holds — their worktree's row stands for them), then the branches only
+ *  on a remote that main does not have — yours, and the others as `pickRemoteBranches` decides.
+ *  One `for-each-ref --no-merged` lists the remote ones; only the listed rows read anything more. */
+export async function readInProgress(repo: unknown, request: unknown = {}): Promise<InProgress> {
+  const req = requestOf(request)
   const state = await stateOf(repo)
   const cwd = state.absPath
   const main = await mainOf(cwd)
   const mainRev = main ? await revOf(cwd, `refs/heads/${main}`) : null
+  const remoteList = await remotesOf(cwd)
   const worktrees = await worktreesOf(cwd)
   const inWorktree = new Set(worktrees.map((w) => w.branch).filter((b): b is string => b !== null))
   const checkout = await agentsInOwnCheckout(cwd, worktrees)
   const local: InProgressRow[] = []
-  const remoteRows: InProgressRow[] = []
 
   for (const w of worktrees) {
     const tip = w.head
@@ -353,62 +375,58 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
       agents: await liveCheck(w.path),
       session: null,
       upstream,
-      pr: w.branch && main ? await prLink(cwd, w.branch, upstream, null, main) : null,
-      landed: w.branch ? (await landedOf(cwd, state.root, w.branch, tip, mainRev)) !== null : false
+      pr: w.branch && main ? await prLink(cwd, remoteList, w.branch, upstream, null, main) : null,
+      landed: w.branch ? (await landedOf(cwd, state.root, w.branch, tip, mainRev)) !== null : false,
+      yours: false
     })
   }
 
-  const fmt = '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(subject)%00%(upstream:short)'
-  const refs = ((await readOk(cwd, ['for-each-ref', fmt, 'refs/heads', 'refs/remotes'])) ?? '')
+  const heads = ((await readOk(cwd, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(subject)%00%(upstream:short)', 'refs/heads'])) ?? '')
     .split('\n')
     .filter(Boolean)
     .map((l) => {
       const [ref, tip, date, subject, upstream] = l.split('\0')
-      return { ref, tip, date: Number(date) * 1000 || 0, subject: subject ?? '', upstream: upstream || null }
+      return { name: ref.slice('refs/heads/'.length), tip, date: Number(date) * 1000 || 0, subject: subject ?? '', upstream: upstream || null }
     })
-  const localNames = new Set(refs.filter((r) => r.ref.startsWith('refs/heads/')).map((r) => r.ref.slice('refs/heads/'.length)))
-  const remotes = (await remotesOf(cwd)).map((r) => r.name)
+  const localNames = new Set(heads.map((h) => h.name))
 
-  for (const r of refs) {
-    if (r.ref.startsWith('refs/heads/')) {
-      const name = r.ref.slice('refs/heads/'.length)
-      if (name === main || inWorktree.has(name)) continue
-      const landing = await landedOf(cwd, state.root, name, r.tip, mainRev)
-      const { ahead, behind } = await aheadBehind(cwd, mainRev, r.tip)
-      // Merged into main (nothing it has that main lacks) is not in progress. A squash-landed one
-      // still is (its commits are not on main) — with `landed`, so it can be removed.
-      if (ahead === 0) continue
-      const current = name === state.branch
-      local.push({
-        kind: 'branch',
-        branch: name,
-        tip: r.tip,
-        path: null,
-        ahead,
-        behind,
-        activity: r.date,
-        subject: r.subject,
-        uncommitted: current ? state.changes.length : 0,
-        current,
-        agents: current ? checkout : [],
-        session: null,
-        upstream: r.upstream,
-        pr: main ? await prLink(cwd, name, r.upstream, null, main) : null,
-        landed: landing !== null
-      })
-      continue
-    }
-    const name = r.ref.slice('refs/remotes/'.length)
-    if (name.endsWith('/HEAD')) continue
-    const remote = remotes.filter((x) => name.startsWith(`${x}/`)).sort((a, z) => z.length - a.length)[0]
-    if (!remote) continue
-    const short = name.slice(remote.length + 1)
-    if (short === main || localNames.has(short)) continue
+  for (const r of heads) {
+    const name = r.name
+    if (name === main || inWorktree.has(name)) continue
+    const landing = await landedOf(cwd, state.root, name, r.tip, mainRev)
     const { ahead, behind } = await aheadBehind(cwd, mainRev, r.tip)
+    // Merged into main (nothing it has that main lacks) is not in progress. A squash-landed one
+    // still is (its commits are not on main) — with `landed`, so it can be removed.
     if (ahead === 0) continue
-    remoteRows.push({
-      kind: 'remote',
+    const current = name === state.branch
+    local.push({
+      kind: 'branch',
       branch: name,
+      tip: r.tip,
+      path: null,
+      ahead,
+      behind,
+      activity: r.date,
+      subject: r.subject,
+      uncommitted: current ? state.changes.length : 0,
+      current,
+      agents: current ? checkout : [],
+      session: null,
+      upstream: r.upstream,
+      pr: main ? await prLink(cwd, remoteList, name, r.upstream, null, main) : null,
+      landed: landing !== null,
+      yours: false
+    })
+  }
+
+  const picked = pickRemoteBranches(await remoteRefs(cwd, main, remoteList, localNames), await userEmail(cwd), req)
+  const remoteRows = await mapLimit([...picked.yours, ...picked.others], REMOTE_READS, async (r): Promise<InProgressRow> => {
+    const remote = remoteList.filter((x) => r.name.startsWith(`${x.name}/`)).sort((a, z) => z.name.length - a.name.length)[0]
+    const short = r.name.slice((remote?.name.length ?? 0) + 1)
+    const { ahead, behind } = await aheadBehind(cwd, mainRev, r.tip)
+    return {
+      kind: 'remote',
+      branch: r.name,
       tip: r.tip,
       path: null,
       ahead,
@@ -420,10 +438,11 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
       agents: [],
       session: null,
       upstream: null,
-      pr: main ? await prLink(cwd, short, null, name, main) : null,
-      landed: false
-    })
-  }
+      pr: main ? await prLink(cwd, remoteList, short, null, r.name, main) : null,
+      landed: false,
+      yours: picked.yours.includes(r)
+    }
+  })
   await Promise.all(
     local.map(async (row) => {
       if (row.kind === 'worktree' && row.path) row.session = await sessionLookup(row.path, null)
@@ -431,7 +450,39 @@ export async function readInProgress(repo: unknown): Promise<InProgress> {
     })
   )
   const newest = (a: InProgressRow, z: InProgressRow): number => z.activity - a.activity
-  return { repo: state.root, main, checkout, rows: [...local.sort(newest), ...remoteRows.sort(newest)] }
+  return { repo: state.root, main, checkout, rows: [...local.sort(newest), ...remoteRows], remote: picked.summary }
+}
+
+function requestOf(x: unknown): InProgressRequest {
+  const others = (x as InProgressRequest | null)?.others
+  return others && typeof others === 'object' ? { others: { query: typeof others.query === 'string' ? others.query : '' } } : {}
+}
+
+/** The repository's `user.email` (its own config, then the global one); null when unset. */
+async function userEmail(cwd: string): Promise<string | null> {
+  return (await readOk(cwd, ['config', '--get', 'user.email']))?.trim() || null
+}
+
+/** Every branch only on a remote that main does not have, in one `for-each-ref`: not a remote's
+ *  HEAD, not main, not one with a local branch of the same name (the local row stands for it). */
+async function remoteRefs(cwd: string, main: string | null, remotes: readonly GitRemote[], localNames: ReadonlySet<string>): Promise<RemoteRef[]> {
+  const fmt = '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(authoremail)%00%(committeremail)%00%(subject)'
+  const args = ['for-each-ref', fmt, ...(main ? [`--no-merged=refs/heads/${main}`] : []), 'refs/remotes']
+  const names = remotes.map((r) => r.name).sort((a, z) => z.length - a.length)
+  const out: RemoteRef[] = []
+  for (const l of ((await readOk(cwd, args)) ?? '').split('\n')) {
+    if (!l) continue
+    const [ref, tip, date, author, committer, subject] = l.split('\0')
+    const name = ref.slice('refs/remotes/'.length)
+    if (name.endsWith('/HEAD')) continue
+    const remote = names.find((x) => name.startsWith(`${x}/`))
+    if (!remote) continue
+    const short = name.slice(remote.length + 1)
+    if (short === main || localNames.has(short)) continue
+    const strip = (e: string | undefined): string => (e ?? '').replace(/^<|>$/g, '')
+    out.push({ name, tip, date: Number(date) * 1000 || 0, subject: subject ?? '', emails: [strip(author), strip(committer)].filter(Boolean) })
+  }
+  return out
 }
 
 /** The branch tab: `main..branch` and the total change against where it left main. */

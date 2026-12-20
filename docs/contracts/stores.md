@@ -191,7 +191,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/git/panel/git-panel-store` | session-only Git panel view state (drill-down, toggles, History / Not pushed pages keyed by a branch stamp); `revealRepo(projectId, root)` drills `projectId` into the repo — its view, as a click on its row (`git.reveal`) |
 | `modules/git/ops/git-ops-store` | `{ running, failures, dialog, composer, draftsNonce }`; `runGitOp`, `runDirect`, `openDialog`; failure marks under `git:<root>` on the repo row; `runGitOp`'s outcome toasts carry the tag `git-op:<root>`, so a repo's newer outcome replaces the older one |
 | `modules/git/ops/git-runs-store` | `{ runs, jobsEpoch }`; `startGitRuns()`, `seeRuns(root)`; marks under `git-run:<root>` on the repo row |
-| `modules/git/branches/branches-store` | In progress per repo; `load(repo)`, `backgroundFetch(repo)` (at most every 5 min) |
+| `modules/git/branches/branches-store` | In progress per repo; `others[repo]` (the grouped other remote branches expanded, with their query; session only), `setOthers(repo, others)`; `load(repo)`, `backgroundFetch(repo)` (at most every 5 min) |
 | `modules/git/history/doc-history-store` | `{ open: Record<tabId, true>, toggle, show, hide }` |
 | `modules/git/compare/version-chip-store` | `{ open: Record<tabId, 'left' \| 'right'>, show(tabId, side), hide(tabId) }` — the comparison tab whose version chip's list is open, session-only; Cmd+Shift+H shows `left` on the active comparison tab |
 | `modules/apps/overlay-store` | the one open overlay ([host-api-frames](./host-api-frames.md) §"Overlays") |

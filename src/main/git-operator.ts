@@ -68,6 +68,7 @@ import { isWithin, joinRel, type RepoState } from '@shared/git-state'
 import {
   CHANGED,
   conflictedPaths,
+  fetchArgs,
   fingerprint,
   hasIdentity,
   ignoredOverwrites,
@@ -399,7 +400,7 @@ async function runFetch(state: RepoState, opts: GitOpRun, yielded?: AbortSignal)
   if (p.token !== opts.token) return { ok: false, failure: CHANGED }
   if (p.blocked || !p.remote) return { ok: false, failure: { kind: 'blocked', ...(p.blocked ?? { message: 'No remote.' }) } }
   const cwd = state.absPath
-  await step(cwd, await opsEnv(cwd), ['fetch', '--no-write-fetch-head', p.remote], {
+  await step(cwd, await opsEnv(cwd), fetchArgs(p.remote), {
     net: { action: 'get', host: p.host, url: p.url },
     signal: yielded
   })
@@ -537,7 +538,7 @@ async function runPull(state: RepoState, opts: GitOpRun): Promise<GitOpResult> {
   const cwd = state.absPath
   const env = await opsEnv(cwd)
   const net: ErrorContext = { action: 'get', host: p.push.host, url: p.push.url }
-  await step(cwd, env, ['fetch', '--no-write-fetch-head', p.push.remote], { net })
+  await step(cwd, env, fetchArgs(p.push.remote), { net })
   const label = `${p.push.remote}/${p.push.branch}`
   if ((await count(cwd, 'HEAD..@{u}')) === 0) return { ok: true, message: `Nothing new on ${targetLabel(p.push)} — you have everything.` }
   return rebaseOnto(state, env, '@{u}', label)

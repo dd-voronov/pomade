@@ -46,7 +46,7 @@ import type { GitRunSummary } from './git-runs'
 import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
-import type { BranchDetails, InProgress } from './git-branches'
+import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
 import type { FolderGitInfo, GitOpPreview, GitOpRequest, GitOpResult, GitOpRun, InitRepoResult } from './git-ops'
 import type { RevisionFile } from './compare'
 
@@ -925,8 +925,10 @@ export interface PomadeApi {
      *  line-by-line segments. Rejects when `path` has no open conflict. Read-only. */
     conflictFile(repo: string, path: string): Promise<ConflictFile>
     /** E-041 — `repo`'s In progress: its worktrees, local branches main lacks, then remote-only
-     *  branches main lacks, with counts, last activity and the agents live there. Read-only. */
-    inProgress(repo: string): Promise<InProgress>
+     *  branches main lacks, with counts, last activity and the agents live there. More than
+     *  OTHER_REMOTE_LIMIT remote branches that are not yours are one grouped row, listed only with
+     *  `request.others` (filtered by its query). Read-only. */
+    inProgress(repo: string, request?: InProgressRequest): Promise<InProgress>
     /** E-041 — a branch tab: `main..branch` and the total change against the merge base.
      *  `branch` = `feature` or `origin/feature`. Rejects when it no longer exists. Read-only. */
     branch(repo: string, branch: string): Promise<BranchDetails>

@@ -309,6 +309,16 @@ export async function shortHead(cwd: string): Promise<string> {
   return ((await readOk(cwd, ['rev-parse', '--short', 'HEAD'])) ?? '').trim()
 }
 
+// ── Fetching ────────────────────────────────────────────────────────────────
+
+/** Every fetch Pomade runs (the panel's Fetch and background fetch, the fetch inside Pull and Get
+ *  their changes then push, `pomade git`): no FETCH_HEAD, and `--prune` drops the remote-tracking
+ *  refs of branches deleted on the remote. Prune touches `refs/remotes/<remote>/` only — a local
+ *  branch whose upstream went keeps its commits. */
+export function fetchArgs(remote: string): string[] {
+  return ['fetch', '--prune', '--no-write-fetch-head', remote]
+}
+
 // ── Pushing ─────────────────────────────────────────────────────────────────
 
 export const CHANGED: GitFailure = {

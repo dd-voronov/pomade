@@ -516,6 +516,19 @@ describe('pomade-git pull, push, fetch', () => {
     const { json } = await run(f, ['fetch', 'Knowledge'])
     expect(json.results[0]).toMatchObject({ status: 'done', steps: [{ step: 'fetch', outcome: 'done', detail: 'fetched origin — 1 new commit on origin/main' }] })
   })
+
+  it('fetch drops a remote branch deleted on the remote; a local branch that followed it keeps its commits', async () => {
+    git(f.other, 'switch', '-q', '-c', 'done-pr')
+    git(f.other, 'commit', '-q', '--allow-empty', '-m', 'their pull request')
+    git(f.other, 'push', '-q', 'origin', 'done-pr')
+    await run(f, ['fetch', 'Knowledge'])
+    git(f.repo, 'branch', '-q', '--track', 'done-pr', 'origin/done-pr')
+    const tip = git(f.repo, 'rev-parse', 'done-pr')
+    git(f.other, 'push', '-q', 'origin', '--delete', 'done-pr')
+    expect((await run(f, ['fetch', 'Knowledge'])).json.results[0].status).toBe('done')
+    expect(git(f.repo, 'for-each-ref', '--format=%(refname)', 'refs/remotes/origin/done-pr')).toBe('')
+    expect(git(f.repo, 'rev-parse', 'refs/heads/done-pr')).toBe(tip)
+  })
 })
 
 describe('repo arguments', () => {

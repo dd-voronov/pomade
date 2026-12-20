@@ -22,7 +22,7 @@ git.folderInfo(rel: string): Promise<FolderGitInfo>   // 'missing' | repo { remo
 git.initRepo(rel: string, message: string): Promise<InitRepoResult>   // git init + first commit: { commit: string | null, failure? }
 git.rebase(repo): Promise<RebaseState | null>          // the rebase or merge stopped there; read-only
 git.conflictFile(repo, path): Promise<ConflictFile>    // rejects when `path` has no open conflict
-git.inProgress(repo): Promise<InProgress>              // read-only
+git.inProgress(repo, request?: InProgressRequest): Promise<InProgress>   // read-only
 git.branch(repo, branch: string): Promise<BranchDetails>   // `feature` or `origin/feature`; rejects when gone
 git.onSessions(cb): () => void                         // EV 'git:sessions', no payload: read In progress again
 
@@ -151,14 +151,30 @@ the merge. `CONFLICT_MARKER_SIZE` 31, `CONFLICT_MAX_BYTES` 2 MB.
 ## In progress and branches (`shared/git-branches.ts`)
 
 ```ts
-interface InProgress { repo; main; checkout: LiveAgent[]; rows: InProgressRow[] }    // local rows, then remote; each most recent first
+interface InProgress { repo; main; checkout: LiveAgent[]; rows: InProgressRow[]; remote: RemoteBranches }
+  // rows: local rows, then the listed remote rows — yours, then the others; each most recent first
 interface InProgressRow { kind: 'worktree' | 'branch' | 'remote'; branch; tip; path; ahead; behind; activity; subject;
-  uncommitted; current; agents: LiveAgent[]; upstream; pr: PullRequestLink | null; landed; session: BranchSession | null }
+  uncommitted; current; agents: LiveAgent[]; upstream; pr: PullRequestLink | null; landed; session: BranchSession | null;
+  yours: boolean }   // yours: a remote row whose tip's author or committer email is the repo's user.email
+interface InProgressRequest { others?: { query: string } }   // the grouped others expanded, filtered by name
+interface RemoteBranches { total; others; grouped; matched; query }
+const OTHER_REMOTE_LIMIT = 50
 type LiveAgent = LiveAgentEntry   // kit: { agentId; cwd; state?: LiveAgentState; terminalPids?: number[] }
 interface BranchSession { id; agentId; agentName; name: string | null; live: SessionLiveState; cwd; projectId: string | null }
 interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[]; more; files: CommitFile[] /* ws-relative */; totalFiles? }
 ```
 
+- **Remote rows** (`readInProgress`, `pickRemoteBranches`): one `for-each-ref --no-merged=refs/heads/<main>
+  refs/remotes` lists every branch only on a remote that main lacks (not a remote's HEAD, not main, not one
+  with a same-named local branch) with its tip's author and committer email; `total` counts them. Yours are
+  always listed. The others are listed whole up to OTHER_REMOTE_LIMIT; past it `grouped` is true and none is
+  listed unless `request.others` is set — then the OTHER_REMOTE_LIMIT most recent whose name contains the
+  query (any case), with `matched` counting every match. Ahead/behind and `pr` are read only for listed rows,
+  up to 8 at a time; the remotes are read once per call. The renderer keeps the expansion and its query per
+  repo for the session (`branches-store.others`).
+- **Fetch** (`git-core/rails.ts` `fetchArgs`): every fetch — the panel's Fetch and background fetch, the
+  fetch inside Pull and Get their changes then push, `pomade git` — runs `fetch --prune --no-write-fetch-head
+  <remote>`: remote-tracking refs of branches deleted on the remote go; local branches are never touched.
 - **Agents live** (`main/agents-live.ts`): agents in Pomade's terminals and the agents app's answer,
   each cut to the caller's rule by real path and joined by `joinLiveAgents` (shared/git-branches.ts).
   `agentsLiveIn(folder)` — launch folder `folder` or inside it (`isAtOrBelow`) — answers In progress

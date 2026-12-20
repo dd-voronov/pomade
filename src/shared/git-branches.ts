@@ -7,6 +7,8 @@
 //   squashMessage(branch, subjects)           the merge message box's prefill
 //   rowKindLabel / tildePath                  wording shared by the panel and the branch tab
 //   pickBranchSession(sessions)               the session a row links to (E-043)
+//   pickRemoteBranches(refs, email, request)  which remote branches In progress shows: yours, then
+//                                             the others — all of them, or grouped when many
 //   readAgentState(state)                     a terminal agent's scanner reading as `agents.liveIn` says it
 //   isBusyAgent(agent)                        works, waits for the person, or not known — not idle
 //   joinLiveAgents(app, own)                  "is an agent live here?": the agents app's answer and
@@ -87,6 +89,34 @@ export interface InProgressRow {
   /** Its work is in main: the tip is reachable from main, or Pomade squash-merged exactly this
    *  tip into main and that commit is still there. Only then can it be removed. */
   landed: boolean
+  /** A remote row whose tip commit's author or committer is the repository's `user.email`. False
+   *  for the others and for local rows. */
+  yours: boolean
+}
+
+/** Most other remote branches (not yours) listed at once: past it they are one grouped row. */
+export const OTHER_REMOTE_LIMIT = 50
+
+/** What In progress reads beyond its defaults. */
+export interface InProgressRequest {
+  /** The grouped other remote branches are expanded, filtered by `query` (part of a branch name,
+   *  any case; '' = all). Unset: they stay one row and none of them is read. */
+  others?: { query: string }
+}
+
+/** The Remote group's summary. */
+export interface RemoteBranches {
+  /** Every branch only on a remote that main does not have — the Remote label's count. */
+  total: number
+  /** Of those, the ones that are not yours. */
+  others: number
+  /** More than OTHER_REMOTE_LIMIT others: they are one grouped row, listed only when expanded. */
+  grouped: boolean
+  /** Grouped and expanded: the others matching `query` (the listed ones are the most recent
+   *  OTHER_REMOTE_LIMIT of them). Otherwise `others`. */
+  matched: number
+  /** The query the grouped others were filtered by ('' = none). */
+  query: string
 }
 
 export interface InProgress {
@@ -96,8 +126,51 @@ export interface InProgress {
   /** Busy agents (`isBusyAgent`) in the repository's own checkout — not those inside one of its
    *  worktrees or a repository nested in it. Merge into main, which lands there, waits while any is. */
   checkout: LiveAgent[]
-  /** Local rows (worktrees and branches), then remote rows; each group most recent first. */
+  /** Local rows (worktrees and branches), then the listed remote rows — yours, then the others;
+   *  each group most recent first. */
   rows: InProgressRow[]
+  remote: RemoteBranches
+}
+
+/** A branch only on a remote, as `for-each-ref` lists it — before anything else is read for it. */
+export interface RemoteRef {
+  /** `origin/feature`. */
+  name: string
+  tip: string
+  /** Its tip's committer date (ms). */
+  date: number
+  subject: string
+  /** The tip's author and committer emails (any case, no angle brackets). */
+  emails: string[]
+}
+
+/** Which remote branches In progress lists: yours (the tip's author or committer is `email`)
+ *  always; the others below them when there are at most OTHER_REMOTE_LIMIT, else none unless the
+ *  group is expanded (`request.others`) — then the most recent OTHER_REMOTE_LIMIT whose name
+ *  contains the query. Each list most recent first. */
+export function pickRemoteBranches(
+  refs: readonly RemoteRef[],
+  email: string | null,
+  request: InProgressRequest
+): { yours: RemoteRef[]; others: RemoteRef[]; summary: RemoteBranches } {
+  const me = email?.trim().toLowerCase() || null
+  const sorted = [...refs].sort((a, z) => z.date - a.date)
+  const yours = me ? sorted.filter((r) => r.emails.some((e) => e.toLowerCase() === me)) : []
+  const mine = new Set(yours)
+  const others = sorted.filter((r) => !mine.has(r))
+  const total = refs.length
+  if (others.length <= OTHER_REMOTE_LIMIT) {
+    return { yours, others, summary: { total, others: others.length, grouped: false, matched: others.length, query: '' } }
+  }
+  if (!request.others) return { yours, others: [], summary: { total, others: others.length, grouped: true, matched: others.length, query: '' } }
+  const query = request.others.query.trim()
+  const q = query.toLowerCase()
+  const matched = q ? others.filter((r) => r.name.toLowerCase().includes(q)) : others
+  return {
+    yours,
+    others: matched.slice(0, OTHER_REMOTE_LIMIT),
+    summary: { total, others: others.length, grouped: true, matched: matched.length, query }
+  }
 }
 
 /** A branch tab's content. */

@@ -7,14 +7,17 @@ import {
   isBusyAgent,
   joinLiveAgents,
   parseWorktrees,
+  OTHER_REMOTE_LIMIT,
   pickBranchSession,
+  pickRemoteBranches,
   pullRequestUrl,
   readAgentState,
   squashMessage,
   statusPaths,
   tildePath,
   worktreeSlug,
-  type LiveAgent
+  type LiveAgent,
+  type RemoteRef
 } from './git-branches'
 
 describe('pullRequestUrl', () => {
@@ -163,5 +166,57 @@ describe('isBusyAgent (T-339)', () => {
     const idleTerminal: LiveAgent = { agentId: 'codex', cwd: '/ws/repo', state: 'idle', terminalPids: [101] }
     expect(joinLiveAgents([run, { ...run, state: 'idle' }], []).map(isBusyAgent)).toEqual([true])
     expect(joinLiveAgents([tab], [idleTerminal]).map(isBusyAgent)).toEqual([false])
+  })
+})
+
+describe('pickRemoteBranches (T-362)', () => {
+  const ref = (n: number, email = 'nora@example.com', committer = email): RemoteRef => ({
+    name: `origin/team/b${String(n).padStart(3, '0')}`,
+    tip: `tip${n}`,
+    date: n * 1000,
+    subject: `Change ${n}`,
+    emails: [email, committer]
+  })
+  const names = (refs: readonly RemoteRef[]): string[] => refs.map((r) => r.name)
+
+  it('yours by author or committer email, any case; the rest are others; each most recent first', () => {
+    const refs = [ref(1), ref(2, 'Me@Example.com'), ref(3, 'nora@example.com', 'me@example.com'), ref(4)]
+    const r = pickRemoteBranches(refs, 'me@example.com', {})
+    expect(names(r.yours)).toEqual(['origin/team/b003', 'origin/team/b002'])
+    expect(names(r.others)).toEqual(['origin/team/b004', 'origin/team/b001'])
+    expect(r.summary).toEqual({ total: 4, others: 2, grouped: false, matched: 2, query: '' })
+  })
+
+  it('no user.email: nothing is yours', () => {
+    const r = pickRemoteBranches([ref(1), ref(2)], null, {})
+    expect(r.yours).toEqual([])
+    expect(r.summary.others).toBe(2)
+  })
+
+  it(`up to ${OTHER_REMOTE_LIMIT} others: all listed, not grouped, whatever the request`, () => {
+    const refs = Array.from({ length: OTHER_REMOTE_LIMIT }, (_, i) => ref(i + 1))
+    const r = pickRemoteBranches(refs, 'me@example.com', { others: { query: 'zzz' } })
+    expect(r.others).toHaveLength(OTHER_REMOTE_LIMIT)
+    expect(r.summary).toEqual({ total: OTHER_REMOTE_LIMIT, others: OTHER_REMOTE_LIMIT, grouped: false, matched: OTHER_REMOTE_LIMIT, query: '' })
+  })
+
+  it('more than the limit: grouped, none listed until expanded; yours always listed', () => {
+    const refs = [...Array.from({ length: 300 }, (_, i) => ref(i + 1)), ref(301, 'me@example.com')]
+    const r = pickRemoteBranches(refs, 'me@example.com', {})
+    expect(names(r.yours)).toEqual(['origin/team/b301'])
+    expect(r.others).toEqual([])
+    expect(r.summary).toEqual({ total: 301, others: 300, grouped: true, matched: 300, query: '' })
+  })
+
+  it('expanded: the most recent matches of the query (part of the name, any case), at most the limit', () => {
+    const refs = Array.from({ length: 300 }, (_, i) => ref(i + 1))
+    const all = pickRemoteBranches(refs, null, { others: { query: '' } })
+    expect(all.others).toHaveLength(OTHER_REMOTE_LIMIT)
+    expect(all.others[0].name).toBe('origin/team/b300')
+    expect(all.summary.matched).toBe(300)
+    const some = pickRemoteBranches(refs, null, { others: { query: ' B12 ' } })
+    expect(names(some.others)).toEqual(['origin/team/b129', 'origin/team/b128', 'origin/team/b127', 'origin/team/b126', 'origin/team/b125', 'origin/team/b124', 'origin/team/b123', 'origin/team/b122', 'origin/team/b121', 'origin/team/b120'])
+    expect(some.summary).toEqual({ total: 300, others: 300, grouped: true, matched: 10, query: 'B12' })
+    expect(pickRemoteBranches(refs, null, { others: { query: 'nothing' } }).summary.matched).toBe(0)
   })
 })

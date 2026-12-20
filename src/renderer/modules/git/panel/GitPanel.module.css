@@ -887,6 +887,56 @@
   white-space: nowrap;
 }
 
+/* The other remote branches as one row (more than OTHER_REMOTE_LIMIT): the chevron in the icon
+   column, the label where a row's name starts. */
+.othersRow {
+  width: calc(100% - 2 * var(--space-2));
+  height: var(--tree-row-h);
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.othersLabel {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Expanded: the search, lined up with the rows' names. */
+.othersSearchRow {
+  margin: 0 var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) + 14px + var(--space-1));
+}
+
+.othersSearch {
+  width: 100%;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.othersSearch::placeholder {
+  color: var(--text-faint);
+}
+
+.othersSearch:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--panel-raised);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
 /* A row with its agent session's line under the meta line (E-043). */
 .progressRow[data-session] {
   height: 56px;

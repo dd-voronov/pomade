@@ -237,7 +237,7 @@ export function registerGitService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.git.initRepo, (_e, rel, message) => initRepo(rel, message))
   defineHandler(ipc, CH.git.rebase, (_e, repo) => readRebase(repo))
   defineHandler(ipc, CH.git.conflictFile, (_e, repo, path) => readConflictFile(repo, path))
-  defineHandler(ipc, CH.git.inProgress, (_e, repo) => readInProgress(repo))
+  defineHandler(ipc, CH.git.inProgress, (_e, repo, request) => readInProgress(repo, request))
   defineHandler(ipc, CH.git.branch, (_e, repo, branch) => readBranch(repo, branch))
   defineHandler(ipc, CH.git.refs, async (_e, repo) => readRefs(runGit, await repoCwd(repo)))
   registerGitState()
