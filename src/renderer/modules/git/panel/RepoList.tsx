@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 
 import { REPO_JOBS_APP_ID, type RepoJob } from 'pomade-kit/protocol'
 
-import { GIT_RUN_TITLE, jobHoverLines, jobLineLabel, runWhen, type GitRunSummary } from '@shared/git-runs'
+import { GIT_RUN_TITLE, jobHoverLines, jobLineLabel, runWhen, type AnyGitRunResult, type GitRunSummary } from '@shared/git-runs'
 import type { RepoState } from '@shared/git-state'
 import { Tooltip } from '../../../components/Tooltip'
 import { useAppsStore } from '../../../stores/apps-store'
@@ -46,12 +46,18 @@ export function RepoList({
   )
 }
 
+/** What a run that is done did: its commit, else its last step's words. */
+function runOutcome(r: AnyGitRunResult): string {
+  if ('branch' in r) return r.steps.at(-1)?.detail ?? ''
+  if (r.commit) return `committed ${r.commit.slice(0, 7)}`
+  return r.steps.find((s) => s.outcome === 'done' && s.step !== 'agents')?.detail ?? ''
+}
+
 /** The last `pomade-git` run: "Commit & push done 13:00 · committed a1b2c3d". */
 function RunLine({ repo, run }: { repo: RepoState; run: GitRunSummary }): React.JSX.Element {
   const key = repoKey(repo.root)
   const r = run.result
-  const what =
-    r.status === 'done' ? (r.commit ? `committed ${r.commit.slice(0, 7)}` : (r.steps.find((s) => s.outcome === 'done' && s.step !== 'agents')?.detail ?? '')) : (r.reason ?? '')
+  const what = r.status === 'done' ? runOutcome(r) : (r.reason ?? '')
   const lines = [
     `${GIT_RUN_TITLE[r.op]} by pomade-git${run.job ? ` · job "${run.job}"` : ''} · ${r.status}`,
     ...(r.reason ? [r.reason] : []),

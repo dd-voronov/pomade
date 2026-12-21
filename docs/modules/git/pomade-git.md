@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/pomade-git.md
 audience: engineers, product
-holds: the pomade-git command (operations, rails, result, exit codes), its run log and how Pomade shows runs and scheduled jobs; the git-core module layout
+holds: the pomade-git command (operations on repos, on branches and worktrees, rails, results, exit codes), its run log and how Pomade shows runs and scheduled jobs; the git-core module layout
 kind: reference
 ---
 
@@ -9,22 +9,26 @@ kind: reference
 
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo rows (last run, Scheduled / Job line, badge) and History (automatic-commit wording) · **Code:** `src/git-core/` (the command and the git logic the
 main process shares), `src/shared/git-runs.ts`, `src/main/git-runs.ts`, `src/renderer/modules/git/ops/git-runs-store.ts`,
-`src/renderer/modules/git/panel/RepoList.tsx`, `src/renderer/modules/git/repo-holders.ts`, `bin/pomade-git` · **e2e:** `pomade-git.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` · **Unit:**
+`src/renderer/modules/git/panel/RepoList.tsx`, `src/renderer/modules/git/repo-holders.ts`, `bin/pomade-git` · **e2e:** `pomade-git.spec.ts`, `pomade-git-branches.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` · **Unit:**
 `src/git-core/*.unit.test.ts`, `src/shared/git-runs.unit.test.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "git-core and the pomade-git command", [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "pomade-git runs and Runner's jobs", [HOST-API](../../HOST-API.md) §4
 "Platform reads of app APIs"
 
 ## What it does
 
 Git operations run headless — from `pomade-runner`'s Git jobs, a terminal or an agent, with Pomade open or
-closed — on the same rails as the Git panel, and report a structured result. Runner owns *when*; git owns
+closed — on the same rails as the Git panel, and report a structured result. An agent can also give work a
+worktree of its own, land its branch on main and clean up ([Branches and worktrees](#branches-and-worktrees)). Runner owns *when*; git owns
 *what*. Pomade shows each repo's last run on its row, marks a failed one until the user looks, words the
 automatic commits in History, and — when Runner is installed and answers — shows which jobs target the repo.
 
 ## The command
 
 ```
-pomade-git <commit-push | pull | push | fetch> <repo…> [--json] [--job <name>] [--message <text>]
-           [--wait <seconds>] [--stable]
+pomade-git <commit-push | pull | push | fetch | list> <repo…> [options]
+pomade-git <worktree | rebase | merge | remove> <repo> <branch> [options]
+
+options: --json · --message <text> (commit-push, merge) · --new (worktree) · --merge-commit (merge)
+         --job <name> · --wait <seconds> · --stable
 ```
 
 - **Repo** — its name as the Git panel shows it (the folder name: `Knowledge`, `Pomade`; the workspace-root repo
@@ -38,7 +42,8 @@ reason and an empty `path` (it is not written to the run log).
   also has `bin/pomade-git` (Node; needs `npm run build`), which targets the dev Pomade unless `--stable`.
 - **Options.** `--json` prints the structured result; `--job "<name>"` (Runner passes it; one line, 1–100
   characters) words the automatic commit and adds a `Pomade-Job: <name>` trailer; `--message` (`-m`) replaces the
-  default message (commit-push only); `--wait` is how long a busy repo is waited for (default 30 s, `0` = not at
+  default message (commit-push and merge); `--new` and `--merge-commit` are explained in
+  [Branches and worktrees](#branches-and-worktrees); `--wait` is how long a busy repo is waited for (default 30 s, `0` = not at
   all); `--stable` picks the stable Pomade's workspace and user data instead of the dev Pomade's (only the source
   checkout's `bin/pomade-git` defaults to the dev one). `-h` / `--help` prints the usage and exits 0.
 
@@ -57,6 +62,57 @@ missing git identity when they would commit or replay commits.
 `Pomade-Job: Knowledge twice daily`. Without `--job`: `Committed automatically · 2026-11-09 13:00`. It commits
 every change the repo's state lists — nested repos' files stay theirs, as in the panel.
 
+## Branches and worktrees
+
+The Git panel's own operations ([branches and worktrees](./branches-and-worktrees.md)), by one implementation
+(`git-core/branches.ts`). What the panel refuses is refused here, and no option forces it. From a branch to main:
+
+```
+pomade-git worktree QuizLab fix-login --new --json          # results[0].worktree is the folder: work and commit there
+pomade-git rebase QuizLab fix-login --json                  # when main moved on: the branch on top of it
+pomade-git merge QuizLab fix-login --message "Fix the login" --json
+pomade-git remove QuizLab fix-login --json
+```
+
+| Operation | What it does | Panel's name |
+|---|---|---|
+| **worktree** `<repo> <branch>` | checks the branch out in a new folder, `<project>/.pomade/worktrees/<repo>/<branch>` (inside the repo when it is outside the workspace); this checkout stays as it is. `--new` makes the branch, at the local main's newest commit; `origin/<branch>` gets a local branch that follows it | Check out to a worktree |
+| **rebase** `<repo> <branch>` | puts the branch on top of the **local** main, in its worktree (a temporary one when it has none). Run `pull` first for the remote's newest. Not for the branch the repo's own checkout is on | Rebase onto main |
+| **merge** `<repo> <branch>` | lands the branch on main as one commit (squash), or with `--merge-commit` keeps its commits under a merge commit. Default message: the branch and its commits' subjects. It lands locally: `push` or `commit-push` sends it | Merge into main |
+| **remove** `<repo> <branch>` | deletes a branch that has landed, and its worktree folder with the ignored files in it. A remote branch of that name stays | Remove branch and worktree |
+| **list** `<repo…>` | reads every local branch and worktree; changes nothing, takes no lock and is not in the run log | In progress |
+
+- **The repo's own checkout.** These operations work on it, also when `<repo>` is a path to one of its worktrees; the
+  result's `repo` and `path` are the checkout's. merge needs it **on main with nothing uncommitted**.
+- **Nothing to do is `done`**, with the step `skipped`: a rebase of a branch on top of main already, a merge of one
+  main has already.
+- **A conflict puts everything back and fails.** Where the panel stops for a person, the command aborts, checks HEAD,
+  branch, index and status against the state before, and names the files in `conflicts` and in the reason. To go on:
+  `git rebase main` in the branch's worktree, solve it there, then `merge` again. A commit that a hook refuses, or
+  any other failure, is put back the same way; a worktree that could not be made leaves neither folder nor branch.
+- **Landed** means the branch's tip is reachable from main, or a squash took exactly that tip and its commit is still
+  on main. A squash is recorded in `pomade-landings.json` in the repo's common git directory
+  (`git-core/landings.ts`), by the panel and the command alike, so each knows the other's. A commit made on the
+  branch since, or a squash commit that was rewritten — amended, or replayed by a pull that rebases main before it
+  was pushed — makes the branch not landed: **run `remove` right after `merge`**. A branch with no commit of its own
+  counts as landed.
+- **Agents.** merge, rebase and remove are skipped while an agent is live in the branch's worktree, idle or not; merge
+  also while a busy one is in the repo's own checkout. Only agents in the folder or below it count, as in the panel.
+- **remove refuses the folder you are in**: a worktree the command, or the agent that runs it, works in.
+- **Locks.** All but list hold the repo's lock; merge, rebase and remove also the lock of the branch's worktree.
+- **A stop** (Ctrl-C, SIGTERM) sent during one of them waits until it has finished or put everything back. A `SIGKILL`
+  cannot be held: a merge it cuts shows in the Git panel as a stopped merge, with Abort.
+
+**What each refuses.** `failed` unless it says skipped; the reason is the panel's sentence.
+
+| Operation | Refusals |
+|---|---|
+| all | the repo is not found · not a git repository · a worktree of a repository with no checkout of its own · busy for longer than `--wait` (**skipped**, not for list) |
+| worktree | no such branch (without `--new`) · the branch exists (with `--new`) · not a valid branch name · no main to start from · checked out here or in another worktree (it names the folder) · a local branch of the remote one's name exists |
+| rebase | no main · no such local branch · main itself · the branch of the repo's own checkout · an agent in its worktree (**skipped**) · an operation in progress or uncommitted changes in its worktree · no git identity · it would overwrite ignored files · a conflict |
+| merge | an operation in progress · no main · no such branch · main itself · the checkout is not on main · an agent in the worktree or a busy one in the checkout (**skipped**) · uncommitted changes in the branch's worktree or in the checkout · no git identity · it would overwrite ignored files · a conflict · a hook refuses the commit |
+| remove | no such local branch · main itself · **not landed** · the checkout is on it · an agent in its worktree (**skipped**) · its worktree is locked, has uncommitted changes, or is the folder you work in |
+
 ## Rails
 
 The panel's rails (`git-core/rails.ts`): no prompt can ever wait (`GIT_TERMINAL_PROMPT=0`, ssh in BatchMode, every
@@ -66,7 +122,11 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   shared with the Git panel's operations across processes. A busy repo is waited for, then **skipped** as busy. A
   holder whose process is gone, or a lock older than any operation can run, blocks nobody. The Git panel's
   background fetch is asked to give way and does (at most 5 s, whatever `--wait` says).
-- **Agent live here?** commit-push and pull ask (push and fetch touch no file): Pomade over its socket
+- **The agent that runs the command never holds it** (`git-core/live-agents.ts`), for every operation: a process is
+  the caller's when the command descends from it; an entry of Pomade's when the command descends from every terminal
+  shell behind it, or — a Runner run, which has no terminal — when it has the folder and the name of the caller's
+  process. Any other agent holds it, one with the same name in the same folder included.
+- **Agent live here?** commit-push and pull ask (push and fetch touch no file; branches and worktrees: above): Pomade over its socket
   (`agents.liveIn` — the agents in its terminals and, when `pomade-agents` answers, its agent tabs and Runner runs,
   each with its `state` when known and the shells of the Pomade terminals it runs in, `terminalPids`)
   **and** the `claude` / `codex` processes on this Mac whose
@@ -115,17 +175,43 @@ step that is `done` — in a `pull` run and in a `commit-push` run — and count
 `0` when up to date; `detail` keeps the sentence (*got 2 commits from origin/main*). Every other step has no
 `commits` key.
 
+**worktree, rebase, merge, remove and list** print `GitBranchOutput { op, job, at, results: GitBranchResult[] }`
+(`isGitBranchOutput`):
+
+```ts
+interface GitBranchResult {
+  repo: string; path: string      // the repo's own checkout; path '' when the argument did not resolve
+  op: 'worktree' | 'rebase' | 'merge' | 'remove' | 'list'
+  status: 'done' | 'skipped' | 'failed'
+  reason: string | null           // null when done; 'agent working', 'busy — …', or the refusal in words
+  steps: { step: 'agents' | 'worktree' | 'rebase' | 'merge' | 'branch' | 'list'; outcome; detail: string }[]
+  commit: string | null           // merge: the commit on main (full hash); null when nothing was merged
+  branch: string | null           // the local branch; null for list
+  worktree: string | null         // the folder made, removed, or holding the branch
+  conflicts: string[]             // the files that conflicted, relative to the repo's root
+  list: {                         // list only, else null
+    main: string | null
+    checkout: { branch: string | null; uncommitted: number; agents: string[] }
+    branches: { branch: string | null; tip: string; worktree: string | null; current: boolean; ahead: number;
+                behind: number; uncommitted: number; landed: boolean; agents: string[] }[]   // most recent first
+  } | null
+}
+```
+
+`GIT_RUN_OPS` in the kit stays the four operations a scheduler can target; these are `GIT_BRANCH_OPS`.
+
 Without `--json`, one block per repo: `Knowledge · Commit & push · done`, then a line per step.
 
-**Exit codes:** `0` every repo done or skipped · `1` a repo failed · `2` the command line was wrong (nothing ran). The codes (`GIT_RUN_EXIT_OK`, `GIT_RUN_EXIT_FAILED`, `GIT_RUN_EXIT_USAGE`) and the job-name limit (`JOB_NAME_MAX_LENGTH`) are defined in `pomade-kit/protocol`, shared with Runner; `git-core/command.ts` and `src/shared/git-runs.ts` import them.
+**Exit codes:** `0` every repo done or skipped (a script that goes on must read `status`: skipped is not done) · `1` a repo failed · `2` the command line was wrong (nothing ran). The codes (`GIT_RUN_EXIT_OK`, `GIT_RUN_EXIT_FAILED`, `GIT_RUN_EXIT_USAGE`) and the job-name limit (`JOB_NAME_MAX_LENGTH`) are defined in `pomade-kit/protocol`, shared with Runner; `git-core/command.ts` and `src/shared/git-runs.ts` import them.
 
 ## In Pomade
 
-- **The run log.** Every repo's result is appended to `<userData>/git/runs.jsonl` (machine-local; rotated to
+- **The run log.** Every repo's result (but `list`'s) is appended to `<userData>/git/runs.jsonl` (machine-local; rotated to
   `runs.1.jsonl` past 1 MB), with Pomade open or closed. Pomade watches it.
 - **The repo row** (All repositories / a project's repos) shows the last run under the remote line:
   `Commit & push done 13:00 · committed a1b2c3d`, `… skipped 13:00 · agent working`, or the failure in red, its
-  reason on up to two lines. Its hover (the shared `Tooltip`) lists the job, the reason and every step.
+  reason on up to two lines. A run on a branch reads by the panel's name for it and its last step: `Merge into main done
+  13:00 · landed “fix-login” on main as 1 commit (a1b2c3d)`. In progress and the branch tab read again after every run. Its hover (the shared `Tooltip`) lists the job, the reason and every step.
 - **The badge.** A failed run marks the repo row (marks-store source `git-run:<root>`) — at once when Pomade is
   open, at the next launch when it was closed — until the repo is opened. The mark rolls up to the **Git strip icon**
   of every project that holds the repo (the repos its Git panel lists; the Workspace project holds every repo), not
@@ -158,9 +244,13 @@ code. Lint refuses an `electron`, main-process or renderer import there.
 | `lock.ts` | the cross-process repo lock |
 | `commit.ts` | commit every listed change; take a commit back |
 | `sync.ts` | rebase onto the upstream, aborting and checking a failure (the command's pull) |
+| `branches.ts` | the operations on branches and worktrees, and the local rows of In progress; `BranchWorld` is what the caller supplies: live agents, project folders, and whether a person is there to finish a stopped merge (`main/git-branches.ts` for the panel) |
+| `landings.ts` | the record of squashed branches |
+| `live-agents.ts` | the agents the command waits for, the one that runs it left out |
 | `agent-processes.ts` | agent processes whose folder reaches a folder (is it, is inside it, or holds it), each with its ancestors' pids; the path tests `isAtOrBelow` (the Git panel's) and `reaches` (`agents.liveIn`'s) |
 | `run-log.ts` | the run log on disk |
-| `command.ts` | the command: arguments, repo names, the operations, output |
+| `command.ts` | the command: arguments, repo names, the whole-repo operations, locks, output |
+| `branch-command.ts` | the command's operations on branches and worktrees |
 | `pomade-git.ts` | the entry: environment, the socket probe; built to `out/main/pomade-git.js` |
 
-Tickets: E-042, E-053, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356, T-364.
+Tickets: E-042, E-053, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356, T-364, T-386.

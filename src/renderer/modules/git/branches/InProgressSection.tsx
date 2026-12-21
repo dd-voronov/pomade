@@ -35,6 +35,7 @@ import { openBranchTab } from '../open-git-tabs'
 import { openInNewTabItem, useRowMenu } from '../row-menu'
 import { useGitPanelStore } from '../panel/git-panel-store'
 import { useGitOpsStore } from '../ops/git-ops-store'
+import { useLastRunAt } from '../ops/git-runs-store'
 import styles from '../panel/GitPanel.module.css'
 import { backgroundFetch, useAgentsKey, useBranchesStore } from './branches-store'
 
@@ -386,14 +387,15 @@ export function InProgressSection({
     return t && t.kind === 'branch' && (t as BranchTab).repo === repo.root ? (t as BranchTab).branch : null
   })
 
-  // Reload whenever the repo's state moves (a commit, a branch made in a terminal, a fetch) and
-  // whenever an agent starts or ends.
+  // Reload whenever the repo's state moves (a commit, a branch made in a terminal, a fetch),
+  // after a `pomade-git` run, and whenever an agent starts or ends.
   const agentsKey = useAgentsKey()
+  const lastRunAt = useLastRunAt(repo.root)
   useEffect(() => {
     if (!visible || !repo.hasCommits) return
     const t = setTimeout(() => load(repo.root), 150)
     return () => clearTimeout(t)
-  }, [visible, repo, load, agentsKey, others])
+  }, [visible, repo, load, agentsKey, lastRunAt, others])
 
   // Opening the repo view fetches in the background (throttled), so others' branches show.
   useEffect(() => {

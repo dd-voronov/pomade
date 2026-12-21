@@ -1,7 +1,7 @@
 // Pomade — E-039: git operations that change a repository (main process). The model, the wording
 // and the limits live in shared/git-ops.ts; the rails every operation runs on in git-run.ts; E-040's
 // operator layer (staging, branches, fetch, pull, publish, rebase, conflicts) in git-operator.ts;
-// E-041's branch operations in git-branches.ts; which branches a remote fetches in git-fetch-scope.ts.
+// E-041's branch operations in git-core/branches.ts (through git-branches.ts); which branches a remote fetches in git-fetch-scope.ts.
 // This module is the one entry: `preview` and `runOp` dispatch every operation.
 //
 //   preview(repo, request)       read-only: exactly what `run` will do, or why it cannot (`blocked`)
@@ -75,7 +75,8 @@ import {
   step,
   withRepoLock
 } from './git-run'
-import { agentBlock, agentsWorkingInCheckout, branchesPreview, branchesRun, isBranchRequest } from './git-branches'
+import { agentBlock, isBranchRequest } from '../git-core/branches'
+import { agentsWorkingInCheckout, branchesPreview, branchesRun } from './git-branches'
 import { commitAll } from '../git-core/commit'
 import { previewDiscard, runDiscard } from './git-discard'
 import { fetchScopePreview, fetchScopeRun, isFetchScopeRequest } from './git-fetch-scope'

@@ -152,7 +152,8 @@ src/
 │   ├── picture-restore.ts   # Restore of a picture: keep what is on disk, then replace it
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
-│                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
+│                            #   repo-state, rails, lock, commit, sync, branches, landings, agent-processes, live-agents,
+│                            #   run-log, command, branch-command, pomade-git (entry),
 │                            #   pomade-homes (each Pomade's home and user data; what a command targets — also bin/pomade's)
 ├── cli/                     # the `pomade` command: bin/pomade runs it under Node type stripping, the built
 │   │                        #   out/main/pomade.js (pomade-entry.ts) under Pomade's runtime
@@ -202,7 +203,7 @@ change with the full gate.
 ## git-core and the `pomade-git` command
 
 `src/git-core/` holds the git logic — discovery, a repo's state, the rails, the repo lock, commit,
-catching up with the upstream — with no Electron dependency. Main uses it for the Git panel;
+catching up with the upstream, branches and worktrees — with no Electron dependency. Main uses it for the Git panel;
 electron-vite also builds it into `out/main/pomade-git.js`, the `pomade-git` command, which runs
 with Pomade closed (from Runner, a terminal, an agent). Both take the same per-repo lock (a file in
 the repo's git directory). The command appends each result to a run log in Pomade's user data;

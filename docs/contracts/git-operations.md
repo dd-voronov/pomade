@@ -8,7 +8,7 @@ kind: reference
 # Git: operations, rails, branches, conflicts
 
 Every change to a repository goes through **one entry**: `git.preview` then `git.run`
-(`main/git-ops.ts`, dispatching to `git-discard.ts`, `git-operator.ts`, `git-branches.ts` and `git-fetch-scope.ts`). The git logic lives in
+(`main/git-ops.ts`, dispatching to `git-discard.ts`, `git-operator.ts`, `git-branches.ts` (whose operations are `git-core/branches.ts`) and `git-fetch-scope.ts`). The git logic lives in
 `src/git-core/` (no Electron; lint rule `pomade/git-core-imports` refuses `electron`, `**/main/*`,
 `@renderer/*`), shared by main and the `pomade-git` command. The read side is
 [git-state-and-history](./git-state-and-history.md).
@@ -127,11 +127,11 @@ Wording: `previewSentence(preview) → Seg[]` (`Seg = string | { term, text }`) 
 - Pull and Rebase need nothing uncommitted. Before a rebase starts, the repo's `fingerprint` is
   recorded (in memory, per repo) and `rebase-abort` is checked against it.
 - A merge always starts `merge --no-ff --no-commit`; a squash finishes with `merge --quit` + `commit`.
-  `remove-landed` only after a verified landing (tip reachable from main, or this session's squash
-  record of exactly that tip): `worktree remove` without `--force`, then
+  `remove-landed` only after a verified landing (tip reachable from main, or a squash recorded for
+  exactly that tip whose commit is still on main): `worktree remove` without `--force`, then
   `update-ref -d refs/heads/<b> <tip>`. Merge, rebase and remove are blocked while an agent is live
   in the branch's worktree (any entry, idle included).
-- **The repository's own checkout** (`agentsWorkingInCheckout(cwd)`, main/git-branches.ts): the
+- **The repository's own checkout** (`agentsWorkingInCheckout`, git-core/branches.ts): the
   `agentsLiveIn(cwd)` entries that are busy (`isBusyAgent`: `state` not `idle`, absent included),
   minus those inside one of the repo's worktrees or inside a repository nested in it (the agent's
   folder's `rev-parse --show-toplevel` is another folder; a folder git cannot read counts). While any
@@ -147,6 +147,13 @@ Wording: `previewSentence(preview) → Seg[]` (`Seg = string | { term, text }`) 
   holder to give way (`<gitDir>/pomade-operation.yield`) and waits up to 5 s; the holder's
   `yielded` signal aborts within 100 ms and stops its git like a timeout. The panel and the
   `pomade-git` command take the same lock.
+
+- **Squash record** (`git-core/landings.ts`): `<common git dir>/pomade-landings.json`, an array of
+  `{ branch, tip, commit }` (full hashes), at most one per branch, written under the repo lock into a new
+  file renamed into place, by the panel and `pomade-git`. A landing holds while the branch is at `tip` and
+  `commit` is reachable from main. Unreadable or malformed = nothing landed. Removing the branch drops it.
+- `GitBlock.why` (`'agents' | 'nothing'`) tells `pomade-git` an agent's block and nothing-to-do from the
+  rest; `GitFailure.files` lists the conflicting files (repo-relative) of a branch operation put back.
 
 ## Conflicts (`shared/git-conflict.ts`)
 
@@ -258,10 +265,12 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
 ## git-core and the `pomade-git` command
 
 - Modules: `repo-state.ts` (discovery, status, remotes, `operationOf`), `rails.ts`, `lock.ts`,
+  `branches.ts` (branch and worktree operations over a `BranchWorld { liveIn, projectRoots, unattended }`;
+  `readLocalRows`), `landings.ts`, `live-agents.ts` (`AgentProbe`, `otherAgents`, `otherAgentsIn`),
   `commit.ts` (`commitAll`, `takeBackCommit`, index snapshot and restore), `sync.ts` (`catchUp`),
   `agent-processes.ts` (agent processes in a folder via `ps` + `lsof`, each with its ancestors' pids),
   `run-log.ts`,
-  `command.ts` (`parseArgs`, `resolveRepos`, `runOne`, `main(argv, deps)`), `pomade-git.ts` (entry).
+  `command.ts` (`parseArgs`, `resolveRepos`, `main(argv, deps)`), `branch-command.ts` (`runBranchOp`), `pomade-git.ts` (entry).
 - Build: electron-vite's main build has three entries, `out/main/index.js`, `out/main/pomade-git.js`
   and `out/main/pomade.js` (the `pomade` command). `bin/pomade-git` runs the built entry under Node and
   targets the dev Pomade unless `--stable`; the entry inside a packaged Pomade targets that Pomade. The command folder's `pomade-git` shim sets
@@ -272,6 +281,10 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   the remote, `0` when up to date. Every other step, and a pull that was skipped or failed, has no
   `commits` key; `detail` keeps its sentence ("got 2 commits from origin/main"). The kit's `isGitRunResult`
   accepts it absent or as a non-negative integer.
+- `worktree`, `rebase`, `merge`, `remove` and `list` print and log (`list` is not logged) the kit's
+  `GitBranchResult`; the others `GitRunResult`. `unattended` makes `branches.ts` put a conflicting merge, a
+  refused commit (`reset --merge` to the same HEAD, what `merge --abort` runs) and a failed `worktree add` back.
+- The agent that runs the command is left out of both sources (`AgentProbe.self`: its process and ancestors).
 - The `agents` step (`agentCheck`; probe: `AgentProbe.pomade` = `agents.liveIn`'s entries, null with
   Pomade closed; `AgentProbe.processes` = `agentProcessesIn`, agent processes whose working directory
   is the repo, inside it or holds it — `reaches`) is skipped (`agent working: …`) for an
@@ -282,4 +295,4 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
 - Each run appends to the run log ([git-state-and-history](./git-state-and-history.md)
   §"pomade-git runs"); its commits carry the `Pomade-Job` trailer.
 
-Tickets: E-039, E-040, E-041, E-042, E-043, T-225.
+Tickets: E-039, E-040, E-041, E-042, E-043, T-225, T-386.

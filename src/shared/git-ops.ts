@@ -158,6 +158,9 @@ export interface PushTarget {
 export interface GitBlock {
   message: string
   copy?: string
+  /** What kind of block it is, where a caller tells them apart (`pomade-git`): an agent holds the
+   *  folder, or there is nothing to do. */
+  why?: 'agents' | 'nothing'
 }
 
 interface PreviewBase {
@@ -524,6 +527,8 @@ export interface GitFailure {
   committed?: string
   /** A conflict was aborted and the repo verified exactly as before. */
   restored?: boolean
+  /** The files that conflicted (repo-relative) in an operation on a branch that was put back. */
+  files?: string[]
 }
 
 export type GitOpResult =

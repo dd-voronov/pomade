@@ -5,19 +5,38 @@
 //                  to `runs.1.jsonl` past GIT_RUN_LOG_MAX_BYTES; `summarizeRuns` reads it back
 //   job wording    the automatic commit's message and its `Pomade-Job:` trailer
 //
-// The cross-repo contract — the operations, `GitRunResult` / `GitRunOutput` (what `--json` prints
-// and the run log keeps) and `pomade-runner`'s `jobs.forRepo` (`RepoJob`) — lives in
-// `pomade-kit/protocol` (git-runs).
+// The cross-repo contract — the operations, `GitRunResult` / `GitRunOutput` and
+// `GitBranchResult` / `GitBranchOutput` (what `--json` prints and the run log keeps) and
+// `pomade-runner`'s `jobs.forRepo` (`RepoJob`) — lives in `pomade-kit/protocol` (git-runs).
 
-import { JOB_NAME_MAX_LENGTH, isGitRunResult, type GitRunOp, type GitRunResult, type RepoJob } from 'pomade-kit/protocol'
+import {
+  JOB_NAME_MAX_LENGTH,
+  isGitBranchResult,
+  isGitRunResult,
+  type GitBranchOp,
+  type GitBranchResult,
+  type GitRunOp,
+  type GitRunResult,
+  type RepoJob
+} from 'pomade-kit/protocol'
 
 import { commitDateLabel } from './git-history'
+import { GIT_OP_TITLE } from './git-ops'
 
-export const GIT_RUN_TITLE: Record<GitRunOp, string> = {
+/** A `pomade-git` run's result: of an operation on the whole repo, or on a branch. */
+export type AnyGitRunResult = GitRunResult | GitBranchResult
+
+/** The operations are called what the Git panel calls them. */
+export const GIT_RUN_TITLE: Record<GitRunOp | GitBranchOp, string> = {
   'commit-push': 'Commit & push',
   pull: 'Pull',
   push: 'Push',
-  fetch: 'Fetch'
+  fetch: 'Fetch',
+  worktree: GIT_OP_TITLE['worktree-add'],
+  rebase: GIT_OP_TITLE['rebase-branch'],
+  merge: GIT_OP_TITLE['merge-branch'],
+  remove: GIT_OP_TITLE['remove-landed'],
+  list: 'List branches'
 }
 
 // ── The run log ───────────────────────────────────────────────────────────────
@@ -29,7 +48,7 @@ export const GIT_RUN_LOG_MAX_BYTES = 1024 * 1024
 
 export type GitRunLogEntry =
   /** A run's result for one repo. `at`: epoch ms. */
-  | { kind: 'run'; at: number; job: string | null; result: GitRunResult }
+  | { kind: 'run'; at: number; job: string | null; result: AnyGitRunResult }
   /** The user looked at the repo in Pomade (opened it): failures before `at` are seen. */
   | { kind: 'seen'; at: number; path: string }
 
@@ -44,7 +63,7 @@ export function parseRunLogLine(line: string): GitRunLogEntry | null {
   const e = x as GitRunLogEntry
   if (!e || typeof e.at !== 'number') return null
   if (e.kind === 'seen') return typeof e.path === 'string' ? { kind: 'seen', at: e.at, path: e.path } : null
-  if (e.kind === 'run' && (e.job === null || typeof e.job === 'string') && isGitRunResult(e.result)) {
+  if (e.kind === 'run' && (e.job === null || typeof e.job === 'string') && (isGitRunResult(e.result) || isGitBranchResult(e.result))) {
     return { kind: 'run', at: e.at, job: e.job, result: e.result }
   }
   return null
@@ -54,7 +73,7 @@ export function parseRunLogLine(line: string): GitRunLogEntry | null {
 export interface GitRunSummary {
   at: number
   job: string | null
-  result: GitRunResult
+  result: AnyGitRunResult
   unseenFailure: boolean
 }
 

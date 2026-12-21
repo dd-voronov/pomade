@@ -3,8 +3,11 @@
 // reporting a structured result (shared/git-runs.ts). The entry (git-core/pomade-git.ts) supplies
 // the outside world: environment, output, and Pomade's answer over the socket.
 //
-//   pomade-git <commit-push | pull | push | fetch> <repo…> [--json] [--job <name>] [--message <text>]
-//              [--wait <seconds>] [--stable]
+//   pomade-git <commit-push | pull | push | fetch | list> <repo…> [options]
+//   pomade-git <worktree | rebase | merge | remove> <repo> <branch> [options]
+//
+// The operations on branches and worktrees — worktree, rebase, merge, remove, list — are in
+// git-core/branch-command.ts; this module runs them under the same lock, output and run log.
 //
 // Rails, on top of the panel's (git-core/rails.ts):
 //   - One operation per repo at a time: the same lock as the panel (git-core/lock.ts); a busy repo
@@ -12,7 +15,7 @@
 //   - Commit & push and Pull are skipped while an agent works in the repo or in a folder that holds
 //     it (Pomade's answer over the socket, plus `claude` / `codex` processes found on this Mac). An
 //     agent Pomade reports idle does not count, nor does a process running in that agent's terminal;
-//     one with no state does.
+//     one with no state does. The agent that runs the command never counts (git-core/live-agents.ts).
 //   - Nothing changes unless the run can get their changes: commit-push fetches first; a fetch
 //     that fails leaves everything as it was. A conflict is aborted and the commit this run made is
 //     taken back, so the repository ends exactly as before — checked, and said when it is not.
@@ -24,10 +27,14 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
 import {
+  GIT_BRANCH_OPS,
   GIT_RUN_EXIT_FAILED,
   GIT_RUN_EXIT_OK,
   GIT_RUN_EXIT_USAGE,
   GIT_RUN_OPS,
+  type GitBranchOp,
+  type GitBranchOutput,
+  type GitBranchResult,
   type GitRunOp,
   type GitRunOutput,
   type GitRunResult,
@@ -40,11 +47,12 @@ import {
 import { isBusyAgent } from '@shared/git-branches'
 import { identityFailure, remoteHost, targetLabel, type ErrorContext, type PushTarget } from '@shared/git-ops'
 import type { RepoState } from '@shared/git-state'
-import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName } from '@shared/git-runs'
+import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName, type AnyGitRunResult } from '@shared/git-runs'
 
-import type { AgentProcess } from './agent-processes'
+import { branchResult, describeList, lockedWorktree, ownCheckout, runBranchOp, type BranchArgs } from './branch-command'
 import { commitAll, indexSnapshot, takeBackCommit } from './commit'
-import { lockRepo } from './lock'
+import { otherAgents, type AgentProbe } from './live-agents'
+import { lockRepo, type LockAttempt } from './lock'
 import {
   StepFailure,
   fetchFrom,
@@ -64,35 +72,53 @@ import { appendRunLog } from './run-log'
 import { catchUp, inFiles } from './sync'
 
 export const USAGE = `Usage: pomade-git <operation> <repo…> [options]
+       pomade-git <operation> <repo> <branch> [options]
 
-Operations:
+On a repo, or several:
   commit-push   commit every change (if any), get their changes (rebase), push
   pull          get their changes (fetch + rebase) into a repository with nothing uncommitted
   push          push this branch's commits
   fetch         fetch from the branch's remote
+  list          the repo's branches and worktrees: commits ahead of and behind main,
+                uncommitted changes, landed or not, agents at work
 
-A repo is its name as the Git panel shows it (Knowledge, Pomade) or a path to it.
+On one branch of a repo:
+  worktree      check the branch out in a new folder of its own; the result names the folder.
+                --new makes the branch, from main; origin/<branch> gets a local one
+  rebase        put the branch on top of main (the local one: pull first for the newest)
+  merge         land the branch on main as one commit
+  remove        delete a branch that has landed, and its worktree
+
+A repo is its name as the Git panel shows it (Knowledge, Pomade) or a path to it. The operations on
+a branch also take a worktree of the repo; they work on the repo's own checkout, and merge needs it
+on main with nothing uncommitted.
 
 Options:
   --json             print the structured result instead of the summary
+  --message <text>   commit-push, merge: the commit message (default: "Committed automatically ·
+                     <date time>"; for merge, the branch and its commits' subjects)
+  --new              worktree: make the branch, from main
+  --merge-commit     merge: keep the branch's commits, joined by a merge commit
   --job <name>       the Runner job this run belongs to: the commit says so (Pomade-Job: trailer)
-  --message <text>   the commit message (default: "Committed automatically · <date time>")
   --wait <seconds>   how long to wait for another operation in the repo (default 30; 0 = don't)
   --stable           the stable Pomade's workspace and user data (default: the dev Pomade's)
 
-Exit code: 0 every repo done or skipped · 1 a repo failed · 2 the command line was wrong.`
+From a branch to main:
+  pomade-git worktree QuizLab fix-login --new --json     results[0].worktree is the folder
+  (work and commit there, with git)
+  pomade-git merge QuizLab fix-login --message "Fix the login" --json
+  pomade-git remove QuizLab fix-login --json             soon: a pull that rebases main loses track
+                                                         of a squash that was not pushed
+
+What it never does: force, discard uncommitted work, delete a branch that has not landed. A conflict
+puts everything back and fails, naming the files. While another agent works in a folder an operation
+would change, it is skipped ("agent working"); the agent that runs the command does not count.
+
+Each result has a status: done, skipped or failed, and a reason. Exit code: 0 every one done or
+skipped (so read the status) · 1 one failed · 2 the command line was wrong, nothing ran.`
 
 const DEFAULT_WAIT_S = 30
 const LOCK_POLL_MS = 500
-
-/** Who can change a folder now — an agent in it, below it, or in a folder that holds it: Pomade's
- *  answer (`agents.liveIn`; null = Pomade is not running), and the agent processes. */
-export interface AgentProbe {
-  pomade(folder: string): Promise<LiveAgentEntry[] | null>
-  processes(folder: string): Promise<AgentProcess[]>
-  /** The run is over (a socket connection closes). */
-  close?(): void
-}
 
 export interface CommandDeps {
   env: Readonly<Record<string, string | undefined>>
@@ -107,11 +133,20 @@ export interface CommandDeps {
   userData: (stable: boolean) => string
   home: (stable: boolean) => string
   sleep?: (ms: number) => Promise<void>
+  /** Keep a signal (Ctrl-C, a stop) from ending the command until the returned function is called: an
+   *  operation on a branch finishes, or puts everything back, first. */
+  holdSignals?: () => () => void
 }
 
 export interface ParsedArgs {
-  op: GitRunOp
+  op: GitRunOp | GitBranchOp
   repos: string[]
+  /** The branch of a `worktree`, `rebase`, `merge` or `remove`. */
+  branch?: string
+  /** `worktree --new`: the branch is made, from main. */
+  create?: true
+  /** `merge --merge-commit`: a merge commit instead of a squash. */
+  mergeCommit?: true
   json: boolean
   job: string | null
   message: string | null
@@ -119,17 +154,23 @@ export interface ParsedArgs {
   stable: boolean
 }
 
+const takesBranch = (op: ParsedArgs['op']): boolean => op === 'worktree' || op === 'rebase' || op === 'merge' || op === 'remove'
+
+const isBranchArgs = (args: ParsedArgs): args is BranchArgs => (GIT_BRANCH_OPS as readonly string[]).includes(args.op)
+
 /** The command line → what to run, or the usage error. */
 export function parseArgs(argv: readonly string[]): ParsedArgs | { error: string } {
   const [opArg, ...rest] = argv
-  if (!opArg || opArg === '-h' || opArg === '--help') return { error: '' }
-  if (!(GIT_RUN_OPS as readonly string[]).includes(opArg)) return { error: `Unknown operation "${opArg}".` }
-  const out: ParsedArgs = { op: opArg as GitRunOp, repos: [], json: false, job: null, message: null, waitS: DEFAULT_WAIT_S, stable: false }
+  if (!opArg || argv.includes('-h') || argv.includes('--help')) return { error: '' }
+  if (![...GIT_RUN_OPS, ...GIT_BRANCH_OPS].some((op) => op === opArg)) return { error: `Unknown operation "${opArg}".` }
+  const out: ParsedArgs = { op: opArg as ParsedArgs['op'], repos: [], json: false, job: null, message: null, waitS: DEFAULT_WAIT_S, stable: false }
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]
     const value = (): string | null => (i + 1 < rest.length ? rest[++i] : null)
     if (a === '--json') out.json = true
     else if (a === '--stable') out.stable = true
+    else if (a === '--new') out.create = true
+    else if (a === '--merge-commit') out.mergeCommit = true
     else if (a === '--job') {
       const v = value()
       const name = v === null ? null : cleanJobName(v)
@@ -146,8 +187,14 @@ export function parseArgs(argv: readonly string[]): ParsedArgs | { error: string
     } else if (a.startsWith('-')) return { error: `Unknown option "${a}".` }
     else out.repos.push(a)
   }
+  if (out.op !== 'commit-push' && out.op !== 'merge' && out.message !== null) return { error: '--message is for commit-push and merge.' }
+  if (out.op !== 'worktree' && out.create) return { error: '--new is for worktree.' }
+  if (out.op !== 'merge' && out.mergeCommit) return { error: '--merge-commit is for merge.' }
+  if (takesBranch(out.op)) {
+    if (out.repos.length !== 2) return { error: `${out.op} takes one repo and one branch.` }
+    out.branch = out.repos.pop()
+  }
   if (out.repos.length === 0) return { error: 'Name at least one repo.' }
-  if (out.op !== 'commit-push' && out.message !== null) return { error: '--message is for commit-push.' }
   return out
 }
 
@@ -255,18 +302,16 @@ async function branchBlock(state: RepoState): Promise<string | null> {
 /** The `agents` step: skipped while an agent works or waits for the person in the repo or in a
  *  folder that holds it (a project holds the repos nested in it) — one Pomade reports working or
  *  needs-you, or with no state, and any agent process not running under the terminal shell of an
- *  agent Pomade reports idle. Idle ones are named in the step's detail. */
+ *  agent Pomade reports idle. The agent that runs the command is no one it waits for. Idle ones are
+ *  named in the step's detail. */
 async function agentCheck(run: Run, agents: AgentProbe): Promise<boolean> {
-  const [fromPomade, fromProcesses] = await Promise.all([
-    agents.pomade(run.repo.path).catch(() => null),
-    agents.processes(run.repo.path).catch(() => [])
-  ])
-  const idle = (fromPomade ?? []).filter((a) => !isBusyAgent(a))
+  const { entries, processes } = await otherAgents(agents, run.repo.path)
+  const idle = entries.filter((a) => !isBusyAgent(a))
   const idleShells = new Set(idle.flatMap((a) => a.terminalPids ?? []))
   const perPomade = (a: LiveAgentEntry): string => `${a.agentId} in ${a.cwd} (per Pomade${a.state === 'needs-you' ? ', waits for you' : ''})`
   const who = [
-    ...(fromPomade ?? []).filter(isBusyAgent).map(perPomade),
-    ...fromProcesses
+    ...entries.filter(isBusyAgent).map(perPomade),
+    ...processes
       .filter((p) => ![p.pid, ...p.ancestors].some((pid) => idleShells.has(pid)))
       .map((p) => `${p.agent} in ${p.cwd} (pid ${p.pid})`)
   ]
@@ -463,44 +508,98 @@ async function fetchOp(run: Run): Promise<GitRunResult> {
   return run.end('done')
 }
 
-/** Run `op` on one repo, holding its lock (waiting up to `--wait`). */
-export async function runOne(repo: RepoRef, args: ParsedArgs, deps: CommandDeps, agents: AgentProbe): Promise<GitRunResult> {
-  const run = new Run(args.op, repo)
+/** Take every lock of `paths`, or say who holds one of them. */
+async function lockAll(paths: readonly string[], title: string, now: () => number): Promise<LockAttempt> {
+  const taken: (() => Promise<void>)[] = []
+  const release = async (): Promise<void> => {
+    for (const free of taken.reverse()) await free()
+  }
+  try {
+    for (const path of paths) {
+      const lock = await lockRepo(path, title, { now })
+      if (!lock.ok) {
+        await release()
+        return lock
+      }
+      taken.push(lock.release)
+    }
+  } catch (err) {
+    await release()
+    throw err
+  }
+  return { ok: true, release, yielded: new AbortController().signal }
+}
+
+/** `fn` holding the locks of `paths`, waiting for them up to `--wait`; `busy(holder)` when they never
+ *  came free. */
+async function withLocks<T>(paths: () => Promise<string[]>, args: ParsedArgs, deps: CommandDeps, fn: () => Promise<T>, busy: (holder: string) => T): Promise<T> {
   const title = `${GIT_RUN_TITLE[args.op]} (pomade-git${args.job ? ` · job "${args.job}"` : ''})`
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const deadline = deps.now() + args.waitS * 1000
   for (;;) {
-    let lock
-    try {
-      lock = await lockRepo(repo.path, title, { now: deps.now })
-    } catch (err) {
-      return run.fail(stepFailure(err))
-    }
+    const lock = await lockAll(await paths(), title, deps.now)
     if (lock.ok) {
       try {
-        if (args.op === 'commit-push') return await commitPush(run, args, deps, agents)
-        if (args.op === 'pull') return await pull(run, agents)
-        if (args.op === 'push') return await push(run)
-        return await fetchOp(run)
-      } catch (err) {
-        return run.fail(stepFailure(err))
+        return await fn()
       } finally {
         await lock.release()
       }
     }
-    if (deps.now() >= deadline) return run.end('skipped', `busy — “${lock.holder}” is running in this repository`)
+    if (deps.now() >= deadline) return busy(`busy — “${lock.holder}” is running in this repository`)
     await sleep(LOCK_POLL_MS)
+  }
+}
+
+/** Run an operation on the whole repo, holding its lock. */
+async function runOne(repo: RepoRef, args: ParsedArgs & { op: GitRunOp }, deps: CommandDeps, agents: AgentProbe): Promise<GitRunResult> {
+  const run = new Run(args.op, repo)
+  const op = (): Promise<GitRunResult> => {
+    if (args.op === 'commit-push') return commitPush(run, args, deps, agents)
+    if (args.op === 'pull') return pull(run, agents)
+    if (args.op === 'push') return push(run)
+    return fetchOp(run)
+  }
+  try {
+    return await withLocks(async () => [repo.path], args, deps, op, (reason) => run.end('skipped', reason))
+  } catch (err) {
+    return run.fail(stepFailure(err))
+  }
+}
+
+/** Run an operation on a branch in the repository's own checkout, holding its lock and that of the
+ *  branch's worktree. `list` only reads: it takes none. */
+async function runBranchOne(named: RepoRef, args: BranchArgs, deps: CommandDeps, agents: AgentProbe): Promise<GitBranchResult> {
+  const branch = args.branch ?? null
+  let repo = named
+  try {
+    const own = await ownCheckout(named)
+    if ('error' in own) return branchResult(args.op, named, branch, 'failed', own.error)
+    repo = own
+    const op = async (): Promise<GitBranchResult> => runBranchOp(own, args, deps, agents, await workspaceOf(deps, args.stable))
+    if (args.op === 'list') return await op()
+    const held = async (): Promise<GitBranchResult> => {
+      const free = deps.holdSignals?.()
+      try {
+        return await op()
+      } finally {
+        free?.()
+      }
+    }
+    const paths = async (): Promise<string[]> => [own.path, ...[await lockedWorktree(args, own)].filter((p): p is string => p !== null)]
+    return await withLocks(paths, args, deps, held, (reason) => branchResult(args.op, own, branch, 'skipped', reason))
+  } catch (err) {
+    return branchResult(args.op, repo, branch, 'failed', stepFailure(err))
   }
 }
 
 // ── Output ────────────────────────────────────────────────────────────────────
 
 /** The human summary of one repo's result. */
-export function describe(r: GitRunResult): string {
+export function describe(r: AnyGitRunResult): string {
   const head = `${r.repo} · ${GIT_RUN_TITLE[r.op]} · ${r.status}${r.reason ? ` — ${r.reason}` : ''}`
   const width = Math.max(0, ...r.steps.map((s) => s.step.length))
   const lines = r.steps.map((s) => `  ${s.step.padEnd(width)}  ${s.outcome.padEnd(7)}  ${s.detail}`)
-  return [head, ...lines].join('\n')
+  return [head, ...lines, ...('list' in r && r.list ? describeList(r.list) : [])].join('\n')
 }
 
 /** The command. Resolves with its exit code. */
@@ -515,15 +614,20 @@ export async function main(argv: readonly string[], deps: CommandDeps): Promise<
   const userData = deps.userData(args.stable)
   const resolved = await resolveRepos(args.repos, deps, args.stable)
   const agents = deps.agents(userData)
-  const results: GitRunResult[] = []
+  const results: AnyGitRunResult[] = []
   for (let i = 0; i < resolved.length; i++) {
     const r = resolved[i]
-    let result: GitRunResult
-    if (!r.ok) result = { repo: args.repos[i], path: '', op: args.op, status: 'failed', reason: r.reason, steps: [], commit: null }
-    else {
-      result = await runOne(r.repo, args, deps, agents)
+    let result: AnyGitRunResult
+    if (!r.ok) {
+      const none = { name: args.repos[i], path: '' }
+      result = isBranchArgs(args)
+        ? branchResult(args.op, none, args.branch ?? null, 'failed', r.reason)
+        : { repo: none.name, path: '', op: args.op as GitRunOp, status: 'failed', reason: r.reason, steps: [], commit: null }
+    } else {
+      result = isBranchArgs(args) ? await runBranchOne(r.repo, args, deps, agents) : await runOne(r.repo, args as ParsedArgs & { op: GitRunOp }, deps, agents)
       try {
-        await appendRunLog(userData, { kind: 'run', at: deps.now(), job: args.job, result })
+        // `list` changes nothing: logged, it would stand in the Git panel for the run before it.
+        if (args.op !== 'list') await appendRunLog(userData, { kind: 'run', at: deps.now(), job: args.job, result })
       } catch (err) {
         deps.stderr(`pomade-git: could not write the run log in ${userData}: ${(err as Error).message}\n`)
       }
@@ -533,7 +637,7 @@ export async function main(argv: readonly string[], deps: CommandDeps): Promise<
   }
   agents.close?.()
   if (args.json) {
-    const output: GitRunOutput = { op: args.op, job: args.job, at: new Date(startedAt).toISOString(), results }
+    const output = { op: args.op, job: args.job, at: new Date(startedAt).toISOString(), results } as GitRunOutput | GitBranchOutput
     deps.stdout(`${JSON.stringify(output, null, 2)}\n`)
   }
   return results.some((r) => r.status === 'failed') ? GIT_RUN_EXIT_FAILED : GIT_RUN_EXIT_OK

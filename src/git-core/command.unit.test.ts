@@ -17,7 +17,8 @@ import type { GitRunOutput, LiveAgentEntry } from 'pomade-kit/protocol'
 import { JOB_TRAILER, summarizeRuns } from '@shared/git-runs'
 
 import { agentProcessesIn } from './agent-processes'
-import { main, parseArgs, type AgentProbe, type CommandDeps } from './command'
+import { main, parseArgs, type CommandDeps } from './command'
+import type { AgentProbe } from './live-agents'
 import { tryLockRepo } from './lock'
 
 // Every test here runs real git: a fixture is ~10 git processes and a test up to ~60, each a fork
@@ -183,9 +184,9 @@ describe('parseArgs', () => {
   })
 
   it('refuses what it cannot run', () => {
-    expect(parseArgs(['merge', 'K'])).toEqual({ error: 'Unknown operation "merge".' })
+    expect(parseArgs(['stash', 'K'])).toEqual({ error: 'Unknown operation "stash".' })
     expect(parseArgs(['pull'])).toEqual({ error: 'Name at least one repo.' })
-    expect(parseArgs(['pull', 'K', '--message', 'x'])).toEqual({ error: '--message is for commit-push.' })
+    expect(parseArgs(['pull', 'K', '--message', 'x'])).toEqual({ error: '--message is for commit-push and merge.' })
     expect(parseArgs(['pull', 'K', '--job', 'a\nb'])).toHaveProperty('error')
     expect(parseArgs(['pull', 'K', '--force'])).toEqual({ error: 'Unknown option "--force".' })
     expect(parseArgs(['--help'])).toEqual({ error: '' })

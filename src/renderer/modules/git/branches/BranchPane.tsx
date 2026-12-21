@@ -34,6 +34,7 @@ import { openComparison } from '../open-compare'
 import { OPEN_DELETION_LABEL, openInNewTabItem, useRowMenu } from '../row-menu'
 import { repoKeyOf } from '../ops/CommitComposer'
 import { useGitOpsStore } from '../ops/git-ops-store'
+import { useLastRunAt } from '../ops/git-runs-store'
 import commitStyles from '../commit/CommitPane.module.css'
 import { agentNames, countsLabel, rowName } from './InProgressSection'
 import { useAgentsKey, useBranchesStore } from './branches-store'
@@ -132,11 +133,12 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
   const [details, setDetails] = useState<BranchDetails | null>(null)
   const [error, setError] = useState<string | null>(null)
   const agentsKey = useAgentsKey()
+  const lastRunAt = useLastRunAt(t.repo)
 
   useEffect(() => {
     if (repo) load(t.repo)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- an agent starting or ending re-reads the rows
-  }, [agentsKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- an agent starting or ending, or a `pomade-git` run, re-reads the rows
+  }, [agentsKey, lastRunAt])
 
   useEffect(() => {
     let cancelled = false

@@ -100,15 +100,31 @@ export async function reaches(cwd: string, folder: string): Promise<boolean> {
   return within(c, f) || within(f, c)
 }
 
-/** The agent processes whose working directory reaches `folder`: is it, is inside it, or holds it. */
-export async function agentProcessesIn(folder: string): Promise<AgentProcess[]> {
-  const { agents, parents } = parsePs(await run('ps', ['-axo', 'pid=,ppid=,args=']))
+const PS_ARGS = ['-axo', 'pid=,ppid=,args=']
+
+/** This process and its ancestors, nearest first: an agent among them runs this process. */
+export async function ownAncestors(): Promise<number[]> {
+  return [process.pid, ...ancestorsOf(process.pid, parsePs(await run('ps', PS_ARGS)).parents)]
+}
+
+/** Every agent process on this Mac whose working directory can be read. */
+export async function agentProcesses(): Promise<AgentProcess[]> {
+  const { agents, parents } = parsePs(await run('ps', PS_ARGS))
   if (agents.length === 0) return []
   const cwds = parseLsofCwd(await run('lsof', ['-w', '-Fn', '-a', '-d', 'cwd', '-p', agents.map((a) => a.pid).join(',')]))
-  const out: AgentProcess[] = []
-  for (const a of agents) {
+  return agents.flatMap((a) => {
     const cwd = cwds.get(a.pid)
-    if (cwd && (await reaches(cwd, folder))) out.push({ pid: a.pid, agent: a.agent, cwd, ancestors: ancestorsOf(a.pid, parents) })
-  }
-  return out
+    return cwd ? [{ pid: a.pid, agent: a.agent, cwd, ancestors: ancestorsOf(a.pid, parents) }] : []
+  })
+}
+
+/** Those of `processes` whose working directory reaches `folder`: is it, is inside it, or holds it. */
+export async function processesReaching(processes: readonly AgentProcess[], folder: string): Promise<AgentProcess[]> {
+  const keep = await Promise.all(processes.map((p) => reaches(p.cwd, folder)))
+  return processes.filter((_, i) => keep[i])
+}
+
+/** The agent processes whose working directory reaches `folder`. */
+export async function agentProcessesIn(folder: string): Promise<AgentProcess[]> {
+  return processesReaching(await agentProcesses(), folder)
 }

@@ -13,7 +13,8 @@ import type { LiveAgent } from '@shared/git-branches'
 vi.mock('./git-state', () => ({ gitState: {}, operationOf: async () => null }))
 vi.mock('./ws-path', () => ({ abs: (p: string) => p }))
 
-const { agentBlock, agentsWorkingInCheckout, setLiveAgentsCheck } = await import('./git-branches')
+const { agentsWorkingInCheckout, setLiveAgentsCheck } = await import('./git-branches')
+const { agentBlock } = await import('../git-core/branches')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'pomade-t339-')))
 const repo = join(root, 'alpha')

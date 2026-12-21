@@ -34,7 +34,8 @@ import {
 import type { GitRemote, RepoState } from '@shared/git-state'
 
 import { CHANGED, StepFailure, fetchFrom, fetchRefspecs, fetchRemoteOf, opsEnv, readOk, regexQuote, remotesOf, step } from './git-run'
-import { mainOf, userEmail } from './git-branches'
+import { mainOf } from '../git-core/branches'
+import { userEmail } from './git-branches'
 
 type FetchScopeRequest = Extract<GitOpRequest, { op: 'fetch-main-and-yours' | 'fetch-all-branches' | 'fetch-branch' }>
 

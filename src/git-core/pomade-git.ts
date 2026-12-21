@@ -14,12 +14,17 @@ import { PLATFORM_CLIENT_ID } from 'pomade-kit/protocol'
 import { connectSocket } from 'pomade-kit/node'
 import type { HostClient } from 'pomade-kit/sdk'
 
-import { agentProcessesIn } from './agent-processes'
-import { main, type AgentProbe, type CommandDeps } from './command'
+import { agentProcesses, ownAncestors, processesReaching, type AgentProcess } from './agent-processes'
+import { main, type CommandDeps } from './command'
+import type { AgentProbe } from './live-agents'
 import { builtFlavor, commandHome, commandUserData, macAppData, type Flavor } from './pomade-homes'
 
 /** How long the command waits for a running Pomade to answer before treating it as closed. */
 const SOCKET_TIMEOUT_MS = 1500
+
+/** One reading of this Mac's agent processes answers the questions asked this soon after it (a list
+ *  asks for each worktree). */
+const PROCESSES_FRESH_MS = 300
 
 /** Pomade's answer over its socket and the agent processes on this Mac. One connection to the
  *  running Pomade serves the whole run, opened on first use; Pomade closed (or refusing): null. */
@@ -32,6 +37,8 @@ function probe(userData: string): AgentProbe {
     const r = await connectSocket({ socketPath, appId: PLATFORM_CLIENT_ID, keyFile, role: 'command', env: {}, timeoutMs: SOCKET_TIMEOUT_MS }).catch(() => null)
     return r?.status === 'connected' ? r.host : null
   }
+  let read: { at: number; processes: Promise<AgentProcess[]> } | null = null
+  let self: Promise<number[]> | null = null
   return {
     pomade: async (folder) => {
       client ??= connect()
@@ -39,10 +46,25 @@ function probe(userData: string): AgentProbe {
       if (!host) return null
       return (await host.agents.liveIn(folder)).agents
     },
-    processes: agentProcessesIn,
+    processes: async (folder) => {
+      if (!read || Date.now() - read.at > PROCESSES_FRESH_MS) read = { at: Date.now(), processes: agentProcesses() }
+      return processesReaching(await read.processes, folder)
+    },
+    self: () => (self ??= ownAncestors()),
     close: () => {
       void client?.then((h) => h?.close())
     }
+  }
+}
+
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+
+/** Signals do nothing until the returned function is called. */
+function holdSignals(): () => void {
+  const hold = (): void => {}
+  for (const s of SIGNALS) process.on(s, hold)
+  return () => {
+    for (const s of SIGNALS) process.off(s, hold)
   }
 }
 
@@ -58,6 +80,7 @@ export function run(argv: readonly string[]): Promise<number> {
     stdout: (t) => process.stdout.write(t),
     stderr: (t) => process.stderr.write(t),
     agents: probe,
+    holdSignals,
     userData: (stable) => commandUserData(env, flavor(stable), homedir(), macAppData(homedir())),
     home: (stable) => commandHome(env, flavor(stable), homedir(), macAppData(homedir()))
   }

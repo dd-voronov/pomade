@@ -20,6 +20,12 @@ interface GitRunsState {
 
 export const useGitRunsStore = create<GitRunsState>(() => ({ runs: {}, jobsEpoch: 0 }))
 
+/** When the repo's last `pomade-git` run ended (0 = none). Its branches are read again when this
+ *  moves: a run can check a branch out to a worktree without any change git state follows. */
+export function useLastRunAt(root: string): number {
+  return useGitRunsStore((s) => s.runs[root]?.at ?? 0)
+}
+
 /** The marks source of a repo's failed `pomade-git` run. */
 export function runFailureSource(root: string): string {
   return `git-run:${root}`

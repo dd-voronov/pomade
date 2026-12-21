@@ -94,7 +94,8 @@ import {
   StepFailure,
   type Fingerprint
 } from './git-run'
-import { agentBlock, agentsWorkingInCheckout, finishMerge, readMerge } from './git-branches'
+import { agentBlock, branchNameProblem, finishMerge, readMerge } from '../git-core/branches'
+import { agentsWorkingInCheckout } from './git-branches'
 
 type OperatorRequest = Exclude<GitOpRequest, { op: 'commit-push' | 'sync-push' | 'undo-commit' | 'discard' | 'connect-remote' }>
 
@@ -242,11 +243,9 @@ async function runCommitStaged(state: RepoState, wantPush: boolean, opts: GitOpR
 // ── Branches ────────────────────────────────────────────────────────────────
 
 /** Why `name` cannot be a new branch's name; null when it can. */
-async function branchNameProblem(cwd: string, name: string): Promise<string | null> {
-  if (!name) return 'Name the branch, e.g. fix/login-typo.'
-  if (name.startsWith('-') || /\s/.test(name) || (await raw(cwd, ['check-ref-format', '--branch', name])).code !== 0) {
-    return `“${name}” can’t be a branch name — use letters, digits, - _ . and /, with no spaces and none of ~ ^ : ? * [ \\.`
-  }
+async function newBranchProblem(cwd: string, name: string): Promise<string | null> {
+  const problem = await branchNameProblem(cwd, name)
+  if (problem) return problem
   if (await revOf(cwd, `refs/heads/${name}`)) return `A branch “${name}” already exists — Switch branch… goes there.`
   return null
 }
@@ -260,7 +259,7 @@ async function previewCreateBranch(state: RepoState, rawName: string): Promise<C
     const b = await commonBlock(state, { detachedOk: true })
     if (b) return b
     if (!state.hasCommits) return { message: 'This repository has no commits yet — make the first commit before creating branches.' }
-    const problem = await branchNameProblem(cwd, name)
+    const problem = await newBranchProblem(cwd, name)
     return problem ? { message: problem } : null
   })()
   return { op: 'create-branch', repo: state.root, token, name, from: state.branch ?? at, at, carried: state.changes.length, blocked }
