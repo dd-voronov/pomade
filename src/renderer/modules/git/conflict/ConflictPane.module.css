@@ -279,6 +279,13 @@
 .cardText {
   color: var(--text);
 }
+.cardPicture {
+  align-self: stretch;
+  height: 280px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 .cardBtn {
   height: 24px;
   padding: 0 var(--space-2);

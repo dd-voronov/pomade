@@ -138,13 +138,13 @@ export function EditorPane({
   // T-226 — a version tab: an earlier version of `path` in its own tab (shared/doc-version.ts).
   const version = doc.version
   const versionTab = !!version
-  // E-055 — the pane was opened on a picture that is no text: it never holds one. A text saved or renamed
+  // E-055 — the pane was opened on a picture (or its version) that is no text: it never holds one. A text saved or renamed
   // under a picture's name stays text while its pane lives.
-  const [heldPicture] = useState(() => !versionTab && isPicturePath(path) && !isSvgPath(path))
+  const [heldPicture] = useState(() => isPicturePath(path) && !isSvgPath(path))
   const onlyPicture = heldPicture && isPicturePath(path)
-  // An earlier version of an html file or an SVG is only text.
+  // An earlier version of an html file is only text.
   const pathKind = richKindFor(path)
-  const onlyText = pathKind === 'picture' ? versionTab || !(onlyPicture || isSvgPath(path)) : versionTab && pathKind === 'page'
+  const onlyText = pathKind === 'picture' ? !(onlyPicture || isSvgPath(path)) : versionTab && pathKind === 'page'
   const richKind = onlyText ? null : pathKind
   // A file only offers "rendered" if it has a rich mode; otherwise force raw.
   const richActive = doc.mode === 'rendered' && richKind !== null
@@ -530,6 +530,7 @@ export function EditorPane({
     projectId,
     tabId,
     path,
+    version: version?.source,
     wsRoot,
     visible,
     dirty,
@@ -728,7 +729,7 @@ export function EditorPane({
   // cannot take it as such — the CSV table, an SVG's picture, a version whose frontmatter differs (the properties
   // panel is not part of the editor's undo), a version Milkdown cannot parse — the doc switches to
   // raw first, so Cmd+Z still undoes the restore as a whole.
-  const hasHistory = path !== '' && !versionTab && !onlyPicture
+  const hasHistory = path !== '' && !versionTab
   const historyOpen = useDocHistoryStore((s) => !!s.open[tabId])
   const toggleHistory = useDocHistoryStore((s) => s.toggle)
   const hideHistory = useDocHistoryStore((s) => s.hide)
@@ -860,7 +861,7 @@ export function EditorPane({
                   picture={picture}
                   path={path}
                   onMouseDown={() => commitPreview(projectId, tabId)}
-                  onReveal={revealInFinder}
+                  onReveal={versionTab ? undefined : revealInFinder}
                 />
               </>
             ) : (

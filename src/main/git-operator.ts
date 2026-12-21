@@ -680,14 +680,33 @@ async function stagesOf(cwd: string, rel: string): Promise<Record<1 | 2 | 3, str
   return stages
 }
 
-/** One conflicted file's three versions and, when they are text, the line-by-line segments
- *  (`git merge-file --diff3` of the stage blobs, in a temp folder outside the repository). */
-export async function readConflictFile(repo: unknown, path: unknown): Promise<ConflictFile> {
+/** One side of the open conflict on `path`, whatever its content; null when that side has no file. */
+export async function conflictSide(
+  repo: unknown,
+  path: unknown,
+  side: 'theirs' | 'yours'
+): Promise<{ sha: string; size: number; read: () => Promise<Buffer | null> } | null> {
+  const { cwd, rel } = await conflictedFile(repo, path)
+  const sha = (await stagesOf(cwd, rel))[side === 'theirs' ? 2 : 3]
+  if (!sha) return null
+  const size = Number((await readOk(cwd, ['cat-file', '-s', sha]))?.trim()) || 0
+  return { sha, size, read: () => rawBytes(cwd, ['cat-file', 'blob', sha], process.env) }
+}
+
+/** A file with an open conflict, as the renderer names it. */
+async function conflictedFile(repo: unknown, path: unknown): Promise<{ cwd: string; rel: string; path: string }> {
   const state = await stateOf(repo)
   const cwd = state.absPath
   if (typeof path !== 'string' || !isWithin(path, state.root) || path === state.root) throw new Error('Not a path in this repository.')
   const rel = inRepo(state.root, path)
   if (!(await conflictedPaths(cwd)).includes(rel)) throw new Error(`${base(path)} has no open conflict.`)
+  return { cwd, rel, path }
+}
+
+/** One conflicted file's three versions and, when they are text, the line-by-line segments
+ *  (`git merge-file --diff3` of the stage blobs, in a temp folder outside the repository). */
+export async function readConflictFile(repo: unknown, named: unknown): Promise<ConflictFile> {
+  const { cwd, rel, path } = await conflictedFile(repo, named)
   const stages = await stagesOf(cwd, rel)
   const [b, theirs, yours] = await Promise.all([readStage(cwd, stages[1]), readStage(cwd, stages[2]), readStage(cwd, stages[3])])
   let segments: ConflictFile['segments'] = null

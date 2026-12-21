@@ -8,12 +8,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { ZoomStep } from '@shared/browser'
-import type { PictureZoom, Size } from '@shared/pictures'
+import type { PictureZoom } from '@shared/pictures'
 import { ContextMenu } from '../../../components/ContextMenu'
 import { Modal } from '../../../components/Modal'
 import { Tooltip } from '../../../components/Tooltip'
 import { useToast } from '../../../hooks/useToast'
-import { cleanIpcError } from '../../../lib/ipc-errors'
 import { useJumpStore } from '../../../stores/jump-store'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
@@ -24,6 +23,7 @@ import { PictureFailure } from './PictureBody'
 import { PictureFacts, ZoomButton, pictureItems } from './PictureControls'
 import { PictureView, type PictureHandle } from './PictureView'
 import { usePictureKeys } from './picture-keys'
+import { useDrawnPicture } from './useDrawnPicture'
 import { hidePictures, usePicturePopup, type PopupPicture, type PopupRequest } from './picture-popup-store'
 import styles from './Picture.module.css'
 
@@ -84,8 +84,6 @@ function PicturePopup({
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   // `src` null: no file is there. The picture before stays on screen until the next one is drawn.
   const [address, setAddress] = useState<{ at: number; src: string | null; bytes: number | null } | null>(null)
-  const [drawn, setDrawn] = useState<{ src: string; size: Size } | null>(null)
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const { path } = pictures[at]
   const name = basename(path)
 
@@ -106,8 +104,9 @@ function PicturePopup({
   const current = address?.at === at ? address : null
   const src = address?.src ?? null
   const gone = current !== null && current.src === null
-  const failed = gone || (current !== null && failedSrc === current.src)
-  const size = !failed && current && drawn?.src === current.src ? drawn.size : null
+  const drawn = useDrawnPicture(src, viewRef, toast)
+  const failed = gone || (current !== null && drawn.failed)
+  const size = !failed && current && drawn.settled ? drawn.size : null
 
   const step = (by: 1 | -1): void => {
     if (pictures.length < 2) return
@@ -120,16 +119,7 @@ function PicturePopup({
     else viewRef.current?.zoomBy(by)
   }
   const copyImage = (): void => {
-    if (!size) return
-    void (async () => {
-      try {
-        const png = await viewRef.current!.png()
-        await window.pomade.pictures.copy(await png.arrayBuffer())
-        toast('Copied image')
-      } catch (err) {
-        toast(`Could not copy the image: ${cleanIpcError(err)}`, 'error')
-      }
-    })()
+    if (size) drawn.copyImage()
   }
   const reveal = (): void => void window.pomade.app.showItemInFolder(docAbsolutePath(path, wsRoot))
 
@@ -204,10 +194,8 @@ function PicturePopup({
             alt={name}
             zoom={zoom}
             onZoom={setZoom}
-            onLoad={(loaded) => {
-              if (src !== null) setDrawn({ src, size: loaded })
-            }}
-            onError={() => setFailedSrc(src)}
+            onLoad={drawn.onLoad}
+            onError={drawn.onError}
           />
           {failed && (
             <PictureFailure
@@ -224,8 +212,7 @@ function PicturePopup({
               items={[
                 { label: 'Open in a new tab', testId: 'picture-open-tab', onSelect: () => onOpenInTab(path) },
                 { separator: true },
-                ...pictureItems(size !== null, {
-                  copyImage,
+                ...pictureItems(size !== null, copyImage, {
                   copyPath: () => {
                     void window.pomade.app.clipboardWrite(path)
                     toast('Copied path')

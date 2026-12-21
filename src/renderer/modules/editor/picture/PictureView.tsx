@@ -43,12 +43,14 @@ export const PictureView = forwardRef<
     alt: string
     zoom: PictureZoom
     onZoom: (zoom: PictureZoom) => void
+    /** The size of a picture shown beside this one in as much room: `fit` is then the scale both fit at. */
+    fitWith?: Size | null
     /** The picture is on screen; its own size. */
     onLoad?: (size: Size) => void
     /** What is at `src` cannot be drawn. */
     onError?: () => void
   }
->(function PictureView({ src, alt, zoom, onZoom, onLoad, onError }, ref) {
+>(function PictureView({ src, alt, zoom, onZoom, fitWith, onLoad, onError }, ref) {
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const [size, setSize] = useState<Size | null>(null)
@@ -68,7 +70,8 @@ export const PictureView = forwardRef<
     return () => watch.disconnect()
   }, [])
 
-  const fit = size ? fitScale(size, { width: room.width - 2 * MARGIN, height: room.height - 2 * MARGIN }) : 1
+  const fitOf = (s: Size): number => fitScale(s, { width: room.width - 2 * MARGIN, height: room.height - 2 * MARGIN })
+  const fit = size ? Math.min(fitOf(size), fitWith ? fitOf(fitWith) : 1) : 1
   const scale = zoom === 'fit' ? fit : zoom
 
   /** Change the zoom about a place on screen, the middle of the view when none is given. */

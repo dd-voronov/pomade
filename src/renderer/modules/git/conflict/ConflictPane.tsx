@@ -3,7 +3,7 @@
 // commit being replayed). Each conflict has take arrows (→ theirs into the result, ← yours; both,
 // one after the other, keeps both in that order) and its result can be typed. The stretches git
 // combined on its own span all three columns, long ones folded. A file with a deleted, binary or
-// too-big side is combined whole: one side or the other.
+// too-big side is combined whole: one side or the other; a picture's two cards show the pictures.
 //
 // **Mark resolved & continue** (in the action bar above the columns, clear of the toasts) saves the
 // result, marks the file resolved and — on the last file — continues the rebase (its preview line
@@ -31,10 +31,14 @@ import {
   type ConflictSide,
   type RebaseState
 } from '@shared/git-conflict'
+import { isPicturePath, type Size } from '@shared/pictures'
 import type { ConflictTab, Tab } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { sizeLabel } from '../../../lib/size-label'
+import { PictureView } from '../../editor/picture/PictureView'
+import { TOO_BIG } from '../../editor/picture/picture-version'
+import { usePicturePair, type PairSide } from '../../editor/picture/usePicturePair'
 import { GitTerm } from '../GitTerm'
 import { useGitStateStore } from '../git-state-store'
 import { OpNote, PreviewLine, usePreview } from '../ops/OpParts'
@@ -69,7 +73,8 @@ function mergeSides(main: string, branch: string | null): SideNames {
 
 const Sides = createContext<SideNames>(REBASE_SIDES)
 
-function sideWords(side: ConflictSide, who: 'theirs' | 'yours', names: SideNames): string {
+function sideWords(side: ConflictSide, who: 'theirs' | 'yours', names: SideNames, picture: boolean): string {
+  if (picture && (side.kind === 'binary' || side.kind === 'too-big')) return `A picture (${sizeLabel(side.size)})`
   switch (side.kind) {
     case 'absent':
       return who === 'theirs' ? names.theirsDeleted : names.yoursDeleted
@@ -205,20 +210,90 @@ function ConflictRow({
   )
 }
 
+type Pair = ReturnType<typeof usePicturePair>
+
+/** A card's picture. Both cards zoom and scroll together. */
+function ConflictPicture({
+  repo,
+  file,
+  who,
+  pair,
+  sizes,
+  onSize
+}: {
+  repo: string
+  file: ConflictFile
+  who: 'theirs' | 'yours'
+  pair: Pair
+  sizes: Record<PairSide, Size | null>
+  onSize: (side: PairSide, size: Size | null) => void
+}): React.JSX.Element {
+  const side: PairSide = who === 'theirs' ? 'left' : 'right'
+  const [src, setSrc] = useState<string | null>(null)
+  const [why, setWhy] = useState<string | null>(null)
+  useEffect(() => {
+    let on = true
+    window.pomade.pictures.version({ kind: 'conflict', repo, path: file.path, side: who }).then(
+      (found) => {
+        if (!on) return
+        if (found.kind === 'picture') setSrc(found.src)
+        else setWhy(found.kind === 'too-big' ? `This picture is ${TOO_BIG}.` : 'No picture on this side')
+      },
+      (err: unknown) => {
+        if (on) setWhy(cleanIpcError(err))
+      }
+    )
+    return () => {
+      on = false
+    }
+  }, [repo, file, who])
+  return (
+    <div className={styles.cardPicture} data-testid={`conflict-picture-${who}`} onScrollCapture={() => pair.onScroll(side)}>
+      {why !== null ? (
+        <div className={compareStyles.noPicture}>{why}</div>
+      ) : (
+        <PictureView
+          ref={pair.refs[side]}
+          src={src}
+          alt={`${base(file.path)}, ${who}`}
+          {...pair.view(side, sizes)}
+          onLoad={(size) => onSize(side, size)}
+          onError={() => setWhy('This picture can’t be shown')}
+        />
+      )}
+    </div>
+  )
+}
+
 /** A file combined whole: one side or the other. */
 function WholeFile({
+  repo,
   file,
   choice,
   setChoice
 }: {
+  repo: string
   file: ConflictFile
   choice: 'theirs' | 'yours' | null
   setChoice: (c: 'theirs' | 'yours') => void
 }): React.JSX.Element {
   const names = useContext(Sides)
+  const picture = isPicturePath(file.path)
+  const pair = usePicturePair()
+  const [sizes, setSizes] = useState<Record<PairSide, Size | null>>({ left: null, right: null })
   const card = (who: 'theirs' | 'yours'): React.JSX.Element => (
     <div className={styles.card} data-chosen={choice === who || undefined} data-testid={`conflict-whole-${who}`}>
-      <div className={styles.cardText}>{sideWords(who === 'theirs' ? file.theirs : file.yours, who, names)}</div>
+      <div className={styles.cardText}>{sideWords(who === 'theirs' ? file.theirs : file.yours, who, names, picture)}</div>
+      {picture && (who === 'theirs' ? file.theirs : file.yours).kind !== 'absent' && (
+        <ConflictPicture
+          repo={repo}
+          file={file}
+          who={who}
+          pair={pair}
+          sizes={sizes}
+          onSize={(side, size) => setSizes((s) => ({ ...s, [side]: size }))}
+        />
+      )}
       <button
         type="button"
         className={styles.cardBtn}
@@ -529,6 +604,8 @@ export function ConflictPane({ tab }: { tab: Tab }): React.JSX.Element | null {
                   </>
                 ) : (
                   <WholeFile
+                    key={file.path}
+                    repo={t.repo}
                     file={file}
                     choice={fw.whole}
                     setChoice={(c) => setWork((w) => ({ ...w, [file.path]: { ...fw, whole: c } }))}

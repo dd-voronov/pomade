@@ -49,11 +49,15 @@ export function zoomItems(on: boolean, zoomBy: (step: 1 | -1) => void, setZoom: 
   ]
 }
 
-/** What a right-click on a picture offers. */
-export function pictureItems(on: boolean, actions: { copyImage: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
+/** What a right-click on a picture offers; `file` is absent for one that is no file on disk. */
+export function pictureItems(on: boolean, copyImage: () => void, file: { copyPath: () => void; reveal: () => void } | null): MenuItem[] {
   return [
-    { label: 'Copy image', testId: 'picture-copy', disabled: !on, trailing: keys('Cmd+C'), onSelect: actions.copyImage },
-    { label: 'Copy path', testId: 'picture-copy-path', onSelect: actions.copyPath },
-    { label: 'Reveal in Finder', testId: 'picture-reveal', onSelect: actions.reveal }
+    { label: 'Copy image', testId: 'picture-copy', disabled: !on, trailing: keys('Cmd+C'), onSelect: copyImage },
+    ...(file
+      ? [
+          { label: 'Copy path', testId: 'picture-copy-path', onSelect: file.copyPath },
+          { label: 'Reveal in Finder', testId: 'picture-reveal', onSelect: file.reveal }
+        ]
+      : [])
   ]
 }

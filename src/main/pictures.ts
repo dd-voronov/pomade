@@ -1,7 +1,8 @@
 // Pomade — E-055: serves the pictures the renderer draws (`shared/pictures.ts` has the address). The
 // scheme is on Pomade's own session, which the apps' frames share, so an address proves with its key that
 // it was issued to the renderer. Only picture files are served, inside the workspace or outside it, as
-// the Editor opens both; an `<img>` runs no script of an SVG and loads nothing for it.
+// the Editor opens both; an `<img>` runs no script of an SVG and loads nothing for it. An earlier version is
+// served from the store that keeps it (`picture-versions.ts`), by an address of the same scheme and key.
 
 import { randomBytes } from 'node:crypto'
 import { createReadStream, promises as fs } from 'node:fs'
@@ -12,10 +13,19 @@ import { clipboard, ClipboardItem, protocol, type CustomScheme, type ipcMain, ty
 
 import type { ZoomStep } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
-import { isPicturePath, parsePictureUrl, PICTURE_SCHEME, pictureUrl } from '@shared/pictures'
+import {
+  isPicturePath,
+  parsePictureUrl,
+  PICTURE_SCHEME,
+  PICTURE_VERSION_MAX_BYTES,
+  pictureUrl,
+  pictureVersionUrl,
+  type PictureVersion
+} from '@shared/pictures'
 
 import { defineHandler } from './ipc'
 import { MIME } from './mime'
+import { findPictureVersion } from './picture-versions'
 import { abs, requireAbs } from './ws-path'
 
 /** `corsEnabled` with the answer's `access-control-allow-origin`: the renderer reads a drawn picture's
@@ -29,18 +39,29 @@ const key = randomBytes(24).toString('hex')
 
 const notFound = (): Response => new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
 
+const headersFor = (path: string, size: number): Record<string, string> => ({
+  'content-type': MIME[extname(path).toLowerCase()],
+  'content-length': String(size),
+  'cache-control': 'no-store',
+  'access-control-allow-origin': '*'
+})
+
+async function serveVersion({ ref, state }: { ref: unknown; state: string }): Promise<Response> {
+  const found = await findPictureVersion(ref)
+  if (found.kind !== 'kept' || found.state !== state || found.size > PICTURE_VERSION_MAX_BYTES) return notFound()
+  const bytes = await found.read()
+  return bytes ? new Response(new Uint8Array(bytes), { headers: headersFor(found.ref.path, bytes.length) }) : notFound()
+}
+
 export async function servePicture(request: Request): Promise<Response> {
   const picture = parsePictureUrl(request.url)
-  if (!picture || picture.key !== key || request.method !== 'GET' || !isPicturePath(picture.path)) return notFound()
+  if (!picture || picture.key !== key || request.method !== 'GET') return notFound()
   try {
+    if ('version' in picture) return await serveVersion(picture.version)
+    if (!isPicturePath(picture.path)) return notFound()
     const st = await fs.stat(picture.path)
     if (!st.isFile()) return notFound()
-    const headers = {
-      'content-type': MIME[extname(picture.path).toLowerCase()],
-      'content-length': String(st.size),
-      'cache-control': 'no-store',
-      'access-control-allow-origin': '*'
-    }
+    const headers = headersFor(picture.path, st.size)
     if (st.size === 0) return new Response(null, { headers })
     return new Response(Readable.toWeb(createReadStream(picture.path)) as unknown as ReadableStream, { headers })
   } catch {
@@ -54,6 +75,15 @@ export async function pictureAddress(path: string): Promise<{ src: string; bytes
   if (!isPicturePath(target)) throw new Error(`Not a picture: ${path}`)
   const st = await fs.stat(target)
   return { src: pictureUrl(key, target, `${st.mtimeMs}-${st.size}`), bytes: st.size }
+}
+
+/** The address of an earlier version, or why it has none. */
+async function pictureVersion(ref: unknown): Promise<PictureVersion> {
+  const found = await findPictureVersion(ref)
+  if (found.kind !== 'kept') return found
+  const { size, commit } = found
+  if (size > PICTURE_VERSION_MAX_BYTES) return { kind: 'too-big', size, commit }
+  return { kind: 'picture', src: pictureVersionUrl(key, found.ref, found.state), bytes: size, commit }
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -91,6 +121,7 @@ function takeZoom(renderer: WebContents, on: boolean): void {
 
 export function registerPictures(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.pictures.address, (_e, path) => pictureAddress(path))
+  defineHandler(ipc, CH.pictures.version, (_e, ref) => pictureVersion(ref))
   defineHandler(ipc, CH.pictures.copy, (_e, png) => copyPicture(png))
   defineHandler(ipc, CH.pictures.takeZoom, (e, on) => takeZoom(e.sender, on))
 }

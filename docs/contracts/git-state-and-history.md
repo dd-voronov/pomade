@@ -121,7 +121,8 @@ interface FileLogPage { commits: FileCommit[]; more: boolean; renamedFrom?: stri
   that committed path instead (git's rename source, or an earlier page's `renamedFrom`). With no
   commits of its own on page one and `candidates` (files deleted in the working tree), the most
   similar HEAD version (`textSimilarity` ≥ `RENAME_SIMILARITY` 0.5, ≤ 50 candidates, ≤ 512 KB each)
-  is followed and returned as `renamedFrom`.
+  is followed and returned as `renamedFrom`. A file with the same bytes comes first, of any size; it is the only
+  match for a binary file.
 - `fileAt` — `path` (inside `repo`) at `rev` (hash or `HEAD`): absent, binary (NUL in the first 8000
   bytes), over 2 MB (`COMPARE_MAX_BYTES`, answered from the size without reading) or an unknown
   revision come back as kinds, never as errors.

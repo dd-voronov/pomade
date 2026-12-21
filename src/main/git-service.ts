@@ -33,7 +33,7 @@ import { readBranch, readInProgress, setLiveAgentsCheck, setProjectRoots, setSes
 import { agentsLiveIn } from './agents-live'
 import { branchSession } from './agent-sessions'
 import { configStore } from './config-store'
-import { readCommit, readFileLog, readLog, readMergeInner, readRefs, readRevisionFile, readUnpushed } from './git-history'
+import { findRevisionBlob, readCommit, readFileLog, readLog, readMergeInner, readRefs, readRevisionFile, readUnpushed, type RevisionBlob } from './git-history'
 
 const execFileP = promisify(execFile)
 const GIT_MAX_BUFFER = 64 * 1024 * 1024 // large files / long logs
@@ -189,6 +189,26 @@ async function repoCwd(repo: unknown): Promise<string> {
   return join(requireRoot(), repo)
 }
 
+/** A file of such a repo, by the ws-relative path the renderer names it with. */
+async function repoFile(repo: unknown, path: unknown): Promise<{ cwd: string; pathInRepo: string }> {
+  const cwd = await repoCwd(repo)
+  if (typeof repo !== 'string' || typeof path !== 'string' || !isWithin(path, repo) || path === repo) {
+    throw new Error('Not a path in this repository.')
+  }
+  return { cwd, pathInRepo: repo === '' ? path : path.slice(repo.length + 1) }
+}
+
+/** The file at `path` in `repo` at `rev`, whatever its content, and `read` for its bytes. */
+export async function fileVersion(
+  repo: unknown,
+  rev: unknown,
+  path: unknown
+): Promise<(Extract<RevisionBlob, { kind: 'blob' }> & { read: () => Promise<Buffer> }) | Exclude<RevisionBlob, { kind: 'blob' }>> {
+  const { cwd, pathInRepo } = await repoFile(repo, path)
+  const found = await findRevisionBlob(runGit, cwd, String(rev), pathInRepo)
+  return found.kind === 'blob' ? { ...found, read: () => runGitBuffer(cwd, ['cat-file', 'blob', found.spec]) } : found
+}
+
 export function registerGitService(ipc: typeof ipcMain): void {
   setLiveAgentsCheck(agentsLiveIn)
   setSessionLookup(branchSession)
@@ -205,11 +225,8 @@ export function registerGitService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.git.mergeCommits, async (_e, repo, hash) => readMergeInner(runGit, await repoCwd(repo), hash))
   defineHandler(ipc, CH.git.commit, async (_e, repo, hash) => readCommit(runGit, await repoCwd(repo), hash))
   defineHandler(ipc, CH.git.fileAt, async (_e, repo, rev, path) => {
-    const cwd = await repoCwd(repo)
-    if (typeof path !== 'string' || typeof rev !== 'string' || !isWithin(path, repo) || path === repo) {
-      throw new Error('Not a path in this repository.')
-    }
-    return readRevisionFile(runGit, runGitBuffer, cwd, rev, repo === '' ? path : path.slice(repo.length + 1))
+    const { cwd, pathInRepo } = await repoFile(repo, path)
+    return readRevisionFile(runGit, runGitBuffer, cwd, String(rev), pathInRepo)
   })
   defineHandler(ipc, CH.git.fileLog, async (_e, repo, path, opts) => {
     const cwd = await repoCwd(repo)
@@ -223,7 +240,7 @@ export function registerGitService(ipc: typeof ipcMain): void {
       skip: Number(opts?.skip) || 0,
       via: opts?.via === undefined ? undefined : inRepo(opts.via),
       candidates: Array.isArray(opts?.candidates) ? opts.candidates.map(inRepo) : undefined,
-      readWorking: () => fs.readFile(join(cwd, own), 'utf8').catch(() => null)
+      readWorking: () => fs.readFile(join(cwd, own)).catch(() => null)
     })
     return {
       ...page,

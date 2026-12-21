@@ -133,7 +133,12 @@ export function EditorHeader(props: {
           />
         )}
         {version && (
-          <Tooltip lines={[`An earlier version of ${version.docName}, in its own tab.`, `Save replaces ${version.docName} with this text.`]}>
+          <Tooltip
+            lines={[
+              `An earlier version of ${version.docName}, in its own tab.`,
+              ...(picture && richKind === null ? [] : [`Save replaces ${version.docName} with this text.`])
+            ]}
+          >
             <span className={styles.versionChip} data-testid="editor-version">
               Version {version.label}
             </span>
@@ -201,8 +206,8 @@ export function EditorHeader(props: {
             fires no hover/focus events, so the JS tooltip would never appear exactly when its
             explanation is needed. Native `title=` is the only tooltip that shows on a disabled
             button — the T-109 precedent. A picture has the button only while there is something to
-            save (an SVG's unsaved edits). */}
-        {(!picture || dirty) && (
+            save: an SVG's unsaved edits, or its earlier version. */}
+        {(!picture || dirty || (version && richKind !== null)) && (
           <button
             type="button"
             className={`${styles.iconBtn} ${saved ? styles.savedBtn : ''}`}

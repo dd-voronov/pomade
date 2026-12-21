@@ -11,6 +11,7 @@ import { buildHistoryRows, type DiskFile, type DraftRef, type HistoryRow } from 
 import type { FileCommit } from '@shared/git-history'
 import { blobHash, SNAPSHOT_MAX_FILE_BYTES, type SnapshotRef } from '@shared/local-history'
 import { repoOfPath, type GitFileChange } from '@shared/git-state'
+import { isPicturePath, isSvgPath } from '@shared/pictures'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { readPath, statPath } from '../../editor/doc-io'
 import { useGitStateStore, useGitStateSubscription } from '../git-state-store'
@@ -124,7 +125,7 @@ export function useDocHistory(params: {
     void (async (): Promise<DiskFile | null> => {
       const st = await statPath(path)
       if (!st.isFile) return null
-      if (st.size > SNAPSHOT_MAX_FILE_BYTES) return { mtime: st.mtimeMs, size: st.size, hash: null }
+      if (st.size > SNAPSHOT_MAX_FILE_BYTES || (isPicturePath(path) && !isSvgPath(path))) return { mtime: st.mtimeMs, size: st.size, hash: null }
       const text = await readPath(path)
       return { mtime: st.mtimeMs, size: st.size, hash: text.includes('\u0000') ? null : blobHash(text) }
     })().then(

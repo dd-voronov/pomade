@@ -305,6 +305,7 @@ clearData(): Promise<void>
 
 ```ts
 pictures.address(path: string): Promise<{ src: string; bytes: number }>
+pictures.version(ref: PictureVersionRef): Promise<PictureVersion>
 pictures.copy(png: ArrayBuffer): Promise<void>
 pictures.takeZoom(on: boolean): Promise<void>
 pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:zoom`
@@ -316,7 +317,15 @@ pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:z
   and the file's size. `path` is workspace-relative or absolute (outside the workspace). It rejects when the file
   is gone or has no picture's name. The key is random for each run and only the renderer gets it, so no page or
   app can load a picture. `v` changes with the file: a caller that wants what is on disk now asks again.
-- The scheme is served in the default session only, by streaming, for picture extensions only, with no caching.
+- `version` gives the address of an earlier version, or why there is none: `absent` (the file did not exist in it),
+  `gone` (the version is not kept), `too-big` (over `PICTURE_VERSION_MAX_BYTES`, 32 MB: main holds a version whole
+  while it serves it). It rejects when `ref` names no picture or nothing this workspace could show. A
+  `PictureVersionRef` names the version as its store does: `rev` (repo, rev, path) or `conflict` (repo, path, side).
+  The address is `pomade-picture://<key>/<name>?v=<state>&version=<ref>`, with `HEAD` replaced by its commit.
+- `src/main/picture-versions.ts` holds the stores. Main looks the ref up there both to issue an address and to serve
+  it, with every check of the store, and serves only while the store's `state` is the address's. A new store is a kind
+  in `PictureVersionRef` and an entry in `STORES`.
+- The scheme is served in the default session only, for picture extensions only, with no caching; a file is streamed.
   The renderer's CSP allows it for images alone. An SVG drawn so runs no script and loads nothing.
 - `copy` puts PNG bytes on the clipboard; anything else is refused.
 - `takeZoom(true)` says that a picture has the keyboard: the zoom menu items then arrive as `onZoom` (1, -1, or 0 for

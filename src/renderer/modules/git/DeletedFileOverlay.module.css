@@ -53,3 +53,8 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
+
+.picture {
+  position: relative;
+  height: 100%;
+}

@@ -7,6 +7,7 @@ import {
   parsePictureUrl,
   pictureAt,
   pictureUrl,
+  pictureVersionUrl,
   pinchScale,
   zoomLabel,
   zoomLevel
@@ -34,6 +35,18 @@ describe('picture addresses', () => {
     expect(parsePictureUrl('https://example.com/a.png')).toBeNull()
     expect(parsePictureUrl('nonsense')).toBeNull()
     expect(parsePictureUrl('pomade-picture://k/%E0%A4%A')).toBeNull()
+    expect(parsePictureUrl('pomade-picture://k/a.png?version=nonsense')).toBeNull()
+  })
+})
+
+describe('addresses of versions', () => {
+  it.each(['a/b.png', 'a/50% #1?&v=2.png', 'a/снимок.png'])('%s survives the round trip', (path) => {
+    const ref = { kind: 'rev' as const, repo: 'a', rev: 'abc1234', path }
+    expect(parsePictureUrl(pictureVersionUrl('k1', ref, 's1'))).toEqual({ key: 'k1', version: { ref, state: 's1' } })
+  })
+  it('never reads as a file', () => {
+    const ref = { kind: 'conflict' as const, repo: '', path: 'b.png', side: 'yours' as const }
+    expect(parsePictureUrl(pictureVersionUrl('k1', ref, 's1'))).not.toHaveProperty('path')
   })
 })
 

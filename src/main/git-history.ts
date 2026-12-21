@@ -13,6 +13,7 @@
 //                                      it (renames followed), first-parent or every commit
 //   readRevisionFile(run, runBuf, …)   a file at a revision for the comparison tab — absent, binary
 //                                      and over-2-MB answered without reading the content
+//   findRevisionBlob(run, cwd, …)      where that content is, whatever it is: for one that is drawn, not read
 //   readRefs(run, cwd)                 the names at each commit (branches, remotes, tags) for the
 //                                      rows' ref chips — read apart from the pages, so a branch or
 //                                      tag made later shows without reloading History
@@ -22,7 +23,7 @@
 // merge comes from `git name-rev` against the current branch (`main~1^2~1` → the merge `main~1`),
 // one call per page; a first-parent page needs none (every row is the branch's own).
 
-import { COMPARE_MAX_BYTES, type RevisionFile } from '@shared/compare'
+import { COMPARE_MAX_BYTES, type RevisionFile, type RevisionInfo } from '@shared/compare'
 import {
   COMMIT_FILES_LIMIT,
   DETAILS_FORMAT,
@@ -212,23 +213,29 @@ function checkRepoPath(pathInRepo: string): void {
 const RENAME_CANDIDATES = 50
 const RENAME_MAX_BYTES = 512 * 1024
 
+const isBinary = (bytes: Buffer): boolean => bytes.subarray(0, BINARY_SNIFF).includes(0)
+
 /** The committed path (of `candidates`, files deleted in the working tree) that `working` was moved
- *  from: the most similar HEAD version, if at least `RENAME_SIMILARITY` of it is unchanged. */
+ *  from: the one with the same bytes, of any size, else the most similar text, if at least
+ *  `RENAME_SIMILARITY` of it is unchanged. Binary files have no lines to tell a similar one by. */
 async function findRenameSource(
   run: GitRunner,
   runBuf: GitBufferRunner,
   cwd: string,
-  working: string,
+  working: Buffer,
   candidates: readonly string[]
 ): Promise<string | null> {
+  const text = isBinary(working) ? null : working.toString('utf8')
   let best: { path: string; score: number } | null = null
   for (const path of candidates.slice(0, RENAME_CANDIDATES)) {
     try {
       const spec = `HEAD:${path}`
-      if (Number((await run(cwd, ['cat-file', '-s', spec])).trim()) > RENAME_MAX_BYTES) continue
+      const size = Number((await run(cwd, ['cat-file', '-s', spec])).trim())
+      if (size !== working.length && (text === null || size > RENAME_MAX_BYTES)) continue
       const bytes = await runBuf(cwd, ['cat-file', 'blob', spec])
-      if (bytes.subarray(0, BINARY_SNIFF).includes(0)) continue
-      const score = textSimilarity(bytes.toString('utf8'), working)
+      if (bytes.equals(working)) return path
+      if (text === null || size > RENAME_MAX_BYTES || isBinary(bytes)) continue
+      const score = textSimilarity(bytes.toString('utf8'), text)
       if (score >= RENAME_SIMILARITY && (!best || score > best.score)) best = { path, score }
     } catch {
       /* not in HEAD: no candidate */
@@ -246,8 +253,8 @@ export interface FileLogOptions {
   /** Repo-relative paths deleted in the working tree: when the file has no history of its own,
    *  the one it was moved from is looked for among them. */
   candidates?: readonly string[]
-  /** The file's current text (for the similarity check); null when it cannot be read. */
-  readWorking?: () => Promise<string | null>
+  /** The file's current content (to find it among the candidates); null when it cannot be read. */
+  readWorking?: () => Promise<Buffer | null>
 }
 
 /** One page of the commits that touched `pathInRepo`, newest first, following the file across
@@ -325,14 +332,13 @@ export async function readCommit(run: GitRunner, cwd: string, hash: string): Pro
   return branch ? { ...details, branch } : details
 }
 
-/** `rev` (a hash or `HEAD`) and a repo-relative path → the file's content at that revision. */
-export async function readRevisionFile(
-  run: GitRunner,
-  runBuf: GitBufferRunner,
-  cwd: string,
-  rev: string,
-  pathInRepo: string
-): Promise<RevisionFile> {
+/** A file at a revision, found but not read: `spec` names its content to `git cat-file blob`. */
+export type RevisionBlob =
+  | { kind: 'blob'; spec: string; size: number; commit: RevisionInfo }
+  | Extract<RevisionFile, { kind: 'absent' | 'no-revision' }>
+
+/** `rev` (a hash or `HEAD`) and a repo-relative path → where the file's content at that revision is. */
+export async function findRevisionBlob(run: GitRunner, cwd: string, rev: string, pathInRepo: string): Promise<RevisionBlob> {
   if (rev !== 'HEAD' && !isCommitHash(rev)) return { kind: 'no-revision' }
   checkRepoPath(pathInRepo)
   let commit: ReturnType<typeof parseLog>[number] | undefined
@@ -350,9 +356,22 @@ export async function readRevisionFile(
   } catch {
     return { kind: 'absent', commit: info }
   }
-  if (!Number.isFinite(size)) return { kind: 'absent', commit: info }
-  if (size > COMPARE_MAX_BYTES) return { kind: 'too-big', size, commit: info }
+  return Number.isFinite(size) ? { kind: 'blob', spec, size, commit: info } : { kind: 'absent', commit: info }
+}
+
+/** The file's text at that revision. */
+export async function readRevisionFile(
+  run: GitRunner,
+  runBuf: GitBufferRunner,
+  cwd: string,
+  rev: string,
+  pathInRepo: string
+): Promise<RevisionFile> {
+  const found = await findRevisionBlob(run, cwd, rev, pathInRepo)
+  if (found.kind !== 'blob') return found
+  const { spec, size, commit } = found
+  if (size > COMPARE_MAX_BYTES) return { kind: 'too-big', size, commit }
   const bytes = await runBuf(cwd, ['cat-file', 'blob', spec])
-  if (bytes.subarray(0, BINARY_SNIFF).includes(0)) return { kind: 'binary', size: bytes.length, commit: info }
-  return { kind: 'text', content: bytes.toString('utf8'), commit: info }
+  if (isBinary(bytes)) return { kind: 'binary', size: bytes.length, commit }
+  return { kind: 'text', content: bytes.toString('utf8'), commit }
 }

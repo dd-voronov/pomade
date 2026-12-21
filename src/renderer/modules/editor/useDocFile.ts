@@ -143,7 +143,11 @@ export function useDocFile(
     }
     void (async () => {
       let diskHash: string | null = null
-      if (version) {
+      if (version && picture) {
+        setRefusal({ reason: 'picture' })
+        finish()
+        return
+      } else if (version) {
         try {
           const raw = await readVersion(version)
           if (cancelled) return
@@ -302,6 +306,10 @@ export function useDocFile(
       // Remount the rendered/CSV editor so it re-reads the reloaded content (they don't
       // reconcile `initial`/content on prop change the way the raw CodeMirror editor does).
       setReloadNonce((k) => k + 1)
+    }
+    if (version && picture) {
+      setReloadNonce((k) => k + 1)
+      return
     }
     if (version) {
       // A version tab reloads its version.

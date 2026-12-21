@@ -10,6 +10,7 @@
 // workspace's own rename (tabs, tree and local history follow), then its text goes in. A
 // right-click opens the row's menu (T-226): open the version in its own tab, compare, restore,
 // copy a commit's hash.
+// E-055: a picture that is no text has no Restore: Restore puts a text into the editor.
 // T-338: a commit row carries the Git panel's ref chips and, for a commit a merge brought in, "on
 // <branch>" leading its second line (RefChips.tsx).
 
@@ -32,6 +33,7 @@ import {
 } from '@shared/doc-history'
 import { chipRefs, relativeTime } from '@shared/git-history'
 import { formatBytes, originLabel } from '@shared/local-history'
+import { isPicturePath, isSvgPath } from '@shared/pictures'
 import type { Id } from '@shared/types'
 import { ContextMenu, type MenuItem } from '../../../components/ContextMenu'
 import { CheckToggle } from '../../../components/CheckToggle'
@@ -159,7 +161,14 @@ export function DocHistoryPanel({
 
   const fail = (what: string, err: unknown): void => toast(`${what}: ${cleanIpcError(err)}`, 'error')
 
+  const picture = isPicturePath(path)
+  const onlyPicture = picture && !isSvgPath(path)
+
   const open = (row: HistoryRow): void => {
+    if (onlyPicture && row.kind === 'saved' && row.git.state !== 'changed') {
+      toast('This is the picture as it is now.', 'info')
+      return
+    }
     openRow(projectId, row, ctx).catch((err: unknown) => fail('Could not open the comparison', err))
   }
 
@@ -210,7 +219,8 @@ export function DocHistoryPanel({
   const current = currentRow(rows)
 
   const canRestoreRow = (row: HistoryRow): boolean =>
-    row.kind === 'commit' || row.kind === 'snapshot' || row.kind === 'draft' || row.kind === 'discarded' || (row.kind === 'saved' && dirty)
+    !onlyPicture &&
+    (row.kind === 'commit' || row.kind === 'snapshot' || row.kind === 'draft' || row.kind === 'discarded' || (row.kind === 'saved' && dirty))
 
   const openInTab = (row: HistoryRow): void => {
     const source = rowVersion(row, ctx)
@@ -224,7 +234,7 @@ export function DocHistoryPanel({
       items.push({ label: 'Open this version in a tab', testId: 'history-menu-open-tab', onSelect: () => openInTab(row) })
     }
     items.push({
-      label: row.kind === 'unsaved' ? 'Compare with the saved file' : 'Compare with your document',
+      label: row.kind === 'unsaved' ? 'Compare with the saved file' : `Compare with your ${picture ? 'picture' : 'document'}`,
       testId: 'history-menu-compare',
       onSelect: () => open(row)
     })
@@ -400,7 +410,7 @@ export function DocHistoryPanel({
         </div>
       ) : (
         <div className={styles.hint} data-testid="history-hint">
-          Click a version to compare it with your document; right-click for more. Tick two to compare them
+          Click a version to compare it with your {picture ? 'picture' : 'document'}; right-click for more. Tick two to compare them
           with each other.
         </div>
       )}

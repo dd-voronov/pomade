@@ -5,6 +5,12 @@
 // issues and serves (`main/pictures.ts`), so its bytes never cross IPC. The key is random for each run
 // of Pomade: a page or an app without it can load no picture. `v` names the file's state on disk, so a
 // picture on screen stays as it is until the renderer asks for a new address.
+//
+// An earlier version of a picture has an address of its own, `pomade-picture://<key>/<name>?v=…&version=…`.
+// It names the version as the store that keeps it does (`PictureVersionRef`), and main looks it up there
+// again when it serves it (`main/picture-versions.ts`).
+
+import type { RevisionInfo } from './compare'
 
 export const PICTURE_SCHEME = 'pomade-picture'
 
@@ -37,11 +43,43 @@ export function pictureUrl(key: string, path: string, version: string): string {
   return `${PICTURE_SCHEME}://${key}${path.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(version)}`
 }
 
-/** What a picture address names; null for any other address. */
-export function parsePictureUrl(url: string): { key: string; path: string } | null {
+/** A version of a picture, by the store that keeps it. Paths are workspace-relative. */
+export type PictureVersionRef =
+  /** The file at a commit (`rev` = a hash, or `HEAD`). */
+  | { kind: 'rev'; repo: string; rev: string; path: string }
+  /** One side of an open conflict on the file. */
+  | { kind: 'conflict'; repo: string; path: string; side: 'theirs' | 'yours' }
+
+/** What there is of a version. `absent`: the file did not exist in it; `gone`: the version itself is no
+ *  longer kept. */
+export type PictureVersion =
+  | { kind: 'picture'; src: string; bytes: number; commit?: RevisionInfo }
+  | { kind: 'absent'; commit?: RevisionInfo }
+  | { kind: 'too-big'; size: number; commit?: RevisionInfo }
+  | { kind: 'gone' }
+
+/** The largest version that is drawn: main holds a version whole while it serves it. A file on disk is
+ *  streamed and has no limit. */
+export const PICTURE_VERSION_MAX_BYTES = 32 * 1024 * 1024
+
+/** Build the address of a version (main only). `state` names its content in the store. */
+export function pictureVersionUrl(key: string, ref: PictureVersionRef, state: string): string {
+  const name = encodeURIComponent(ref.path.slice(ref.path.lastIndexOf('/') + 1))
+  return `${PICTURE_SCHEME}://${key}/${name}?${new URLSearchParams({ v: state, version: JSON.stringify(ref) }).toString()}`
+}
+
+/** What a picture address names, a file or a version (`ref` is as the address has it: unchecked); null for
+ *  any other address. */
+export function parsePictureUrl(
+  url: string
+): { key: string; path: string } | { key: string; version: { ref: unknown; state: string } } | null {
   try {
     const u = new URL(url)
     if (u.protocol !== `${PICTURE_SCHEME}:`) return null
+    const version = u.searchParams.get('version')
+    if (version !== null) {
+      return { key: u.hostname, version: { ref: JSON.parse(version) as unknown, state: u.searchParams.get('v') ?? '' } }
+    }
     return { key: u.hostname, path: decodeURIComponent(u.pathname) }
   } catch {
     return null

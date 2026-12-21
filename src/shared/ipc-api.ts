@@ -56,6 +56,7 @@ import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
 import type { FolderGitInfo, GitOpPreview, GitOpRequest, GitOpResult, GitOpRun, InitRepoResult } from './git-ops'
 import type { RevisionFile } from './compare'
+import type { PictureVersion, PictureVersionRef } from './pictures'
 
 // T-166 — the structured result of `fs.write`. A plain write always resolves `{ ok: true }`;
 // an exclusive write (Save-As collision detection) resolves `{ ok: false, code: 'EEXIST' }`
@@ -349,6 +350,7 @@ export const CH = {
   // E-055 — pictures (main/pictures.ts): the address a picture is drawn from, copying one, the zoom keys.
   pictures: {
     address: 'pictures.address',
+    version: 'pictures.version',
     copy: 'pictures.copy',
     takeZoom: 'pictures.takeZoom'
   },
@@ -1138,6 +1140,9 @@ export interface PomadeApi {
     /** The address to draw the picture at `path` (workspace-relative, or absolute) from, as the file is
      *  on disk now, and its size. Rejects when there is no such file or it is no picture. */
     address(path: string): Promise<{ src: string; bytes: number }>
+    /** The address to draw an earlier version of a picture from, or why there is none. Rejects when the
+     *  version is not one this workspace could show, or is no picture. */
+    version(ref: PictureVersionRef): Promise<PictureVersion>
     /** Put a picture, as PNG bytes, on the clipboard. */
     copy(png: ArrayBuffer): Promise<void>
     /** Whether a picture has the keyboard: the application menu's zoom items then act on it. */

@@ -162,6 +162,13 @@ differs. A `rev` side is read through `git.fileAt` ([git-state-and-history](./gi
 a draft or snapshot that was pruned renders "no longer kept". `shared/text-change.ts#minimalChange(from, to)`
 is the one prefix/suffix-trimmed replacement the CodeMirror editors apply outside changes with.
 
+When every side that has a file has a picture (`comparesPictures`), `ComparePane` shows
+`compare/PictureCompare.tsx`: both pictures at one zoom, scrolled together, never editable. SVGs (`comparesSvg`)
+have the text comparison too: `CompareTab.raw` says which view shows; unset, the text for `disk-mine`, else the
+pictures. A side is a `PictureSide` (`compare/picture-sides.ts`). The live side (`use-live-picture.ts`) is the file
+on disk, or an SVG's text from its doc channel; another writer's change raises the notice and never swaps the
+picture by itself. `compare/CompareLabel.tsx` has the version chips and labels both views use.
+
 ## Document history model (`shared/doc-history.ts`)
 
 ```ts
@@ -202,7 +209,8 @@ came from. It is **not** the document's tab: every "the doc tab for a path" look
 `versionTabTitle(versionPath(source, docPath), label)` (`notes.md @ 0b8e744`); `retargetVersion`
 follows a document move. Its Save replaces the document after a confirm, keeping the replaced text
 first (`localHistory.keep`, else a `'replaced'` draft). It runs no rule-8 checks, keeps its recovery
-copy under `''` + its tab id, and registers no doc channel.
+copy under `''` + its tab id, and registers no doc channel. A picture's version is drawn from its store
+(`pictures.version`); one that is no text has no Save, and History offers no Restore of it.
 
 ## Doc channels and the editor controller (renderer)
 

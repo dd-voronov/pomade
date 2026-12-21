@@ -288,7 +288,7 @@ describe('readFileLog', () => {
       const page = await readFileLog(r.run, r.buf, '/r', 'now.md', {
         ...opts,
         candidates: ['other.md', 'was.md'],
-        readWorking: async () => 'line one\nline two\nline three EDITED\nline four\n'
+        readWorking: async () => Buffer.from('line one\nline two\nline three EDITED\nline four\n')
       })
       expect(page.renamedFrom).toBe('was.md')
       expect(page.commits.map((c) => c.path)).toEqual(['was.md', 'was.md'])
@@ -296,12 +296,28 @@ describe('readFileLog', () => {
 
     it('does not guess when nothing is similar enough, when the file has history, or past page one', async () => {
       const r = runner()
-      const base = { candidates: ['other.md'], readWorking: async () => 'line one\nline two\n' }
+      const base = { candidates: ['other.md'], readWorking: async () => Buffer.from('line one\nline two\n') }
       expect((await readFileLog(r.run, r.buf, '/r', 'now.md', { ...opts, ...base })).renamedFrom).toBeUndefined()
-      expect((await readFileLog(r.run, r.buf, '/r', 'was.md', { ...opts, candidates: ['was.md'], readWorking: async () => old })).renamedFrom).toBeUndefined()
+      expect((await readFileLog(r.run, r.buf, '/r', 'was.md', { ...opts, candidates: ['was.md'], readWorking: async () => Buffer.from(old) })).renamedFrom).toBeUndefined()
       const calls = r.calls.length
-      await readFileLog(r.run, r.buf, '/r', 'now.md', { all: false, skip: 50, candidates: ['was.md'], readWorking: async () => old })
+      await readFileLog(r.run, r.buf, '/r', 'now.md', { all: false, skip: 50, candidates: ['was.md'], readWorking: async () => Buffer.from(old) })
       expect(r.calls.slice(calls).some((c) => c[0] === 'cat-file')).toBe(false)
+    })
+
+    it('a binary file is found by its bytes, whatever its size, and never by likeness', async () => {
+      const bytes = Buffer.alloc(600 * 1024, 7)
+      bytes[0] = 0
+      const run: GitRunner = async (_c, args) => {
+        if (args[0] === 'cat-file') return String(bytes.length)
+        return args[args.length - 1] === 'was.png' ? rec(1, 'A', 'was.png') : ''
+      }
+      const buf: GitBufferRunner = async () => Buffer.from(bytes)
+      const from = async (working: Buffer): Promise<string | undefined> =>
+        (await readFileLog(run, buf, '/r', 'now.png', { ...opts, candidates: ['was.png'], readWorking: async () => working })).renamedFrom
+      expect(await from(Buffer.from(bytes))).toBe('was.png')
+      const changed = Buffer.from(bytes)
+      changed[100] = 8
+      expect(await from(changed)).toBeUndefined()
     })
 
     it('`via` reads that path\'s history directly and says so', async () => {

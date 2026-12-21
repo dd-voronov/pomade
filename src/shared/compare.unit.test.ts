@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { compareKey, compareMode, compareTitle, rightIsLive, sameSource, sourcePath, type CompareSource } from './compare'
+import { compareKey, compareMode, compareTitle, comparesPictures, comparesSvg, rightIsLive, sameSource, sourcePath, type CompareSource } from './compare'
 
 const now = new Date(2026, 10, 10, 12).getTime()
 const c = (hash: string, mo: number, d: number, y = 2026): { hash: string; date: number; subject: string } => ({
@@ -103,5 +103,21 @@ describe('sameSource (T-224)', () => {
     expect(sameSource({ kind: 'rev', repo: 'r', rev: 'abc', path: 'a.md' }, { kind: 'rev', repo: 'r', rev: 'HEAD', path: 'a.md' })).toBe(false)
     expect(sameSource({ kind: 'file', path: 'a.md' }, { kind: 'disk', path: 'a.md' })).toBe(false)
     expect(sameSource({ kind: 'none' }, { kind: 'none' })).toBe(true)
+  })
+})
+
+describe('comparesPictures', () => {
+  const rev = (path: string): CompareSource => ({ kind: 'rev', repo: 'a', rev: 'abc1234', path })
+  const file = (path: string): CompareSource => ({ kind: 'file', path })
+  it('is when every side that has a file has a picture', () => {
+    expect(comparesPictures(rev('a/x.png'), file('a/x.png'))).toBe(true)
+    expect(comparesPictures({ kind: 'none' }, file('a/x.png'))).toBe(true)
+    expect(comparesPictures(rev('a/x.md'), file('a/x.png'))).toBe(false)
+    expect(comparesPictures(rev('a/x.md'), file('a/x.md'))).toBe(false)
+  })
+  it('has a text comparison too when they are all SVGs', () => {
+    expect(comparesSvg(rev('a/x.svg'), file('a/y.svg'))).toBe(true)
+    expect(comparesSvg({ kind: 'none' }, file('a/x.svg'))).toBe(true)
+    expect(comparesSvg(rev('a/x.png'), file('a/x.svg'))).toBe(false)
   })
 })

@@ -19,7 +19,8 @@ export function PictureBody({
   picture: PictureTab
   path: string
   onMouseDown: () => void
-  onReveal: () => void
+  /** Absent for a version, which is no file. */
+  onReveal?: () => void
 }): React.JSX.Element {
   return (
     <div
@@ -37,7 +38,7 @@ export function PictureBody({
         onLoad={picture.onLoad}
         onError={picture.onError}
       />
-      {picture.failed && <PictureFailure path={path} onReveal={onReveal} />}
+      {(picture.failed || picture.gone) && <PictureFailure path={path} reason={picture.gone ?? undefined} onReveal={onReveal} />}
       {picture.menuAt && (
         <ContextMenu {...picture.menuAt} onClose={picture.closeMenu} testId="picture-menu" items={picture.items} />
       )}

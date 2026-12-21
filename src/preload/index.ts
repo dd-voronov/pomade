@@ -441,6 +441,7 @@ const api: PomadeApi = {
   // E-055 — pictures.
   pictures: {
     address: invoke(CH.pictures.address),
+    version: invoke(CH.pictures.version),
     copy: invoke(CH.pictures.copy),
     takeZoom: invoke(CH.pictures.takeZoom),
     onZoom: makeEvent<[step: ZoomStep]>(EV.pictureZoom)

@@ -270,6 +270,9 @@ export interface CompareTab extends TabBase {
   kind: 'compare'
   left: CompareSource
   right: CompareSource
+  /** E-055 — two versions of an SVG: true shows their text, false the pictures. Unset, the comparison
+   *  decides (`ComparePane.tsx`). */
+  raw?: boolean
   color?: TabColor
   attention?: boolean
 }
@@ -885,6 +888,7 @@ const COMPARE_TAB_FIELDS = {
   title: 'string',
   left: 'object',
   right: 'object',
+  raw: 'boolean',
   color: 'string',
   attention: 'boolean'
 } satisfies Record<keyof CompareTab, TabFieldType>

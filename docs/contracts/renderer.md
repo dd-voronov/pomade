@@ -93,9 +93,14 @@ another module silently.
   from the Editor's text, unsaved edits included; any other picture is never read as text (`Refusal`
   `{ reason: 'picture' }`), so it can never be saved over.
 - `picture/PictureView.tsx` is the one component that draws a picture: `src`, `alt`, `zoom` (`'fit'` or a scale; the
-  caller holds it), `onZoom`, `onLoad(size)`, `onError`. It fits (never enlarging), scrolls, pinches and switches on
+  caller holds it), `onZoom`, `fitWith?` (the size of a picture beside it: `'fit'` is the scale both fit at),
+  `onLoad(size)`, `onError`. It fits (never enlarging), scrolls, pinches and switches on
   a double click. Its `PictureHandle` has `zoomBy`, `toggleZoom`, `png`, `focus`, `scroller`. It knows no tab, file
   or header. The zoom arithmetic is in `src/shared/pictures.ts`.
+- `picture/useDrawnPicture.ts` keeps what became of a view's `src` (its size, or that it cannot be drawn) and copies
+  it. `picture/usePicturePair.ts` joins two views: one zoom, and scrolling by the same part of each picture.
+  `picture/picture-version.ts#findPictureVersion` gives the address of a `VersionSource`: from main, or from the text
+  of an SVG's draft or local version. The version tab, the comparison and the deleted-file view use it.
 - `picture/PictureControls.tsx` has the parts around it: `PictureFacts`, `ZoomButton`, `zoomItems`, `pictureItems`.
 - `picture/picture-keys.ts#usePictureKeys` gives a picture on screen the zoom items, Left, Right and Cmd+C while focus
   is inside its root and no menu or dialog covers it; with focus nowhere the last one mounted has them.

@@ -9,6 +9,7 @@
 // Sources are pluggable: Document history (E-038) added `draft`, local history (E-044) `snapshot`.
 
 import type { SnapshotOrigin } from './local-history'
+import { isPicturePath, isSvgPath } from './pictures'
 
 /** One side of a comparison. Paths are workspace-relative. */
 export type CompareSource =
@@ -72,6 +73,17 @@ export function rightIsLive(right: CompareSource): right is { kind: 'file'; path
 /** The path a side shows ('' for `none`). */
 export function sourcePath(s: CompareSource): string {
   return s.kind === 'none' ? '' : s.path
+}
+
+/** Every side that has a file has a picture: the two are shown as pictures. */
+export function comparesPictures(left: CompareSource, right: CompareSource): boolean {
+  const paths = [left, right].filter((s) => s.kind !== 'none').map(sourcePath)
+  return paths.length > 0 && paths.every(isPicturePath)
+}
+
+/** The pictures compared are text as well (SVG): they have a text comparison too. */
+export function comparesSvg(left: CompareSource, right: CompareSource): boolean {
+  return comparesPictures(left, right) && [left, right].every((s) => s.kind === 'none' || isSvgPath(s.path))
 }
 
 /** One identity per comparison: opening the same two sources again focuses the open tab. */
