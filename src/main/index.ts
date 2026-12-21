@@ -118,6 +118,10 @@ let mainWindow: BrowserWindow | null = null
 // activates: it is revealed with `showInactive()` (never `show()`/`focus()`/`moveTop()` —
 // those all activate the app), parked in the far screen corner and made transparent, and
 // the dock icon is suppressed.
+// Nor can macOS activate it on its own: switching Spaces activates the app whose window is in
+// front on the new Space, which a test window shown with `showInactive()` often is, and the active
+// app takes the Owner's keystrokes. So the app's activation policy is `prohibited` (no Dock icon,
+// never the active app) and its windows are not focusable (never key or main).
 // It is still genuinely *shown*, on purpose: a window that is never shown reports
 // `document.visibilityState === 'hidden'`, which pauses requestAnimationFrame and breaks
 // xterm/CodeMirror measurement. Inactive-but-visible keeps rendering fully live while
@@ -223,8 +227,8 @@ function createWindow(ownerAsked = false): void {
     backgroundColor: '#FAFBFC',
     titleBarStyle: 'hiddenInset',
     show: false,
-    // Windows/Linux counterpart of app.dock.hide(): keep test instances out of the taskbar.
-    ...(unobtrusive ? { skipTaskbar: true } : {}),
+    // Never the key window, and out of the Windows/Linux taskbar (T-078).
+    ...(unobtrusive ? { focusable: false, skipTaskbar: true } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -566,9 +570,9 @@ void app.whenReady().then(async () => {
   void sweepRemovedApps()
   // E-028 — the command folder, workspace pointer and host record in this Pomade's home.
   await refreshCommands()
-  // Before the first window exists, so the icon never appears and never bounces.
-  // `app.dock` is macOS-only.
-  if (unobtrusive && process.platform === 'darwin') app.dock?.hide()
+  // Before the first window exists, so the icon never appears and never bounces, and macOS never
+  // makes a test instance the active app (T-078).
+  if (unobtrusive && process.platform === 'darwin') app.setActivationPolicy('prohibited')
   createWindow()
 
   // T-091 — build the terminal name index NOW (async, nothing waits on it) instead of on the

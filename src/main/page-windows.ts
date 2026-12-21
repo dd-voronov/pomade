@@ -70,6 +70,8 @@ function createWindow(win: BrowserWindow, page: WebContents, asked: { width?: nu
     y: Math.max(workArea.y, Math.round(over.y + (over.height - height) / 3)),
     fullscreenable: false,
     minimizable: false,
+    // A test window is never the key window (as `createWindow` in index.ts).
+    ...(isTest ? { focusable: false } : {}),
     backgroundColor: '#ffffff'
   })
   const view = new WebContentsView({ webContents: page })

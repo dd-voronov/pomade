@@ -112,6 +112,12 @@ test.describe('T-372 sign-in windows', () => {
       }
     })
     expect(lock).toEqual({ sandbox: true, node: false, isolated: true, tag: false, preload: null, session: true, pomades: 1 })
+    // A test instance's window never takes the keyboard (T-078), as Pomade's own.
+    const focusable = await app.evaluate(({ BaseWindow, BrowserWindow }) => {
+      const own = new Set(BrowserWindow.getAllWindows().map((w) => w.id))
+      return BaseWindow.getAllWindows().filter((w) => !own.has(w.id)).map((w) => w.isFocusable())
+    })
+    expect(focusable).toEqual([false])
   })
 
   test('what it asks is a native alert on it, which names the site', async () => {
