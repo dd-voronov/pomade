@@ -1,8 +1,8 @@
 // modules: browser, tabs, core, editor
 // T-370 e2e — a page's tools: find on page, zoom (the page's, never the window's), the developer tools,
 // the right-click menu on a selection, a link, an image and a field, and a website's source. The website
-// is a local one (fixtures/web-server.ts). The developer tools open in a window of Chromium's own, which
-// the spec places at the screen's edge.
+// is a local one (fixtures/web-server.ts). Chromium opens the developer tools in a solid window that takes
+// the front; here they load with no window (`toolsWithoutWindow`), so a run leaves the screen alone.
 
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -73,8 +73,9 @@ test.describe('T-370 page tools', () => {
   const devTools = async (tabId = tab): Promise<string | null> => {
     const id = await guestId(page, tabId)
     return app.evaluate(async ({ webContents }, id) => {
-      const tools = webContents.fromId(id)!.devToolsWebContents
-      if (!tools) return null
+      const page = webContents.fromId(id)!
+      const tools = page.devToolsWebContents
+      if (!tools || !page.isDevToolsOpened()) return null
       return (await tools.executeJavaScript(`(() => {
         const found = []
         const walk = (n) => {
@@ -88,6 +89,32 @@ test.describe('T-370 page tools', () => {
     }, id)
   }
 
+  /** From now on, the developer tools of every page load in web contents that no window shows. Electron
+   *  neither closes such tools nor calls them open, and its Inspect does not open them: done here. */
+  const toolsWithoutWindow = (): Promise<void> =>
+    app.evaluate(({ app, WebContentsView }) => {
+      app.on('web-contents-created', (_event, page) => {
+        if (page.getType() !== 'webview') return
+        let tools: Electron.WebContents | null = null
+        const open = page.openDevTools.bind(page)
+        const inspect = page.inspectElement.bind(page)
+        page.isDevToolsOpened = () => tools !== null
+        page.openDevTools = () => {
+          if (tools) return
+          tools = new WebContentsView().webContents
+          tools.once('destroyed', () => (tools = null))
+          page.setDevToolsWebContents(tools)
+          open()
+        }
+        page.closeDevTools = () => tools?.close()
+        page.toggleDevTools = () => (tools ? page.closeDevTools() : page.openDevTools())
+        page.inspectElement = (x, y) => {
+          page.openDevTools()
+          inspect(x, y)
+        }
+      })
+    })
+
   test.beforeAll(async () => {
     await web.start()
     web.extra['/almanac'] = { body: ALMANAC }
@@ -100,16 +127,7 @@ test.describe('T-370 page tools', () => {
       '<!doctype html><title>Yield</title><h1>Yield</h1><p>Beans, beans.</p><p><a id="late" href="late.html">Late</a></p><img id="logo" src="logo.svg" alt="">'
     )
     app = await launchApp(fixture)
-    const x = await app.evaluate(({ screen }) => {
-      const { x, width } = screen.getPrimaryDisplay().bounds
-      return x + width - 1
-    })
-    await app.close()
-    const prefs = join(fixture.userDataDir, 'Partitions/browser/Preferences')
-    const kept = JSON.parse(await fs.readFile(prefs, 'utf8').catch(() => '{}')) as Record<string, unknown>
-    await fs.mkdir(join(prefs, '..'), { recursive: true })
-    await fs.writeFile(prefs, JSON.stringify({ ...kept, electron: { devtools: { bounds: { x, y: 100, width: 900, height: 700 } } } }))
-    app = await launchApp(fixture)
+    await toolsWithoutWindow()
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${alpha}`).click()
@@ -345,6 +363,7 @@ test.describe('T-370 page tools', () => {
     await menuClick('menu-zoom-out')
     await expect.poll(() => pageZoom(source)).toBe(90)
     ;({ app, page } = await relaunchApp(app, fixture))
+    await toolsWithoutWindow()
     await expect(addressField(page)).toHaveValue(`view-source:${web.url('/almanac')}`)
     await expect.poll(() => pageZoom(source).catch(() => 0)).toBe(90)
     await menuClick('menu-editor-find')
