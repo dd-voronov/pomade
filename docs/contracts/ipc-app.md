@@ -1,11 +1,11 @@
 ---
 doc: docs/contracts/ipc-app.md
 audience: engineers
-holds: how the IPC boundary is typed and wired (CH, EV, PomadeApi, preload helpers, defineHandler) and the app/env namespaces — version, OS hand-offs, settings, clipboard, spellcheck, menu accelerators, wake, flush and quit
+holds: how the IPC boundary is typed and wired (CH, EV, PomadeApi, preload helpers, defineHandler) and the app/env/browser namespaces — version, OS hand-offs, settings, clipboard, spellcheck, menu accelerators, wake, flush and quit
 kind: reference
 ---
 
-# IPC boundary and the `app` / `env` namespaces
+# IPC boundary and the `app` / `env` / `browser` namespaces
 
 ## The typed boundary
 
@@ -48,7 +48,7 @@ on is data, not an error (`fs.write` → `WriteFileResult`, `apps.call` → `App
 | `apps` | [host-api-frames](./host-api-frames.md), [host-api-socket](./host-api-socket.md) |
 | `events`, `notices` | [events-and-notices](./events-and-notices.md) |
 | `commands` | [host-api-socket](./host-api-socket.md) |
-| `app`, `env` | this page |
+| `app`, `env`, `browser` | this page |
 | `perf` | [perf-log](./perf-log.md) |
 
 ## `app` — invoke channels
@@ -107,6 +107,9 @@ flushAck(): void                       // send on 'app.flushed'
 | `layout:toggle-projects-panel` | — | `onToggleProjectsPanel(cb)` | menu `menu-toggle-projects-panel`, Cmd+B |
 | `layout:toggle-filetree` | — | `onToggleFileTree(cb)` | menu `menu-toggle-filetree`; the chord Cmd+Shift+B is taken in `before-input-event` on the physical `KeyB` (`window-shortcuts.ts`), so it holds under any keyboard layout and whatever has focus |
 
+View ▸ Reload (`menu-reload`, Cmd+R) is handled in main: it reloads the page of the browser tab that has
+keyboard focus (`browser.pageFocus`), else Pomade's window.
+
 View ▸ Capture Performance Profile (`menu-capture-profile`, no accelerator) is handled in main and
 reports through `perf:profile` ([perf-log](./perf-log.md)).
 
@@ -115,6 +118,39 @@ terminal. A menu item sends to the window it was invoked on, else the focused or
 window = no-op. `menu-close-window` (Cmd+Shift+W) is the role `close`. The renderer decides what an
 accelerator acts on (Cmd+W closes the active tab through its close guard; Cmd+F acts only when the
 active tab is a doc pane; Cmd+T opens a terminal right of the active tab).
+
+## Browser
+
+A browser tab's page is a `<webview>` guest that only `modules/browser/PageView.tsx` creates
+([renderer](./renderer.md) "Browser page"). `src/main/browser.ts` holds main's half.
+
+```ts
+favicon(url: string): Promise<string | null>
+pageFocus(webContentsId: number | null): Promise<void>
+```
+
+- `favicon` — the page icon at `url`, fetched in the browser's session, as a data URL; null when it is not
+  an image, over 256 KB or unreachable. Pomade's window itself never loads anything from a website.
+- `pageFocus` — the page whose browser tab has keyboard focus (in the page or its browser bar), null when
+  none has.
+
+| Event | Payload | Subscription | Raised by |
+|---|---|---|---|
+| `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
+| `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`); the window opens a browser tab right of the page's |
+
+- **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
+  sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)` or
+  `about:blank` does not attach. Navigations and redirects to any other address are refused, and every
+  new window is denied (it becomes `browser:open`).
+- **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
+  agent leaves out Electron's and Pomade's tokens. Every permission request is refused except writing
+  text to the clipboard.
+- **Keys.** A focused page's keys go to the page, not to Pomade's window. In the guest's
+  `before-input-event` main takes Cmd+L (`address`), Cmd+T / Cmd+W / Cmd+Shift+T (runs the menu item),
+  Cmd+Shift+B, and `PAGE_FORWARDED_CHORDS` with the apps' live shortcuts (`forward`: the page component
+  dispatches them as a keydown on its element). A new window-level chord joins `PAGE_FORWARDED_CHORDS`
+  (`shared/browser.ts`). The other menu accelerators reach the menu when the page leaves them unhandled.
 
 ## Quit pipeline
 

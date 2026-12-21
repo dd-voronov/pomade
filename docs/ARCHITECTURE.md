@@ -66,7 +66,8 @@ feature behaves and is built is in `docs/modules/`; what apps code against is [H
 │ Panes: EditorPane (raw | live | rendered | table) ·         │
 │   TerminalPane (xterm) · AttachedTerminalPane · AppPane     │
 │   (iframe on pomade-app://<id>/, frame bridge) · CommitPane │
-│   · ComparePane · ConflictPane · BranchPane                 │
+│   · ComparePane · ConflictPane · BranchPane · BrowserPane   │
+│   (a page in a sandboxed <webview>)                         │
 │ Overlays: quick peek, deleted-file view, app overlay,       │
 │   modals (project, group, settings, agent mapping, Session history) │
 └─────────────────────────────────────────────────────────────┘
@@ -141,6 +142,7 @@ src/
 │   ├── owner-paths.ts       # the Owner's real places outside the workspace; a test run refuses them
 │   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
 │   ├── event-bus.ts · notice-queue.ts · notice-queue-core.ts   # the bus; the closed-Pomade notice queue
+│   ├── browser.ts          # the browser: each <webview> locked, its keys and new windows, the session, page icons
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
@@ -165,6 +167,7 @@ src/
         ├── editor/          # EditorPane, raw / live / rendered / CSV engines, find, links, recovery, save pipeline
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
+        ├── browser/         # BrowserPane: the browser bar, PageView (the one <webview> component), page icons
         ├── apps/            # AppPane, frame bridge, delegated calls, overlays, shortcuts, platform events, socket bridge
         ├── agents/          # agent-tab info and Host API calls
         ├── notices/         # notices panel, notice toasts, actions
@@ -254,7 +257,7 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 - **Tab** — per project: `doc` (path — absolute when outside the workspace —, mode raw | rendered |
   live, dirty; a version tab holds an earlier version) · `terminal` / `agent` (termId, cwd, status,
   agent and session facts) · `app` (app id, strip icon or route) · `commit` · `compare` · `conflict` ·
-  `branch` · `attached` (a session reference). Full shapes: `docs/contracts/types.md`.
+  `branch` · `attached` (a session reference) · `browser` (a page's address). Full shapes: `docs/contracts/types.md`.
 
 ### Persistence layout
 
@@ -297,6 +300,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 ```
 <userData>/
 ├── app.json              # the workspace root
+├── Partitions/browser/   # the browser's session: sign-ins, cookies, site data
 ├── recovery/buffers/ · recovery/drafts/   # unsaved-edit copies; discarded drafts (7 days)
 ├── git/runs.jsonl        # the pomade-git run log
 ├── zsh-integration/      # the generated zsh shim

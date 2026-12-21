@@ -106,6 +106,8 @@ export interface TabSnap {
   key?: string
   tabKind?: string
   appTitled?: boolean
+  // browser fields
+  url?: string
   // shared
   color?: string
   attention?: boolean

@@ -1,0 +1,181 @@
+/* E-054 — a browser tab: the browser bar over the page. */
+
+.pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-raised);
+}
+
+/* ── Browser bar: one row, the Editor header's height ── */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  height: var(--tabstrip-h);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.barBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.barBtn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.barBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.barBtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0 var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  cursor: text;
+}
+
+.address:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.addressIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.addressInput {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.addressInput::placeholder {
+  color: var(--text-faint);
+}
+
+.barEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.menuWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* ── The page ── */
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--panel-raised);
+}
+
+/* The tag lays its page out by its own flex display; only its size is ours. */
+.page {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* A blank tab and a page that cannot load, over the page. */
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh);
+  text-align: center;
+}
+
+.message strong {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.retry {
+  height: 24px;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.retry:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.retry:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* ── The tab's icon in the tab strip ── */
+
+.pageIcon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}

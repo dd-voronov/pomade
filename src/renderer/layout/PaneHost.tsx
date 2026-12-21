@@ -13,6 +13,10 @@
 // the ring buffer doesn't hold. Flat + keyed by tab id, a projectId change is a prop change:
 // React keeps the very same DOM node (the terminal keeps its scrollback, its fit, its PTY).
 // The host carries `data-active-project` so the active project is still readable from the DOM.
+//
+// The list is ordered by tab id, never by project or strip order: reordering tabs or moving one to
+// another project then moves no DOM node. A moved `<webview>` (a browser tab's page) detaches and
+// loads its page again.
 
 import { memo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -32,6 +36,11 @@ import styles from './PaneHost.module.css'
 const KEY_SEP = ' '
 function paneKey(projectId: Id, tabId: Id): string {
   return `${projectId}${KEY_SEP}${tabId}`
+}
+/** By tab id: the panes' DOM order never follows the tabs' (see the header). */
+function byTabId(a: string, b: string): number {
+  const [x, y] = [splitPaneKey(a)[1], splitPaneKey(b)[1]]
+  return x < y ? -1 : x > y ? 1 : 0
 }
 function splitPaneKey(key: string): [Id, Id] {
   const i = key.indexOf(KEY_SEP)
@@ -89,7 +98,7 @@ export function PaneHost(): React.JSX.Element {
   // open/close/move (a real identity change) does.
   const paneKeys = useTabsStore(
     useShallow((s) =>
-      Object.entries(s.tabsByProject).flatMap(([pid, tabs]) => tabs.map((t) => paneKey(pid, t.id)))
+      Object.entries(s.tabsByProject).flatMap(([pid, tabs]) => tabs.map((t) => paneKey(pid, t.id))).sort(byTabId)
     )
   )
   const activeTabId = useTabsStore((s) => s.activeTabByProject[activeProjectId])

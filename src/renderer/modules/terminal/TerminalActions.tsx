@@ -18,6 +18,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { AppIcon } from '../apps/AppIcon'
 import { openAppRoute, openAppTab } from '../apps/open-app'
+import { openBrowserTab } from '../browser/open-browser'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
@@ -89,6 +90,11 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   // resolve to 'raw').
   const newDoc = (): void => {
     useTabsStore.getState().openDocByPath(project.id, '', { title: 'Untitled' })
+    setAddAnchor(null)
+  }
+
+  const newBrowserTab = (): void => {
+    openBrowserTab(project.id)
     setAddAnchor(null)
   }
 
@@ -214,6 +220,7 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
             items={[
               { label: 'New doc', testId: 'tab-add-doc', onSelect: newDoc },
               { label: 'New terminal', testId: 'tab-add-terminal', onSelect: newTerminal },
+              { label: 'New browser tab', testId: 'tab-add-browser', onSelect: newBrowserTab },
               ...(agents.length > 0 ? [{ separator: true } satisfies MenuItem] : []),
               ...agents.map<MenuItem>((agent) => ({
                 label: <span className={styles.agentName}>{agent.name}</span>,

@@ -259,6 +259,7 @@ export const POMADE_SHORTCUTS: Readonly<Record<string, string>> = {
   'Cmd+Shift+G': 'Quick peek',
   'Cmd+Shift+H': 'Document history',
   'Cmd+S': 'Save',
+  'Cmd+L': 'Address field of a browser tab',
   'Cmd+I': 'Italic',
   'Cmd+E': 'Inline code',
   'Cmd+D': 'Select next occurrence',

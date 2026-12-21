@@ -36,7 +36,9 @@ import type {
   AppApiRequest,
   AttachedEvent,
   Id,
-  AppScopeFoldersChanged
+  AppScopeFoldersChanged,
+  BrowserOpenRequest,
+  BrowserPageKey
 } from './types'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
@@ -338,6 +340,12 @@ export const CH = {
   // T-334 — the performance log: the window's answer to `perf:collect` (main/perf-log.ts).
   perf: {
     report: 'perf.report'
+  },
+  // E-054 — the browser (main/browser.ts): a page's icon, fetched in the browser's session, and
+  // the page keyboard focus is on.
+  browser: {
+    favicon: 'browser.favicon',
+    pageFocus: 'browser.pageFocus'
   }
 } as const
 
@@ -475,7 +483,11 @@ export const EV = {
   // T-334 — main asks the window for its minute of the performance log: payload = the request's seq.
   perfCollect: 'perf:collect',
   // T-334 — a profile capture's progress: PerfProfileStatus.
-  perfProfile: 'perf:profile'
+  perfProfile: 'perf:profile',
+  // E-054 — a key main took from a focused page: BrowserPageKey.
+  browserPageKey: 'browser:page-key',
+  // E-054 — a page asked for a new window: BrowserOpenRequest.
+  browserOpen: 'browser:open'
 } as const
 
 // ─── Diff payload (Wave 3 fills the impl; type pinned here) ────────────────────
@@ -1087,6 +1099,19 @@ export interface PomadeApi {
     onCollect(cb: (seq: number) => void): () => void
     /** Subscribe to EV.perfProfile (a profile capture's progress). */
     onProfile(cb: (status: PerfProfileStatus) => void): () => void
+  }
+  /** E-054 — the browser (docs/contracts/ipc-app.md "Browser"). */
+  browser: {
+    /** The page icon at `url` (http, https or data), fetched in the browser's session, as a data
+     *  URL; null when it is not an image, too large (over 256 KB) or cannot be fetched. */
+    favicon(url: string): Promise<string | null>
+    /** The browser tab of the page `webContentsId` has keyboard focus, in the page or its browser bar
+     *  (null: no browser tab has it) — the application menu's Reload reloads that page. */
+    pageFocus(webContentsId: number | null): Promise<void>
+    /** Subscribe to EV.browserPageKey (a key main took from a focused page). */
+    onPageKey(cb: (key: BrowserPageKey) => void): () => void
+    /** Subscribe to EV.browserOpen (a page asked for a new window). */
+    onOpen(cb: (request: BrowserOpenRequest) => void): () => void
   }
   /** T-101 (E-021) — synchronous, non-IPC environment values snapshotted at preload time (no
    *  channel; contextIsolation-safe copies exposed on the bridge). */

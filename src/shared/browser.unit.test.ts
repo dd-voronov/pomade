@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  addressShown,
+  hostOf,
+  isBrowsableUrl,
+  loadFailure,
+  pageKeyAction,
+  pageTitle,
+  parseAddress,
+  type PageKeyInput
+} from './browser'
+
+describe('parseAddress', () => {
+  const url = (u: string): unknown => ({ kind: 'url', url: u })
+  const search = (q: string): unknown => ({ kind: 'search', url: `https://www.google.com/search?q=${q}` })
+
+  it.each([
+    ['https://example.com/a?b=c#d', url('https://example.com/a?b=c#d')],
+    ['  http://example.com  ', url('http://example.com/')],
+    ['HTTPS://Example.com', url('https://example.com/')],
+    ['example.com', url('https://example.com/')],
+    ['docs.example.co.uk/guide', url('https://docs.example.co.uk/guide')],
+    ['example.com:8443/x', url('http://example.com:8443/x')],
+    ['localhost', url('http://localhost/')],
+    ['localhost:5173', url('http://localhost:5173/')],
+    ['localhost:5173/app?x=1', url('http://localhost:5173/app?x=1')],
+    ['127.0.0.1:8080', url('http://127.0.0.1:8080/')],
+    ['[::1]:3000/', url('http://[::1]:3000/')],
+    ['192.168.1.10', url('https://192.168.1.10/')],
+    ['пример.рф', url('https://xn--e1afmkfd.xn--p1ai/')],
+    ['nas:8080', url('http://nas:8080/')],
+    ['about:blank', url('about:blank')]
+  ])('%s is an address', (text, expected) => {
+    expect(parseAddress(text)).toEqual(expected)
+  })
+
+  it.each([
+    ['tomato', search('tomato')],
+    ['when to plant tomatoes', search('when%20to%20plant%20tomatoes')],
+    ['what is 1.5 + 2', search('what%20is%201.5%20%2B%202')],
+    ['3.14', search('3.14')],
+    ['note: call Nora', search('note%3A%20call%20Nora')],
+    ['a & b = c?', search('a%20%26%20b%20%3D%20c%3F')]
+  ])('%s is searched', (text, expected) => {
+    expect(parseAddress(text)).toEqual(expected)
+  })
+
+  it('names a scheme the browser does not open', () => {
+    expect(parseAddress('file:///Users/me/report.html')).toEqual({ kind: 'unsupported', scheme: 'file' })
+    expect(parseAddress('mailto:user@example.com')).toEqual({ kind: 'unsupported', scheme: 'mailto' })
+    expect(parseAddress('javascript:alert(1)')).toEqual({ kind: 'unsupported', scheme: 'javascript' })
+  })
+
+  it('is null for nothing typed', () => {
+    expect(parseAddress('')).toBeNull()
+    expect(parseAddress('   ')).toBeNull()
+  })
+})
+
+describe('isBrowsableUrl', () => {
+  it.each(['http://localhost:3000/', 'https://example.com', 'about:blank'])('%s', (u) => expect(isBrowsableUrl(u)).toBe(true))
+  it.each(['file:///etc/hosts', 'pomade-app://planner/', 'chrome://settings', 'javascript:1', 'about:srcdoc', '', 'nonsense'])(
+    'not %s',
+    (u) => expect(isBrowsableUrl(u)).toBe(false)
+  )
+})
+
+describe('titles and the address shown', () => {
+  it('titles the tab by the page, else its host, else New tab', () => {
+    expect(pageTitle('Garden Almanac', 'https://example.com/')).toBe('Garden Almanac')
+    expect(pageTitle('  ', 'http://localhost:5173/x')).toBe('localhost:5173')
+    expect(pageTitle('http://localhost:5173/x', 'http://localhost:5173/x')).toBe('localhost:5173')
+    expect(pageTitle('', '')).toBe('New tab')
+    expect(pageTitle('about:blank', 'about:blank')).toBe('New tab')
+  })
+  it('shows no address for the blank page', () => {
+    expect(addressShown('about:blank')).toBe('')
+    expect(addressShown('https://example.com/')).toBe('https://example.com/')
+    expect(hostOf('not a url')).toBe('not a url')
+  })
+})
+
+describe('loadFailure', () => {
+  const headline = (code: number, url = 'http://localhost:5173/'): string | undefined => loadFailure(code, url)?.headline
+  it('says each failure in plain words', () => {
+    expect(headline(-102)).toBe('Nothing is running at localhost:5173')
+    expect(headline(-105, 'https://exmaple.test/')).toBe("Can't find exmaple.test")
+    expect(headline(-106)).toBe('No internet connection')
+    expect(headline(-118)).toBe('localhost:5173 took too long to answer')
+    expect(headline(-101)).toBe('localhost:5173 closed the connection')
+    expect(headline(-201, 'https://example.com/')).toBe("example.com's certificate can't be trusted")
+    expect(headline(-300)).toBe("That address isn't valid")
+    expect(headline(-301)).toBe("Pomade's browser can't open this address")
+    expect(headline(-2)).toBe("Couldn't load localhost:5173")
+  })
+  it('says nothing for a load cut short', () => {
+    expect(loadFailure(-3, 'http://localhost:5173/')).toBeNull()
+  })
+})
+
+describe('pageKeyAction', () => {
+  const key = (code: string, mods: Partial<PageKeyInput> = {}): PageKeyInput => ({
+    type: 'keyDown',
+    key: '',
+    code,
+    meta: true,
+    control: false,
+    alt: false,
+    shift: false,
+    ...mods
+  })
+
+  it('takes Cmd+L, the tab chords of the menu, Pomade window chords and app shortcuts', () => {
+    expect(pageKeyAction(key('KeyL'), [])).toEqual({ kind: 'address' })
+    expect(pageKeyAction(key('KeyT'), [])).toEqual({ kind: 'menu', itemId: 'menu-new-terminal-tab' })
+    expect(pageKeyAction(key('KeyW'), [])).toEqual({ kind: 'menu', itemId: 'menu-close-tab' })
+    expect(pageKeyAction(key('KeyT', { shift: true }), [])).toEqual({ kind: 'menu', itemId: 'menu-reopen-closed-tab' })
+    expect(pageKeyAction(key('KeyH', { shift: true }), [])).toEqual({ kind: 'forward' })
+    expect(pageKeyAction(key('KeyA', { shift: true }), ['Cmd+Shift+A'])).toEqual({ kind: 'forward' })
+  })
+
+  it('leaves everything else to the page', () => {
+    expect(pageKeyAction(key('KeyA', { shift: true }), [])).toBeNull()
+    expect(pageKeyAction(key('KeyB'), [])).toBeNull()
+    expect(pageKeyAction(key('KeyC'), [])).toBeNull()
+    expect(pageKeyAction(key('KeyL', { shift: true }), [])).toBeNull()
+    expect(pageKeyAction(key('KeyL', { meta: false }), [])).toBeNull()
+    expect(pageKeyAction(key('KeyL', { type: 'keyUp' }), [])).toBeNull()
+  })
+})

@@ -16,11 +16,27 @@ another module silently.
   host, keyed by tab id; the pane's project is data (`data-project-id`), the host carries
   `data-active-project`. Hidden panes are `display: none`, **never unmounted**: a project switch
   or a cross-project move is a prop change on the same DOM node, so an xterm or an editor survives
-  it. Effects that must not rebuild on a move do not depend on `projectId`.
+  it. Effects that must not rebuild on a move do not depend on `projectId`. The panes' DOM order is by
+  tab id, never by strip or project order, so reordering or moving tabs moves no DOM node: a moved
+  `<webview>` would load its page again.
 - `panes/registry.ts#registerPane(kind: TabKind, component)` — one pane component per tab kind
-  (`doc`, `terminal` / `agent`, `app`, `commit`, `compare`, `attached`, `conflict`, `branch`).
+  (`doc`, `terminal` / `agent`, `app`, `commit`, `compare`, `attached`, `conflict`, `branch`,
+  `browser`).
 - Panes are views: lifecycle effects of a pane never kill a PTY, close a tab or write a file on
   unmount (React StrictMode double-mounts every pane in dev builds).
+
+## Browser page
+
+- `modules/browser/PageView.tsx` is the only code that touches the `<webview>` tag. Callers give it a
+  first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
+  request, Cmd+L) and drive it through its `PageHandle` (`load`, `back`, `forward`, `reload`, `stop`,
+  `focus`, `guestId`). A feature that needs the page adds to these two.
+- `openBrowserTab(projectId, { url, afterTabId, background })` (`modules/browser/open-browser.ts`) opens a
+  browser tab; no `url` = a blank tab with the address field focused.
+- Focus moving into a page fires no `focusin` in Pomade's document, only the window's `blur`;
+  `document.activeElement` is then the page's element.
+- The pure rules (address parsing, allowed addresses, failure texts, page chords) are in
+  `src/shared/browser.ts`.
 
 ## Tab drag
 

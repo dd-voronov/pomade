@@ -31,6 +31,7 @@ import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
 import { BranchPane } from './modules/git/branches/BranchPane'
+import { BrowserPane } from './modules/browser/BrowserPane'
 import { useAppsStore } from './stores/apps-store'
 import { useAppShortcuts } from './modules/apps/app-shortcuts'
 import { useSocketBridge } from './modules/apps/socket-bridge'
@@ -67,6 +68,8 @@ registerPane('compare', ComparePane)
 registerPane('conflict', ConflictPane)
 // E-041: the branch tab (In progress rows).
 registerPane('branch', BranchPane)
+// E-054: the browser tab.
+registerPane('browser', BrowserPane)
 // E-034 — a terminal tab attached to a session an app's keeper holds.
 registerPane('attached', AttachedTerminalPane)
 

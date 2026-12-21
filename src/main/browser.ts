@@ -1,0 +1,174 @@
+// Pomade — E-054: the browser's main-process half. Every page runs in a `<webview>` that the
+// renderer's one page component creates; main locks each one as it attaches and watches its guest:
+//
+// - **The lock** (`will-attach-webview`): no preload of the page's choosing, Node off, context
+//   isolation and the sandbox on, web security on, only the browser's own session
+//   (`BROWSER_PARTITION`, kept in `<userData>/Partitions/browser`, shared by every project), and only
+//   web addresses. A page never reaches `window.pomade`, Node or Pomade's own scheme.
+// - **The guest**: a page's new-window request opens a browser tab (`EV.browserOpen`); a navigation
+//   to anything but a web address is refused; the chords Pomade never leaves to a page are taken
+//   before it (`pageKeyAction`, and Cmd+Shift+B as in the window) — a menu item runs here, the rest
+//   goes to the window (`EV.browserPageKey`). The window reports which page's tab has keyboard focus
+//   (`browser.pageFocus`), so the application menu's Reload reloads that page.
+// - **The session**: the user agent without Electron's and Pomade's tokens (sites treat it as the
+//   Chrome it is); permission requests are refused until a page can ask the Owner; page icons are
+//   fetched in it for the tab strip (`browser.favicon`).
+
+import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type Session, type WebContents } from 'electron'
+
+import { BROWSER_PARTITION, isBrowsableUrl, pageKeyAction } from '@shared/browser'
+import { CH, EV } from '@shared/ipc-api'
+import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
+import { listApps } from './app-registry'
+import { defineHandler } from './ipc'
+import { isToggleSidePanel } from './window-shortcuts'
+
+/** The largest page icon the tab strip takes. */
+const FAVICON_MAX_BYTES = 256 * 1024
+const FAVICON_TIMEOUT_MS = 10_000
+
+/** The guest id of the page whose browser tab has keyboard focus, as the window reports it. */
+let focusedPage: number | null = null
+
+/** The browser's one session. */
+export function browserSession(): Session {
+  return session.fromPartition(BROWSER_PARTITION)
+}
+
+/** The user agent minus the tokens that tell sites this is Electron and Pomade. */
+export function cleanUserAgent(ua: string, appName: string): string {
+  const name = appName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return ua.replace(new RegExp(`\\s(?:Electron|${name})/\\S+`, 'gi'), '')
+}
+
+/** Set the browser's session up and register its IPC. After app `ready`. */
+export function registerBrowser(ipc: IpcMain): void {
+  const s = browserSession()
+  s.setUserAgent(cleanUserAgent(s.getUserAgent(), app.getName()))
+  // A page writing to the clipboard (a "Copy" button) is allowed; every other permission is refused
+  // until a page can ask the Owner per site.
+  s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
+  s.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
+  defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
+  defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
+    focusedPage = id
+  })
+}
+
+/** Lock every `<webview>` the window attaches and watch its guest. */
+export function attachBrowser(win: BrowserWindow): void {
+  win.webContents.on('will-attach-webview', (event, prefs, params) => {
+    delete prefs.preload
+    prefs.nodeIntegration = false
+    prefs.nodeIntegrationInSubFrames = false
+    prefs.nodeIntegrationInWorker = false
+    prefs.contextIsolation = true
+    prefs.sandbox = true
+    prefs.webSecurity = true
+    prefs.allowRunningInsecureContent = false
+    prefs.webviewTag = false
+    prefs.navigateOnDragDrop = false
+    prefs.safeDialogs = true
+    prefs.partition = BROWSER_PARTITION
+    // The tag's `allowpopups`: new-window requests reach the guest's window-open handler, which
+    // answers every one. (A preference Electron sets on a guest and leaves out of its types.)
+    Object.assign(prefs, { disablePopups: false })
+    params['partition'] = BROWSER_PARTITION
+    if (!isBrowsableUrl(params['src'] ?? '')) event.preventDefault()
+  })
+  win.webContents.on('did-attach-webview', (_e, guest) => watchPage(win, guest))
+}
+
+function watchPage(win: BrowserWindow, guest: WebContents): void {
+  const send = (channel: string, payload: BrowserPageKey | BrowserOpenRequest): void => {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+
+  guest.setWindowOpenHandler(({ url, disposition }) => {
+    if (isBrowsableUrl(url)) send(EV.browserOpen, { webContentsId: guest.id, url, background: disposition === 'background-tab' })
+    return { action: 'deny' }
+  })
+  guest.on('will-navigate', (event, url) => {
+    if (!isBrowsableUrl(url)) event.preventDefault()
+  })
+  guest.on('will-redirect', (event, url) => {
+    if (!isBrowsableUrl(url)) event.preventDefault()
+  })
+
+  guest.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.meta) return
+    if (isToggleSidePanel(input, process.platform)) {
+      event.preventDefault()
+      if (!input.isAutoRepeat && !win.isDestroyed()) win.webContents.send(EV.toggleFileTree)
+      return
+    }
+    const action = pageKeyAction(input, appChords())
+    if (!action) return
+    event.preventDefault()
+    if (input.isAutoRepeat) return
+    if (action.kind === 'menu') {
+      Menu.getApplicationMenu()?.getMenuItemById(action.itemId)?.click(undefined, win)
+      return
+    }
+    send(EV.browserPageKey, {
+      webContentsId: guest.id,
+      action: action.kind,
+      key: input.key,
+      code: input.code,
+      meta: input.meta,
+      ctrl: input.control,
+      alt: input.alt,
+      shift: input.shift
+    })
+  })
+}
+
+/** The apps' live shortcuts: Pomade's chords too, so a page never gets them. */
+function appChords(): string[] {
+  return listApps()
+    .filter((a) => !a.unavailable)
+    .flatMap((a) => a.shortcuts.map((k) => k.key))
+}
+
+/** Reload the page whose browser tab has keyboard focus; false when none has. The application
+ *  menu's Reload. */
+export function reloadFocusedPage(): boolean {
+  const page = focusedPage === null ? undefined : webContents.fromId(focusedPage)
+  if (!page || page.isDestroyed()) return false
+  page.reload()
+  return true
+}
+
+/** A page icon as a data URL, fetched in the browser's session; null when it is no image, too
+ *  large or unreachable. */
+async function fetchFavicon(url: string): Promise<string | null> {
+  if (/^data:image\//i.test(url)) return url.length <= FAVICON_MAX_BYTES * 2 ? url : null
+  if (!/^https?:\/\//i.test(url)) return null
+  try {
+    const res = await browserSession().fetch(url, { signal: AbortSignal.timeout(FAVICON_TIMEOUT_MS) })
+    if (!res.ok) return null
+    const declared = Number(res.headers.get('content-length') ?? '0')
+    if (declared > FAVICON_MAX_BYTES) return null
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (bytes.length === 0 || bytes.length > FAVICON_MAX_BYTES) return null
+    const mime = imageType(bytes, res.headers.get('content-type') ?? '')
+    return mime ? `data:${mime};base64,${bytes.toString('base64')}` : null
+  } catch {
+    return null
+  }
+}
+
+/** The image type of an icon's bytes: by their signature first (servers often send `.ico` as
+ *  `application/octet-stream`), then by the declared type; null when it is no image. */
+export function imageType(bytes: Uint8Array, declared: string): string | null {
+  const starts = (...sig: number[]): boolean => sig.every((b, i) => bytes[i] === b)
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return 'image/png'
+  if (starts(0x00, 0x00, 0x01, 0x00)) return 'image/x-icon'
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif'
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x45) return 'image/webp'
+  const head = Buffer.from(bytes.subarray(0, 512)).toString('utf8').trimStart().toLowerCase()
+  if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml'
+  const type = declared.split(';')[0].trim().toLowerCase()
+  return type.startsWith('image/') && type !== 'image/svg+xml' ? type : null
+}

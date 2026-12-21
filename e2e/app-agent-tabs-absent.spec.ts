@@ -34,6 +34,7 @@ async function plusMenu(page: Page): Promise<[string, string][]> {
 const SCANNED: [string, string][] = [
   ['tab-add-doc', 'New doc'],
   ['tab-add-terminal', 'New terminal'],
+  ['tab-add-browser', 'New browser tab'],
   ['tab-add-agent-claude', 'Claude'],
   ['tab-add-agent-codex', 'Codex'],
   ['tab-add-agent-claude-test', 'claude-test!']

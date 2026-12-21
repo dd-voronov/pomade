@@ -118,9 +118,9 @@ main; on load main keeps only finite overlay positions and string repo roots.
 ## Tabs
 
 ```ts
-type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch'
+type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser'
 interface TabBase { id: Id; projectId: Id; kind: TabKind; title: string }
-type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab
+type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
 type TabColor = 'red' | 'amber' | 'green' | 'teal' | 'blue' | 'purple'   // TAB_COLORS; a palette key, not a hex
 ```
 
@@ -139,6 +139,7 @@ that is gone restores to a notice.
 | `AttachedTab` (`attached`) | `session: SessionRef`; `renamed?` |
 | `ConflictTab` (`conflict`) | `repo` |
 | `BranchTab` (`branch`) | `repo`; `branch` (`feature` or `origin/feature`) |
+| `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. Its icon is runtime state (`modules/browser/page-icons-store.ts`), never persisted |
 
 ```ts
 interface DocViewport { key: string; offset: number; fraction: number }  // = the renderer's CaretAnchor

@@ -25,6 +25,8 @@ import type {
   AppStateChanged,
   AttachedEvent,
   AttachedEventPayload,
+  BrowserOpenRequest,
+  BrowserPageKey,
   DrainedNotice,
   FsChangedEvent,
   HostedApp,
@@ -432,6 +434,13 @@ const api: PomadeApi = {
     report: invoke(CH.perf.report),
     onCollect: makeEvent<[seq: number]>(EV.perfCollect),
     onProfile: makeEvent<[status: PerfProfileStatus]>(EV.perfProfile)
+  },
+  // E-054 — the browser.
+  browser: {
+    favicon: invoke(CH.browser.favicon),
+    pageFocus: invoke(CH.browser.pageFocus),
+    onPageKey: makeEvent<[key: BrowserPageKey]>(EV.browserPageKey),
+    onOpen: makeEvent<[request: BrowserOpenRequest]>(EV.browserOpen)
   },
   // T-101 (E-021) — synchronous env snapshot (no IPC): the home dir, for `~`-relative header paths.
   env: {

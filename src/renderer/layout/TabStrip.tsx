@@ -36,6 +36,7 @@ import { tabFrameOwner, useFrameReloads } from '../modules/apps/frame-reloads'
 import { useAppsStore } from '../stores/apps-store'
 import { useOwnerName } from '../modules/terminal/owner-name'
 import { BranchTabIcon, CommitIcon, CompareIcon, ConflictIcon } from '../modules/git/icons'
+import { PageIcon } from '../modules/browser/PageIcon'
 import { InlineRenameInput } from '../components/InlineRenameInput'
 import { basename, parentOf } from '../lib/path-display'
 import { docAbsolutePath } from '../modules/editor/doc-io'
@@ -76,6 +77,7 @@ function TabIcon({ tab }: { tab: Tab }): React.JSX.Element {
   if (tab.kind === 'compare') return <CompareIcon />
   if (tab.kind === 'conflict') return <ConflictIcon />
   if (tab.kind === 'branch') return <BranchTabIcon />
+  if (tab.kind === 'browser') return <PageIcon tabId={tab.id} />
   return <TerminalIcon />
 }
 
@@ -219,6 +221,8 @@ export function TabStrip(): React.JSX.Element {
     // A version tab is an old text of its document at the document's path — it has no name of
     // its own, and renaming it would rename the file.
     if (tab.kind === 'doc' && tab.version) return
+    // A browser tab is titled by its page.
+    if (tab.kind === 'browser') return
     const seed = tab.kind === 'doc' ? basename(tab.path) || tab.title : tab.title
     setRename({ tabId: tab.id, value: seed })
   }
@@ -431,7 +435,7 @@ export function TabStrip(): React.JSX.Element {
       void window.pomade.app.showItemInFolder(docAbsolutePath(tab.path, wsRoot))
       return
     }
-    if (tab.kind === 'app' || tab.kind === 'commit' || tab.kind === 'compare' || tab.kind === 'attached' || tab.kind === 'conflict' || tab.kind === 'branch') return // no reveal for these
+    if (tab.kind !== 'terminal' && tab.kind !== 'agent') return // no reveal for the others
     // Terminal/agent: an empty cwd means the workspace root itself — still revealable.
     const cwd = tab.cwd
     const abs = cwd.startsWith('/') ? cwd : wsRoot ? (cwd ? `${wsRoot}/${cwd}` : wsRoot) : cwd

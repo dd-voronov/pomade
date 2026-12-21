@@ -55,6 +55,8 @@ import { armExitDeadline, startExitDeadline } from './exit-deadline'
 // T-346 — main's own inputs, taken out of the environment first.
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
+// E-054 — the browser: each <webview> locked as it attaches, its session, the focused page.
+import { attachBrowser, registerBrowser, reloadFocusedPage } from './browser'
 
 /** The built renderer, next to the main bundle. */
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html')
@@ -213,9 +215,12 @@ function createWindow(ownerAsked = false): void {
       // rAF, and a throttled renderer waking up left stale rows on screen (VS Code ships
       // the same setting for its terminal). The test-mode command-line switches above
       // cover only the e2e case; this covers real use (overnight sleep, covered window).
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      // E-054 — the browser tab's pages; main locks each one as it attaches (browser.ts).
+      webviewTag: true
     }
   })
+  attachBrowser(mainWindow)
 
   // T-083 — ship the spell context of every right-click to the renderer. Chromium computes
   // misspelledWord/dictionarySuggestions only here (main), while the context MENU is renderer-
@@ -379,7 +384,17 @@ function buildAppMenu(): void {
           click: (_item, win) => sendToWindow(win, EV.toggleFileTree)
         },
         { type: 'separator' },
-        { role: 'reload' },
+        {
+          // E-054 — with a page focused, Reload reloads the page; otherwise Pomade's window.
+          id: 'menu-reload',
+          label: 'Reload',
+          accelerator: 'CmdOrCtrl+R',
+          click: (_item, win) => {
+            if (reloadFocusedPage()) return
+            const target = win instanceof BrowserWindow ? win : BrowserWindow.getFocusedWindow()
+            if (target && !target.isDestroyed()) target.webContents.reload()
+          }
+        },
         { role: 'toggleDevTools' },
         {
           // T-334 — 10 s of a Chromium trace with JS samples, saved beside the performance log.
@@ -433,6 +448,8 @@ function registerServices(): void {
   registerLocalHistory(ipcMain)
   // T-334 — the performance log (perf.report).
   registerPerfLog(ipcMain)
+  // E-054 — the browser's session and page icons (browser.*).
+  registerBrowser(ipcMain)
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.

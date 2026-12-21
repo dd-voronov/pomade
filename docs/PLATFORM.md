@@ -23,6 +23,7 @@ follows, and the registry of shared building blocks. It is binding for this repo
 - workspace, groups and projects — the project-management shell
 - file tree, tabs and the pane host
 - the editor — raw / live / rendered markdown, CSV
+- the browser — web pages in browser tabs, with one session (sign-ins, cookies) for all projects
 - terminals and PTYs; launching agents; agent tabs (which session runs in which tab, tab titles,
   live state); terminal tabs attached to sessions an app owns
 - the icon strip and side panels (Files, Git, and panels apps contribute)
@@ -131,7 +132,8 @@ build. Pomade works with zero apps installed.
 | `<userData>/run/` | sockets, pid files, always-on stamps | live processes; a socket path stays ≤ 104 bytes |
 | `<userData>/notices/queue/` | notices posted while Pomade is closed | drained at the next start |
 | `<userData>/zsh-integration/` | the zsh shim of Pomade's terminals | generated at start |
-| `<userData>/` Chromium folders (`Cache`, `GPUCache`, `Local Storage`, …) | Electron's own caches | caches; Pomade keeps nothing in browser storage |
+| `<userData>/Partitions/browser/` | browser data: sign-ins, cookies, site storage and cache of the pages in browser tabs | sign-ins belong to this Mac (cookies are encrypted with its keychain) and are never synced |
+| `<userData>/` other Chromium folders (`Cache`, `GPUCache`, `Local Storage`, …) | Electron's own caches | caches; Pomade keeps nothing in browser storage |
 | `<home>/bin/`, `workspace`, `host.json` | the `pomade` and app commands, the workspace pointer, how to reach the running Pomade | commands on `PATH` and this Mac's running Pomade |
 | `<home>/worktrees/` | git worktrees Pomade creates | working copies; their branches live in their repos |
 | `~/.zprofile` (or `$ZDOTDIR/.zprofile`) | one `PATH` line for `<home>/bin` | the shell finds the commands |

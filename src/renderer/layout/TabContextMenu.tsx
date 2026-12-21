@@ -108,21 +108,26 @@ export function TabContextMenu(props: TabContextMenuProps): React.JSX.Element {
         ]
       : []),
     { separator: true },
-    isDoc
-      ? {
-          label: 'Rename document',
-          testId: 'menu-tab-rename-doc',
-          onSelect: props.onRenameDoc,
-          // A version tab holds an old text of the document; renaming it would rename the file.
-          ...(isVersionTab
-            ? {
-                disabled: true,
-                tooltip: ["A version can't be renamed — rename the document from its own tab."],
-                tooltipTestId: 'menu-tab-rename-doc-tooltip'
-              }
-            : {})
-        }
-      : { label: 'Rename tab', testId: 'menu-tab-rename', onSelect: props.onRenameTab },
+    // A browser tab has no rename: its page titles it.
+    ...(isDoc
+      ? [
+          {
+            label: 'Rename document',
+            testId: 'menu-tab-rename-doc',
+            onSelect: props.onRenameDoc,
+            // A version tab holds an old text of the document; renaming it would rename the file.
+            ...(isVersionTab
+              ? {
+                  disabled: true,
+                  tooltip: ["A version can't be renamed — rename the document from its own tab."],
+                  tooltipTestId: 'menu-tab-rename-doc-tooltip'
+                }
+              : {})
+          } satisfies MenuItem
+        ]
+      : tab.kind === 'browser'
+        ? []
+        : [{ label: 'Rename tab', testId: 'menu-tab-rename', onSelect: props.onRenameTab } satisfies MenuItem]),
     {
       label: 'Change color',
       testId: 'menu-tab-color',
@@ -155,8 +160,8 @@ export function TabContextMenu(props: TabContextMenuProps): React.JSX.Element {
         ]
       : []),
     // T-103 — Reveal in Finder: a doc reveals its file, a terminal/agent reveals its cwd.
-    // Independent of the cross-project scope. App, commit, comparison, attached, conflict and branch tabs have no path of their own.
-    ...(tab.kind === 'app' || tab.kind === 'commit' || tab.kind === 'compare' || tab.kind === 'attached' || tab.kind === 'conflict' || tab.kind === 'branch'
+    // Independent of the cross-project scope. The other tab kinds have no path of their own.
+    ...(tab.kind !== 'doc' && tab.kind !== 'terminal' && tab.kind !== 'agent'
       ? []
       : [
           { separator: true } satisfies MenuItem,

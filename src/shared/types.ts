@@ -101,7 +101,7 @@ export interface AgentInfo {
   modes: RosterMode[]
 }
 
-export type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch'
+export type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser'
 
 export interface TabBase {
   id: Id
@@ -306,7 +306,18 @@ export interface BranchTab extends TabBase {
   attention?: boolean
 }
 
-export type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab
+// E-054 — a browser tab: Pomade's browser on a web page (docs/contracts/types.md "Tab"). The tab is
+// whatever it shows now: `url` and `title` follow the page, the id never changes. Persists the
+// address; the page loads it again after a restart (its back/forward list does not survive).
+export interface BrowserTab extends TabBase {
+  kind: 'browser'
+  /** The page's address ('' for a blank tab that has shown nothing yet). */
+  url: string
+  color?: TabColor
+  attention?: boolean
+}
+
+export type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
 
 // ─── E-004 (T-021) append — tab colors ────────────────────────────────────────
 // A small fixed palette of soft, token-derived tints for terminal/agent tabs. Stored as a
@@ -898,6 +909,16 @@ const ATTACHED_TAB_FIELDS = {
   attention: 'boolean'
 } satisfies Record<keyof AttachedTab, TabFieldType>
 
+const BROWSER_TAB_FIELDS = {
+  id: 'string',
+  projectId: 'string',
+  kind: 'string',
+  title: 'string',
+  url: 'string',
+  color: 'string',
+  attention: 'boolean'
+} satisfies Record<keyof BrowserTab, TabFieldType>
+
 /** Per-kind runtime field → JSON-primitive-type map (T-150 validator). Terminal and agent share
  *  the TerminalTab surface. */
 export const TAB_FIELD_TYPES: Record<TabKind, Record<string, TabFieldType>> = {
@@ -909,7 +930,8 @@ export const TAB_FIELD_TYPES: Record<TabKind, Record<string, TabFieldType>> = {
   compare: COMPARE_TAB_FIELDS,
   attached: ATTACHED_TAB_FIELDS,
   conflict: CONFLICT_TAB_FIELDS,
-  branch: BRANCH_TAB_FIELDS
+  branch: BRANCH_TAB_FIELDS,
+  browser: BROWSER_TAB_FIELDS
 }
 
 /** Per-kind allowed persisted keys, derived from TAB_FIELD_TYPES (the Save validator rejects any
@@ -923,7 +945,8 @@ export const TAB_FIELD_ALLOWLIST: Record<TabKind, string[]> = {
   compare: Object.keys(COMPARE_TAB_FIELDS),
   attached: Object.keys(ATTACHED_TAB_FIELDS),
   conflict: Object.keys(CONFLICT_TAB_FIELDS),
-  branch: Object.keys(BRANCH_TAB_FIELDS)
+  branch: Object.keys(BRANCH_TAB_FIELDS),
+  browser: Object.keys(BROWSER_TAB_FIELDS)
 }
 
 /** T-150 — the two fields shown but never editable (a change or removal rejects on Save). */
@@ -1207,3 +1230,27 @@ export type AppPreferences = Omit<AppSettings, AppViewStateKey>
 // ─── T-332 appends — the project a command's notice belongs to ──────────────
 /** A notice drained from the closed-Pomade queue, with the terminal tab of the command that queued it. */
 export type DrainedNotice = QueuedNotice & { origin?: CommandTab }
+
+// ─── E-054 — the browser (docs/contracts/ipc-app.md "Browser") ─────────────────
+
+/** A key main took from a focused page (`<webview>` guest `before-input-event`): `address` focuses
+ *  the page's address field (Cmd+L); `forward` runs it as Pomade's own chord. `webContentsId` names
+ *  the page's guest, so the browser tab showing it answers. */
+export interface BrowserPageKey {
+  webContentsId: number
+  action: 'address' | 'forward'
+  key: string
+  code: string
+  meta: boolean
+  ctrl: boolean
+  alt: boolean
+  shift: boolean
+}
+
+/** A page asked for a new window (a `target=_blank` link, `window.open`): Pomade opens the address
+ *  in a new browser tab beside the page's own, behind it when `background`. */
+export interface BrowserOpenRequest {
+  webContentsId: number
+  url: string
+  background: boolean
+}
