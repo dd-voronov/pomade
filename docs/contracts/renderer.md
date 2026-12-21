@@ -44,6 +44,9 @@ another module silently.
 - While the file has unsaved edits its tab stays on it: links, the address field, Back and Forward open what
   they lead to in a new tab.
 - A caller of PageView gives and gets `file://` addresses for local pages, never `local-page://` ones.
+- What a page asks shows in its own tab (`PageQuestions.tsx`, from `page-questions-store.ts`): a permission as a
+  row under the bar, a message, a file question or a leave question as a pane dialog over the page. A `browser` tab
+  closes through `useClosePage`, a close guard that asks the page; an html file's tab has its Editor's guard.
 - `openLinkedFile` (`open-browser.ts`) opens a `file://` address: html as its page, any other file in its usual tab.
 - `openBrowserTab(projectId, { url, afterTabId, background })` (`modules/browser/web-links.ts`) opens a
   browser tab; no `url` = a blank tab with the address field focused.

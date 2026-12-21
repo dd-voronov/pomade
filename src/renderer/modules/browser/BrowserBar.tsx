@@ -42,6 +42,7 @@ export const BrowserBar = forwardRef<
     onLeaveAddress: () => void
     onCopyAddress: () => void
     onOpenInDefaultBrowser: () => void
+    onSitePermissions: () => void
     /** The page's developer tools are open. */
     devTools: boolean
     onDevTools: () => void
@@ -278,6 +279,12 @@ export const BrowserBar = forwardRef<
                   testId: 'browser-copy-address',
                   disabled: !shown,
                   onSelect: props.onCopyAddress
+                },
+                {
+                  label: 'Site permissions…',
+                  testId: 'browser-site-permissions',
+                  disabled: !shown,
+                  onSelect: props.onSitePermissions
                 }
               ]}
             />

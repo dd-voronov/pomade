@@ -135,6 +135,10 @@ pageFocus(webContentsId: number | null): Promise<void>
 windowZoom(): number
 unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
+answer(id: number, answer: PageAnswer): Promise<void>
+mayClose(webContentsId: number): Promise<boolean>
+sitePermissions(webContentsId: number): Promise<SitePermissions | null>
+setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
 ```
 
 - `favicon` — the page icon at `url`, fetched in the browser's session, as a data URL; null when it is not
@@ -154,9 +158,18 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
   load again.
 - `historyAddress` — the address one step Back (-1) or Forward (1), a page address for a local file; null when
   there is none.
+- `answer` — the Owner's answer to a page's question (`PageAnswer { ok, text?, mute?, access? }`); one that is
+  gone is ignored.
+- `mayClose` — whether the page's tab may close. Main has the page run its `beforeunload` without leaving and,
+  when it minds, asks the Owner (a `leave` question with `closing`). True at once for a page nobody used or one
+  that already waits for an answer, and after a second for one that does not respond.
+- `sitePermissions` / `setSitePermission` — the remembered answers of the site the page shows (null when it
+  shows none), and changing one by the site's `key`; `null` = the site asks again.
 
 | Event | Payload | Subscription | Raised by |
 |---|---|---|---|
+| `browser:question` | `PageQuestion { id, webContentsId, site, ask }` | `onQuestion(cb)` | a page in a tab asks the Owner something |
+| `browser:question-gone` | the question's id | `onQuestionGone(cb)` | it was answered, or its page left or closed |
 | `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
 | `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`), or a local page's link to a file that is no page. `url` is a web address or a `file://` one; the window opens it right of the page's tab |
 | `browser:page-changed` | the page's web contents id | `onPageChanged(cb)` | a file the local page was made from has other content on disk |
@@ -164,7 +177,7 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
   sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)`,
   `view-source:` of one, `about:blank` or an issued page address does not attach. Navigations and redirects to any other address are refused, and every
-  new window is denied (it becomes `browser:open`). Pomade's own window opens no window either.
+  new window is denied (it becomes `browser:open`), except a sign-in window (below). Pomade's own window opens no window either.
 - **Local pages** (`src/main/local-pages.ts`; addresses in `src/shared/local-pages.ts`). An html file has two
   addresses: `file://…` is shown, stored and passed around; `local-page://<area>/<key>/<path>` is what the
   page loads, known only to PageView and main. The scheme is served on the browser's session only.
@@ -192,8 +205,36 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
     unsaved text raise nothing. The watches go when the page moves on or its tab closes. A file that a worker
     loads is not seen.
 - **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
-  agent leaves out Electron's and Pomade's tokens. Every permission request is refused except writing
-  text to the clipboard.
+  agent leaves out Electron's and Pomade's tokens.
+- **Page questions** (`src/main/page-questions.ts`; types and words in `src/shared/page-questions.ts`). `ask` is
+  one of `permission`, `file`, `dialog` (`alert`, `confirm`, `prompt`) and `leave`. Main holds each question
+  until it is answered or its page goes; the page's tab shows it. Only the page waits, never Pomade.
+  - *Permissions* (`src/main/site-permissions.ts`). Camera, microphone, location and notifications are asked once
+    per site: a website's origin, a local page's file. A frame inside a page asks as the page's site (not for
+    notifications, which are refused to a frame of another site). Answers live in
+    `<userData>/browser-permissions.json` (`{ sites: { [site]: { [permission]: 'allow' | 'block' } } }`);
+    `siteAnswers().clear()` forgets all. Writing to the clipboard is allowed; every other permission is refused
+    unasked. After Allow, macOS is asked for the camera or microphone; when it refuses, the page is refused and
+    a notice says where to change that.
+  - *Files* (`src/main/file-grants.ts`). A file handle (`showOpenFilePicker`, a dropped file) reads and changes
+    nothing until the Owner allows that file; the answer covers that exact path and holds until the page goes to
+    another address or closes. Folders are always refused. `showDirectoryPicker` and `showSaveFilePicker` are
+    taken away (the save picker empties the chosen file before main hears of it): a site saves by a download.
+    An `<input type=file>` gives the page the picked file and passes no question.
+  - *Messages.* From a site's second message on the question offers to stop the rest (`again`, `mute`), until the
+    tab goes to another site. Chromium shows none from a frame of another site. The bar and the menu take the page elsewhere whatever it waits for.
+  - *Leaving.* `will-prevent-unload` must be answered at once, so the page stays, and on Leave main sets out again
+    to where it was going. A sent form cannot be repeated (`form`): its button is pressed again.
+- **Pomade's script in pages** (`src/main/page-script.ts`) runs before a page's own, added through
+  `webContents.debugger` (its `Page` domain). Main keeps that connection open on every page: use it, never detach
+  it. The script puts `prompt()` back, reports an unanswered permission as not asked yet, and asks for a refused
+  file. It decides nothing.
+- **Sign-in windows** (`src/main/page-windows.ts`). A new-window request that needs its opener (`wantsOwnWindow`:
+  `window.open` with window features, or a blank window, and no `noopener`) and follows a click or a key gets a
+  `BaseWindow` of its own with `window.opener`, under the same lock and session. It loads web addresses only, its title
+  is its address, and it closes with the site, its opener and its tab. It is not in
+  `BrowserWindow.getAllWindows()`, so nothing sent to Pomade's windows reaches it. Its questions are native alerts;
+  `prompt` gets no answer there.
 - **Zoom.** A page's zoom is Chromium's, kept per host in the browser's session: every tab of a site shares it and
   it survives a restart. The local pages of one area are one site, so all pages in the workspace share theirs.
   Electron hands a zoom of Pomade's window on to every page in it, so `zoomWindow` puts each page's own back; a

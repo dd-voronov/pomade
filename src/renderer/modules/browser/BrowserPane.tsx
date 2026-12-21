@@ -32,7 +32,9 @@ import { htmlAddressOf, openLinkedFile } from './open-browser'
 import { pageMenuItems, type PageSpot } from './page-menu'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
+import { SitePermissionsDialog } from './SitePermissionsDialog'
 import { useFilePage } from './useFilePage'
+import { PageDialog, PermissionBar, useClosePage, usePageQuestion } from './PageQuestions'
 import { usePageFind } from './usePageFind'
 import { openBrowserTab } from './web-links'
 import styles from './BrowserPane.module.css'
@@ -133,6 +135,11 @@ export function BrowserPane({
     attached,
     page: pageRef
   })
+
+  const pageId = attached ? (pageRef.current?.guestId() ?? null) : null
+  const question = usePageQuestion(pageId)
+  useClosePage(t, pageId)
+  const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const visibleRef = useRef(visible)
   visibleRef.current = visible
@@ -317,8 +324,10 @@ export function BrowserPane({
   }, [visible])
 
   // Main hears when keyboard focus is on this tab — in the page or its bar — for the application
-  // menu. Focus moving into the page fires no `focusin` in Pomade's document, only the
-  // window's `blur`; `document.activeElement` names the page's element in every case.
+  // menu. Focus moving into the page fires no `focusin` in Pomade's document, only the window's `blur`;
+  // `document.activeElement` names the page's element in every case. When a page goes with the focus on it
+  // (its tab closed), Chromium leaves the window without focus and the next page would take it unheard, so
+  // the window takes it first.
   const paneRef = useRef<HTMLDivElement | null>(null)
   const jump = useJumpStore((s) => s.request)
   useEffect(() => {
@@ -339,6 +348,7 @@ export function BrowserPane({
       if (focused) useTabsStore.getState().commitPreview(t.projectId, tabId)
       void window.pomade.browser.pageFocus(focused ? (pageRef.current?.guestId() ?? null) : null)
     }
+    if (document.activeElement === document.body && !document.hasFocus()) window.focus()
     // After the event: the focus change it announces is complete then.
     const later = (): void => void setTimeout(report, 0)
     report()
@@ -419,6 +429,7 @@ export function BrowserPane({
           void window.pomade.app.clipboardWrite(address)
           toast('Copied address')
         }}
+        onSitePermissions={() => setPermissionsOpen(true)}
         onOpenInDefaultBrowser={openInDefaultBrowser}
         devTools={devTools}
         onDevTools={() => pageRef.current?.toggleDevTools()}
@@ -429,6 +440,7 @@ export function BrowserPane({
         onClose={() => useTabsStore.getState().requestClose(t.projectId, tabId)}
       />
       <div ref={noticesRef} hidden={!!failure} />
+      <PermissionBar question={question} />
       <div className={styles.body}>
         <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
         {find.open && !blank && !failure && (
@@ -467,6 +479,10 @@ export function BrowserPane({
               Retry
             </button>
           </div>
+        )}
+        <PageDialog question={question} visible={visible} onDone={() => pageRef.current?.focus()} />
+        {permissionsOpen && pageId !== null && (
+          <SitePermissionsDialog pageId={pageId} onClose={() => setPermissionsOpen(false)} />
         )}
       </div>
       {spot && menuItems && (

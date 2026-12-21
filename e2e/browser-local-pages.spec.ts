@@ -6,6 +6,8 @@
 // The website is a local one (fixtures/web-server.ts).
 
 import { promises as fs } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -232,6 +234,36 @@ test.describe('T-366 html files in the browser tab', () => {
     expect((await tabOf())?.path).toBe(REPORT)
     await closeTab(await active())
     await expect.poll(() => active()).toBe(tab)
+  })
+
+  test('a link written with the whole path works while the page is still loading', async () => {
+    let finish = (): void => {}
+    const slow = createServer((_req, res) => void (finish = () => res.end()))
+    await new Promise<void>((done) => slow.listen(0, 'localhost', done))
+    const { port } = slow.address() as AddressInfo
+    await fs.writeFile(
+      abs('reports/slow.html'),
+      `<!doctype html><title>Slow</title><a id="absolute" href="${fileUrl(SECOND)}" style="position: fixed; inset: 0">Late</a><img src="http://localhost:${port}/late.png">`
+    )
+    await goTo(page, fileUrl('reports/slow.html'))
+    await expect.poll(async () => (await tabOf())?.title).toBe('slow.html')
+    const guest = await guestId(page, tab)
+    // Electron runs no script in a page that is loading; the mouse reaches it.
+    await expect(async () => {
+      expect(await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.isLoadingMainFrame(), guest)).toBe(true)
+      await app.evaluate(({ webContents }, id) => {
+        const wc = webContents.fromId(id)!
+        const at = { x: 200, y: 200, button: 'left' as const, clickCount: 1 }
+        wc.sendInputEvent({ type: 'mouseDown', ...at })
+        wc.sendInputEvent({ type: 'mouseUp', ...at })
+      }, guest)
+      await expect.poll(async () => (await tabOf())?.path, { timeout: 1500 }).toBe(SECOND)
+    }).toPass({ timeout: 8000 })
+    finish()
+    slow.close()
+    await goTo(page, fileUrl(REPORT))
+    await expect.poll(async () => (await tabOf())?.path).toBe(REPORT)
+    await expect.poll(() => heading()).toContain('Spring yield')
   })
 
   test('a link to a file that is not there says so; Back returns', async () => {

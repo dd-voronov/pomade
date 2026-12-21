@@ -8,7 +8,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
@@ -76,9 +76,21 @@ test.describe('T-369 web links', () => {
     return present(await at(), marker)
   }
   const clickAt = async (at: { x: number; y: number }, keys: Keys, button: 'left' | 'middle' = 'left'): Promise<void> => {
-    for (const k of keys) await page.keyboard.down(k)
-    await page.mouse.click(at.x, at.y, { button })
-    for (const k of keys) await page.keyboard.up(k)
+    // The click carries its keys itself. Pressed as keys, one let go while the focus moves into the page
+    // that opens is at times never acknowledged, and the test hangs.
+    const modifiers = keys.reduce((sum, k) => sum | (k === 'Meta' ? 4 : 8), 0)
+    const cdp = await page.context().newCDPSession(page)
+    const mouse = { x: at.x, y: at.y, modifiers }
+    await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseMoved' })
+    const buttons = button === 'left' ? 1 : 4
+    await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', button, buttons, clickCount: 1 })
+    await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', button, clickCount: 1 })
+    await cdp.detach()
+  }
+  const clickOn = async (target: Locator, keys: Keys): Promise<void> => {
+    await target.scrollIntoViewIfNeeded()
+    const box = present(await target.boundingBox(), 'the target')
+    await clickAt({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, keys)
   }
   const clickText = async (within: string, marker: string, keys: Keys): Promise<void> =>
     clickAt(await charPoint(within, marker), keys)
@@ -244,22 +256,20 @@ test.describe('T-369 web links', () => {
     const openPopover = async (keys: Keys): Promise<void> => {
       await clickText('.cm-content', web.url('/seeds'), [])
       await expect(page.getByTestId('link-popover-open')).toBeVisible()
-      for (const k of keys) await page.keyboard.down(k)
-      await page.getByTestId('link-popover-open').click()
-      for (const k of keys) await page.keyboard.up(k)
+      await clickOn(page.getByTestId('link-popover-open'), keys)
     }
     await opensHere(web.url('/seeds'), () => openPopover([]))
     const chip = visible('live-image-chip')
     await opensHere(web.url('/icon.png'), () => chip.click())
-    await opensOutside(web.url('/icon.png'), () => chip.click({ modifiers: ['Meta', 'Shift'] }))
+    await opensOutside(web.url('/icon.png'), () => clickOn(chip, CMD_SHIFT))
   })
 
   test('commit message: a plain click and Cmd+click open a browser tab, Cmd+Shift+click the default browser', async () => {
     await openCommit()
     const link = visible('commit-message').getByRole('link', { name: 'the beds' })
     await opensHere(web.url('/beds'), () => link.click())
-    await opensHere(web.url('/beds'), () => link.click({ modifiers: ['Meta'] }))
-    await opensOutside(web.url('/beds'), () => link.click({ modifiers: ['Meta', 'Shift'] }))
+    await opensHere(web.url('/beds'), () => clickOn(link, CMD))
+    await opensOutside(web.url('/beds'), () => clickOn(link, CMD_SHIFT))
     // The window opens no window of its own: one would have Pomade's preload on a web page.
     await link.click({ button: 'middle' })
     await visible('commit-message').getByRole('link', { name: 'mail' }).click()
@@ -286,7 +296,7 @@ test.describe('T-369 web links', () => {
     await openCommit()
     const link = visible('commit-message').getByRole('link', { name: 'the beds' })
     await opensOutside(web.url('/beds'), () => link.click())
-    await opensHere(web.url('/beds'), () => link.click({ modifiers: ['Meta', 'Shift'] }))
+    await opensHere(web.url('/beds'), () => clickOn(link, CMD_SHIFT))
     await setPlace('pomade')
   })
 

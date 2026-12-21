@@ -5,6 +5,7 @@
 import {
   BrowserWindow,
   dialog,
+  type BaseWindow,
   type MessageBoxOptions,
   type OpenDialogOptions,
   type OpenDialogReturnValue
@@ -84,17 +85,21 @@ function alertHook(): AlertHook {
   return g.__pomadeAlerts
 }
 
-/** A native alert (`dialog.showMessageBox`), anchored like `showDialog`; resolves to the index of
+/** A native alert (`dialog.showMessageBox`), anchored like `showDialog` unless it belongs to the window
+ *  `on` (and goes when `signal` aborts); resolves to the index of
  *  the button chosen. `cancelId` is required: it is the answer to Esc and, under test, to an
  *  alert no spec answered. */
-export async function showAlert(opts: MessageBoxOptions & { buttons: string[]; cancelId: number }): Promise<number> {
+export async function showAlert(
+  opts: MessageBoxOptions & { buttons: string[]; cancelId: number },
+  on?: BaseWindow
+): Promise<number> {
   if (process.env.NODE_ENV === 'test') {
     const hook = alertHook()
     hook.shown.push({ message: opts.message, detail: opts.detail, buttons: [...opts.buttons] })
     const i = opts.buttons.indexOf(hook.answers.shift() ?? '')
     return i >= 0 ? i : opts.cancelId
   }
-  const win = focusedOrFirstWindow()
+  const win = on ?? focusedOrFirstWindow()
   const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
   return r.response
 }

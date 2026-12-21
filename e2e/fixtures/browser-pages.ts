@@ -70,3 +70,38 @@ export function addressField(page: Page) {
 export async function browserTab(page: Page, projectId: string, tabId: string): Promise<TabSnap | undefined> {
   return (await tabsOf(page, projectId)).find((t) => t.id === tabId)
 }
+
+/** Click the element `selector` in the page of browser tab `tabId` with the mouse: the page has then been
+ *  used, as `beforeunload` and a window of its own need. */
+export async function clickInPage(app: ElectronApplication, page: Page, tabId: string, selector: string): Promise<void> {
+  const at = await runInPage<{ x: number; y: number }>(
+    app,
+    page,
+    tabId,
+    `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } })()`
+  )
+  const guest = await guestId(page, tabId)
+  await app.evaluate(
+    ({ webContents }, { guest, at }) => {
+      const wc = webContents.fromId(guest)!
+      wc.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 })
+      wc.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 })
+    },
+    { guest, at }
+  )
+}
+
+/** Start `script` in the page of browser tab `tabId` without waiting for it: its value, or its error as
+ *  text, lands in the page's `window.result`. For what waits for an answer. */
+export async function startInPage(app: ElectronApplication, page: Page, tabId: string, script: string): Promise<void> {
+  const guest = await guestId(page, tabId)
+  await app.evaluate(
+    ({ webContents }, { guest, script }) => {
+      void webContents
+        .fromId(guest)!
+        .executeJavaScript(`window.result = 'waiting'; setTimeout(async () => { try { window.result = await (${script}) } catch (e) { window.result = String(e) } })`, true)
+    },
+    { guest, script }
+  )
+}

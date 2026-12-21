@@ -16,6 +16,15 @@ mac:
   # T-007 — app icon (icns + master PNG live in build/, the electron-builder buildResources
   # home).
   icon: build/icon.icns
+  # E-054 — a site the Owner allows gets the camera, microphone or location only if Pomade itself may
+  # have them: the hardened runtime needs the entitlements, macOS's own question the texts.
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: A website you allowed in Pomade's browser wants to use the camera.
+    NSMicrophoneUsageDescription: A website you allowed in Pomade's browser wants to use the microphone.
+    NSLocationUsageDescription: A website you allowed in Pomade's browser wants to know your location.
+    NSLocationWhenInUseUsageDescription: A website you allowed in Pomade's browser wants to know your location.
   target:
     - dmg
     - zip

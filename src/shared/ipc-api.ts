@@ -40,6 +40,7 @@ import type {
   BrowserOpenRequest,
   BrowserPageKey
 } from './types'
+import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
@@ -349,7 +350,11 @@ export const CH = {
     localPage: 'browser.localPage',
     unsaved: 'browser.unsaved',
     historyAddress: 'browser.historyAddress',
-    openFileOutside: 'browser.openFileOutside'
+    openFileOutside: 'browser.openFileOutside',
+    answer: 'browser.answer',
+    mayClose: 'browser.mayClose',
+    sitePermissions: 'browser.sitePermissions',
+    setSitePermission: 'browser.setSitePermission'
   }
 } as const
 
@@ -493,7 +498,10 @@ export const EV = {
   // E-054 — a page asked for a new window: BrowserOpenRequest.
   browserOpen: 'browser:open',
   // E-054 — a file a local page was made from changed on disk: the page's web contents id.
-  browserPageChanged: 'browser:page-changed'
+  browserPageChanged: 'browser:page-changed',
+  // E-054 — a page asks the Owner something (PageQuestion), and a question that is gone (its id).
+  browserQuestion: 'browser:question',
+  browserQuestionGone: 'browser:question-gone'
 } as const
 
 // ─── Diff payload (Wave 3 fills the impl; type pinned here) ────────────────────
@@ -1135,6 +1143,19 @@ export interface PomadeApi {
     onPageKey(cb: (key: BrowserPageKey) => void): () => void
     /** Subscribe to EV.browserOpen (a page asked for a new window, or for a file it cannot show). */
     onOpen(cb: (request: BrowserOpenRequest) => void): () => void
+    /** Subscribe to EV.browserQuestion: a page asks the Owner something, shown in its own tab. */
+    onQuestion(cb: (question: PageQuestion) => void): () => void
+    /** Subscribe to EV.browserQuestionGone: this question is answered, or its page left or closed. */
+    onQuestionGone(cb: (id: number) => void): () => void
+    /** The Owner's answer to a page's question; ignored when it is gone. */
+    answer(id: number, answer: PageAnswer): Promise<void>
+    /** Whether the tab of this page may close: asks the page, and the Owner (a `leave` question) when it
+     *  has unsaved changes. Answers within seconds when the page does not respond. */
+    mayClose(webContentsId: number): Promise<boolean>
+    /** The remembered permissions of the site this page shows; null when it shows none. */
+    sitePermissions(webContentsId: number): Promise<SitePermissions | null>
+    /** Change one of them; null = the site asks again. */
+    setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
   }
   /** T-101 (E-021) — synchronous, non-IPC environment values snapshotted at preload time (no
    *  channel; contextIsolation-safe copies exposed on the bridge). */

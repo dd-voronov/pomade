@@ -87,6 +87,9 @@ opts one app back to production by setting the variable to `''`.
 
 `SUBMIT_TIE_MS` has no hook — the tie window is product semantics.
 
+**Made-up devices.** `POMADE_TEST_FAKE_MEDIA=1` (under `NODE_ENV=test`) gives pages Chromium's made-up camera and
+microphone, never the Mac's. Under test Pomade never asks macOS for them.
+
 **Screenshots.** `POMADE_TEST_SHOTS=<dir>` is read by the e2e specs, never by the app. Unset, no spec takes a
 screenshot; set, each spec saves its review screenshots in `<dir>/<spec file name>/` (helper:
 `e2e/fixtures/shots.ts`).
@@ -97,7 +100,7 @@ screenshot; set, each spec saves its review screenshots in `<dir>/<spec file nam
 |---|---|
 | `__pomadeOpenedUrls`, `__pomadeOpenedPaths`, `__pomadeRevealedPaths` | what `app.openExternal` (and `browser.openFileOutside`), `app.openPath`, `app.showItemInFolder` were asked under `NODE_ENV=test` |
 | `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers and the workspace lock's "Choose another workspace…" folder dialog take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; created on first use, seeded from `POMADE_TEST_PICK_ANSWERS`. The app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
-| `__pomadeAlerts` | `{ answers: string[], shown: { message, detail?, buttons }[] }` — under test every native alert (`windows.ts#showAlert`: the workspace lock's two, [ipc-workspace-and-files](./ipc-workspace-and-files.md) "The workspace lock") takes the next queued answer, a button label, and logs what it showed; none queued, or a label the alert lacks, answers its cancel button. A real alert never opens under test. Created on first use, seeded from `POMADE_TEST_ALERT_ANSWERS`; setting it replaces queue and log |
+| `__pomadeAlerts` | `{ answers: string[], shown: { message, detail?, buttons }[] }` — under test every native alert (`windows.ts#showAlert`: the workspace lock's two, [ipc-workspace-and-files](./ipc-workspace-and-files.md) "The workspace lock", and a sign-in window's questions) takes the next queued answer, a button label, and logs what it showed; none queued, or a label the alert lacks, answers its cancel button. A real alert never opens under test. Created on first use, seeded from `POMADE_TEST_ALERT_ANSWERS`; setting it replaces queue and log |
 | `__pomadeTheme` | `{ set(theme: 'light' \| 'dark'), get() }` — sets the theme apps are told about (`theme.changed`), under test |
 | `__pomadeNameIndex`, `__pomadeNameIndexRewalk()` | name-index stats (`builds`, `patches`, `watching`, `lastBuildMs`, `files`, `dirs`); force a re-walk |
 | `__pomadeDocWatch` | `{ dirs }` — descriptors the open-doc watcher holds |

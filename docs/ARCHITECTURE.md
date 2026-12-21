@@ -143,6 +143,8 @@ src/
 │   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
 │   ├── event-bus.ts · notice-queue.ts · notice-queue-core.ts   # the bus; the closed-Pomade notice queue
 │   ├── browser.ts          # the browser: each <webview> locked, its keys and new windows, the session, page icons
+│   ├── page-questions.ts · site-permissions.ts · file-grants.ts   # what pages ask the Owner; remembered permissions; picked files
+│   ├── page-script.ts · page-windows.ts   # Pomade's script in every page; sign-in windows
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: its reload on change, the Editor's unsaved text
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
@@ -303,6 +305,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 <userData>/
 ├── app.json              # the workspace root
 ├── Partitions/browser/   # the browser's session: sign-ins, cookies, site data
+├── browser-permissions.json   # what each site may use
 ├── recovery/buffers/ · recovery/drafts/   # unsaved-edit copies; discarded drafts (7 days)
 ├── git/runs.jsonl        # the pomade-git run log
 ├── zsh-integration/      # the generated zsh shim

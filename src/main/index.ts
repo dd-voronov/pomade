@@ -160,6 +160,12 @@ if (unobtrusive) {
   app.commandLine.appendSwitch('disable-background-timer-throttling')
 }
 
+// E-054 — a spec whose page uses the camera or microphone gets Chromium's made-up devices, never the
+// Mac's own (which would raise macOS's permission window).
+if (testMode && process.env['POMADE_TEST_FAKE_MEDIA'] === '1') {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+}
+
 /** Park a test window in the far corner of the primary display, all but 1px off-screen.
  *  Two constraints learned the hard way:
  *   - macOS clamps a frame that is *fully* off-screen back into view, so 1px must stay on

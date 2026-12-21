@@ -6,7 +6,8 @@
 //   (`BROWSER_PARTITION`, kept in `<userData>/Partitions/browser`, shared by every project), and only
 //   web addresses and local pages Pomade issued an address for (`local-pages.ts`). A page never
 //   reaches `window.pomade`, Node or Pomade's own scheme.
-// - **The guest**: a page's new-window request opens a tab (`EV.browserOpen`); a navigation to
+// - **The guest**: a page's new-window request opens a tab (`EV.browserOpen`), or a small window when it
+//   needs its opener (`page-windows.ts`); what a page asks the Owner is `page-questions.ts`'s. A navigation to
 //   anything but a web address or, from a local page, a local file is refused. While a local page's file has
 //   unsaved edits, a link that leaves it opens in a new tab. A local page's link to
 //   an html file stays in the tab, to any other file it opens that file's usual tab; the chords Pomade never leaves to a page are taken
@@ -16,7 +17,7 @@
 // - **Zoom**: Chromium keeps it per site in the browser's session, for every tab and after a restart.
 //   Pomade's window has its own (`zoomWindow`).
 // - **The session**: the user agent without Electron's and Pomade's tokens (sites treat it as the
-//   Chrome it is); permission requests are refused until a page can ask the Owner; page icons are
+//   Chrome it is); permissions are asked per site (`page-questions.ts`); page icons are
 //   fetched in it for the tab strip (`browser.favicon`); its downloads open the Save window and end in
 //   a notice (`downloads.ts`).
 
@@ -35,6 +36,8 @@ import { configStore, recordTestUrl } from './config-store'
 import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
+import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
+import { allowWindows } from './page-windows'
 import { isToggleSidePanel } from './window-shortcuts'
 import { safeBroadcast } from './windows'
 
@@ -65,10 +68,7 @@ export function cleanUserAgent(ua: string, appName: string): string {
 export function registerBrowser(ipc: IpcMain): void {
   const s = browserSession()
   s.setUserAgent(cleanUserAgent(s.getUserAgent(), app.getName()))
-  // A page writing to the clipboard (a "Copy" button) is allowed; every other permission is refused
-  // until a page can ask the Owner per site.
-  s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
-  s.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
+  answerPermissions(s)
   localPages.register(s)
   watchDownloads(s)
   defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
@@ -81,6 +81,10 @@ export function registerBrowser(ipc: IpcMain): void {
   })
   defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
   defineHandler(ipc, CH.browser.openFileOutside, (_e, address) => openFileOutside(address))
+  defineHandler(ipc, CH.browser.answer, (_e, id, answer) => answerQuestion(id, answer))
+  defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
+  defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))
+  defineHandler(ipc, CH.browser.setSitePermission, (_e, key, permission, answer) => setSitePermission(key, permission, answer))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
     focusedPage = id
   })
@@ -125,20 +129,6 @@ export function attachBrowser(win: BrowserWindow): void {
   win.webContents.on('did-attach-webview', (_e, guest) => watchPage(win, guest))
 }
 
-/** The isolated world Pomade's own script runs in, out of the page's sight. */
-const POMADE_WORLD = 1054
-
-/** Chromium refuses a `file:` link in any page that is not one itself, before main hears of it. In a
- *  local page the link gets the page's own kind of address as it is clicked, and goes on as a link to
- *  that file: main judges it like any other. */
-function fileLinks(key: string): string {
-  return `for (const type of ['click', 'auxclick']) addEventListener(type, (e) => {
-    const link = e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement)
-    if (link && link.protocol === 'file:' && (!link.host || link.host === 'localhost'))
-      link.href = location.origin + '/' + ${JSON.stringify(key)} + link.pathname + link.search + link.hash
-  }, true)`
-}
-
 function watchPage(win: BrowserWindow, guest: WebContents): void {
   const send = (channel: string, payload: BrowserPageKey | BrowserOpenRequest): void => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
@@ -155,12 +145,12 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     if (used) send(EV.browserOpen, { webContentsId: id, url, background: false })
   }
 
-  guest.setWindowOpenHandler(({ url, disposition }) => {
+  watchQuestions(guest, null)
+  allowWindows(win, guest, guest, (url, background) => {
     const local = isLocalPageUrl(url)
     if (isBrowsableUrl(url) && (!local || (isLocalPageUrl(guest.getURL()) && localPages.isIssued(url)))) {
-      send(EV.browserOpen, { webContentsId: guest.id, url, background: disposition === 'background-tab' })
+      send(EV.browserOpen, { webContentsId: id, url, background })
     }
-    return { action: 'deny' }
   })
   guest.on('will-navigate', (event) => {
     const { url } = event
@@ -210,11 +200,6 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     guest.once('destroyed', close)
     guest.once('devtools-closed', () => guest.off('destroyed', close))
   })
-  guest.on('dom-ready', () => {
-    const at = parseLocalPageUrl(guest.getURL())
-    if (at) void guest.executeJavaScriptInIsolatedWorld(POMADE_WORLD, [{ code: fileLinks(at.key) }]).catch(() => undefined)
-  })
-
   guest.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !input.meta) return
     if (isToggleSidePanel(input, process.platform)) {

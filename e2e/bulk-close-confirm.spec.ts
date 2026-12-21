@@ -19,9 +19,11 @@ import { expectQuiet } from './fixtures/timing'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
 
-/** The stand-in agent CLI: claude's idle title at start, its working title on `/work`. */
+/** The stand-in agent CLI: claude's idle title and its empty prompt at start — idle needs both on
+ *  screen — and its working title on `/work`. */
 const FAKE_AGENT_TURNS = `#!/bin/zsh
 printf '\\e]0;✳ Claude\\a'
+print -l '────────────' '❯' '────────────'
 echo AGENT_READY
 while IFS= read -r line; do
   case "$line" in
