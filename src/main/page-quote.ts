@@ -18,10 +18,25 @@ const WATCH = `(() => {
   const MAX = ${READ_MAX}
   let last = null
   const windowOf = (node) => node.ownerDocument.defaultView
+  // The word macOS selected by itself at a right-click. It stays when the menu closes, and is still nobody's
+  // selection at the next one.
+  let word = null
+  const selected = (target) => {
+    const s = windowOf(target).getSelection()
+    return { text: String(s).slice(0, MAX), at: [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] }
+  }
+  const same = (a, b) => a !== null && a.text === b.text && a.at.every((part, i) => part === b.at[i])
   const press = (e) => {
-    if (!e.isTrusted || (e.button !== 2 && !e.ctrlKey)) return
+    if (!e.isTrusted) return
+    if (e.button !== 2 && !e.ctrlKey) {
+      word = null
+      return
+    }
     const target = e.composedPath()[0]
-    last = target instanceof windowOf(target).Node ? { before: String(windowOf(target).getSelection()).slice(0, MAX), target: null } : null
+    last = null
+    if (!(target instanceof windowOf(target).Node)) return
+    const now = selected(target)
+    last = { before: same(word, now) ? '' : now.text, target: null }
   }
   const open = (e) => {
     const target = e.composedPath()[0]
@@ -88,6 +103,9 @@ const WATCH = `(() => {
     const spot = last
     last = null
     if (!spot || !spot.target || performance.now() - spot.at > 2000) return null
+    // Read here: macOS selects the word after the page's own listeners have run.
+    const now = selected(spot.target)
+    word = spot.before !== null && spot.before !== now.text ? now : null
     return {
       selected: spot.before,
       selectionHeading: heading(start(spot.target)),

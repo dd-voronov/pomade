@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
-import { closePageMenu, goTo, guestId, newBrowserTab, rightClickInPage, runInPage } from './fixtures/browser-pages'
+import { clickInPage, closePageMenu, goTo, guestId, newBrowserTab, rightClickInPage, runInPage } from './fixtures/browser-pages'
 import { FAKE_AGENT_ECHO, seedFakeAgent } from './fixtures/fake-agent'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf } from './fixtures/stores'
@@ -161,6 +161,27 @@ test.describe('T-371 page quote', () => {
     expect((await quoteAt('#menu-text')).slice(1)).toEqual(['Section: Contents', '> All reports'])
   })
 
+  test('the word macOS selected at the last right-click is no selection at the next one', async () => {
+    await showReport()
+    await inPage('getSelection().removeAllRanges()', report)
+    for (let i = 0; i < 3; i++) {
+      await rightClick('#late', report)
+      await closePageMenu(page)
+    }
+    expect(await inPage('String(getSelection())', report), 'the word stays selected').toMatch(/^\S+$/)
+    expect((await quoteAt('#late')).at(-1)).toBe('> Beds 3 and 7 gave a third less than planned.')
+    // The same word, selected by the Owner.
+    const word = await inPage<string>('String(getSelection())', report)
+    await inPage("document.querySelector('h1').scrollIntoView(); 0", report)
+    await clickInPage(app, page, report, 'h1')
+    await inPage(
+      `(() => { const t = document.createTreeWalker(document.getElementById('late'), 4).nextNode(); const at = t.data.indexOf(${JSON.stringify(word)})
+        getSelection().setBaseAndExtent(t, at, t, at + ${word.length}) })()`,
+      report
+    )
+    expect((await quoteAt('#late')).at(-1)).toBe(`> ${word}`)
+  })
+
   test('nothing to quote on an image, and between blocks', async () => {
     await none()
     expect(await rightClick('#logo')).toEqual(['Save image…', 'View page source', 'Inspect'])
@@ -206,8 +227,8 @@ test.describe('T-371 page quote', () => {
   test('a frame of the page: its own text and heading, under the page’s address', async () => {
     await none()
     expect(await quoteAt('#in', report, '#own')).toEqual([`Quote from file ${REPORT}`, 'Section: Inside', '> A frame of the page.'])
-    await inPage("{ const d = document.getElementById('own').contentDocument; d.getSelection().setBaseAndExtent(d.getElementById('in').firstChild, 2, d.getElementById('in').firstChild, 7) }; 0")
-    expect((await quoteAt('#in', report, '#own')).slice(1)).toEqual(['Section: Inside', '> frame'])
+    await inPage("{ const d = document.getElementById('own').contentDocument; d.getSelection().setBaseAndExtent(d.getElementById('in').firstChild, 2, d.getElementById('in').firstChild, 10) }; 0")
+    expect((await quoteAt('#in', report, '#own')).slice(1)).toEqual(['Section: Inside', '> frame of'])
   })
 
   test('New agent chat on a report: the file is read, the quote waits in the input', async () => {
