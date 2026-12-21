@@ -13,6 +13,7 @@
 //
 // T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
 // not the tab, not a tab already bound to the session (`background-start.ts`).
+//   agentTabs.sendText — a text to the running agent as one message (`agent-tab-send.ts`)
 
 import type { ProjectRef } from 'pomade-kit/protocol'
 
@@ -28,6 +29,7 @@ import {
 import { useTabsStore } from '../../stores/tabs-store'
 import { reviveSessionTab, useTerminalsStore } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { sendTextToAgent } from './agent-tab-send'
 import { takeBackgroundPlace } from './background-start'
 import { currentAgentTabs } from './agent-tabs'
 
@@ -172,5 +174,7 @@ export async function serveAgentTabs(
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
       return resumeAgentSession(project, call.params, stayPut)
     }
+    case 'agentTabs.sendText':
+      return sendTextToAgent(call.params)
   }
 }

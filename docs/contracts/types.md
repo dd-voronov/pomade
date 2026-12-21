@@ -288,6 +288,7 @@ with a workspace waits for the scheduled prune.
 
 ```ts
 interface PtyAgentState { termId: string; state: Exclude<AgentTabState, 'exited'> }  // working · needs-you · idle
+type PtySubmitOutcome = 'sent' | 'exited' | 'no-agent' | 'waits' | 'no-input' | 'typing' | 'draft'  // pty.submitMessage
 interface PtyTabRef { tabId: Id; projectId: Id }
 type AttachedState = { kind: 'connecting' } | { kind: 'attached'; info: SessionInfo }
   | { kind: 'unreachable'; reason: string } | { kind: 'gone' } | { kind: 'rejected'; message: string }

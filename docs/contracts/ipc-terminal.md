@@ -25,6 +25,7 @@ create(opts: {
 }): Promise<{ termId: string }>
 write(termId, data) · resize(termId, cols, rows) · kill(termId)
 sendExit(termId)                       // types '/exit\r'
+submitMessage(termId, text): Promise<PtySubmitOutcome>   // one try at a message to the term's agent
 list(): Promise<{ termId; alive; busy; cwd }[]>
 buffer(termId): Promise<string>        // this pty's own ring buffer (RING_MAX 200 KB)
 replay(termId): Promise<string>        // the attach paint; '' for an unknown term
@@ -57,6 +58,15 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COLORTERM` pass through. Pomade injects no agent flags.
 - `replay(termId)` = restored scrollback + the restore divider + the ring buffer, in one reply
   (just the ring when nothing was restored). `buffer` stays "what this pty emitted".
+- **`submitMessage`** (`main/agent-submit.ts`) types `text` and its Enter in one write
+  (`shared/message-text.ts#messageKeys`), only when the agent is in front and its input box is on screen
+  and empty (`AgentStateScanner.inputBox`, read again in the tick of the write). "In front" is asked of
+  the system: the terminal's foreground process group (`ps -o tpgid`) is the one noted at the agent's
+  first output — the shell's own prompt marker comes only after the user's prompt hooks. A draft is set
+  aside with Ctrl+S when the scanner says its place is `free`. `write` calls wait, in order, while a try
+  runs. It answers at once and queues nothing: `sent`, or why nothing was typed — `exited` (no shell),
+  `no-agent`, `waits` (at a prompt), `no-input` (no input box, or the message before is not drawn yet),
+  `typing` (input within the last 250 ms), `draft`.
 - `setTab` is sent on every change of the tab a term runs in (creation, hydration, relaunch,
   cross-project move); main uses it to name the tab in `agentTab.exited`.
 
@@ -179,7 +189,7 @@ validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boo
 
 ## Agent tabs on the Host API
 
-`agentTabs.list · setTitle · focus · launch · resume` (capabilities `agentTabs.read`,
+`agentTabs.list · setTitle · focus · launch · resume · sendText` (capabilities `agentTabs.read`,
 `agentTabs.write`, `tabs.open`; app-facing contract: `docs/HOST-API.md` §4 `agentTabs`). Main
 (`host-api-data.ts#callAgentTabs`) parses with the kit's `parseAgentTabsParams`, checks a launch or
 resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktree under
@@ -199,6 +209,13 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   (`modules/agents/background-start.ts`); the new tabs stand right of the active tab in the order the calls
   reached the renderer (each takes its place before its first await); a bound tab is returned unfocused, and a restored tab that holds
   the session and waits for its project's open is revived in place (`reviveSessionTab`).
+- `sendText` (`modules/agents/agent-tab-send.ts`) — waits for every project's tabs to be restored, then
+  tries `pty.submitMessage` until it is sent: for up to 3 s while the agent is only not ready
+  (`no-agent`, `no-input`, `typing`), never later than 7 s after the call, so nothing is typed after a
+  socket client's 10 s timeout. Before each try it checks the tab (gone → `not-found`; a terminal or dead
+  → `exited`) and the named session (`resumeSessionId`, not `unbound`, and not `isSessionUnsure`:
+  a clear, fork or resume not bound yet → `other-session`). One queue per tab. A sent text goes through
+  `handleSubmit` like the user's prompt.
 
 `agentTab.changed` is published from the renderer (`events.platform`) for every change of the tab
 set, a session, title, state or project ([events-and-notices](./events-and-notices.md)). A

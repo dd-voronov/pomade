@@ -1118,6 +1118,7 @@ export type AppDelegatedCall =
   | { method: 'agentTabs.focus'; params: MethodParams<'agentTabs.focus'> }
   | { method: 'agentTabs.launch'; params: MethodParams<'agentTabs.launch'> }
   | { method: 'agentTabs.resume'; params: MethodParams<'agentTabs.resume'> }
+  | { method: 'agentTabs.sendText'; params: MethodParams<'agentTabs.sendText'> }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.
@@ -1180,6 +1181,13 @@ export interface PtyAgentState {
   termId: string
   state: Exclude<AgentTabState, 'exited'>
 }
+
+/** T-382 — `pty.submitMessage`: what one try at submitting a message to a term's agent came to; only
+ *  `sent` typed it. `exited`: the shell is gone. `no-agent`: no agent in front in the shell — it quit, or
+ *  has not started yet. `waits`: the agent waits at a prompt. `no-input`: its input box is not on screen
+ *  (it starts, redraws, shows a menu, or takes the message before this one). `typing`: the user types
+ *  into it right now. `draft`: unsent text in its input box that cannot be set aside. */
+export type PtySubmitOutcome = 'sent' | 'exited' | 'no-agent' | 'waits' | 'no-input' | 'typing' | 'draft'
 
 /** `pty.setTab` — the tab a term runs in, as the renderer knows it: `agentTab.exited` names it. */
 export interface PtyTabRef {

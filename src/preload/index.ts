@@ -281,6 +281,7 @@ const api: PomadeApi = {
     resize: invoke(CH.pty.resize),
     kill: invoke(CH.pty.kill),
     sendExit: invoke(CH.pty.sendExit),
+    submitMessage: invoke(CH.pty.submitMessage),
     buffer: invoke(CH.pty.buffer),
     // T-116 (E-022) — the attach paint (restored scrollback + divider + ring buffer).
     replay: invoke(CH.pty.replay),

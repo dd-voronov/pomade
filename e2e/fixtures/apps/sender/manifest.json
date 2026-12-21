@@ -1,0 +1,9 @@
+{
+  "id": "t382-sender",
+  "name": "T-382 sender",
+  "version": "0.1.0",
+  "hostApi": 0,
+  "capabilities": ["project.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
+  "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
+  "events": { "subscribe": ["pomade.ready", "agentTab.changed"] }
+}

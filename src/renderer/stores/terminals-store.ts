@@ -471,6 +471,12 @@ export async function reviveSessionTab(agentId: string, sessionId: string): Prom
   return null
 }
 
+/** T-382 — true while the tab may be on another session than the one it is bound to: the user cleared,
+ *  forked or resumed in it, or its bind window is open. */
+export function isSessionUnsure(tabId: Id): boolean {
+  return bindPhase.has(tabId) || windowTrigger.has(tabId)
+}
+
 interface TerminalsState {
   /** Open a plain interactive-zsh terminal at the project root. T-036: `opts.afterTabId`
    * inserts the new tab immediately right of that tab (Cmd+T) instead of appending. */

@@ -634,5 +634,7 @@ export async function callAgentTabs(method: AgentTabsMethod, rawParams: unknown)
       if (params.cwd !== undefined) await requireKind(params.cwd, true, requireAgentFolder)
       return { delegate: { method, params } }
     }
+    case 'agentTabs.sendText':
+      return { delegate: { method, params: p.params as MethodParams<typeof method> } }
   }
 }

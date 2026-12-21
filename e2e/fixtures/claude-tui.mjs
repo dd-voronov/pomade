@@ -1,0 +1,123 @@
+// Pomade e2e — a stand-in for claude's full-screen interface, as far as a text sent to it is concerned
+// (T-382). It draws what claude 2.1.354 draws — the title, the composer between two rules with its gray
+// placeholder, a permission dialog, "draft stashed" — and reads its terminal raw, like claude: a
+// bracketed paste is one text, Enter submits the composer, Ctrl+S sets a draft aside and the next
+// submission puts it back, and in a dialog Enter picks the highlighted option. A text that starts with "!" is run as a shell command (here: only logged), and an Enter after a
+// trailing "\" is a line break.
+//
+// Every message and every dialog answer goes to `$CLAUDE_TUI_LOG`, one JSON line each — the spec's
+// oracle: what the agent got, not what the screen shows. A message of these words is also an order:
+//   /work   a turn that lasts until /done; messages meanwhile are queued, and logged when it ends
+//   /ask    a permission dialog; Enter answers "yes", Esc "no", and the turn is over
+//   /menu   a screen without the composer; Esc leaves it
+//   /exit   quit
+// SIGUSR1 opens the permission dialog too, without anything typed. The first message of a session
+// writes its transcript, as claude does.
+
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+
+const log = (entry) => appendFileSync(process.env.CLAUDE_TUI_LOG, `${JSON.stringify(entry)}\n`)
+const store = join(process.env.CLAUDE_TUI_STORE, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
+
+let draft = ''
+let stash = null
+let screen = 'composer'
+let working = false
+let queued = []
+let session = null
+const transcript = []
+
+const RULE = '─'.repeat(60)
+
+function draw() {
+  const rows = transcript.slice(-6)
+  if (screen === 'ask') rows.push(RULE, ' Bash command', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' tab to amend · esc to cancel')
+  else if (screen === 'menu') rows.push(' Select model', '', ' ❯ 1. Default', '   2. Other', '', ' enter to save · esc to cancel')
+  else {
+    const shown = draft === '' ? '\x1b[38;2;95;95;95mTry "fix lint errors"\x1b[39m' : draft.replace(/\n/g, '\r\n  ')
+    rows.push(stash === null ? '' : '          draft stashed', RULE, `❯ ${shown}`, RULE, '  ? for shortcuts')
+  }
+  process.stdout.write(`\x1b]0;${working && screen !== 'ask' ? '◐' : '✳'} Claude\x07\x1b[2J\x1b[H${rows.join('\r\n')}`)
+}
+
+function got(message) {
+  log({ message })
+  transcript.push(`> ${message.split('\n')[0].slice(0, 40)}`)
+  if (session === null && !message.startsWith('/')) {
+    session = randomUUID()
+    mkdirSync(store, { recursive: true })
+    const line = { type: 'user', message: { role: 'user', content: message }, timestamp: new Date().toISOString() }
+    appendFileSync(join(store, `${session}.jsonl`), `${JSON.stringify(line)}\n`)
+  }
+}
+
+function submit() {
+  if (draft.endsWith('\\')) {
+    draft = `${draft.slice(0, -1)}\n` // a line break, as claude takes it
+    return
+  }
+  if (draft.startsWith('!')) {
+    log({ shell: draft.slice(1) })
+    draft = ''
+    return
+  }
+  const message = draft.trim()
+  draft = stash ?? ''
+  stash = null
+  if (message === '/exit') {
+    process.stdout.write('\x1b[2J\x1b[H\x1b[?2004l')
+    process.exit(0)
+  } else if (message === '/work') working = true
+  else if (message === '/done') {
+    working = false
+    for (const m of queued.splice(0)) got(m)
+  } else if (message === '/ask') screen = 'ask'
+  else if (message === '/menu') screen = 'menu'
+  else if (message !== '') {
+    if (working) queued.push(message)
+    else got(message)
+  }
+}
+
+function key(k) {
+  if (screen === 'ask') {
+    if (k !== '\r' && k !== '\x1b') return
+    log({ answered: k === '\r' ? 'yes' : 'no' })
+    screen = 'composer'
+    working = false
+  } else if (screen === 'menu') {
+    if (k === '\x1b') screen = 'composer'
+  } else if (k === '\r') submit()
+  else if (k === '\x13') [draft, stash] = draft === '' ? [stash ?? '', null] : ['', draft]
+  else if (k === '\x15') draft = ''
+  else if (k >= ' ' && k !== '\x7f') draft += k
+}
+
+process.stdin.setRawMode(true)
+process.stdin.setEncoding('utf8')
+let pending = ''
+process.stdin.on('data', (data) => {
+  pending += data
+  while (pending !== '') {
+    if (pending.startsWith('\x1b[200~')) {
+      const end = pending.indexOf('\x1b[201~')
+      if (end === -1) break
+      if (screen === 'composer') draft += pending.slice(6, end)
+      pending = pending.slice(end + 6)
+      continue
+    }
+    key(pending[0])
+    pending = pending.slice(1)
+  }
+  draw()
+})
+process.on('SIGUSR1', () => {
+  screen = 'ask'
+  draw()
+})
+
+process.stdout.write('\x1b[?2004h')
+log({ started: process.pid })
+draw()

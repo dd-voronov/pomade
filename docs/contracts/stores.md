@@ -143,7 +143,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 `exitAllAgents`, `confirmBulkClose`, `cancelBulkClose`, `reconcile`, `reviveProject`, `reopenClosedTab`, and the event handlers
 `handlePtyExit`, `handleAgentExit`, `handleAgentStart`, `handleSessionId`, `handleSessionUnbound`,
 `handleSubmit`, `bindSessionManually`, `silenceUnbound`, `handleCwd`, `handleExec`,
-`handleAttention`. Pure export `isRunTerm(termId)` (a term created this run); export
+`handleAttention`. Pure exports `isRunTerm(termId)` (a term created this run) and `isSessionUnsure(tabId)` (a clear, fork or resume in the tab is not bound yet, or its bind window is open); export
 `reviveSessionTab(agentId, sessionId) → Id | null` (one restored tab, brought back before its project is opened).
 
 - **Background start.** `startAgent` with `background` opens the tab through `openTabInBackground` at `place`

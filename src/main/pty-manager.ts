@@ -6,6 +6,7 @@
 
 import { ipcMain, app } from 'electron'
 import { spawn as ptySpawn, type IPty } from 'node-pty'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   mkdirSync,
@@ -25,11 +26,12 @@ import type { AgentExitReason, LiveAgentState } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
 import { readAgentState } from '@shared/git-branches'
-import { EXEC_MARKER_CAP, type PtyAgentState, type PtyTabRef } from '@shared/types'
+import { EXEC_MARKER_CAP, type PtyAgentState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
 import { configStore } from './config-store'
 import { commandTerminalEnv } from './app-commands'
 import { defineHandler } from './ipc'
 import { agentProvider, matchAgentCommand } from './agent-service'
+import { SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage } from './agent-submit'
 import { tunedMs } from './test-tuning'
 import { sessionWatcher } from './session-watcher'
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
@@ -312,7 +314,30 @@ interface Term {
   // E-033 — reads what the agent running in this shell is doing (the kit's AgentStateScanner),
   // from the agent-start match until the agent ends; broadcast as EV.ptyAgentState.
   stateScanner?: AgentStateScanner
+  // T-382 — the agent's process group: the terminal's foreground group when the agent first draws. While
+  // it stays in front, what is typed reaches the agent and not the shell. `asking`: being read.
+  agentGroup?: number | 'asking'
+  // T-382 — ms timestamps: the last input that is no message, the last message submitted, and the
+  // agent's first output after it (null = none yet).
+  typedAt: number
+  sentAt: number
+  sentAnsweredAt: number | null
+  // T-382 — while a message is being submitted: the input that waits for it, in order.
+  held: string[] | null
 }
+
+/** T-382 — the foreground process group of the terminal the process `pid` runs in; null = not known. */
+function foregroundGroup(pid: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('/bin/ps', ['-o', 'tpgid=', '-p', String(pid)], (err, out) => {
+      const group = err ? NaN : Number.parseInt(out, 10)
+      resolve(Number.isInteger(group) && group > 0 ? group : null)
+    })
+  })
+}
+
+/** T-382 — the longest wait for the scanner to parse what a terminal has written. */
+const SCANNER_SETTLE_MAX_MS = 1000
 
 /** E-033 — the scanner's reading as an agent tab's live state. */
 function liveState(state: AgentState): PtyAgentState['state'] {
@@ -364,6 +389,7 @@ class PtyManager {
     term.agent = null
     term.stateScanner?.dispose()
     term.stateScanner = undefined
+    term.agentGroup = undefined
     if (!agentId || !term.tab) return
     publishPlatformEvent('agentTab.exited', {
       tabId: term.tab.tabId,
@@ -384,7 +410,18 @@ class PtyManager {
       if (term.stateScanner === scanner) this.broadcast(EV.ptyAgentState, { termId: term.id, state: liveState(state) })
     })
     term.stateScanner = scanner
+    term.agentGroup = undefined
     this.broadcast(EV.ptyAgentState, { termId: term.id, state: 'idle' })
+  }
+
+  /** T-382 — remember the running agent's process group, from its output on; the shell's own group (the
+   *  agent is not forked yet) does not count and the next output asks again. */
+  private async noteAgentGroup(term: Term): Promise<void> {
+    term.agentGroup = 'asking'
+    const scanner = term.stateScanner
+    const group = await foregroundGroup(term.pty.pid)
+    if (term.stateScanner !== scanner) return
+    term.agentGroup = group !== null && group !== term.pty.pid ? group : undefined
   }
 
   /** E-031 — the tab (and project) `termId` runs in, as the renderer reports it. */
@@ -710,7 +747,11 @@ class PtyManager {
       snapshotting: !!snapshotKey && !opts.command,
       agent: null,
       snapshotBase,
-      snapChain: Promise.resolve()
+      snapChain: Promise.resolve(),
+      typedAt: 0,
+      sentAt: 0,
+      sentAnsweredAt: null,
+      held: null
     }
     this.terms.set(termId, term)
 
@@ -895,6 +936,8 @@ class PtyManager {
       markerScanner.push(data)
       attentionScanner.push(data)
       term.stateScanner?.push(data)
+      if (term.stateScanner && term.agentGroup === undefined) void this.noteAgentGroup(term)
+      term.sentAnsweredAt ??= Date.now()
       if (!commandSent) setTimeout(sendCommand, 120)
     })
 
@@ -940,7 +983,52 @@ class PtyManager {
 
   write(termId: string, data: string): void {
     const term = this.terms.get(termId)
-    if (term?.alive) term.pty.write(data)
+    if (!term?.alive) return
+    term.typedAt = Date.now()
+    if (term.held) term.held.push(data)
+    else term.pty.write(data)
+  }
+
+  /** T-382 — one try at submitting `text` to the agent in `termId` as one message (`agent-submit.ts`). */
+  async submitMessage(termId: string, text: string): Promise<PtySubmitOutcome> {
+    const term = this.terms.get(termId)
+    if (!term) return 'exited'
+    if (term.held) return 'no-input' // another message is on its way
+    const outcome = await submitMessage(
+      {
+        alive: () => term.alive,
+        agentRuns: () => term.busy && term.agentId !== undefined && term.stateScanner !== undefined,
+        agentInFront: async () => {
+          const group = await foregroundGroup(term.pty.pid)
+          return group !== null && group === term.agentGroup
+        },
+        // A scanner disposed meanwhile (the agent ended) never settles.
+        settled: () =>
+          Promise.race([term.stateScanner?.settled() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, SCANNER_SETTLE_MAX_MS))]),
+        inputBox: () => term.stateScanner?.inputBox() ?? null,
+        waits: () => term.stateScanner?.state.kind === 'waiting',
+        sinceTyped: () => Date.now() - term.typedAt,
+        sending: () => {
+          const now = Date.now()
+          return now - term.sentAt < SENT_SETTLE_MAX_MS && (term.sentAnsweredAt === null || now - term.sentAnsweredAt < SENT_SETTLE_MS)
+        },
+        write: (data) => term.pty.write(data),
+        hold: () => {
+          const held: string[] = []
+          term.held = held
+          return () => {
+            term.held = null
+            if (held.length > 0 && term.alive) term.pty.write(held.join(''))
+          }
+        }
+      },
+      text
+    )
+    if (outcome === 'sent') {
+      term.sentAt = Date.now()
+      term.sentAnsweredAt = null
+    }
+    return outcome
   }
 
   resize(termId: string, cols: number, rows: number): void {
@@ -1090,6 +1178,7 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.pty.sendExit, (_e, termId) => {
     ptyManager.sendExit(termId)
   })
+  defineHandler(ipc, CH.pty.submitMessage, (_e, termId, text) => ptyManager.submitMessage(termId, text))
   defineHandler(ipc, CH.pty.buffer, (_e, termId) => ptyManager.buffer(termId))
   // T-116 (E-022) — the attach paint: restored scrollback + divider + ring buffer, in one call.
   defineHandler(ipc, CH.pty.replay, (_e, termId) => ptyManager.replay(termId))

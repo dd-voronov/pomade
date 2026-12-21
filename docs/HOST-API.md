@@ -991,7 +991,8 @@ other.
 ### `agentTabs`
 
 The agent tabs Pomade runs: which session each one is bound to, its title, what the agent is doing
-— and the calls that focus one, launch an agent or resume a session in a tab.
+— and the calls that focus one, launch an agent, resume a session in a tab, or send a text to an
+agent that runs.
 
 | Method | Capability | Params | Result |
 |---|---|---|---|
@@ -1000,6 +1001,7 @@ The agent tabs Pomade runs: which session each one is bound to, its title, what 
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
 | `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, prompt?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 
 ```ts
 interface AgentTabInfo {
@@ -1082,6 +1084,51 @@ interface AgentTabInfo {
   workspace's own `.pomade` folder, and `cwd` may name it, or a folder inside it. The folder must really
   be there and in a worktree (a `.git` file at its root), by its real path; everything else under
   `.pomade` stays `capability-denied`. `pomade-kit`'s `isPomadeWorktreePath` is the path's rule.
+- **`sendText`** submits `text` to the agent that runs in the tab, as one message: several lines are
+  one paste, the Enter goes with it. The tab may be in any project, in front or not; no project or tab
+  is switched and nothing is focused. For frames, backends and commands alike. `text` is not blank and
+  has at most 16384 characters (else `invalid-params`); the blanks around it and its control
+  characters are dropped, and it can neither end the paste nor press a key. It is the session's prompt
+  like one the user submits, so the first one binds the tab's session.
+  - **A working agent** takes the text as its next message: Claude Code queues it and starts on it when
+    the turn ends. `sent` means typed and submitted, not answered.
+  - **`sent: false`** — the text was not typed. `reason` says why; the caller keeps the text and tries
+    again on `agentTab.changed` of the tab:
+
+    | `reason` | Why | What tells that it may work now |
+    |---|---|---|
+    | `needs-you` | the agent waits for the user — a permission, folder-trust or question prompt, where the Enter would answer it — or its input box is not on screen (a menu is open; it has not drawn it within 3 s of the call) | `state` (`needs-you` → `idle` or `working`) |
+    | `exited` | no agent runs in the tab: it quit and the tab is a plain terminal, or the tab was restored and not revived yet | `opened` or `state`, when an agent runs in it again |
+    | `other-session` | the tab is not known to be on the session `sessionId` names | `session` |
+    | `draft` | the user has unsent text in the agent's input box and it cannot be set aside | `state`, when they submit it; none when they delete it |
+
+    A tab that is closed or unknown is the error `not-found`. The checks run in the order `not-found`,
+    `exited`, `other-session`, then the screen.
+  - **`sessionId`** makes the call for that session only. It is refused as `other-session` also when
+    Pomade is not sure: the tab's `sessionId` is `null`, or the user cleared, forked or resumed in the
+    tab and the new session is not bound yet — meanwhile the list still shows the session before it.
+    A late text is better than one in the wrong session. Without `sessionId` the text goes to whatever
+    session the agent is on.
+  - **The user's unsent text** is not sent and not lost: Claude Code sets it aside (its Ctrl+S) and puts
+    it back by itself after the message. It has room for one: with a text set aside already, and with
+    Codex, which has no such key, the call is refused as `draft`. What the user types while a text is
+    being submitted waits until it is.
+  - **What a text can start.** A text that starts with `/` and names one of the agent's commands runs
+    it, as if typed (`/compact`); one that starts with a path (`/Users/me/notes.md is wrong`) is a
+    message. A text that starts with `!` stays a message and never turns on shell mode: a space goes
+    before it. One that ends with `\` gets a space after it, or the Enter would be a line break.
+  - **A long text is marked as pasted.** Claude Code gives a long paste to the model inside
+    `<pasted_content>` tags, and tells it that such text may come from elsewhere; the words are all
+    there. Seen on 700 characters in 2 lines: plain; 900 characters in 2 lines, and 300 characters in 9
+    lines: marked.
+  - **Texts sent at once** to one tab go in one after another, each a message of its own.
+  - **What cannot be ruled out:** the state is read right before the text is written, but what the agent
+    draws in the few milliseconds between is not seen. In Claude Code 2.1.354 a text and Enter that
+    land in a permission prompt that way are queued as a message and approve nothing; in a question
+    form they are taken as the answer; in the folder-trust prompt the Enter picks the highlighted
+    "No, exit".
+  - Tested with Claude Code 2.1.354: idle, working, several lines, 16376 characters, a draft, the
+    three prompts. Codex goes by the same rules and is not tested.
 - A `tabId` is a tab's lasting id: it survives restarts, revives and moves between projects, and
   is the `POMADE_TAB_ID` of its terminal (§2 "Commands").
 
@@ -1754,7 +1801,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
-`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)`; the
+`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.
 

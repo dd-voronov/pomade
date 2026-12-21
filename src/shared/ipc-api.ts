@@ -30,6 +30,7 @@ import type {
   WorkspaceConfig,
   HostedApp,
   PtyAgentState,
+  PtySubmitOutcome,
   PtyTabRef,
   WorkspaceUiState,
   AppDelegatedServe,
@@ -207,6 +208,8 @@ export const CH = {
     resize: 'pty.resize',
     kill: 'pty.kill',
     sendExit: 'pty.sendExit',
+    // T-382 — one try at submitting a message to the agent in a term (`agentTabs.sendText`).
+    submitMessage: 'pty.submitMessage',
     list: 'pty.list',
     buffer: 'pty.buffer', // Wave 2b — recent-output ring for re-attach repaint
     // E-020 (T-086) — the shell's CURRENT working directory, tracked from the zsh shim's
@@ -843,6 +846,9 @@ export interface PomadeApi {
     resize(termId: string, cols: number, rows: number): Promise<void>
     kill(termId: string): Promise<void>
     sendExit(termId: string): Promise<void>
+    /** T-382 — one try at submitting `text` as one message to the agent running in this term, only into
+     *  its empty input box (`main/agent-submit.ts`). Answers at once: nothing is queued. */
+    submitMessage(termId: string, text: string): Promise<PtySubmitOutcome>
     buffer(termId: string): Promise<string>
     /** T-116 (E-022) — everything an attaching xterm must paint, in ONE atomic call: restored
      *  scrollback + the `── session restored ──` divider + this pty's ring buffer (just the ring
