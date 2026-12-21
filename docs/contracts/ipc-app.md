@@ -140,6 +140,7 @@ answer(id: number, answer: PageAnswer): Promise<void>
 mayClose(webContentsId: number): Promise<boolean>
 sitePermissions(webContentsId: number): Promise<SitePermissions | null>
 setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
+savePage(webContentsId: number): Promise<void>
 suggestPages(text: string): Promise<VisitedPage[]>
 clearData(): Promise<void>
 ```
@@ -172,6 +173,16 @@ clearData(): Promise<void>
   that already waits for an answer, and after a second for one that does not respond.
 - `sitePermissions` / `setSitePermission` — the remembered answers of the site the page shows (null when it
   shows none), and changing one by the site's `key`; `null` = the site asks again.
+- `savePage` — `Save page as…`: the standard Save window (the page's title made safe, `.html`, in the Downloads
+  folder), then the page saved as a complete html — the file and a folder `<name>_files` beside it — and a notice
+  `Saved <name>.html` with Reveal in Finder. Resolves when it is over, Cancel included; a failure is a notice
+  (`Could not save …`) and leaves nothing at the destination. Rejects when the page shows nothing to save (not a web
+  page or a local one). A web page is saved by Chromium (`webContents.savePage`, `HTMLComplete`), so stylesheets keep
+  the links to their own images and fonts as written. A local page cannot be (Chromium saves no private scheme): it is
+  assembled from what it shows, every file it names read under the reading rules, and the file holds no address of
+  the private scheme (a link to a local file becomes its `file://` address). The file and the folder are written
+  into `<userData>/browser-downloads/<id>/` and moved into place whole; a file there is replaced with its folder,
+  a folder of that name with no file beside it is never replaced (the page takes the next numbered name).
 - `suggestPages` — the visited pages that fit the text typed so far, best first, 8 at most
   (`VisitedPage { url, title }`; `url` is a web or a `file://` address, `title` is '' when the page has none).
 - `clearData` — Clear browser data (below). Rejects when a part of it failed; the rest is deleted then.

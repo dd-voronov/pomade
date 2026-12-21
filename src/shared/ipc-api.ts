@@ -358,6 +358,7 @@ export const CH = {
     mayClose: 'browser.mayClose',
     sitePermissions: 'browser.sitePermissions',
     setSitePermission: 'browser.setSitePermission',
+    savePage: 'browser.savePage',
     suggestPages: 'browser.suggestPages',
     clearData: 'browser.clearData'
   }
@@ -1164,6 +1165,10 @@ export interface PomadeApi {
     sitePermissions(webContentsId: number): Promise<SitePermissions | null>
     /** Change one of them; null = the site asks again. */
     setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
+    /** Save the page `webContentsId` shows as a complete html: the standard Save window, then the file and
+     *  a folder of its resources beside it, and a notice with Reveal in Finder. Resolves when it is over
+     *  (Cancel in the window too); a failure is a notice. Rejects when the page shows nothing to save. */
+    savePage(webContentsId: number): Promise<void>
     /** The visited pages to suggest for the text typed into an address field, best first (8 at most). */
     suggestPages(text: string): Promise<VisitedPage[]>
     /** Clear browser data: sign-ins, cookies, site storage, caches, visited pages and the sites'

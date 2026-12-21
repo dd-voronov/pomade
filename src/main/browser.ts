@@ -40,6 +40,7 @@ import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
 import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
 import { readSpot, watchSpots } from './page-quote'
+import { savePageAs } from './page-save'
 import { allowWindows } from './page-windows'
 import { suggestVisited, watchVisits } from './visited-pages'
 import { isToggleSidePanel } from './window-shortcuts'
@@ -93,6 +94,11 @@ export function registerBrowser(ipc: IpcMain): void {
   defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
   defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))
   defineHandler(ipc, CH.browser.setSitePermission, (_e, key, permission, answer) => setSitePermission(key, permission, answer))
+  defineHandler(ipc, CH.browser.savePage, (_e, id) => {
+    const page = pages().find((p) => p.id === id)
+    if (!page) throw new Error('There is nothing to save here.')
+    return savePageAs(page, (request) => localPages.serve(request))
+  })
   defineHandler(ipc, CH.browser.suggestPages, (_e, text) => suggestVisited(text))
   defineHandler(ipc, CH.browser.clearData, () => clearBrowserData(s))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {

@@ -402,6 +402,14 @@ export function BrowserPane({
         : window.pomade.browser.openFileOutside(address)
     opened.catch((err: unknown) => toast(cleanIpcError(err), 'error'))
   }
+  /** The Save window and the notice are main's; the page is given focus back when they are gone. */
+  const savePage = (): void => {
+    if (pageId === null) return
+    window.pomade.browser
+      .savePage(pageId)
+      .catch((err: unknown) => toast(cleanIpcError(err), 'error'))
+      .finally(() => settleFocus())
+  }
   const showRaw = (): void => {
     useTabsStore.getState().setDocMeta(t.projectId, tabId, { mode: 'raw' })
     useJumpStore.getState().focusTab(tabId, 'focus')
@@ -462,6 +470,8 @@ export function BrowserPane({
           void window.pomade.app.clipboardWrite(address)
           toast('Copied address')
         }}
+        canSave={pageId !== null && !failure && (file !== null || isWebAddress(address))}
+        onSavePage={savePage}
         onSitePermissions={() => setPermissionsOpen(true)}
         onClearData={() => setClearing(true)}
         onOpenInDefaultBrowser={openInDefaultBrowser}

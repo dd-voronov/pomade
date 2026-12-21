@@ -455,6 +455,7 @@ const api: PomadeApi = {
     mayClose: invoke(CH.browser.mayClose),
     sitePermissions: invoke(CH.browser.sitePermissions),
     setSitePermission: invoke(CH.browser.setSitePermission),
+    savePage: invoke(CH.browser.savePage),
     suggestPages: invoke(CH.browser.suggestPages),
     clearData: invoke(CH.browser.clearData)
   },

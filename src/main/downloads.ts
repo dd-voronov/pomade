@@ -3,7 +3,8 @@
 // from the context menu through `webContents.downloadURL` — reaches `will-download` of the browser's
 // session, which opens the standard Save window (suggesting the file's name in the Downloads folder) and
 // posts a Pomade notice that shows the file in Finder (`download-core.ts`). The download belongs to the
-// session, not to the tab: it goes on when its tab closes.
+// session, not to the tab: it goes on when its tab closes. `Save page as…` (`page-save.ts`) uses the same
+// Save window and notice.
 //
 // Under NODE_ENV=test the Save window is `dialog.showSaveDialog`, which a spec replaces.
 
@@ -30,7 +31,8 @@ function windowOf(page: WebContents | undefined): BrowserWindow | undefined {
   return win ?? focusedOrFirstWindow()
 }
 
-function environment(page: WebContents | undefined): DownloadEnv {
+/** What handling a save of `page`'s asks of Pomade: its Save window and the notice. */
+export function environment(page: WebContents | undefined): DownloadEnv {
   // A download's page can close before its Save window does; the window is fixed at the start.
   const win = windowOf(page)
   return {

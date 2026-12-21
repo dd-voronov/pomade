@@ -38,6 +38,9 @@ export const BrowserBar = forwardRef<
     /** Escape in an unedited address field: focus goes back to the page. */
     onLeaveAddress: () => void
     onCopyAddress: () => void
+    /** The page shows something that can be saved (not a blank page, a failed load or a source). */
+    canSave: boolean
+    onSavePage: () => void
     onOpenInDefaultBrowser: () => void
     onSitePermissions: () => void
     onClearData: () => void
@@ -225,6 +228,7 @@ export const BrowserBar = forwardRef<
                   disabled: !shown,
                   onSelect: props.onCopyAddress
                 },
+                { label: 'Save page as…', testId: 'browser-save-page', disabled: !props.canSave, onSelect: props.onSavePage },
                 {
                   label: 'Site permissions…',
                   testId: 'browser-site-permissions',
