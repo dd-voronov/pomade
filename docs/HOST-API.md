@@ -528,9 +528,9 @@ ones above; what differs:
   active project; `host.info` answers the same. Unlike a frame, a socket client gets no event it
   did not subscribe to: `project.changed` too comes through `events.subscribe`, declared in its
   manifest's `events.subscribe` (§4 `events`). Its subscriptions end with its connection.
-- **Notices.** `notices.post` works as for a frame (the same checks; the source is the app). A
+- **Notices.** `notices.post` and `notices.withdraw` work as for a frame (the same checks; the source is the app). A
   command's notice belongs to its terminal tab's project when its `hello` named the tab (§4 `notices`).
-  `pomade-kit/node`'s `postNotice()` sends it over the socket while Pomade runs and falls back to
+  `pomade-kit/node`'s `postNotice()` and `withdrawNotice()` use the socket while Pomade runs and fall back to
   the closed-Pomade queue otherwise (§4 `notices`).
 - **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
@@ -548,8 +548,8 @@ ones above; what differs:
   same launch or to a new start (§4 `host`).
 - **Pomade's own commands** (`pomade-git`) connect as the platform client: `appId: "pomade"`, role
   `command`, with the platform key `<userData>/app-keys/pomade`. No app may use the id `pomade`. The
-  platform client may call `host.info`, `apps.call` (any app — rule 7 reads), `notices.post` (with
-  a `source` field naming the command, e.g. `pomade-git`; any action allowed) and the platform-only
+  platform client may call `host.info`, `apps.call` (any app — rule 7 reads), `notices.post` and
+  `notices.withdraw` (with a `source` field naming the command, e.g. `pomade-git`; any action allowed) and the platform-only
   method below; anything else is `capability-denied`.
 
   | Method | Params | Result |
@@ -1382,12 +1382,14 @@ interface AgentTabSessionChange {
 | Method | Params | Result |
 |---|---|---|
 | `notices.post` | `NoticeParams` | `{}` |
+| `notices.withdraw` | `{ key: string }` | `{}` — the app's notice with that key is gone |
 
 ```ts
 interface NoticeParams {
   title: string;                // one line, trimmed, 1–200 characters; the notice toast and the panel row show up to two lines of it
   body?: string;                // plain text, at most 2000 characters
   action?: NoticeAction;        // what a click does; none = the notice is only read
+  key?: string;                 // the app's own name for the notice, 1–200 characters, compared as given
 }
 type NoticeAction =
   | { kind: "openApp"; route?: string; projectId?: string }        // the posting app's own tab — exactly tabs.openApp
@@ -1401,6 +1403,22 @@ type NoticeAction =
   user can mute an app — its notices then show no notice toast, only reach the panel and count in grey on its icon. Neither is visible to the app. Clicking either runs the action the way the named call does — the target
   project becomes active; an unknown project or an app that is gone is reported to the user, not to
   the app.
+- **A notice with a `key` can be replaced and withdrawn.** Posting a key again replaces the app's notice
+  with that key; there is never a second one. With the same `title`, `body` and `action` the post changes
+  nothing: the notice keeps its place and stays read or unread, and no notice toast shows. (An action
+  without a `projectId` is compared as opening in the notice's own project.) With other content it is
+  news: unread, on top, with a notice toast. A notice the user deleted counts as new when its key is posted again.
+- **`notices.withdraw`** takes the app's notice with that `key` back: its Notices panel row, its place in
+  the notice toast ("4 more" becomes "3 more"; a toast that showed it shows the newest one left of its
+  burst, or goes) and its unread count, muted or not. A key the app has no notice for is no error. A bad
+  `key` — not a string of 1–200 characters — is `invalid-params`, here and in `notices.post`.
+- **A key belongs to its app.** All of an app's frames, its backend and its commands share its keys; no
+  call names another app, so an app never replaces or withdraws another's notice, whatever its key.
+- **Over a restart.** Notices last for one run of Pomade. An app that has notices still open posts them
+  all again, with their keys, on `pomade.ready` (§4 `events`): after a restart each shows once, also when
+  one of them waited in the queue. `pomade.ready` is sticky, so a backend that reconnects to the same run
+  hears it again; its repeated posts then change nothing, except that a notice the user deleted comes
+  back (`startId` tells the same run).
 - **An action's project defaults to where the notice was posted, not to where the user is when
   clicking.** An action without `projectId` belongs to the posting frame's project: a tab frame's
   tab's project (even while another project is in front), a panel or overlay frame's active
@@ -1428,6 +1446,10 @@ type NoticeAction =
   the folder at launch, in name order, and watches it while running; it removes each file once shown
   and renames an invalid one `.invalid`. A queued `openApp` action opens the `source` app's tab. The
   dev and the stable Pomade have separate queues (§2 "Which Pomade"; `POMADE_USER_DATA` overrides).
+  `withdrawNotice({ key }, { source })` withdraws the same way; queued, it is a file of the same folder,
+  `{ withdraw: <key>, source, postedAt }` (`QueuedWithdrawal`). The order of the files decides: posted
+  then withdrawn before Pomade opens is never shown, withdrawn then posted is. A call about a key over
+  the socket or from a frame takes effect after everything already in the queue.
 
 ### `apps` — the broker (no capability)
 
@@ -1674,7 +1696,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `.setRoute(route)` / `.setTitle(title)` / `.close()`,
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
-`.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)`,
+`.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
 `host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.

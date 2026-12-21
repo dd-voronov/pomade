@@ -63,7 +63,7 @@ add the semantics the types cannot say.
   and always-on backends, the app-to-app broker, app commands and the Pomade home, the PATH line,
   and platform commands.
 - **[events-and-notices](./contracts/events-and-notices.md)** — the event bus (connections, sticky
-  `pomade.ready`, who publishes which platform event, `agentTab.exited`), `notices.post`, the
+  `pomade.ready`, who publishes which platform event, `agentTab.exited`), `notices.post` and `notices.withdraw`, the
   notices store, marks and badges, mute and coalescing, and the closed-Pomade notice queue.
 - **[stores](./contracts/stores.md)** — every renderer zustand store's shape and the rules others
   rely on: per-project persistence, tab placement, close focus and guards, preview tabs, attention

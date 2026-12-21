@@ -15,6 +15,7 @@ import type {
   MethodParams,
   ProjectRef,
   QueuedNotice,
+  QueuedWithdrawal,
   RejectReason,
   RosterMode,
   SessionExit,
@@ -1109,6 +1110,8 @@ export type AppDelegatedCall =
   | { method: 'git.reveal'; params: MethodParams<'git.reveal'>; root: string }
   // T-332 — `origin`: the terminal tab of the command that posted it (the notice belongs to its project).
   | { method: 'notices.post'; params: MethodParams<'notices.post'>; appId: string; origin?: CommandTab }
+  // T-383 — `appId`: the poster whose notice is taken back, as `notices.post` names it.
+  | { method: 'notices.withdraw'; params: MethodParams<'notices.withdraw'>; appId: string }
   // E-033 — agent tabs: renderer-owned tabs; `launch`/`resume` cwds were checked on disk by main.
   | { method: 'agentTabs.list'; params: MethodParams<'agentTabs.list'> }
   | { method: 'agentTabs.setTitle'; params: MethodParams<'agentTabs.setTitle'> }
@@ -1253,6 +1256,9 @@ export type DrainedNotice = Omit<QueuedNotice, 'action'> & {
   action?: QueuedNotice['action'] | RevealNoticeAction
   origin?: CommandTab
 }
+
+/** What the queue is drained to, in posting order: notices to show, and withdrawals of notices posted with a key. */
+export type DrainedQueueItem = DrainedNotice | QueuedWithdrawal
 
 /** The click action only a notice Pomade itself posts carries (a download's notice): show the file in
  *  Finder. Not part of the Host API: an app's or command's notice never gets one, the kit's checks drop it. */

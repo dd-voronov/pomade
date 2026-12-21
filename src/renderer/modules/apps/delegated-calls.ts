@@ -40,6 +40,7 @@
 //                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
 //   notices.post       — E-032: the notice joins the notices store (list + toast); an action without
 //                        a project belongs to the caller's project (`postingProject`)
+//   notices.withdraw   — T-383: the app's notice with that key leaves the store
 //   agentTabs.*        — E-033: the agent tabs (`modules/agents/agent-tab-calls.ts`)
 //
 // A call's target project is `params.projectId`, else `home` — the project of the calling surface
@@ -71,7 +72,7 @@ import { loadGitState } from '../git/git-state-store'
 import { GIT_PANEL } from '../git/panel/GitPanel'
 import { useGitPanelStore } from '../git/panel/git-panel-store'
 import { serveGit } from './git-calls'
-import { useNoticesStore } from '../../stores/notices-store'
+import { afterQueuedNotices, useNoticesStore } from '../../stores/notices-store'
 import { openAppRoute } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
@@ -387,9 +388,18 @@ export async function serveDelegated(
     case 'agentTabs.launch':
     case 'agentTabs.resume':
       return serveAgentTabs(call, home, stayPut)
-    case 'notices.post':
+    case 'notices.post': {
       // E-032 — main checked the notice and its action's capability; it joins the list and shows.
-      useNoticesStore.getState().post({ source: call.appId, ...call.params, postingProject: postingProject ?? home.id })
+      const post = (): void => {
+        useNoticesStore.getState().post({ source: call.appId, ...call.params, postingProject: postingProject ?? home.id })
+      }
+      // T-383 — a key may name a notice still in the queue: what was posted first is shown first.
+      if (call.params.key === undefined) post()
+      else await afterQueuedNotices(post)
+      return { ok: true, value: {} }
+    }
+    case 'notices.withdraw':
+      await afterQueuedNotices(() => useNoticesStore.getState().withdraw(call.appId, call.params.key))
       return { ok: true, value: {} }
   }
 }

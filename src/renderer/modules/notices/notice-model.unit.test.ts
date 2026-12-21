@@ -15,7 +15,11 @@ import {
   withoutNotices,
   withPostingProject,
   toastRunsAction,
-  type Notice
+  noticeWithKey,
+  repeatsNotice,
+  withdrawn,
+  type Notice,
+  type NoticeToast
 } from './notice-model'
 
 const n = (id: string, source = 'runner', read = false, projectId = 'alpha'): Notice => ({ id, source, title: id, projectId, postedAt: 0, read })
@@ -36,15 +40,15 @@ describe('notice list', () => {
 
 describe('toasts', () => {
   it('a notice gets its own toast', () => {
-    expect(admitToast([], n('a'), 't1')).toEqual([{ id: 't1', source: 'runner', noticeId: 'a', more: 0, seq: 0 }])
+    expect(admitToast([], n('a'), 't1')).toEqual([{ id: 't1', source: 'runner', noticeId: 'a', earlier: [], seq: 0 }])
   })
   it('a burst from one source is one toast showing the newest, counting the rest', () => {
     let toasts = admitToast([], n('a'), 't1')
     toasts = admitToast(toasts, n('x', 'git'), 't2')
     for (const id of ['b', 'c', 'd', 'e', 'f']) toasts = admitToast(toasts, n(id), `t-${id}`)
     expect(toasts).toEqual([
-      { id: 't1', source: 'runner', noticeId: 'f', more: 5, seq: 5 },
-      { id: 't2', source: 'git', noticeId: 'x', more: 0, seq: 0 }
+      { id: 't1', source: 'runner', noticeId: 'f', earlier: ['a', 'b', 'c', 'd', 'e'], seq: 5 },
+      { id: 't2', source: 'git', noticeId: 'x', earlier: [], seq: 0 }
     ])
   })
   it('a muted source gets no toast', () => {
@@ -142,10 +146,48 @@ describe('a Reveal in Finder notice', () => {
 describe('deleting notices', () => {
   it('removes the notices and a toast showing one of them', () => {
     const toasts = [
-      { id: 't1', source: 'runner', noticeId: 'b', more: 1, seq: 1 },
-      { id: 't2', source: 'git', noticeId: 'c', more: 0, seq: 0 }
+      { id: 't1', source: 'runner', noticeId: 'b', earlier: ['a'], seq: 1 },
+      { id: 't2', source: 'git', noticeId: 'c', earlier: [], seq: 0 }
     ]
     expect(withoutNotices([n('a'), n('b'), n('c', 'git')], toasts, ['a', 'b'])).toEqual({ notices: [n('c', 'git')], toasts: [toasts[1]] })
+  })
+})
+
+describe('a notice with a key (T-383)', () => {
+  const toast = (noticeId: string, earlier: string[] = [], source = 'runner'): NoticeToast => ({ id: `t-${source}`, source, noticeId, earlier, seq: 3 })
+
+  it('is found by its source and key together', () => {
+    const list = [n('plain'), { ...n('a'), key: 'k' }, { ...n('b', 'git'), key: 'k' }]
+    expect(noticeWithKey(list, 'runner', 'k')?.id).toBe('a')
+    expect(noticeWithKey(list, 'git', 'k')?.id).toBe('b')
+    expect(noticeWithKey(list, 'planner', 'k')).toBeUndefined()
+    expect(noticeWithKey(list, 'runner', undefined)).toBeUndefined()
+  })
+  it('repeats itself with the same title, body and action; read or not, wherever a frame posts it from', () => {
+    const posted: Notice = { ...n('a', 'runner', true, 'beta'), body: 'b', action: { kind: 'openApp', route: 'r', projectId: 'beta' } }
+    expect(repeatsNotice(posted, { title: 'a', body: 'b', action: { kind: 'openApp', route: 'r', projectId: 'beta' } })).toBe(true)
+    expect(repeatsNotice(posted, { title: 'a', body: 'b', action: { kind: 'openApp', route: 'r' } })).toBe(true)
+    expect(repeatsNotice(posted, { title: 'a2', body: 'b', action: posted.action })).toBe(false)
+    expect(repeatsNotice(posted, { title: 'a', action: posted.action })).toBe(false)
+    expect(repeatsNotice(posted, { title: 'a', body: 'b' })).toBe(false)
+    expect(repeatsNotice(posted, { title: 'a', body: 'b', action: { kind: 'openApp', route: 'r2', projectId: 'beta' } })).toBe(false)
+    expect(repeatsNotice(posted, { title: 'a', body: 'b', action: { kind: 'openApp', route: 'r', projectId: 'alpha' } })).toBe(false)
+  })
+  it('replaced, it moves to the end of the list, and its burst counts it once', () => {
+    expect(appendNotice([n('a'), n('b')], { ...n('a'), title: 'new' }).map((x) => x.title)).toEqual(['b', 'new'])
+    expect(admitToast([toast('c', ['a', 'b'])], n('a'), 'x')).toEqual([{ ...toast('a', ['b', 'c']), seq: 4 }])
+    expect(admitToast([toast('a', ['b'])], n('a'), 'x')).toEqual([{ ...toast('a', ['b']), seq: 4 }])
+  })
+  it('withdrawn, it leaves the list and the count of its burst; a toast that shows it goes back to the one before', () => {
+    const list = [n('a'), n('b'), n('c'), n('x', 'git')]
+    const git = toast('x', [], 'git')
+    expect(withdrawn(list, [toast('c', ['a', 'b']), git], 'a')).toEqual({ notices: list.slice(1), toasts: [toast('c', ['b']), git] })
+    expect(withdrawn(list, [toast('c', ['a', 'b']), git], 'c').toasts).toEqual([{ ...toast('b', ['a']), seq: 4 }, git])
+    expect(withdrawn(list, [toast('c'), git], 'c').toasts).toEqual([git])
+  })
+  it('a toast never goes back to a notice deleted meanwhile', () => {
+    expect(withdrawn([n('a'), n('c')], [toast('c', ['a', 'b'])], 'c').toasts).toEqual([{ ...toast('a'), seq: 4 }])
+    expect(withdrawn([n('c')], [toast('c', ['a', 'b'])], 'c').toasts).toEqual([])
   })
 })
 

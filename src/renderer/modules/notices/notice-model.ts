@@ -2,10 +2,11 @@
 // shown as a toast — unless its source is muted. A notice keeps the project it belongs to (the one
 // it was posted from, else the one it names), and so does its action. A burst from one source is ONE
 // toast: while a source's toast is up, each new notice from it takes the toast over (the newest
-// shows) and counts the rest ("4 more from Runner"), so a storm never stacks toasts. A click on a
+// shows) and counts the rest ("4 more from Runner"), so a storm never stacks toasts. A notice posted
+// with a key is the one its source names: posted again it replaces itself, and it can be withdrawn. A click on a
 // toast never leaves the project in front (`toastRunsAction`). The toast list is what the toast host draws.
 
-import type { CommandTab, NoticeAction } from 'pomade-kit/protocol'
+import { sameNoticeContent, type CommandTab, type NoticeAction } from 'pomade-kit/protocol'
 
 import { WORKSPACE_PROJECT_ID, type Id, type Project, type RevealNoticeAction, type Tab } from '@shared/types'
 
@@ -20,6 +21,8 @@ export interface Notice {
   title: string
   body?: string
   action?: AnyNoticeAction
+  /** The source's own name for the notice (T-383); two sources' same key are two notices. */
+  key?: string
   /** The project the notice belongs to: the one its action names, else the one it was posted from. */
   projectId: string
   /** Epoch ms. */
@@ -34,8 +37,8 @@ export interface NoticeToast {
   source: string
   /** The newest notice of the burst — the one it shows and opens. */
   noticeId: string
-  /** How many earlier notices of the same burst it stands for. */
-  more: number
+  /** The earlier notices of the same burst it stands for, oldest first ("4 more"). */
+  earlier: string[]
   /** Bumped whenever the toast's content changes (its timer restarts). */
   seq: number
 }
@@ -104,9 +107,27 @@ export function toastRunsAction(notice: Pick<Notice, 'action' | 'projectId'>, ac
   return notice.action !== undefined && notice.projectId === activeProjectId
 }
 
-/** The list after `notice` arrives: appended, the oldest dropped beyond `NOTICES_MAX`. */
+/** The notice `source` posted with `key`, while it is listed. */
+export function noticeWithKey(notices: readonly Notice[], source: string, key: string | undefined): Notice | undefined {
+  return key === undefined ? undefined : notices.find((n) => n.key === key && n.source === source)
+}
+
+/** Does a post for a key `posted` holds say the same (title, body, action)? An action that names no
+ *  project is `posted`'s own: a frame may post it again from another project. */
+export function repeatsNotice(posted: Notice, again: Pick<Notice, 'title' | 'body' | 'action'>): boolean {
+  const said = (n: Pick<Notice, 'title' | 'body' | 'action'>): Parameters<typeof sameNoticeContent>[0] => ({
+    title: n.title,
+    body: n.body,
+    // Only an app's or a command's notice has a key, and theirs are the kit's actions.
+    action: withPostingProject(n.action, posted.projectId) as NoticeAction | undefined
+  })
+  return sameNoticeContent(said(posted), said(again))
+}
+
+/** The list after `notice` arrives: appended — a replaced notice (the same id) leaves its place — the
+ *  oldest dropped beyond `NOTICES_MAX`. */
 export function appendNotice(notices: readonly Notice[], notice: Notice): Notice[] {
-  const next = [...notices, notice]
+  const next = [...notices.filter((n) => n.id !== notice.id), notice]
   return next.length > NOTICES_MAX ? next.slice(next.length - NOTICES_MAX) : next
 }
 
@@ -120,8 +141,10 @@ export function admitToast(
 ): NoticeToast[] {
   if (muted.includes(notice.source)) return [...toasts]
   const open = toasts.find((t) => t.source === notice.source)
-  if (!open) return [...toasts, { id: toastId, source: notice.source, noticeId: notice.id, more: 0, seq: 0 }]
-  return toasts.map((t) => (t === open ? { ...t, noticeId: notice.id, more: t.more + 1, seq: t.seq + 1 } : t))
+  if (!open) return [...toasts, { id: toastId, source: notice.source, noticeId: notice.id, earlier: [], seq: 0 }]
+  // A replaced notice the toast already stands for is counted once.
+  const earlier = [...open.earlier, open.noticeId].filter((id) => id !== notice.id)
+  return toasts.map((t) => (t === open ? { ...t, noticeId: notice.id, earlier, seq: t.seq + 1 } : t))
 }
 
 /** How many notices are unread, from unmuted and from muted sources (the Notices icon's badge:
@@ -140,6 +163,28 @@ export function withoutNotices(
 ): { notices: Notice[]; toasts: NoticeToast[] } {
   const gone = new Set(ids)
   return { notices: notices.filter((n) => !gone.has(n.id)), toasts: toasts.filter((t) => !gone.has(t.noticeId)) }
+}
+
+/** The list and the toasts once `gone` is withdrawn by its poster. The toast that stands for it stands
+ *  for the rest of its burst: showing `gone`, it goes back to the newest of the others still listed, and
+ *  leaves when there is none. */
+export function withdrawn(
+  notices: readonly Notice[],
+  toasts: readonly NoticeToast[],
+  gone: string
+): { notices: Notice[]; toasts: NoticeToast[] } {
+  const left = notices.filter((n) => n.id !== gone)
+  const listed = new Set(left.map((n) => n.id))
+  return {
+    notices: left,
+    toasts: toasts.flatMap((t) => {
+      if (t.noticeId !== gone && !t.earlier.includes(gone)) return [t]
+      const earlier = t.earlier.filter((id) => listed.has(id))
+      if (t.noticeId !== gone) return [{ ...t, earlier }]
+      const noticeId = earlier.pop()
+      return noticeId === undefined ? [] : [{ ...t, noticeId, earlier, seq: t.seq + 1 }]
+    })
+  }
 }
 
 /** The Notices panel's selection: the selected notice ids and the anchor a Shift-click ranges from. */

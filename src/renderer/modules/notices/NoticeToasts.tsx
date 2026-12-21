@@ -107,7 +107,7 @@ function NoticeToastView({ toast }: { toast: NoticeToast }): React.JSX.Element |
           </span>
         )}
       </button>
-      {toast.more > 0 && (
+      {toast.earlier.length > 0 && (
         <button
           type="button"
           className={styles.noticeMore}
@@ -117,7 +117,7 @@ function NoticeToastView({ toast }: { toast: NoticeToast }): React.JSX.Element |
             showNoticesPanel()
           }}
         >
-          {toast.more} more from {name}
+          {toast.earlier.length} more from {name}
         </button>
       )}
       <span className={styles.noticeActions}>

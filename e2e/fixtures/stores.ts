@@ -62,6 +62,11 @@ interface AgentLiveState {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+interface NoticesState {
+  notices: { title: string }[]
+  clear: () => void
+}
+
 export interface PomadeStores {
   useTabsStore: StoreHandle<TabsState>
   useWorkspaceStore: StoreHandle<WorkspaceState>
@@ -71,6 +76,7 @@ export interface PomadeStores {
   useMountsStore: StoreHandle<GenericState>
   useAppsStore: StoreHandle<AppsState>
   useAgentLiveStore: StoreHandle<AgentLiveState>
+  useNoticesStore: StoreHandle<NoticesState>
   showPictures: (pictures: { path: string }[], options?: { start?: number }) => void
 }
 

@@ -24,6 +24,7 @@ import {
   readFrontmatter,
   resolveFrameTarget,
   checkNotice,
+  checkWithdrawNotice,
   noticeActionCapability,
   panelShowIcon,
   panelShowNotFound,
@@ -526,6 +527,12 @@ export async function call(
           }
         }
         return { delegate: { method: 'notices.post', params: n.value, appId: session.appId } }
+      }
+      case 'notices.withdraw': {
+        // T-383 — the app's own notice only: its source is the caller, never a param.
+        const w = checkWithdrawNotice(rawParams ?? {})
+        if (!w.ok) return w
+        return { delegate: { method: 'notices.withdraw', params: w.value, appId: session.appId } }
       }
       case 'apps.call':
         return await callFromApp(session.appId, rawParams)

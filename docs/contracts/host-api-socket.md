@@ -34,7 +34,7 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
   kit's parser keeps only the identity) and keeps them on the connection as its `origin` (never for a
   backend); every `notices.post` it delegates carries that `origin`.
 - **Calls.** Before `welcome`: `not-ready`. Platform client: `host.info`, `apps.call`,
-  `agents.liveIn`, `notices.post`; anything else `capability-denied`. App client:
+  `agents.liveIn`, `notices.post`, `notices.withdraw`; anything else `capability-denied`. App client:
   `FRAME_ONLY_METHODS` → `capability-denied`; else the frame path with
   `{ activeProject }`. `key` messages are ignored.
 - **Sink.** `files.changed`, `state.changed`, bus events and broker `request`s are written as protocol
@@ -182,7 +182,7 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   `{ live, agents: LiveAgentEntry[] }` — each with `state?` and `terminalPids?` (kit `pomade-kit/protocol`).
 - `notices.post` from the platform client: `checkNotice`, then served in the window with `appId` =
   the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`, and the
-  connection's `origin`.
+  connection's `origin`. `notices.withdraw` from it (`checkWithdrawNotice`) takes its `source` the same way.
 - `host.info` answers `skills: []` for the platform client; for an app, `HostInfo.skills` =
   each manifest skill's folder (null for a dev-server link). Every client's `host.info` carries
   `startId` = `config-store.ts#pomadeStartId()`: one `randomUUID()` per main process, so the same

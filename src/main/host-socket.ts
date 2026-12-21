@@ -28,6 +28,7 @@ import {
   CHANNEL,
   FRAME_ONLY_METHODS,
   checkNotice,
+  checkWithdrawNotice,
   HOST_API_VERSION,
   PLATFORM_CLIENT_ID,
   WORKSPACE_PROJECT_ID,
@@ -279,9 +280,20 @@ async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
 function platformNotice(params: unknown, origin: CommandTab | undefined): Promise<AppCallOutcome> {
   const n = checkNotice(params ?? {})
   if (!n.ok) return Promise.resolve(n)
+  return serveInRenderer({ method: 'notices.post', params: n.value, appId: platformSource(params), ...(origin ? { origin } : {}) })
+}
+
+/** `notices.withdraw` from a platform command: a notice of the source it names, as for its posts. */
+function platformWithdraw(params: unknown): Promise<AppCallOutcome> {
+  const w = checkWithdrawNotice(params ?? {})
+  if (!w.ok) return Promise.resolve(w)
+  return serveInRenderer({ method: 'notices.withdraw', params: w.value, appId: platformSource(params) })
+}
+
+/** The source a platform command names in its params (`pomade-git`), else `pomade`. */
+function platformSource(params: unknown): string {
   const source = (params as { source?: unknown }).source
-  const appId = typeof source === 'string' && APP_ID_RE.test(source) ? source : PLATFORM_CLIENT_ID
-  return serveInRenderer({ method: 'notices.post', params: n.value, appId, ...(origin ? { origin } : {}) })
+  return typeof source === 'string' && APP_ID_RE.test(source) ? source : PLATFORM_CLIENT_ID
 }
 
 /** One of Pomade's own commands (`PLATFORM_CLIENT_ID`). */
@@ -289,6 +301,7 @@ async function platformCall(method: string, params: unknown, origin: CommandTab 
   if (method === 'apps.call') return callFromPlatform(params)
   if (method === 'agents.liveIn') return agentsLiveInCall(params)
   if (method === 'notices.post') return platformNotice(params, origin)
+  if (method === 'notices.withdraw') return platformWithdraw(params)
   if (method === 'host.info') {
     return {
       ok: true,

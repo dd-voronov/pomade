@@ -17,7 +17,7 @@ import type {
   AppFrameOpen,
   AppFrameRequest,
   AppStateChanged,
-  DrainedNotice,
+  DrainedQueueItem,
   AppSettings,
   FileNode,
   FsChangedEvent,
@@ -504,7 +504,7 @@ export const EV = {
   appsStateChanged: 'apps:state-changed',
   // E-031 — a bus event for one app frame: AppBusEvent (to that frame's webContents).
   appsEvent: 'apps:event',
-  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: DrainedNotice[]. Main
+  // E-032 — notices drained from the closed-Pomade queue while Pomade runs: DrainedQueueItem[]. Main
   // posts its own notices here too, without an origin, so they belong to the Workspace (T-342).
   noticesQueued: 'notices:queued',
   // E-028 — a socket client's delegated call for the window to serve: AppDelegatedServe.
@@ -1055,8 +1055,8 @@ export interface PomadeApi {
   notices: {
     /** Start serving the queue: resolves with what was queued so far (drained, in posting order);
      *  later arrivals come through `onQueued`. */
-    attach(): Promise<DrainedNotice[]>
-    onQueued(cb: (notices: DrainedNotice[]) => void): () => void
+    attach(): Promise<DrainedQueueItem[]>
+    onQueued(cb: (items: DrainedQueueItem[]) => void): () => void
   }
   /** E-028 — the PATH line that puts this Pomade's command folder on PATH for shells it did not
    *  start (docs/HOST-API.md §2 "Commands"). Null when commands are off (tests without the hooks). */

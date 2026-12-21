@@ -40,7 +40,7 @@ import { startAppTabTitles } from './modules/apps/open-app'
 import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
-import { startNoticeQueue } from './stores/notices-store'
+import { startNoticeQueue, useNoticesStore } from './stores/notices-store'
 import { startBranchSessions } from './modules/git/branches/branches-store'
 import { startGitRuns } from './modules/git/ops/git-runs-store'
 import { startPerfSampler } from './modules/perf/perf-sampler'
@@ -85,6 +85,7 @@ registerPane('attached', AttachedTerminalPane)
   useMountsStore,
   useAppsStore,
   useAgentLiveStore,
+  useNoticesStore,
   showPictures
 }
 

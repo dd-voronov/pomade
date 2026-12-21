@@ -131,7 +131,7 @@ build. Pomade works with zero apps installed.
 | `<userData>/app-keys/` | per-app socket keys | secrets bound to this Mac; never synced |
 | `<userData>/app-logs/` | backend logs | logs |
 | `<userData>/run/` | sockets, pid files, always-on stamps | live processes; a socket path stays ≤ 104 bytes |
-| `<userData>/notices/queue/` | notices posted while Pomade is closed | drained at the next start |
+| `<userData>/notices/queue/` | notices posted, and withdrawn, while Pomade is closed | drained at the next start |
 | `<userData>/zsh-integration/` | the zsh shim of Pomade's terminals | generated at start |
 | `<userData>/Partitions/browser/` | browser data: sign-ins, cookies, site storage and cache of the pages in browser tabs | sign-ins belong to this Mac (cookies are encrypted with its keychain) and are never synced |
 | `<userData>/browser-permissions.json` | which sites may use the camera, microphone, location and notifications | belongs with the sign-ins; the devices are this Mac's |
@@ -212,7 +212,7 @@ user).
 | `side-panels` | the icon strip, panel slot, icon actions (fill the panel · open a tab · both), icon badges, app contributions | platform | Files, Git, Board, Planner, Runner, Agents | pomade:E-029 | minimal |
 | `workspace-data` | watched folder reads, frontmatter (a folder's or one file's), field-only writes (a mapping key included), writes only if unchanged since read, create/move/rename, open a file or a terminal-with-command in a tab, active project, groups → projects, stable project ids, per-project app settings, app scope folders (a folder an app puts in a project's scope), project ↔ agent connection, scoped symlink operations | platform | Board, Planner, Runner, Agents | pomade:E-030, pomade:E-047 | built |
 | `event-bus` | platform events (Pomade ready, project created / renamed / removed / first opened, active project changed, theme changed, agent tab exited) and app-published events, subscription-aware | platform | Planner, Runner, Agents | pomade:E-031 | built |
-| `notices` | notices with a click action, unread dots and counters, icon badges, a queue for notices posted while Pomade is closed | platform | terminal attention, Git, Planner, Runner, Agents, browser downloads | pomade:E-032 | built |
+| `notices` | notices with a click action, which an app can replace and take back by its own key, unread dots and counters, icon badges, a queue for notices posted while Pomade is closed | platform | terminal attention, Git, Planner, Runner, Agents, browser downloads | pomade:E-032 | built |
 | `agent-tabs` | tab ↔ session bindings over time, titles both ways, live state, focus / launch / resume in a project, the "+" menu and Session history button reading from the installed agents app | platform | Agents, Runner, Git | pomade:E-033 | built |
 | `attached-terminals` | the attach protocol and a terminal pane showing a session an app owns: live output, scrollback replay, input, resize, detach on close, exit and "stopped by you", owner header actions | platform (keeper library in `pomade-kit/keeper`, keeper process owned by the app's always-on backend) | Runner | pomade:E-034, pomade-kit:E-006 | built |
 | `external-writes` | rule 8: disk is truth, the changed-on-disk banner, unsaved-edit recovery | platform | editor, every app | git slice 0 | built |

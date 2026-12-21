@@ -1,7 +1,7 @@
 ---
 doc: docs/contracts/events-and-notices.md
 audience: engineers
-holds: the event bus (platform and app events, agentTab.exited, the renderer's platform events) and notices (notices.post, the notices store, marks and badges, the closed-Pomade queue, mute and coalescing), with the events and notices IPC namespaces
+holds: the event bus (platform and app events, agentTab.exited, the renderer's platform events) and notices (notices.post, notices.withdraw, the notices store, marks and badges, the closed-Pomade queue, mute and coalescing), with the events and notices IPC namespaces
 kind: reference
 ---
 
@@ -64,7 +64,7 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
 - `stores/pty-tab-refs.ts#startPtyTabRefs` reports each term's tab when it appears and when it moves
   project — never on close (the reaper's kill still needs the tab).
 
-## `notices.post`
+## `notices.post`, `notices.withdraw`
 
 Main runs the kit's `checkNotice` (title one line ≤ 200; body ≤ 2000; action paths by the
 workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `openTerminal` /
@@ -78,12 +78,18 @@ that tab when it is a terminal or agent tab, the Workspace project for any other
 `origin.projectId` while it exists, else the Workspace project.
 `withPostingProject` fills an absent `action.projectId`, so every stored notice carries a project.
 
+`notices.withdraw` (`checkWithdrawNotice`: `{ key }`, 1–200 characters) is delegated as
+`{ method, params, appId }`; `appId` is the session's app, or the `source` a platform command names. A
+post with a `key` and a withdrawal run through `afterQueuedNotices(act)` (`notices-store.ts`): it drains
+the queue (`notices.attach`) and acts after what came out, so a call never overtakes an earlier file. A
+post without a key is shown at once.
+
 ## Notices store (`stores/notices-store.ts`, runtime only)
 
 ```ts
-interface Notice { id; source; title; body?; action?: NoticeAction | RevealNoticeAction; projectId; postedAt; read }
-interface NoticeToast { id; source; noticeId; more: number; seq: number }
-// actions: post(NoticeInput) → Notice · dismissToast · markRead · markAllRead · remove(ids) · clear · mute(source)
+interface Notice { id; source; title; body?; action?: NoticeAction | RevealNoticeAction; key?; projectId; postedAt; read }
+interface NoticeToast { id; source; noticeId; earlier: string[]; seq: number }   // earlier: the burst's other notices, "N more"
+// actions: post(NoticeInput) → Notice · withdraw(source, key) · dismissToast · markRead · markAllRead · remove(ids) · clear · mute(source)
 ```
 
 - `NOTICES_MAX` 200 (oldest dropped), `NOTICE_TOAST_MS` 6000 (never leaves while hovered).
@@ -96,7 +102,13 @@ interface NoticeToast { id; source; noticeId; more: number; seq: number }
   its words, "Reveal in Finder".
 - **Mute and coalescing.** `AppSettings.mutedNoticeSources`: a muted source gets no notice toast and its
   unread notices count only as a quiet mark; while a source's notice toast is up, a new notice from it takes
-  the notice toast over (`more += 1`, timer restarted). Pure model in `modules/notices/notice-model.ts`.
+  the notice toast over (the one it showed joins `earlier`, timer restarted). Pure model in `modules/notices/notice-model.ts`.
+- **Keys.** A notice is found by `source` and `key` together (`noticeWithKey`). `post` with a listed key:
+  the same content (`repeatsNotice`, the kit's `sameNoticeContent`) returns the listed notice untouched;
+  other content takes its `id` over as a new notice — last in the list, unread, a toast that counts it
+  once. `withdraw` (`withdrawn`) drops it from the list and from every toast: from `earlier`, or, when the
+  toast shows it, the toast goes back to the newest of `earlier` still listed (timer restarted), else goes.
+  The user's own deleting (`remove`, `clear`) takes a toast that shows the notice with it.
 - **A toast click** (`NoticeToasts.tsx`) runs the action only when `toastRunsAction(notice,
   activeProjectId)` — the notice has one and belongs to the active project (a `revealInFinder` action
   runs from any project); otherwise it selects the
@@ -129,18 +141,20 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 ## The closed-Pomade queue
 
 ```ts
-notices.attach(): Promise<DrainedNotice[]>      // start serving: what was queued so far, drained, in posting order
-notices.onQueued(cb: (n: DrainedNotice[]) => void): () => void   // EV 'notices:queued', later drains
+notices.attach(): Promise<DrainedQueueItem[]>   // start serving: what was queued so far, drained, in posting order
+notices.onQueued(cb: (items: DrainedQueueItem[]) => void): () => void   // EV 'notices:queued', later drains
 type QueuedNotice = NoticeParams & { source: string; postedAt: number }
 type DrainedNotice = QueuedNotice & { origin?: CommandTab }   // the file's `tabId` / `projectId`
+type DrainedQueueItem = DrainedNotice | QueuedWithdrawal      // { withdraw: key; source; postedAt }
 ```
 
-- Folder `<userData>/notices/queue/`. Posters (`pomade-kit/node` `postNotice` / `queueNotice`) write a
-  dot-file and rename it to `<zero-padded epoch ms><nonce>.json`, so name order is posting order.
+- Folder `<userData>/notices/queue/`. Posters (`pomade-kit/node` `postNotice` / `withdrawNotice` / `queueNotice`) write a
+  dot-file and rename it to `<zero-padded epoch ms><nonce>.json`, so name order is posting order
+  (the nonce starts with the poster's own count, which orders files of one millisecond).
   `postNotice` delivers over the socket while Pomade runs and queues otherwise
   (`{ delivered: 'pomade' | 'queue', path }`).
 - Main `notice-queue.ts`: `attach` creates and watches the folder, drains debounced 100 ms and
-  serialized: a valid file is read and deleted, an invalid one renamed `<name>.invalid`.
+  serialized: a valid file (`parseQueueFile`: a withdrawal when it has `withdraw`, else a notice) is read and deleted, an invalid one renamed `<name>.invalid`.
 - Main reads `tabId` / `projectId` off the file itself with the kit's `commandTabOf` (the
   kit's `parseQueuedNotice` keeps only the notice) into `origin`.
 - The renderer (`startNoticeQueue()`) posts each with its `source` and `postedAt`, project =
@@ -152,4 +166,4 @@ type DrainedNotice = QueuedNotice & { origin?: CommandTab }   // the file's `tab
   low ([perf-log](./perf-log.md) "The Mac's PTYs"), and the end of a download from a page
   ([ipc-app](./ipc-app.md) "Browser" ▸ Downloads).
 
-Tickets: E-031, E-032, E-028, T-151, T-332, T-337, T-342, T-373.
+Tickets: E-031, E-032, E-028, T-151, T-332, T-337, T-342, T-373, T-383.

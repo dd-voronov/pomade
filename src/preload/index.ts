@@ -27,7 +27,7 @@ import type {
   AttachedEventPayload,
   BrowserOpenRequest,
   BrowserPageKey,
-  DrainedNotice,
+  DrainedQueueItem,
   FsChangedEvent,
   HostedApp,
   PtyAgentState
@@ -430,7 +430,7 @@ const api: PomadeApi = {
   },
   notices: {
     attach: invoke(CH.notices.attach),
-    onQueued: makeEvent<[notices: DrainedNotice[]]>(EV.noticesQueued)
+    onQueued: makeEvent<[items: DrainedQueueItem[]]>(EV.noticesQueued)
   },
   // E-028 — the PATH line (Settings ▸ General).
   commands: {

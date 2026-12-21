@@ -228,7 +228,7 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
 Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTerminal`: a folder),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show` and `notices.post` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target
