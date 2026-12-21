@@ -42,7 +42,7 @@ import { isRasterPath, PICTURE_VERSION_MAX_BYTES } from '@shared/pictures'
 import type { DraftPut } from '@shared/recovery'
 
 import { dropCopies, hashFile, keepCopies, SourceChangedError, spaceLeft, type CopySource } from './discarded-copies'
-import { CHANGED, StepFailure, inProgress, inProgressBlock, inRepo, opsEnv, pathspecs, rawBytes, readOk, repoToken, step } from './git-run'
+import { CHANGED, StepFailure, inProgress, inProgressBlock, inRepo, opsEnv, pathspecs, raw, rawBytes, readOk, repoToken, step } from './git-run'
 import { gitState } from './git-state'
 import { dropDiscardedFiles, keepDiscardedFiles } from './recovery-store'
 
@@ -110,14 +110,45 @@ async function inspectFile(cwd: string, p: string): Promise<Inspected> {
   return { state, held: { p, as: text ? 'text' : 'copy', size, mode: Number(st.mode) & 0o777 } }
 }
 
+/** A path's stage-0 entry in the index, with its blob's size (NaN: git could not tell it). */
+type Staged = { mode: string; oid: string; size: number }
+
+/** The index in one read: every path it holds (any stage), and each stage-0 entry. */
+async function readIndex(cwd: string): Promise<{ tracked: Set<string>; entries: Map<string, { mode: string; oid: string }> }> {
+  const tracked = new Set<string>()
+  const entries = new Map<string, { mode: string; oid: string }>()
+  for (const line of ((await readOk(cwd, ['ls-files', '-s', '-z'])) ?? '').split('\0')) {
+    const m = /^(\d+) ([0-9a-f]+) (\d)\t(.+)$/s.exec(line)
+    if (!m) continue
+    const [, mode, oid, stage, path] = m
+    tracked.add(path)
+    if (stage === '0') entries.set(path, { mode, oid })
+  }
+  return { tracked, entries }
+}
+
+/** The size of each blob, in one git call; a blob git cannot read is left out. */
+async function blobSizes(cwd: string, oids: readonly string[]): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>()
+  if (oids.length === 0) return sizes
+  const r = await raw(cwd, ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+    input: `${[...new Set(oids)].join('\n')}\n`
+  })
+  if (r.code !== 0) return sizes
+  for (const line of r.stdout.split('\n')) {
+    const [oid, type, size] = line.split(' ')
+    if (type === 'blob' && /^\d+$/.test(size ?? '')) sizes.set(oid, Number(size))
+  }
+  return sizes
+}
+
 /** The staged version of `p`, and how it is kept. */
-async function inspectStaged(cwd: string, p: string): Promise<{ held: Held } | { skip: DiscardSkipReason }> {
-  const entry = /^(\d+) ([0-9a-f]+) 0\t/.exec((await readOk(cwd, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', p])) ?? '')
+async function inspectStaged(cwd: string, p: string, entry: Staged | undefined): Promise<{ held: Held } | { skip: DiscardSkipReason }> {
   if (!entry) return { skip: 'unreadable' }
-  const [, mode, oid] = entry
+  const { mode, oid, size } = entry
   if (mode === '160000') return { skip: 'folder' }
   if (mode === '120000') return { skip: 'link' }
-  const size = Number((await readOk(cwd, ['cat-file', '-s', oid]))?.trim() || NaN)
   if (!Number.isFinite(size)) return { skip: 'unreadable' }
   if (size > DISCARD_COPY_MAX_BYTES) return { skip: 'too-big' }
   let text = false
@@ -139,7 +170,14 @@ async function planDiscard(state: RepoState, paths: readonly string[] | null): P
   const plan: DiscardPlan = { items: [], skipped: [], held: [], states: new Map(), remove: [], restore: [], folders: [], blocked: null }
   const blocked = (block: GitBlock): DiscardPlan => ({ ...plan, blocked: block })
   if (state.error) return blocked({ message: state.error, copy: state.error })
-  const busy = await inProgress(cwd)
+  // What the plan reads of the repo and the stores, read at once.
+  const [busy, unstagedOut, stagedOut, index, space] = await Promise.all([
+    inProgress(cwd),
+    readOk(cwd, ['diff', '--name-only', '-z']),
+    readOk(cwd, ['diff', '--cached', '--name-only', '-z', '--no-renames']),
+    readIndex(cwd),
+    spaceLeft()
+  ])
   if (busy) return blocked(inProgressBlock(busy))
   const wanted = paths === null ? state.changes : state.changes.filter((c) => paths.includes(c.path))
   if (wanted.length === 0) return blocked({ message: 'Nothing to discard — no uncommitted changes there any more.' })
@@ -171,10 +209,15 @@ async function planDiscard(state: RepoState, paths: readonly string[] | null): P
   }
 
   // Files whose staged version differs from both the last commit and the file on disk.
-  const unstaged = new Set(((await readOk(cwd, ['diff', '--name-only', '-z'])) ?? '').split('\0').filter(Boolean))
-  const staged = new Set(((await readOk(cwd, ['diff', '--cached', '--name-only', '-z', '--no-renames'])) ?? '').split('\0').filter(Boolean))
-  const tracked = new Set(((await readOk(cwd, ['ls-files', '-z'])) ?? '').split('\0').filter(Boolean))
-  const space = await spaceLeft()
+  const unstaged = new Set((unstagedOut ?? '').split('\0').filter(Boolean))
+  const staged = new Set((stagedOut ?? '').split('\0').filter(Boolean))
+  const { tracked } = index
+  const mayKeepStaged = (p: string): boolean => tracked.has(p) && unstaged.has(p)
+  // The sizes of the staged versions that may be kept, in one call.
+  const sizes = await blobSizes(
+    cwd,
+    entries.map((e) => inRepo(repo, e.path)).filter(mayKeepStaged).flatMap((p) => index.entries.get(p)?.oid ?? [])
+  )
 
   for (const e of entries) {
     const p = inRepo(repo, e.path)
@@ -200,8 +243,9 @@ async function planDiscard(state: RepoState, paths: readonly string[] | null): P
         if (found.held && !plan.states.has(one)) held.push(found.held)
       }
     }
-    if (!skip && tracked.has(p) && unstaged.has(p) && (staged.has(p) || item.action === 'delete')) {
-      const found = await inspectStaged(cwd, p)
+    if (!skip && mayKeepStaged(p) && (staged.has(p) || item.action === 'delete')) {
+      const at = index.entries.get(p)
+      const found = await inspectStaged(cwd, p, at && { ...at, size: sizes.get(at.oid) ?? NaN })
       if ('skip' in found) skip = found.skip
       else {
         held.push(found.held)

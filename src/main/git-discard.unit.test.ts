@@ -156,7 +156,7 @@ describe('what goes comes back byte for byte', () => {
     unlinkSync(at('gone.bin'))
     const p = await preview()
     expect(p.items.every((i) => i.staged)).toBe(true)
-    expect(await discard()).toMatchObject({ ok: true })
+    expect(await runDiscard(state(), null, { token: p.token })).toMatchObject({ ok: true })
     expect(git('status', '--porcelain')).toBe('')
     expect(drafts().map((d) => [d.path, d.reason, d.content])).toEqual([['notes.md', 'git-discard-staged', 'staged\n']])
     unlinkSync(at('data.bin'))

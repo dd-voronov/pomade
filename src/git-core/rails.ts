@@ -243,9 +243,11 @@ export function isBlock(x: PushTarget | GitBlock | null): x is GitBlock {
 /** The token a preview hands out: HEAD, the branch, its upstream and every uncommitted path with
  *  its status. `run` refuses when it differs ("the repo changed since the preview"). */
 export async function repoToken(cwd: string, extra = ''): Promise<string> {
-  const head = (await readOk(cwd, ['rev-parse', '-q', '--verify', 'HEAD']))?.trim() ?? ''
-  const status = (await readOk(cwd, ['--no-optional-locks', 'status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'])) ?? ''
-  return createHash('sha1').update(`${head}\0${status}\0${extra}`).digest('hex')
+  const [head, status] = await Promise.all([
+    readOk(cwd, ['rev-parse', '-q', '--verify', 'HEAD']),
+    readOk(cwd, ['--no-optional-locks', 'status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'])
+  ])
+  return createHash('sha1').update(`${head?.trim() ?? ''}\0${status ?? ''}\0${extra}`).digest('hex')
 }
 
 /** The state "exactly as before" is checked against: HEAD, the branch HEAD is on, the index
