@@ -11,7 +11,10 @@ interface ModalProps {
   children: ReactNode
   footer?: ReactNode
   testId?: string
-  width?: number
+  width?: number | string
+  height?: string
+  /** The children fill the dialog: no header (`title` still names it) and no padding of their own. */
+  bare?: boolean
   /** Take keyboard focus while open: over a page in the browser, which would get Escape itself. The
    *  owner gives it back (`onClose`). */
   takesFocus?: boolean
@@ -20,7 +23,7 @@ interface ModalProps {
 /** The open modals, the newest last: Esc closes only the topmost one (a confirm over Settings). */
 const openModals: symbol[] = []
 
-export function Modal({ title, onClose, children, footer, testId, width, takesFocus = false }: ModalProps): React.JSX.Element {
+export function Modal({ title, onClose, children, footer, testId, width, height, bare = false, takesFocus = false }: ModalProps): React.JSX.Element {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -45,7 +48,7 @@ export function Modal({ title, onClose, children, footer, testId, width, takesFo
     <div className={styles.scrim} onMouseDown={onClose}>
       <div
         className={styles.dialog}
-        style={width ? { width } : undefined}
+        style={{ width, height }}
         ref={dialogRef}
         tabIndex={takesFocus ? -1 : undefined}
         role="dialog"
@@ -54,19 +57,21 @@ export function Modal({ title, onClose, children, footer, testId, width, takesFo
         data-testid={testId}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className={styles.header}>
-          <span className={styles.title}>{title}</span>
-          <button
-            type="button"
-            className={styles.close}
-            aria-label="Close"
-            data-testid="modal-close"
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        <div className={styles.body}>{children}</div>
+        {!bare && (
+          <div className={styles.header}>
+            <span className={styles.title}>{title}</span>
+            <button
+              type="button"
+              className={styles.close}
+              aria-label="Close"
+              data-testid="modal-close"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {bare ? children : <div className={styles.body}>{children}</div>}
         {footer && <div className={styles.footer}>{footer}</div>}
       </div>
     </div>

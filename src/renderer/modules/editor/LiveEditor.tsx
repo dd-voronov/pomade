@@ -5,7 +5,6 @@
 // (EditorPane re-attaches the verbatim frontmatter on every change, exactly like the
 // rendered view) and reports edits upward as plain text.
 
-import type { LinkGesture } from '@shared/browser'
 import { minimalChange } from '@shared/text-change'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { EditorState, type Extension } from '@codemirror/state'
@@ -25,6 +24,7 @@ import { editorSearch } from './cm-search'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
+import type { OpenImage } from './image-chip'
 import { useStableLinkNav } from './useEditorLinkNav'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { checkboxCompletion } from './cm-checkbox'
@@ -59,9 +59,8 @@ interface LiveEditorProps {
   onChange: (next: string) => void
   onSave: () => void
   onController?: (controller: EditorController | null) => void
-  /** E-024 — an image chip was clicked; `target` is the image's markdown URL as written (http(s)
-   *  or a doc-relative/absolute path). */
-  onOpenTarget?: (target: string, gesture: LinkGesture) => void
+  /** An image's chip was clicked. */
+  onOpenImage?: OpenImage
   /** T-184 — link navigation: doc resolution bases, the ambiguity picker, the link popover a plain
    *  click opens, and the missing-target note. */
   linkNav?: EditorLinkNav
@@ -78,7 +77,7 @@ export function LiveEditor({
   onChange,
   onSave,
   onController,
-  onOpenTarget,
+  onOpenImage,
   linkNav,
   getInitialView,
   visible
@@ -95,11 +94,11 @@ export function LiveEditor({
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const onControllerRef = useRef(onController)
-  const onOpenTargetRef = useRef(onOpenTarget)
+  const onOpenImageRef = useRef(onOpenImage)
   onChangeRef.current = onChange
   onSaveRef.current = onSave
   onControllerRef.current = onController
-  onOpenTargetRef.current = onOpenTarget
+  onOpenImageRef.current = onOpenImage
   // T-152 — em-dash toggle read live inside the CM input handler (stable ref, editor built once).
   const emDashEnabled = useAppSettingsStore((s) => s.emDashReplace)
   const emDashEnabledRef = useRef(emDashEnabled)
@@ -134,7 +133,7 @@ export function LiveEditor({
       emDashReplace({ isEnabled: () => emDashEnabledRef.current }),
       // The decoration layer FIRST (its Backspace/Delete keymap is Prec.highest anyway).
       livePreview(),
-      openImageTarget.of((target, gesture) => onOpenTargetRef.current?.(target, gesture)),
+      openImageTarget.of((...click) => onOpenImageRef.current?.(...click)),
       // `[[wikilink]]` runs read as links (visual-only MatchDecorator — T-054 parity with
       // both other views).
       wikilinkHighlighter,

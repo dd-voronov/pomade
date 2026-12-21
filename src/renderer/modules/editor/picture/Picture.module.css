@@ -52,3 +52,63 @@
   overflow: auto;
   background: var(--panel-raised);
 }
+
+/* The popup: the bar and the picture fill its dialog. */
+.popup {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.popupBar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  height: var(--tabstrip-h);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  user-select: none;
+}
+
+.popupName {
+  min-width: 0;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popupSpace {
+  flex: 1;
+}
+
+.barBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.barBtn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.barBtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}

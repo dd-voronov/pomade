@@ -46,6 +46,8 @@ import { startGitRuns } from './modules/git/ops/git-runs-store'
 import { startPerfSampler } from './modules/perf/perf-sampler'
 import { startStrayPressGuard } from './stores/stray-press-guard'
 import { flushAllRecovery } from './modules/editor/useRecovery'
+import { PicturePopupHost } from './modules/editor/picture/PicturePopup'
+import { showPictures } from './modules/editor/picture/picture-popup-store'
 import { GitOverlays } from './modules/git'
 import { SettingsModal, StartupWorkspacePrompt, useSettingsStore } from './modules/settings'
 import styles from './App.module.css'
@@ -82,7 +84,8 @@ registerPane('attached', AttachedTerminalPane)
   useAppSettingsStore,
   useMountsStore,
   useAppsStore,
-  useAgentLiveStore
+  useAgentLiveStore,
+  showPictures
 }
 
 export function App(): React.JSX.Element {
@@ -331,6 +334,7 @@ export function App(): React.JSX.Element {
         </main>
       </div>
       <GitOverlays />
+      <PicturePopupHost />
       <SettingsModal />
       <StartupWorkspacePrompt />
       <QuitConfirm />

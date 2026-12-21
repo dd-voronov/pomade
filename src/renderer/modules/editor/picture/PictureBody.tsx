@@ -46,21 +46,34 @@ export function PictureBody({
 }
 
 /** A file that has a picture's name and cannot be drawn. */
-export function PictureFailure({ path, onReveal }: { path: string; onReveal: () => void }): React.JSX.Element {
+export function PictureFailure({
+  path,
+  reason,
+  onReveal
+}: {
+  path: string
+  /** In place of the reason a tab gives. */
+  reason?: string
+  /** Absent when there is no file. */
+  onReveal?: () => void
+}): React.JSX.Element {
   const svg = isSvgPath(path)
   return (
     <div className={`${styles.failure} ${editorStyles.refusal}`} data-testid="picture-failed">
       <div className={editorStyles.refusalTitle}>This picture can’t be shown</div>
       <p>
-        {svg
-          ? 'Its text is not a valid SVG. Raw shows the text.'
-          : 'The file is damaged, or it is not the picture its name says.'}
+        {reason ??
+          (svg
+            ? 'Its text is not a valid SVG. Raw shows the text.'
+            : 'The file is damaged, or it is not the picture its name says.')}
       </p>
-      <div className={editorStyles.refusalActions}>
-        <button type="button" className={dialogStyles.btnGhost} data-testid="refusal-reveal" onClick={onReveal}>
-          Reveal in Finder
-        </button>
-      </div>
+      {onReveal && (
+        <div className={editorStyles.refusalActions}>
+          <button type="button" className={dialogStyles.btnGhost} data-testid="refusal-reveal" onClick={onReveal}>
+            Reveal in Finder
+          </button>
+        </div>
+      )}
     </div>
   )
 }

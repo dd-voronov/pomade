@@ -27,9 +27,9 @@ let stop: (() => void) | null = null
 
 /** The picture that has the keys now. */
 function holder(): Listener | null {
-  const top = shown.at(-1)
   const at = document.activeElement
-  return top && (at === null || at === document.body || top.root.current?.contains(at)) ? top : null
+  if (at === null || at === document.body) return shown.at(-1) ?? null
+  return [...shown].reverse().find((l) => l.root.current?.contains(at)) ?? null
 }
 
 function tell(): void {
@@ -46,12 +46,20 @@ function covered({ root }: Listener): boolean {
   )
 }
 
+/** Text is selected for Cmd+C to copy. A selection left elsewhere does not count while focus is on the
+ *  picture: the popup opens over a document that keeps its own. */
+function textSelected({ root }: Listener): boolean {
+  const selection = document.getSelection()
+  if (!selection || selection.isCollapsed) return false
+  return !root.current?.contains(document.activeElement) || root.current.contains(selection.anchorNode)
+}
+
 function onKeyDown(e: KeyboardEvent): void {
   const top = holder()
   if (!top || covered(top) || e.defaultPrevented || e.altKey || e.shiftKey || e.ctrlKey) return
   const step = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0
   if (step !== 0 && !e.metaKey && top.keys.current.step) top.keys.current.step(step)
-  else if (e.code === 'KeyC' && e.metaKey && document.getSelection()?.isCollapsed !== false) top.keys.current.copy()
+  else if (e.code === 'KeyC' && e.metaKey && !textSelected(top)) top.keys.current.copy()
   else return
   e.preventDefault()
 }

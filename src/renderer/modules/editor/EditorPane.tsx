@@ -19,6 +19,7 @@ import { useCloseGuard } from '../../hooks/useCloseGuard'
 import { EditorLinkPicker } from './EditorLinkPicker'
 import { EditorLinkNote, EditorLinkPopover } from './EditorLinkPopover'
 import { useEditorLinkNav } from './useEditorLinkNav'
+import { openImage } from './image-chip'
 import { basename, richKindFor } from './doc-kind'
 import { anchorForLine, type CaretAnchor } from './caret-anchor'
 import type { InitialView } from './initial-view'
@@ -699,7 +700,6 @@ export function EditorPane({
     visibleAgents,
     copyToOpen,
     setCopyToOpen,
-    handleOpenTarget,
     handleDuplicate,
     handleCopyTo,
     confirmCopyTo,
@@ -890,7 +890,9 @@ export function EditorPane({
                 onContentChange={handleContentChange}
                 onSave={() => void handleSave()}
                 onController={setController}
-                onOpenTarget={handleOpenTarget}
+                onOpenImage={(target, gesture, at) =>
+                  void openImage(target, gesture, at, linkNav, () => controllerRef.current?.focus())
+                }
                 linkNav={linkNav}
                 onRevealInFinder={revealInFinder}
                 visible={visible}

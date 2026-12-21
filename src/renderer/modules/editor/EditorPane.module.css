@@ -720,3 +720,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The chip of an image in Live and Rendered (`image-chip.ts`). */
+.imageChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 32ch;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 0.9em;
+  /* A list line's hanging indent is not the chip's. */
+  text-indent: 0;
+  white-space: nowrap;
+  vertical-align: baseline;
+  cursor: pointer;
+  user-select: none;
+}
+.imageChip:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.imageChipName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

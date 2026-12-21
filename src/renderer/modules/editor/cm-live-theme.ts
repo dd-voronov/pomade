@@ -114,23 +114,6 @@ export function buildLiveTheme(): Extension {
         cursor: 'pointer',
         accentColor: accent
       },
-      '.cm-live-image-chip': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '0.35em',
-        maxWidth: '32ch',
-        overflow: 'hidden',
-        whiteSpace: 'nowrap',
-        textOverflow: 'ellipsis',
-        padding: '0 var(--space-2)',
-        border: `1px solid ${border}`,
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: panel,
-        color: muted,
-        fontSize: '0.9em',
-        cursor: 'pointer',
-        verticalAlign: 'baseline'
-      },
 
       // ── Links ──
       '.cm-live-link': { color: accentActive, cursor: 'pointer' },

@@ -188,9 +188,9 @@ test('horizontal rule renders as an atomic widget object', async () => {
   expect(((await hrLine.textContent()) ?? '').trim()).toBe('')
 })
 
-test('image = compact chip with filename; click opens the image tab; bytes stay put', async () => {
+test('image = compact chip with filename; click opens the picture over the document; bytes stay put', async () => {
   const content = vis('[data-testid="live-editor"] .cm-content')
-  const chip = content.locator('[data-testid="live-image-chip"]')
+  const chip = content.locator('[data-testid="image-chip"]')
   await expect(chip).toHaveCount(1)
   await expect(chip).toContainText('shot.png')
   // The markdown syntax is out of the DOM…
@@ -199,14 +199,11 @@ test('image = compact chip with filename; click opens the image tab; bytes stay 
   expect(await read('blocks.md')).toBe(BLOCKS)
 
   await chip.click()
-  // The picture opened in its own tab.
-  await expect(vis('[data-testid="editor-pane"]')).toHaveAttribute(
-    'data-doc-path',
-    'Projects/alpha/assets/shot.png'
-  )
-  await expect(vis('[data-testid="picture"]')).toBeVisible()
-  // Back to the live doc for later tests.
-  await page.getByTestId('tab-doc-blocks').click()
+  await expect(page.getByTestId('picture-popup').getByTestId('picture')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('picture-popup')).toHaveCount(0)
+  await expect(chip).toBeVisible()
+  expect(await read('blocks.md')).toBe(BLOCKS)
 })
 
 test('frontmatter is hidden and the properties panel appears, identical to Rendered', async () => {

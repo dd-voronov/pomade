@@ -4,10 +4,10 @@
 // markdown, rendered markdown, CSV table, or raw CodeMirror) with its optional properties panel and
 // the rendered-mode find panel. Presentational — EditorPane owns state, controller wiring, saves.
 
-import type { LinkGesture } from '@shared/browser'
 import type { EditorController, EditorKind } from './editor-controller'
 import type { InitialView } from './initial-view'
 import type { EditorLinkNav } from './editor-links'
+import type { OpenImage } from './image-chip'
 import type { Refusal } from './doc-io'
 import type { EditorFind } from './useEditorFind'
 import { PropertiesPanel } from './PropertiesPanel'
@@ -47,7 +47,7 @@ export function EditorBody(props: {
   onContentChange: (next: string) => void
   onSave: () => void
   onController: (c: EditorController | null) => void
-  onOpenTarget: (target: string, gesture: LinkGesture) => void
+  onOpenImage: OpenImage
   linkNav: EditorLinkNav
   onRevealInFinder: () => void
   // T-185 — first-paint reading-position wiring, threaded to whichever editor mounts.
@@ -80,7 +80,7 @@ export function EditorBody(props: {
     onContentChange,
     onSave,
     onController,
-    onOpenTarget,
+    onOpenImage,
     linkNav,
     onRevealInFinder,
     visible,
@@ -170,7 +170,7 @@ export function EditorBody(props: {
               onChange={onRenderedChange}
               onSave={onSave}
               onController={onController}
-              onOpenTarget={onOpenTarget}
+              onOpenImage={onOpenImage}
               linkNav={linkNav}
               visible={visible}
               getInitialView={getInitialView}
@@ -192,6 +192,7 @@ export function EditorBody(props: {
               initial={mdBody}
               onChange={onRenderedChange}
               onController={onController}
+              onOpenImage={onOpenImage}
               linkNav={linkNav}
               visible={visible}
               getInitialView={getInitialView}

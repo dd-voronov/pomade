@@ -57,8 +57,8 @@ import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
-import type { LinkGesture } from '@shared/browser'
 import { focusView } from './cm-focus'
+import { imageChip, type OpenImage } from './image-chip'
 
 // ─── ==highlight== (Obsidian mark syntax) as a lezer inline extension ──────────
 // Modeled on @lezer/markdown's own Strikethrough extension (`~~` → Strikethrough/
@@ -205,16 +205,9 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-// ── Image chip: `![alt](target)` renders as a compact atomic 🖼 chip with the filename;
-// a click opens the image via the pane-provided callback (EditorPane routes it: http(s) → where
-// web links open, local → the image's own doc tab). Real embeds are a later slice. ──
-export const openImageTarget = Facet.define<(target: string, gesture: LinkGesture) => void>()
-
-function imageLabel(target: string, alt: string): string {
-  const clean = target.split(/[?#]/)[0]
-  const base = clean.slice(clean.lastIndexOf('/') + 1)
-  return base || alt || target
-}
+// ── Image chip: `![alt](target)` renders as the compact atomic chip of `image-chip.ts`; a click opens the
+// image through the callback EditorPane provides. ──
+export const openImageTarget = Facet.define<OpenImage>()
 
 class ImageChipWidget extends WidgetType {
   constructor(
@@ -227,21 +220,7 @@ class ImageChipWidget extends WidgetType {
     return other.target === this.target && other.alt === this.alt
   }
   toDOM(view: EditorView): HTMLElement {
-    const chip = document.createElement('span')
-    chip.className = 'cm-live-image-chip'
-    chip.setAttribute('data-testid', 'live-image-chip')
-    chip.title = this.target
-    const icon = document.createElement('span')
-    icon.textContent = '🖼'
-    const name = document.createElement('span')
-    name.textContent = imageLabel(this.target, this.alt)
-    chip.append(icon, name)
-    chip.addEventListener('mousedown', (e) => e.preventDefault())
-    chip.addEventListener('click', (e) => {
-      e.preventDefault()
-      view.state.facet(openImageTarget)[0]?.(this.target, e)
-    })
-    return chip
+    return imageChip(this.target, this.alt, (...click) => view.state.facet(openImageTarget)[0]?.(...click))
   }
   ignoreEvent(): boolean {
     return true

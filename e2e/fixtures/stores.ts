@@ -71,6 +71,7 @@ export interface PomadeStores {
   useMountsStore: StoreHandle<GenericState>
   useAppsStore: StoreHandle<AppsState>
   useAgentLiveStore: StoreHandle<AgentLiveState>
+  showPictures: (pictures: { path: string }[], options?: { start?: number }) => void
 }
 
 /** A flat, all-optional projection over the `Tab` union (DocTab ∪ TerminalTab), so a spec can

@@ -53,6 +53,7 @@ import { findPlugin, makeRenderedFindApi } from './pm-search'
 import { editorLinksProsePlugin } from './pm-editor-links'
 import { focusSelectionSyncPlugin } from './pm-focus-sync'
 import { linkLiteralFix } from './md-link-literal'
+import { imageChip, type OpenImage } from './image-chip'
 import { type EditorLinkNav } from './editor-links'
 import { useStableLinkNav } from './useEditorLinkNav'
 import styles from './EditorPane.module.css'
@@ -61,6 +62,8 @@ interface RenderedMarkdownProps {
   initial: string
   onChange: (markdown: string) => void
   onController?: (controller: EditorController | null) => void
+  /** An image's chip was clicked. */
+  onOpenImage?: OpenImage
   /** T-184 — Cmd+click link navigation (doc resolution bases + the ambiguity-picker opener). */
   linkNav?: EditorLinkNav
   /** T-185 — the position to open at (saved viewport / caret bridge / a `:line` pre-translated to a
@@ -125,6 +128,16 @@ function listItemView(node: ProseNode, view: EditorView, getPos: () => number | 
     },
     // Keep ProseMirror from routing checkbox interactions through its own handlers.
     stopEvent: (e) => e.target === checkbox
+  }
+}
+
+// Node view for `image`: the chip Live shows, over the node as it is. Presses on it are its own, so the
+// caret stays; the arrow keys and Backspace treat it as one character.
+function imageView(node: ProseNode, onOpen: OpenImage): NodeView {
+  return {
+    dom: imageChip(String(node.attrs.src), String(node.attrs.alt), onOpen),
+    stopEvent: () => true,
+    ignoreMutation: () => true
   }
 }
 
@@ -235,6 +248,7 @@ function MilkdownInner({
   initial,
   onChange,
   onController,
+  onOpenImage,
   linkNav,
   getInitialView,
   visible
@@ -243,6 +257,8 @@ function MilkdownInner({
   onChangeRef.current = onChange
   const onControllerRef = useRef(onController)
   onControllerRef.current = onController
+  const onOpenImageRef = useRef(onOpenImage)
+  onOpenImageRef.current = onOpenImage
   // T-185 — the live ProseMirror view (set in `mounted`), the initial-position source, the
   // visibility gate, and the once-only applied flag — same first-paint / first-show contract as the
   // CodeMirror engines, applied through Milkdown's async mount.
@@ -272,7 +288,11 @@ function MilkdownInner({
         configureRemarkStringify(ctx)
         ctx.update(editorViewOptionsCtx, (prev) => ({
           ...prev,
-          nodeViews: { ...(prev.nodeViews ?? {}), list_item: listItemView }
+          nodeViews: {
+            ...(prev.nodeViews ?? {}),
+            list_item: listItemView,
+            image: (node: ProseNode) => imageView(node, (...click) => onOpenImageRef.current?.(...click))
+          }
         }))
         ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
           pendingEditRef.current = false

@@ -259,7 +259,7 @@ test.describe('T-369 web links', () => {
       await clickOn(page.getByTestId('link-popover-open'), keys)
     }
     await opensHere(web.url('/seeds'), () => openPopover([]))
-    const chip = visible('live-image-chip')
+    const chip = visible('image-chip')
     await opensHere(web.url('/icon.png'), () => chip.click())
     await opensOutside(web.url('/icon.png'), () => clickOn(chip, CMD_SHIFT))
   })

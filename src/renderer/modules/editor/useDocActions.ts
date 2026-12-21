@@ -1,18 +1,15 @@
-// Pomade — the editor pane's document/context-menu action handlers: open-a-target (image chip /
-// link popover), duplicate, copy-to, copy path, reveal in Finder, the clipboard cut/copy/paste that
-// act on the right-click selection snapshot, find-&-replace, and start-an-agent-chat. Plus the agent
-// roster (for the context menu) and the Copy-to picker's open state.
+// Pomade — the editor pane's document/context-menu action handlers: duplicate, copy-to,
+// copy path, reveal in Finder, the clipboard cut/copy/paste that act on the right-click selection
+// snapshot, find-&-replace, and start-an-agent-chat. Plus the agent roster (for the context menu) and
+// the Copy-to picker's open state.
 
 import { useState, type MutableRefObject } from 'react'
 
-import type { LinkGesture } from '@shared/browser'
 import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
 import { basename } from './doc-kind'
 import { docAbsolutePath, duplicatePath } from './doc-io'
-import { normalizeHref } from './editor-links'
 import { cleanIpcError } from '../../lib/ipc-errors'
-import { openWebLink } from '../browser/web-links'
 import { startAgentChat, useProjectAgents } from '../terminal/agent-chat'
 import type { EditorController } from './editor-controller'
 import type { MenuState } from './useEditorContextMenu'
@@ -22,7 +19,6 @@ export interface DocActions {
   copyToOpen: boolean
   setCopyToOpen: (v: boolean) => void
   openDocTab: (rel: string) => void
-  handleOpenTarget: (target: string, gesture: LinkGesture) => void
   handleDuplicate: () => void
   handleCopyTo: () => void
   confirmCopyTo: (destDir: string) => void
@@ -53,42 +49,10 @@ export function useDocActions(params: {
 
   // T-170 — thin wrapper over the shared `openDocByPath` action (dedupe-or-activate, mode,
   // symlink stat, right-of-active positioning). Always a REAL tab (no `usePreviewMode`), matching
-  // this pane's current behavior for its internal opens (image chip / link popover / duplicate /
-  // copy-to) — none of them ever consulted the T-063 preview-tab setting.
+  // this pane's current behavior for its internal opens (duplicate / copy-to) — neither
+  // ever consulted the T-063 preview-tab setting.
   const openDocTab = (rel: string): void => {
     useTabsStore.getState().openDocByPath(projectId, rel)
-  }
-
-  // E-024 — a live-view image chip was clicked. `target` is the image's markdown destination as
-  // written, normalized by the SAME `normalizeHref` the link layer uses (`<…>`, `file://`,
-  // `?query`/`#fragment`, percent-escapes): http(s) opens where web links open; a local path resolves against THIS doc's folder (or stands alone when
-  // absolute — an absolute path inside the workspace becomes workspace-relative, so it is a normal
-  // tab, not the outside-workspace class) and opens as its own tab — the app's standing behavior
-  // for a non-editor path (an image tab shows the type refusal panel with Reveal in Finder).
-  const handleOpenTarget = (target: string, gesture: LinkGesture): void => {
-    const href = normalizeHref(target)
-    if (!href) return
-    if (href.kind === 'url') {
-      openWebLink(href.url, gesture)
-      return
-    }
-    let resolved: string
-    if (href.path.startsWith('/')) {
-      resolved =
-        wsRoot && href.path.startsWith(`${wsRoot}/`) ? href.path.slice(wsRoot.length + 1) : href.path
-    } else {
-      // Resolve `./`/`../` segments against the doc's directory (workspace-relative).
-      const baseDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-      const segs = (baseDir ? baseDir.split('/') : []).concat(href.path.split('/'))
-      const out: string[] = []
-      for (const s of segs) {
-        if (s === '' || s === '.') continue
-        if (s === '..') out.pop()
-        else out.push(s)
-      }
-      resolved = out.join('/')
-    }
-    openDocTab(resolved)
   }
 
   const requireSaved = (): boolean => {
@@ -178,7 +142,6 @@ export function useDocActions(params: {
     copyToOpen,
     setCopyToOpen,
     openDocTab,
-    handleOpenTarget,
     handleDuplicate,
     handleCopyTo,
     confirmCopyTo,

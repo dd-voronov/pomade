@@ -98,7 +98,14 @@ another module silently.
   or header. The zoom arithmetic is in `src/shared/pictures.ts`.
 - `picture/PictureControls.tsx` has the parts around it: `PictureFacts`, `ZoomButton`, `zoomItems`, `pictureItems`.
 - `picture/picture-keys.ts#usePictureKeys` gives a picture on screen the zoom items, Left, Right and Cmd+C while focus
-  is inside its root or nowhere and no menu or dialog covers it. Of several the last one mounted has them.
+  is inside its root and no menu or dialog covers it; with focus nowhere the last one mounted has them.
+- `picture/picture-popup-store.ts#showPictures(pictures, { start?, returnFocus? })` shows pictures over the window
+  (`picture/PicturePopup.tsx`, one host in `App.tsx`). A picture is `{ path }`, a path as a doc tab has it; the popup
+  knows nothing of the opener. One picture has no arrows. It holds the keyboard while open, over a `<webview>` too;
+  on closing the keyboard goes to `returnFocus()`, else to the element that had it, else to the active tab.
+- `modules/editor/image-chip.ts` has the chip of an image in Live and Rendered (`imageChip`, testid `image-chip`)
+  and `openImage`, which finds the file as a link is found: a picture opens in the popup, with Cmd in a tab;
+  anything else does what a link does.
 
 ## Web links
 
@@ -123,7 +130,7 @@ targets (drop = `moveTabToProject`).
 - `components/ContextMenu.tsx` is the one renderer-built menu (no native menus): items, submenus,
   keyboard navigation, clamping. Over a page it needs `takesFocus`, or the page gets Escape. `components/Popover.tsx` is the one anchored popover;
   `components/Modal.tsx` is the window-level dialog (Esc closes only the topmost open one, so a
-  confirm over Settings closes alone), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
+  confirm over Settings closes alone; `bare` = the children fill it, with no header), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
 - Every pointer-positioned overlay clamps through `hooks/use-clamped-position.ts`
   (`useClampedPosition` for menus and pickers, `useClampedSubmenu` for flyouts, `useClampedTooltip`)
   — 8 px viewport margin, measured parked at the origin inside a layout effect; a submenu is
