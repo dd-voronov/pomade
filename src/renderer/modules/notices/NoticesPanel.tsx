@@ -16,7 +16,7 @@ import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { openNotice } from './NoticeToasts'
 import { CloseGlyph } from './notice-glyphs'
-import { NOTICES_PANEL_KEY, projectLabel, selectOnClick, type Notice, type NoticeSelection } from './notice-model'
+import { NOTICES_PANEL_KEY, noticeActionLabel, projectLabel, selectOnClick, type Notice, type NoticeSelection } from './notice-model'
 import { sourceName } from './source-name'
 import styles from './NoticesPanel.module.css'
 
@@ -173,6 +173,11 @@ export function NoticesPanel(): React.JSX.Element {
                       {n.title}
                     </span>
                     {n.body && <span className={styles.body3}>{n.body}</span>}
+                    {noticeActionLabel(n.action) !== null && (
+                      <span className={styles.actionLabel} data-testid="notice-row-action">
+                        {noticeActionLabel(n.action)}
+                      </span>
+                    )}
                   </button>
                   <Tooltip lines={['Delete this notice']}>
                     <button

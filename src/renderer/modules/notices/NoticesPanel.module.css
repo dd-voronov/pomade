@@ -240,6 +240,12 @@
   white-space: pre-line;
 }
 
+/* The words for the notice's click action ("Reveal in Finder"). */
+.actionLabel {
+  color: var(--accent-active);
+  font-weight: var(--fw-semibold);
+}
+
 /* Muted sources: a small section under the list, each with Unmute. */
 .muted {
   margin: var(--space-3) var(--space-4) 0;

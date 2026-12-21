@@ -1,7 +1,8 @@
 // Pomade — E-032: what clicking a notice does. Each action is the Host API call it names, served by
 // the same code the call uses (`serveDelegated`): `openFile` is `tabs.openFile`, `openTerminal` is
 // `tabs.openTerminal`, `openAttached` is `tabs.openAttached`, `openApp` is the posting app's
-// `tabs.openApp` (→ `openAppRoute`). A click that cannot run (the project or the app is gone) says
+// `tabs.openApp` (→ `openAppRoute`); `revealInFinder`, which only Pomade's own notices carry, shows the
+// file in Finder (`app.showItemInFolder`). A click that cannot run (the project or the app is gone) says
 // why in a toast.
 
 import type { AppCallOutcome, AppDelegatedCall } from '@shared/types'
@@ -11,7 +12,7 @@ import type { Notice } from './notice-model'
 
 function callFor(notice: Notice): AppDelegatedCall | null {
   const action = notice.action
-  if (!action) return null
+  if (!action || action.kind === 'revealInFinder') return null
   const project = action.projectId !== undefined ? { projectId: action.projectId } : {}
   switch (action.kind) {
     case 'openFile':
@@ -34,6 +35,10 @@ function callFor(notice: Notice): AppDelegatedCall | null {
 
 /** Run the notice's click action; `{ ok: true }` when it has none. */
 export async function runNoticeAction(notice: Notice): Promise<AppCallOutcome> {
+  if (notice.action?.kind === 'revealInFinder') {
+    await window.pomade.app.showItemInFolder(notice.action.path)
+    return { ok: true, value: {} }
+  }
   const call = callFor(notice)
   if (!call) return { ok: true, value: {} }
   return serveDelegated(call, activeProjectRef(), '')

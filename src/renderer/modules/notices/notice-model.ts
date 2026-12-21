@@ -7,7 +7,10 @@
 
 import type { CommandTab, NoticeAction } from 'pomade-kit/protocol'
 
-import { WORKSPACE_PROJECT_ID, type Id, type Project, type Tab } from '@shared/types'
+import { WORKSPACE_PROJECT_ID, type Id, type Project, type RevealNoticeAction, type Tab } from '@shared/types'
+
+/** What a click on a notice does: an app's or command's (the kit's), or one Pomade's own notices add. */
+export type AnyNoticeAction = NoticeAction | RevealNoticeAction
 
 /** One notice as Pomade keeps it. */
 export interface Notice {
@@ -16,7 +19,7 @@ export interface Notice {
   source: string
   title: string
   body?: string
-  action?: NoticeAction
+  action?: AnyNoticeAction
   /** The project the notice belongs to: the one its action names, else the one it was posted from. */
   projectId: string
   /** Epoch ms. */
@@ -47,14 +50,19 @@ export const NOTICE_TOAST_MS = 6000
 
 /** The action as the notice keeps it: one without a `projectId` belongs to `postingProject` — the
  *  project the notice was posted from — so its click opens there whichever project is in front. */
-export function withPostingProject(action: NoticeAction | undefined, postingProject: string): NoticeAction | undefined {
-  if (!action || action.projectId !== undefined) return action
+export function withPostingProject(action: AnyNoticeAction | undefined, postingProject: string): AnyNoticeAction | undefined {
+  if (!action || action.kind === 'revealInFinder' || action.projectId !== undefined) return action
   return { ...action, projectId: postingProject }
 }
 
 /** The project a notice belongs to: the one its action names, else the one it was posted from. */
-export function noticeProject(action: NoticeAction | undefined, postingProject: string): string {
-  return action?.projectId ?? postingProject
+export function noticeProject(action: AnyNoticeAction | undefined, postingProject: string): string {
+  return (action?.kind === 'revealInFinder' ? undefined : action?.projectId) ?? postingProject
+}
+
+/** The words a notice shows for its click action, when it is not an opening of Pomade's own tab; null for those. */
+export function noticeActionLabel(action: AnyNoticeAction | undefined): string | null {
+  return action?.kind === 'revealInFinder' ? 'Reveal in Finder' : null
 }
 
 /** The project a command's notice is posted from (T-332). A command run in a terminal tab of a
@@ -88,9 +96,11 @@ export function projectLabel(projectId: string | undefined, projects: readonly P
 }
 
 /** Does a click on the notice's toast run its action? Only when the notice has one and belongs to
- *  the project in front; otherwise the click shows the Notices panel in that project, which stays in
+ *  the project in front — an action that opens nothing in a project (Reveal in Finder) runs from
+ *  any project; otherwise the click shows the Notices panel in that project, which stays in
  *  front — a click on the notice's row there switches to its project and runs the action. */
 export function toastRunsAction(notice: Pick<Notice, 'action' | 'projectId'>, activeProjectId: string): boolean {
+  if (notice.action?.kind === 'revealInFinder') return true
   return notice.action !== undefined && notice.projectId === activeProjectId
 }
 

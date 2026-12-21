@@ -19,7 +19,7 @@ import { cleanIpcError } from '../../lib/ipc-errors'
 import { useAppsStore } from '../../stores/apps-store'
 import { useNoticesStore } from '../../stores/notices-store'
 import { useToastStore } from '../../hooks/useToast'
-import { NOTICE_TOAST_MS, NOTICES_PANEL_KEY, projectLabel, toastRunsAction, type Notice, type NoticeToast } from './notice-model'
+import { NOTICE_TOAST_MS, NOTICES_PANEL_KEY, noticeActionLabel, projectLabel, toastRunsAction, type Notice, type NoticeToast } from './notice-model'
 import { runNoticeAction } from './notice-actions'
 import { CloseGlyph, MuteGlyph } from './notice-glyphs'
 import { sourceName } from './source-name'
@@ -99,6 +99,11 @@ function NoticeToastView({ toast }: { toast: NoticeToast }): React.JSX.Element |
         {notice.body && (
           <span className={styles.noticeBody} data-testid="notice-toast-body">
             {notice.body}
+          </span>
+        )}
+        {noticeActionLabel(notice.action) !== null && (
+          <span className={styles.noticeActionLabel} data-testid="notice-toast-action">
+            {noticeActionLabel(notice.action)}
           </span>
         )}
       </button>

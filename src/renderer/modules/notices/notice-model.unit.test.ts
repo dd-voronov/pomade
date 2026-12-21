@@ -7,6 +7,7 @@ import {
   appendNotice,
   commandProject,
   NOTICES_MAX,
+  noticeActionLabel,
   noticeProject,
   projectLabel,
   selectOnClick,
@@ -118,6 +119,23 @@ describe('a toast click', () => {
     expect(toastRunsAction({ action: open, projectId: 'beta' }, 'alpha')).toBe(false)
     expect(toastRunsAction({ action: open, projectId: '__workspace__' }, 'alpha')).toBe(false)
     expect(toastRunsAction({ action: open, projectId: 'alpha' }, '__workspace__')).toBe(false)
+  })
+})
+
+describe('a Reveal in Finder notice', () => {
+  const reveal = { kind: 'revealInFinder' as const, path: '/Users/me/Downloads/report.pdf' }
+  it('runs from any project: it opens nothing in one', () => {
+    expect(toastRunsAction({ action: reveal, projectId: '__workspace__' }, 'alpha')).toBe(true)
+    expect(toastRunsAction({ action: reveal, projectId: '__workspace__' }, '__workspace__')).toBe(true)
+  })
+  it('belongs to the project it was posted from, and keeps its action as it is', () => {
+    expect(noticeProject(reveal, '__workspace__')).toBe('__workspace__')
+    expect(withPostingProject(reveal, 'alpha')).toBe(reveal)
+  })
+  it('shows its words; an action that opens a tab shows none', () => {
+    expect(noticeActionLabel(reveal)).toBe('Reveal in Finder')
+    expect(noticeActionLabel({ kind: 'openFile', path: 'a.md' })).toBeNull()
+    expect(noticeActionLabel(undefined)).toBeNull()
   })
 })
 

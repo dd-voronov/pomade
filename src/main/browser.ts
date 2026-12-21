@@ -15,7 +15,8 @@
 //   (`browser.pageFocus`), so the application menu's Reload reloads that page.
 // - **The session**: the user agent without Electron's and Pomade's tokens (sites treat it as the
 //   Chrome it is); permission requests are refused until a page can ask the Owner; page icons are
-//   fetched in it for the tab strip (`browser.favicon`).
+//   fetched in it for the tab strip (`browser.favicon`); its downloads open the Save window and end in
+//   a notice (`downloads.ts`).
 
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'
@@ -29,6 +30,7 @@ import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAd
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
 import { configStore, recordTestUrl } from './config-store'
+import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
 import { isToggleSidePanel } from './window-shortcuts'
@@ -66,6 +68,7 @@ export function registerBrowser(ipc: IpcMain): void {
   s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
   s.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
   localPages.register(s)
+  watchDownloads(s)
   defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
   defineHandler(ipc, CH.browser.unsaved, (_e, id, path, text) =>
     webContents.fromId(id) ? localPages.page(id).setUnsaved(path, realPathOf(path), text) : false

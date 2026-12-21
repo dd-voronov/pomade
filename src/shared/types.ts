@@ -1242,7 +1242,18 @@ export type AppPreferences = Omit<AppSettings, AppViewStateKey>
 
 // ─── T-332 appends — the project a command's notice belongs to ──────────────
 /** A notice drained from the closed-Pomade queue, with the terminal tab of the command that queued it. */
-export type DrainedNotice = QueuedNotice & { origin?: CommandTab }
+export type DrainedNotice = Omit<QueuedNotice, 'action'> & {
+  action?: QueuedNotice['action'] | RevealNoticeAction
+  origin?: CommandTab
+}
+
+/** The click action only a notice Pomade itself posts carries (a download's notice): show the file in
+ *  Finder. Not part of the Host API: an app's or command's notice never gets one, the kit's checks drop it. */
+export interface RevealNoticeAction {
+  kind: 'revealInFinder'
+  /** Absolute path of the file. */
+  path: string
+}
 
 // ─── E-054 — the browser (docs/contracts/ipc-app.md "Browser") ─────────────────
 

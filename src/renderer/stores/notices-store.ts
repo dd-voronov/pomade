@@ -7,7 +7,7 @@
 import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 
-import type { CommandTab, NoticeAction } from 'pomade-kit/protocol'
+import type { CommandTab } from 'pomade-kit/protocol'
 
 import type { DrainedNotice, Id } from '@shared/types'
 import {
@@ -19,6 +19,7 @@ import {
   withoutNotices,
   withPostingProject,
   noticeProject,
+  type AnyNoticeAction,
   type Notice,
   type NoticeToast
 } from '../modules/notices/notice-model'
@@ -31,7 +32,7 @@ export interface NoticeInput {
   source: string
   title: string
   body?: string
-  action?: NoticeAction
+  action?: AnyNoticeAction
   /** The project the notice was posted from: it belongs there unless its action names another, and an action without a `projectId` opens there. */
   postingProject: string
   /** Epoch ms; default now. */

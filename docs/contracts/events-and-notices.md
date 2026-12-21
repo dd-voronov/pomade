@@ -81,7 +81,7 @@ that tab when it is a terminal or agent tab, the Workspace project for any other
 ## Notices store (`stores/notices-store.ts`, runtime only)
 
 ```ts
-interface Notice { id; source; title; body?; action?: NoticeAction; projectId; postedAt; read }
+interface Notice { id; source; title; body?; action?: NoticeAction | RevealNoticeAction; projectId; postedAt; read }
 interface NoticeToast { id; source; noticeId; more: number; seq: number }
 // actions: post(NoticeInput) → Notice · dismissToast · markRead · markAllRead · remove(ids) · clear · mute(source)
 ```
@@ -89,12 +89,17 @@ interface NoticeToast { id; source; noticeId; more: number; seq: number }
 - `NOTICES_MAX` 200 (oldest dropped), `NOTICE_TOAST_MS` 6000 (never leaves while hovered).
 - `runNoticeAction(notice)` serves the action as the Host API call it names (`tabs.openFile`,
   `tabs.openTerminal`, `tabs.openAttached`, `tabs.openApp` with `appId = notice.source`); a failure is
-  an error toast.
+  an error toast. `RevealNoticeAction { kind: 'revealInFinder'; path }` (`shared/types.ts`) is Pomade's
+  own: only a notice main posts itself carries one (a download's), through `DrainedNotice`; the kit's
+  `checkNotice` and `parseQueuedNotice` drop it from an app's or a command's notice. It runs
+  `app.showItemInFolder(path)` and has no project; `noticeActionLabel` gives the toast and the panel row
+  its words, "Reveal in Finder".
 - **Mute and coalescing.** `AppSettings.mutedNoticeSources`: a muted source gets no notice toast and its
   unread notices count only as a quiet mark; while a source's notice toast is up, a new notice from it takes
   the notice toast over (`more += 1`, timer restarted). Pure model in `modules/notices/notice-model.ts`.
 - **A toast click** (`NoticeToasts.tsx`) runs the action only when `toastRunsAction(notice,
-  activeProjectId)` — the notice has one and belongs to the active project; otherwise it selects the
+  activeProjectId)` — the notice has one and belongs to the active project (a `revealInFinder` action
+  runs from any project); otherwise it selects the
   Notices panel in the active project. "N more" always selects the Notices panel there. Every click
   dismisses the toast; a Notices panel row click runs `openNotice` (switching to the notice's project).
 
@@ -144,6 +149,7 @@ type DrainedNotice = QueuedNotice & { origin?: CommandTab }   // the file's `tab
   batches show in drain order. A queued `openApp` targets the source app.
 - Main posts Pomade's own notices on the same channel, `source: 'pomade'` (shown as "Pomade") and no
   origin, so they belong to the Workspace project: the warning that the Mac's terminals (PTYs) run
-  low ([perf-log](./perf-log.md) "The Mac's PTYs").
+  low ([perf-log](./perf-log.md) "The Mac's PTYs"), and the end of a download from a page
+  ([ipc-app](./ipc-app.md) "Browser" ▸ Downloads).
 
-Tickets: E-031, E-032, E-028, T-151, T-332, T-337, T-342.
+Tickets: E-031, E-032, E-028, T-151, T-332, T-337, T-342, T-373.

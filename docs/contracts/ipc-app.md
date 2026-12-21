@@ -189,6 +189,20 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 - **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
   agent leaves out Electron's and Pomade's tokens. Every permission request is refused except writing
   text to the clipboard.
+- **Downloads** (`main/downloads.ts`, `main/download-core.ts`) — every download of the session, whichever
+  page or tab started it, arrives at the session's `will-download`; nothing else handles one. The bytes
+  start into `<userData>/browser-downloads/<id>/` (Electron takes a save path before the event returns, and
+  the Save window is asynchronous; the folder is emptied at launch). The standard Save window
+  (`dialog.showSaveDialog`, on the window of the download's page) suggests the file's name — as the
+  server or the address gave it, made safe by `suggestedName` — in the Downloads folder. Cancel cancels
+  the download and says nothing. When the download is complete the file is moved to the chosen path
+  (`placeFile`) and a Pomade notice `Downloaded <name>` with a `revealInFinder` action is posted
+  ([events and notices](./events-and-notices.md) "Notices store"). A file at the chosen path when the window
+  asked is replaced — the window asked; one that appeared later is never replaced, the file takes the next
+  numbered name (`report (1).pdf`). The first interruption of a download cancels it and posts
+  `Could not download <name>`; a failed move posts `Could not save <name>`; nothing half-written is
+  left at the chosen path. A download goes on when its tab closes. Another way to save from a page
+  starts a download in this session (`webContents.downloadURL`) or calls `placeFile` and `savedNotice`.
 - **Keys.** A focused page's keys go to the page, not to Pomade's window. In the guest's
   `before-input-event` main takes Cmd+L (`address`), Cmd+T / Cmd+W / Cmd+Shift+T (runs the menu item),
   Cmd+Shift+B, and `PAGE_FORWARDED_CHORDS` with the apps' live shortcuts (`forward`: the page component
@@ -241,4 +255,4 @@ env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.
 
-Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, E-001, E-002, E-006, E-007, E-020, E-021.
+Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, E-001, E-002, E-006, E-007, E-020, E-021.

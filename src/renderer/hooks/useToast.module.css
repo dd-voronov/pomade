@@ -160,6 +160,12 @@
   white-space: pre-line;
 }
 
+/* The words for the notice's click action ("Reveal in Finder"). */
+.noticeActionLabel {
+  color: var(--accent-active);
+  font-weight: var(--fw-semibold);
+}
+
 .noticeActions {
   position: absolute;
   top: var(--space-1);
