@@ -38,12 +38,16 @@ recovery.keepDraft(draft: DraftPut): Promise<void>      // keep a draft, then dr
 recovery.drafts(path?: string): Promise<DiscardedDraft[]>   // current workspace, newest first
 recovery.discardedFiles(): Promise<DiscardedFile[]>      // the Git panel's Discarded rows: files not back
 recovery.markRestored(path: string): Promise<void>       // a restore from Document history: stamps restoredAt
-recovery.forgetDiscarded(path: string): Promise<void>    // Forget: delete the path's git-discard drafts
+recovery.forgetDiscarded(path: string): Promise<void>    // Forget: delete the path's git-discard drafts and copies
+recovery.pictureCopies(path: string): Promise<DiscardedCopy[]>   // a raster's kept copies up to 32 MB, newest first; else []
+recovery.restoreDiscarded(path: string, id: string, beside?: boolean): Promise<DiscardRestore>   // Restore file
 
 interface SyncPoint { mtimeMs: number; hash: string }
 interface RecoveryRecord { workspace; path /* '' = Untitled */; tabId; title; content; savedAt; base: SyncPoint | null; stretchId }
 interface DiscardedDraft { id /* = stretch id */; workspace; path; tabId; title; content; discardedAt; reason: DraftReason; restoredAt?: number }
-interface DiscardedFile { path; at /* newest discard */; count }
+interface DiscardedFile { path; at /* newest discard */; count; copies: DiscardedCopy[]; inHistory: boolean }
+interface DiscardedCopy { id; path; discardedAt; reason: 'git-discard' | 'git-discard-staged'; size }
+type DiscardRestore = { kind: 'restored'; path } | { kind: 'taken'; beside: string /* a free name next to it */ }
 type DraftReason = 'close' | 'quit' | 'recovery-discard' | 'load-disk' | 'git-discard' | 'git-discard-staged' | 'replaced'
 type RecoveryPut = Omit<RecoveryRecord, 'workspace'>
 interface DraftPut { id; path; tabId; title; content; reason; recoveryPath?: string }
@@ -62,6 +66,19 @@ interface DraftPut { id; path; tabId; title; content; reason; recoveryPath?: str
 - Pure verdicts: `contentHash` (cyrb53, hex); `syncVerdict(sync, disk)` → `in-sync` | `needs-hash` |
   `changed` | `missing` (same mtime ⇒ in sync; a differing mtime is decided by the bytes' hash);
   `recoveryVerdict(base, diskHash)` → `recovered` | `changed`; `isGitDiscard(reason)`.
+
+### Copies of discarded files (main `discarded-copies.ts`)
+
+- What a git discard keeps that is no draft text: `<userData>/recovery/discarded/<key>.bin` (the exact bytes) +
+  `<key>.json` (`CopyRecord`: workspace, path, reason, size, SHA-256, permission bits, `discardedAt`, `restoredAt?`),
+  the record written last. A folder of its own: `recovery/drafts/` holds only texts, as earlier builds read it.
+- `keepCopies` streams each source to a temporary file, flushes it, reads it back and compares the hash, then names
+  it; all or none. Kept `DRAFT_TTL_MS`; expired ones go at launch (`pruneDrafts`) and before a copy is kept. A
+  younger one never goes to make room: over `DISCARD_SPACE_BYTES` in the workspace it refuses.
+- `restoreDiscarded` streams the copy beside the target, checks its hash, sets its permissions and links it into place,
+  so a file that is there is never replaced (`taken`); `beside` writes `<name> (discarded).<ext>`, then `(discarded 2)`.
+- In Document history a raster's copies are its `draft` sources; its bytes come from `pictures.version({ kind:
+  'discarded', path, id })`, and `pictures.restore` puts one back. `measureDrafts` / `purgeDrafts` count and delete copies too.
 
 ## Local history (`shared/local-history.ts`, main `local-history*.ts`)
 

@@ -140,7 +140,7 @@ describe('restorePicture', () => {
   })
 
   it('brings back a picture that is gone, and writes through a link', async () => {
-    expect(await restorePicture('a.png', REF)).toBe('restored')
+    expect(await restorePicture('a.png', REF)).toBe('created')
     expect(readFileSync(file()).equals(OLD)).toBe(true)
     writeFileSync(join(h.root, 'real.png'), NOW)
     rmSync(file())

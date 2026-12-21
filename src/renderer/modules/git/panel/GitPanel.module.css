@@ -1006,8 +1006,27 @@
 }
 
 /* T-310 — Discarded: Forget after the time (it already took the auto margin), and the inline ask. */
-.rowActionEnd {
-  margin-left: var(--space-1);
+/* A discarded row's actions take their room only while the row is pointed at or has the focus, in the
+   place of its time: the name keeps it otherwise. */
+.discardedActions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  max-width: 0;
+  margin-left: calc(-1 * var(--space-1));
+  overflow: hidden;
+}
+.discardedActions .rowAction {
+  margin-left: 0;
+}
+.discardedRow:hover .discardedActions,
+.discardedRow:focus-within .discardedActions {
+  max-width: none;
+  margin-left: auto;
+}
+.discardedRow:hover .fileWhen,
+.discardedRow:focus-within .fileWhen {
+  display: none;
 }
 .forgetRow {
   flex-wrap: wrap;

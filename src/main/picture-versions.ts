@@ -7,6 +7,7 @@
 import type { RevisionInfo } from '@shared/compare'
 import { isPicturePath, type PictureVersionRef } from '@shared/pictures'
 
+import { findCopy, readCopy } from './discarded-copies'
 import { conflictSide } from './git-operator'
 import { fileVersion } from './git-service'
 import { pictureSnapshot } from './local-history'
@@ -43,6 +44,11 @@ const STORES: { [K in PictureVersionRef['kind']]: (ref: Extract<PictureVersionRe
     const found = await pictureSnapshot(path, String(id))
     if (!found) return { kind: 'gone' }
     return { kind: 'kept', ref: { kind: 'snapshot', path, id: found.id }, state: found.hash, size: found.size, read: found.read }
+  },
+  discarded: async ({ path, id }) => {
+    const copy = await findCopy(path, String(id))
+    if (!copy) return { kind: 'gone' }
+    return { kind: 'kept', ref: { kind: 'discarded', path, id: copy.id }, state: copy.hash, size: copy.size, read: () => readCopy(copy) }
   }
 }
 

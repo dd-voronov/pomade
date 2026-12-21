@@ -210,9 +210,16 @@ export interface DiscardItem {
   from?: string
   /** A staged version that differs from the file is kept too. */
   staged?: boolean
+  /** T-204 — the bytes kept as exact copies (no text): what Restore file brings back. */
+  copied?: number
+  /** T-204 — Document history cannot show what is kept: only Restore file brings it back. */
+  fileOnly?: boolean
 }
 
-export type DiscardSkipReason = 'binary' | 'too-big' | 'not-utf8' | 'too-many'
+/** Why a file stays: `too-big` over the bound of one file, `discard-full` over that of one discard,
+ *  `space-full` no room for its copy, `link` a symbolic link, `folder` a submodule or another repository,
+ *  `lfs` its staged version is only a Git LFS pointer, `unreadable` no permission to read it. */
+export type DiscardSkipReason = 'too-big' | 'discard-full' | 'space-full' | 'link' | 'folder' | 'lfs' | 'unreadable'
 
 export interface DiscardSkip {
   path: string
@@ -543,9 +550,15 @@ export interface InitRepoResult {
 
 // ── Limits ────────────────────────────────────────────────────────────────────
 
-/** A discarded file is kept only when it is text (UTF-8, no NUL) up to this size — what Document
- *  History can show and restore. Anything else is not discarded. */
+/** A discarded file is kept as a draft when it is text (UTF-8, no NUL) up to this size — what Document
+ *  History can show and restore. Anything else is kept as a byte-exact copy, within the three bounds below. */
 export const DISCARD_MAX_BYTES = 2 * 1024 * 1024
+/** The largest file a copy is kept of; a larger one is not discarded. */
+export const DISCARD_COPY_MAX_BYTES = 100 * 1024 * 1024
+/** The copies of one discard come to at most this; files over it stay. */
+export const DISCARD_TOTAL_MAX_BYTES = 500 * 1024 * 1024
+/** The copies of one workspace take at most this. None goes before its 7 days to make room: files stay. */
+export const DISCARD_SPACE_BYTES = 1024 * 1024 * 1024
 /** At most this many files per discard; past it nothing is discarded. */
 export const DISCARD_MAX_FILES = 500
 /** A network step (fetch, push, ls-remote) gets this long before it is stopped. */
@@ -833,7 +846,7 @@ export function previewSentence(p: GitOpPreview): Seg[] {
       return [
         'This will ',
         { term: 'discard', text: 'discard' },
-        ` the changes to ${plural(n, 'file', 'files')}. What they hold now is kept for 7 days in Document history.`
+        ` the changes to ${plural(n, 'file', 'files')}. What they hold now is kept for 7 days ${keptWhere(p.items.some((i) => i.fileOnly))}.`
       ]
     }
     case 'connect-remote': {
@@ -1102,6 +1115,18 @@ function conflictTail(): Seg[] {
   return [' If their changes ', { term: 'conflict', text: 'conflict' }, ' with yours, a conflict tab opens: combine them there, or abort, back to before.']
 }
 
+const keptWhere = (fileOnly: boolean): string =>
+  fileOnly ? 'under Discarded' : 'in Document history'
+
+const mb = (bytes: number): string => (bytes >= 1024 ** 3 ? `${bytes / 1024 ** 3} GB` : `${bytes / 1024 ** 2} MB`)
+
+/** The bounds of byte copies, when they matter to this discard; null when every file is kept as text. */
+export function discardBounds(p: Pick<DiscardPreview, 'items' | 'skipped'>): string | null {
+  const matters = p.items.some((i) => i.copied !== undefined) || p.skipped.some((s) => ['too-big', 'discard-full', 'space-full'].includes(s.reason))
+  if (!matters) return null
+  return `Pomade keeps up to ${mb(DISCARD_COPY_MAX_BYTES)} a file, ${mb(DISCARD_TOTAL_MAX_BYTES)} a discard, ${mb(DISCARD_SPACE_BYTES)} in all.`
+}
+
 /** One file's line in a discard preview. */
 export function discardLine(item: DiscardItem): string {
   const name = item.path.slice(item.path.lastIndexOf('/') + 1)
@@ -1112,7 +1137,7 @@ export function discardLine(item: DiscardItem): string {
     case 'delete':
       return `${name} — new, deleted${staged}`
     case 'bring-back':
-      return `${name} — deleted, comes back`
+      return `${name} — deleted, comes back${staged}`
     case 'unrename':
       return `${name} — renamed back to ${(item.from ?? '').slice((item.from ?? '').lastIndexOf('/') + 1)}${staged}`
   }
@@ -1122,22 +1147,31 @@ export function discardLine(item: DiscardItem): string {
 export function skipLine(s: DiscardSkip): string {
   const name = s.path.slice(s.path.lastIndexOf('/') + 1)
   switch (s.reason) {
-    case 'binary':
-      return `${name} — stays: binary files are not discarded (Pomade can keep text files up to 2 MB)`
     case 'too-big':
-      return `${name} — stays: over 2 MB, too big to keep a copy of`
-    case 'not-utf8':
-      return `${name} — stays: not UTF-8 text, Pomade could not keep an exact copy`
-    case 'too-many':
-      return `${name} — stays: more than ${DISCARD_MAX_FILES} files in one discard`
+      return `${name} — stays: over ${mb(DISCARD_COPY_MAX_BYTES)}, too big to keep a copy of`
+    case 'discard-full':
+      return `${name} — stays: the copies of one discard come to at most ${mb(DISCARD_TOTAL_MAX_BYTES)}. Discard it on its own`
+    case 'space-full':
+      return `${name} — stays: no room for its copy, ${mb(DISCARD_SPACE_BYTES)} of discarded copies at most. Settings › Local history › Delete versions now makes room`
+    case 'link':
+      return `${name} — stays: a symbolic link, not a file`
+    case 'folder':
+      return `${name} — stays: a repository of its own, not a file`
+    case 'lfs':
+      return `${name} — stays: its staged version is in Git LFS, Pomade cannot copy it`
+    case 'unreadable':
+      return `${name} — stays: Pomade may not read it, so it cannot keep a copy`
   }
 }
 
-/** The message of a successful discard. */
-export function discardDoneMessage(n: number, skipped: number): string {
-  const kept = `Discarded ${plural(n, 'file', 'files')} — kept for 7 days in Document history.`
-  if (skipped === 0) return kept
-  return `${kept} ${skipped === 1 ? '1 file was' : `${skipped} files were`} left as ${skipped === 1 ? 'it is' : 'they are'}.`
+/** The message of a successful discard. `fileOnly`: Document history does not list all of it; `changed`: the
+ *  files another program wrote at the last moment, which stay. */
+export function discardDoneMessage(n: number, skipped: number, opts: { fileOnly?: boolean; changed?: readonly string[] } = {}): string {
+  const parts = [`Discarded ${plural(n, 'file', 'files')} — kept for 7 days ${keptWhere(opts.fileOnly === true)}.`]
+  if (skipped > 0) parts.push(`${skipped === 1 ? '1 file was' : `${skipped} files were`} left as ${skipped === 1 ? 'it is' : 'they are'}.`)
+  const changed = opts.changed ?? []
+  if (changed.length > 0) parts.push(`${changed.join(', ')} changed meanwhile and ${changed.length === 1 ? 'was' : 'were'} not discarded.`)
+  return parts.join(' ')
 }
 
 /** Is `url` safe to hand to git as a remote address? (Not an option, no whitespace or control

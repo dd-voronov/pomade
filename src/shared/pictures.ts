@@ -56,6 +56,8 @@ export type PictureVersionRef =
   | { kind: 'conflict'; repo: string; path: string; side: 'theirs' | 'yours' }
   /** A local version (`localHistory.list`) of a picture that is no text. */
   | { kind: 'snapshot'; path: string; id: string }
+  /** What the file held when its changes were discarded (`recovery.pictureCopies`). */
+  | { kind: 'discarded'; path: string; id: string }
 
 /** What there is of a version. `absent`: the file did not exist in it; `gone`: the version itself is no
  *  longer kept. */
@@ -69,8 +71,9 @@ export type PictureVersion =
  *  streamed and has no limit. */
 export const PICTURE_VERSION_MAX_BYTES = 32 * 1024 * 1024
 
-/** What `pictures.restore` did: the version is on disk now, or it was there already. */
-export type PictureRestore = 'restored' | 'same'
+/** What `pictures.restore` did: the version took the place of another picture, is on disk where none was, or
+ *  was there already. */
+export type PictureRestore = 'restored' | 'created' | 'same'
 
 /** Pomade put a version in place of the picture at the workspace-relative `path`; the file's time now. */
 export interface PictureRestored {

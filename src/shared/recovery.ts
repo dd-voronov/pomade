@@ -63,14 +63,40 @@ export interface DiscardedDraft {
   restoredAt?: number
 }
 
+/** T-204 — the exact bytes of a discarded file that is no text a draft can hold (main's
+ *  discarded-copies.ts), or of its staged version when that differed; kept DRAFT_TTL_MS. */
+export interface DiscardedCopy {
+  id: string
+  path: string
+  discardedAt: number
+  reason: 'git-discard' | 'git-discard-staged'
+  size: number
+}
+
+/** T-204 — what Restore file did. `taken`: a file is there, nothing was written; `beside` is a free name
+ *  next to it. */
+export type DiscardRestore = { kind: 'restored'; path: string } | { kind: 'taken'; beside: string }
+
+/** `shots/photo.png` → `shots/photo (discarded).png`, then `photo (discarded 2).png`, … */
+export function besideName(path: string, n: number): string {
+  const name = path.lastIndexOf('/') + 1
+  const dot = path.lastIndexOf('.')
+  const end = dot > name ? dot : path.length
+  return `${path.slice(0, end)} (discarded${n > 1 ? ` ${n}` : ''})${path.slice(end)}`
+}
+
 /** T-310 — a row of the Git panel's Discarded section: a file with kept git-discard copies whose
  *  content is not back. */
 export interface DiscardedFile {
   path: string
   /** The newest discard. */
   at: number
-  /** Kept copies. */
+  /** Kept copies, texts included. */
   count: number
+  /** T-204 — the byte copies among them, newest first: Restore file writes one back. */
+  copies: DiscardedCopy[]
+  /** Document history lists at least one of the kept copies. */
+  inHistory: boolean
 }
 
 /** T-310 — what decides whether a discarded file's row shows. */

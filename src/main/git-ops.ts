@@ -20,21 +20,18 @@
 //   - "Get their changes, then push" waits while an agent is busy in the checkout (git-branches.ts
 //     `agentsWorkingInCheckout`), and runs only on a clean working tree, so a conflict can always be
 //     aborted back to exactly the state before (HEAD, branch, index, status) — and that is checked.
-//   - Discard keeps what it removes as discarded drafts (7 days, E-035's store) BEFORE touching a
-//     file; when keeping fails, nothing is discarded.
+//   - Discard keeps what it removes for 7 days BEFORE touching a file; when keeping fails, nothing is
+//     discarded (git-discard.ts).
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 
 import {
-  DISCARD_MAX_BYTES,
-  DISCARD_MAX_FILES,
   GIT_LOCAL_TIMEOUT_MS,
   GIT_NET_TIMEOUT_MS,
   GIT_OP_TITLE,
   classifyGitError,
-  discardDoneMessage,
   identityBlock,
   identityFailure,
   opTitle,
@@ -44,9 +41,6 @@ import {
   timeoutFailure,
   type CommitPushPreview,
   type ConnectPreview,
-  type DiscardItem,
-  type DiscardPreview,
-  type DiscardSkip,
   type ErrorContext,
   type FolderGitInfo,
   type GitBlock,
@@ -58,8 +52,7 @@ import {
   type SyncPreview,
   type UndoPreview
 } from '@shared/git-ops'
-import { isWithin, joinRel, pickRemoteUrl, type RepoState } from '@shared/git-state'
-import type { DraftPut } from '@shared/recovery'
+import { pickRemoteUrl, type RepoState } from '@shared/git-state'
 
 import {
   CHANGED,
@@ -68,15 +61,12 @@ import {
   hasIdentity,
   inProgress,
   inProgressBlock,
-  inRepo,
   isBlock,
   opsEnv,
-  pathspecs,
   pushPlan,
   pushTargetOf,
   pushTo,
   raw,
-  rawBytes,
   readOk,
   remotesOf,
   repoToken,
@@ -87,10 +77,10 @@ import {
 } from './git-run'
 import { agentBlock, agentsWorkingInCheckout, branchesPreview, branchesRun, isBranchRequest } from './git-branches'
 import { commitAll } from '../git-core/commit'
+import { previewDiscard, runDiscard } from './git-discard'
 import { fetchScopePreview, fetchScopeRun, isFetchScopeRequest } from './git-fetch-scope'
 import { operatorPreview, operatorRun, rebaseOnto } from './git-operator'
 import { gitState, readRemotes } from './git-state'
-import { dropDiscardedFiles, keepDiscardedFiles } from './recovery-store'
 import { abs, pathExists, requireRoot } from './ws-path'
 
 // ── Previews ────────────────────────────────────────────────────────────────
@@ -211,145 +201,6 @@ async function previewUndo(state: RepoState): Promise<UndoPreview> {
   return { op: 'undo-commit', repo: state.root, token, mode, commit, merge, push, blocked }
 }
 
-/** A planned discard: the preview's items plus what `run` needs. */
-interface DiscardPlan {
-  items: DiscardItem[]
-  skipped: DiscardSkip[]
-  /** Paths (repo-relative) whose disk content is kept, then removed or replaced. */
-  keep: string[]
-  /** Paths whose staged version is kept too. */
-  keepStaged: string[]
-  /** `git rm --cached` + delete from disk. */
-  remove: string[]
-  /** `git restore --source=HEAD --staged --worktree`. */
-  restore: string[]
-  /** Folders (repo-relative) emptied by removing their untracked files. */
-  folders: string[]
-}
-
-type Readable = { ok: true; bytes: Buffer } | { ok: false; reason: DiscardSkip['reason'] } | { ok: true; bytes: null }
-
-/** A file as a discard can keep it: text up to the bound, exactly representable as UTF-8. */
-async function readKeepable(absPath: string): Promise<Readable> {
-  let st
-  try {
-    st = await fsp.lstat(absPath)
-  } catch {
-    return { ok: true, bytes: null }
-  }
-  if (!st.isFile()) return { ok: false, reason: 'binary' }
-  if (st.size > DISCARD_MAX_BYTES) return { ok: false, reason: 'too-big' }
-  const bytes = await fsp.readFile(absPath)
-  return keepableBytes(bytes)
-}
-
-function keepableBytes(bytes: Buffer): Readable {
-  if (bytes.length > DISCARD_MAX_BYTES) return { ok: false, reason: 'too-big' }
-  if (bytes.includes(0)) return { ok: false, reason: 'binary' }
-  if (!Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes)) return { ok: false, reason: 'not-utf8' }
-  return { ok: true, bytes }
-}
-
-async function planDiscard(state: RepoState, paths: readonly string[] | null): Promise<DiscardPlan & { blocked: GitBlock | null }> {
-  const cwd = state.absPath
-  const repo = state.root
-  const plan: DiscardPlan = { items: [], skipped: [], keep: [], keepStaged: [], remove: [], restore: [], folders: [] }
-  const empty = (blocked: GitBlock): DiscardPlan & { blocked: GitBlock } => ({ ...plan, blocked })
-  if (state.error) return empty({ message: state.error, copy: state.error })
-  const busy = await inProgress(cwd)
-  if (busy) return empty(inProgressBlock(busy))
-  const wanted = paths === null ? state.changes : state.changes.filter((c) => paths.includes(c.path))
-  if (wanted.length === 0) return empty({ message: 'Nothing to discard — no uncommitted changes there any more.' })
-  if (wanted.some((c) => c.status === 'conflict')) {
-    return empty({ message: 'A file has a conflict — resolve or abort the merge in a terminal first.', copy: 'git status' })
-  }
-
-  // Untracked folders reported as one entry: their files, one by one (a nested repo's stay out).
-  const nested = (await gitState.current()).repos.map((r) => r.root).filter((r) => r !== repo && isWithin(r, repo))
-  type Entry = { path: string; status: 'modified' | 'new' | 'deleted' | 'renamed'; from?: string; folder?: string }
-  const entries: Entry[] = []
-  for (const c of wanted) {
-    if (c.status === 'conflict') continue
-    if (!c.dir) {
-      entries.push({ path: c.path, status: c.status, from: c.from })
-      continue
-    }
-    const out = (await readOk(cwd, ['ls-files', '-o', '--exclude-standard', '-z', '--', `:(literal)${inRepo(repo, c.path)}`])) ?? ''
-    for (const f of out.split('\0').filter(Boolean)) {
-      const ws = joinRel(repo, f)
-      if (nested.some((n) => isWithin(ws, n))) continue
-      entries.push({ path: ws, status: 'new', folder: c.path })
-    }
-    plan.folders.push(inRepo(repo, c.path))
-  }
-  if (entries.length > DISCARD_MAX_FILES) {
-    return empty({ message: `That is ${entries.length} files — Pomade discards at most ${DISCARD_MAX_FILES} at a time, keeping a copy of each.` })
-  }
-
-  // Files whose staged version differs from both the last commit and the file on disk.
-  const unstaged = new Set(((await readOk(cwd, ['diff', '--name-only', '-z'])) ?? '').split('\0').filter(Boolean))
-  const staged = new Set(((await readOk(cwd, ['diff', '--cached', '--name-only', '-z', '--no-renames'])) ?? '').split('\0').filter(Boolean))
-  const tracked = new Set(((await readOk(cwd, ['ls-files', '-z'])) ?? '').split('\0').filter(Boolean))
-
-  for (const e of entries) {
-    const p = inRepo(repo, e.path)
-    const keepHere: string[] = []
-    let keepStaged = false
-    let item: DiscardItem
-    if (e.status === 'deleted') {
-      item = { path: e.path, action: 'bring-back' }
-      keepHere.push(p) // a file put back at that path meanwhile is kept before it is replaced
-    } else if (e.status === 'modified') {
-      item = { path: e.path, action: 'restore' }
-      keepHere.push(p)
-      keepStaged = unstaged.has(p) && staged.has(p)
-    } else if (e.status === 'renamed' && e.from) {
-      item = { path: e.path, action: 'unrename', from: e.from }
-      keepHere.push(p, inRepo(repo, e.from))
-      keepStaged = unstaged.has(p) && staged.has(p)
-    } else {
-      item = { path: e.path, action: 'delete' }
-      keepHere.push(p)
-      keepStaged = tracked.has(p) && unstaged.has(p)
-    }
-    let skip: DiscardSkip['reason'] | null = null
-    for (const k of keepHere) {
-      const r = await readKeepable(join(cwd, k))
-      if (!r.ok) skip = r.reason
-    }
-    if (!skip && keepStaged) {
-      const blob = await rawBytes(cwd, ['show', `:${p}`], process.env)
-      const r = blob ? keepableBytes(blob) : ({ ok: false, reason: 'binary' } as const)
-      if (!r.ok) skip = r.reason
-    }
-    if (skip) {
-      plan.skipped.push({ path: e.path, reason: skip })
-      continue
-    }
-    if (keepStaged) {
-      item.staged = true
-      plan.keepStaged.push(p)
-    }
-    plan.items.push(item)
-    plan.keep.push(...keepHere)
-    if (item.action === 'delete') plan.remove.push(p)
-    else if (item.action === 'unrename') {
-      plan.remove.push(p)
-      plan.restore.push(inRepo(repo, e.from!))
-    } else plan.restore.push(p)
-  }
-  if (plan.items.length === 0) {
-    return { ...plan, blocked: { message: 'None of these files can be discarded — Pomade could not keep a copy of them (see below).' } }
-  }
-  return { ...plan, blocked: null }
-}
-
-async function previewDiscard(state: RepoState, paths: string[] | null): Promise<DiscardPreview> {
-  const plan = await planDiscard(state, paths)
-  const token = await repoToken(state.absPath, JSON.stringify(paths))
-  return { op: 'discard', repo: state.root, token, items: plan.items, skipped: plan.skipped, blocked: plan.blocked }
-}
-
 async function previewConnect(state: RepoState, url: string): Promise<ConnectPreview> {
   const cwd = state.absPath
   const clean = url.trim()
@@ -466,93 +317,6 @@ async function runUndo(state: RepoState, opts: GitOpRun): Promise<GitOpResult> {
   const commit = await shortHead(cwd)
   await pushTo(cwd, env, state.branch!, p.push!, commit)
   return { ok: true, message: `Added ${commit}, which cancels “${subject}”, and pushed it to ${targetLabel(p.push!)}.`, commit }
-}
-
-async function runDiscard(state: RepoState, paths: string[] | null, opts: GitOpRun): Promise<GitOpResult> {
-  const cwd = state.absPath
-  const token = await repoToken(cwd, JSON.stringify(paths))
-  if (token !== opts.token) return { ok: false, failure: CHANGED }
-  const plan = await planDiscard(state, paths)
-  if (plan.blocked) return { ok: false, failure: { kind: 'blocked', ...plan.blocked } }
-  const env = await opsEnv(cwd)
-
-  // 1. Keep a copy of everything that is about to be removed or replaced.
-  const stamp = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
-  const drafts: DraftPut[] = []
-  const seen = new Map<string, Buffer>()
-  const add = (p: string, bytes: Buffer, reason: DraftPut['reason']): void => {
-    const ws = joinRel(state.root, p)
-    drafts.push({ id: `gd-${stamp}-${drafts.length}`, path: ws, tabId: '', title: ws.slice(ws.lastIndexOf('/') + 1), content: bytes.toString('utf8'), reason })
-  }
-  for (const p of plan.keep) {
-    const r = await readKeepable(join(cwd, p))
-    if (!r.ok) return { ok: false, failure: CHANGED }
-    if (r.bytes === null) continue
-    seen.set(p, r.bytes)
-    add(p, r.bytes, 'git-discard')
-  }
-  for (const p of plan.keepStaged) {
-    const blob = await rawBytes(cwd, ['show', `:${p}`], env)
-    if (!blob) return { ok: false, failure: CHANGED }
-    add(p, blob, 'git-discard-staged')
-  }
-  try {
-    await keepDiscardedFiles(drafts)
-  } catch (err) {
-    return {
-      ok: false,
-      failure: {
-        kind: 'other',
-        message: `Pomade could not keep a copy of the files (${(err as Error).message}) — nothing was discarded.`
-      }
-    }
-  }
-  // 2. Nothing changed between reading and keeping (an agent writing right now)?
-  for (const [p, bytes] of seen) {
-    const now = await fsp.readFile(join(cwd, p)).catch(() => null)
-    if (!now || !now.equals(bytes)) {
-      await dropDiscardedFiles(drafts.map((d) => d.id))
-      return { ok: false, failure: CHANGED }
-    }
-  }
-  // 3. Discard: untrack + delete the new files, restore the tracked ones from the last commit.
-  try {
-    if (plan.remove.length > 0) {
-      await step(cwd, env, ['--literal-pathspecs', 'rm', '--cached', '-q', '--ignore-unmatch', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-        input: pathspecs(plan.remove)
-      })
-      for (const p of plan.remove) await fsp.rm(join(cwd, p), { force: true })
-    }
-    if (plan.restore.length > 0) {
-      await step(cwd, env, ['--literal-pathspecs', 'restore', '--source=HEAD', '--staged', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-        input: pathspecs(plan.restore)
-      })
-    }
-    for (const f of plan.folders) await removeEmptyDirs(join(cwd, f))
-  } catch (err) {
-    const msg = err instanceof StepFailure ? err.failure.message : (err as Error).message
-    return {
-      ok: false,
-      failure: {
-        kind: 'other',
-        message: `Discarding stopped part-way: ${msg} Everything already discarded is kept in Document history.`,
-        copy: msg
-      }
-    }
-  }
-  return { ok: true, message: discardDoneMessage(plan.items.length, plan.skipped.length) }
-}
-
-/** Remove `dir` and the folders inside it that are empty (bottom-up); anything with a file stays. */
-async function removeEmptyDirs(dir: string): Promise<void> {
-  let entries
-  try {
-    entries = await fsp.readdir(dir, { withFileTypes: true })
-  } catch {
-    return
-  }
-  for (const e of entries) if (e.isDirectory()) await removeEmptyDirs(join(dir, e.name))
-  await fsp.rmdir(dir).catch(() => {})
 }
 
 async function runConnect(state: RepoState, url: string, opts: GitOpRun): Promise<GitOpResult> {

@@ -16,17 +16,16 @@ export function svgAddress(text: string): string {
 
 export const textBytes = (text: string): number => new TextEncoder().encode(text).length
 
-/** The name of a version in main's stores of pictures; null for a discarded draft, which is a text. */
-export function storedVersion(source: VersionSource): PictureVersionRef | null {
+/** The name of a version in main's stores of pictures. */
+export function storedVersion(source: VersionSource): PictureVersionRef {
   if (source.kind === 'rev') return source
-  return source.kind === 'snapshot' ? { kind: 'snapshot', path: source.path, id: source.id } : null
+  return { kind: source.kind === 'draft' ? 'discarded' : 'snapshot', path: source.path, id: source.id }
 }
 
 /** Look up a version of a picture; throws a plain sentence when a draft or a local version is gone. */
 export async function findPictureVersion(source: VersionSource): Promise<PictureVersion> {
   if (source.kind === 'rev' || !isSvgPath(source.path)) {
-    const ref = storedVersion(source)
-    return ref ? window.pomade.pictures.version(ref) : { kind: 'gone' }
+    return window.pomade.pictures.version(storedVersion(source))
   }
   const text = await readVersion(source)
   return { kind: 'picture', src: svgAddress(text), bytes: textBytes(text) }

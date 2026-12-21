@@ -309,7 +309,7 @@ pictures.version(ref: PictureVersionRef): Promise<PictureVersion>
 pictures.copy(png: ArrayBuffer): Promise<void>
 pictures.takeZoom(on: boolean): Promise<void>
 pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:zoom`
-pictures.restore(path: string, ref: PictureVersionRef): Promise<'restored' | 'same'>
+pictures.restore(path: string, ref: PictureVersionRef): Promise<'restored' | 'created' | 'same'>   // created: no file was there
 pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `pictures:restored`
 ```
 
@@ -322,8 +322,8 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
 - `version` gives the address of an earlier version, or why there is none: `absent` (the file did not exist in it),
   `gone` (the version is not kept), `too-big` (over `PICTURE_VERSION_MAX_BYTES`, 32 MB: main holds a version whole
   while it serves it). It rejects when `ref` names no picture or nothing this workspace could show. A
-  `PictureVersionRef` names the version as its store does: `rev` (repo, rev, path), `conflict` (repo, path, side) or
-  `snapshot` (path, id: a local version).
+  `PictureVersionRef` names the version as its store does: `rev` (repo, rev, path), `conflict` (repo, path, side),
+  `snapshot` (path, id: a local version) or `discarded` (path, id: a kept copy of a discarded picture).
   The address is `pomade-picture://<key>/<name>?v=<state>&version=<ref>`, with `HEAD` replaced by its commit.
 - `src/main/picture-versions.ts` holds the stores. Main looks the ref up there both to issue an address and to serve
   it, with every check of the store, and serves only while the store's `state` is the address's. A new store is a kind

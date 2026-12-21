@@ -248,7 +248,8 @@
   background: var(--accent);
 }
 
-.glyph[data-kind='draft'] {
+.glyph[data-kind='draft'],
+.glyph[data-kind='discarded'] {
   border: 1.5px dashed var(--text-faint);
 }
 

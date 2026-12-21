@@ -190,8 +190,8 @@ export function LocalHistoryLimits(): React.JSX.Element {
         <span className={styles.rowText}>
           <span className={styles.rowLabel}>Group</span>
           <span className={styles.hint}>
-            Local versions: files as they changed. Discarded: unsaved text you closed, changes
-            discarded in the Git panel.
+            Local versions: files as they changed. Discarded: unsaved text you closed, and changes
+            discarded in the Git panel, with the copies of pictures, other binary files and large files.
           </span>
         </span>
         <select

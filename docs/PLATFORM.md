@@ -124,7 +124,7 @@ build. Pomade works with zero apps installed.
 | Where | What | Why outside |
 |---|---|---|
 | `<userData>/app.json` — `workspaceRoot` | which folder is the workspace | read before any workspace is known |
-| `<userData>/recovery/` | unsaved-edit copies; discarded drafts (7 days) | crash recovery of this Mac's edits |
+| `<userData>/recovery/` | unsaved-edit copies; discarded drafts and byte copies of discarded files (7 days) | crash recovery of this Mac's edits |
 | `<userData>/git/runs.jsonl` | the `pomade-git` run log | this Mac's runs; grows while they run |
 | `<userData>/apps/`, `app-links.json`, `app-removals.json` | installed app builds, dev links, removed bundled apps | this Mac's installs; rebuilt from bundled apps and `pomade apps install` |
 | `<userData>/app-state/<id>/` | an app's machine-local state | "Locations" above |

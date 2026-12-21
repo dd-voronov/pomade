@@ -44,15 +44,29 @@ async function signatureNow(real: string): Promise<Signature> {
 const written = new Map<string, Signature>()
 const WRITTEN_MAX = 500
 
+function remember(real: string, signature: Signature): void {
+  written.delete(real)
+  written.set(real, signature)
+  if (written.size > WRITTEN_MAX) written.delete(written.keys().next().value!)
+}
+
 /** Pomade wrote `content` to the file at `path`. */
 export async function notePomadeWrite(path: string, content: string | Uint8Array): Promise<void> {
   try {
     const real = await fs.realpath(path)
     const bytes = typeof content === 'string' ? Buffer.from(content) : content
     const signature = readsWhole(real, bytes.length) ? signatureOfBytes(bytes) : signatureOfStat(await fs.stat(real))
-    written.delete(real)
-    written.set(real, signature)
-    if (written.size > WRITTEN_MAX) written.delete(written.keys().next().value!)
+    remember(real, signature)
+  } catch {
+    /* gone again: nothing to tell apart */
+  }
+}
+
+/** The same for a file of any size that Pomade put at `path` without holding its bytes. */
+export async function notePomadeChange(path: string): Promise<void> {
+  try {
+    const real = await fs.realpath(path)
+    remember(real, await signatureNow(real))
   } catch {
     /* gone again: nothing to tell apart */
   }

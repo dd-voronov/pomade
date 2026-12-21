@@ -83,6 +83,18 @@ export function DiscardGlyph(): React.JSX.Element {
   )
 }
 
+/** Discarded row: Restore file — an arrow down into a tray. */
+export function RestoreFileGlyph(): React.JSX.Element {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 1.75v5.5M3.75 5L6 7.25 8.25 5" />
+        <path d="M2 8v2h8V8" />
+      </g>
+    </svg>
+  )
+}
+
 /** Discarded row: Forget — a cross. */
 export function ForgetGlyph(): React.JSX.Element {
   return (

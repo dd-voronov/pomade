@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { GIT_GLOSSARY, glossaryLines } from './git-glossary'
 import {
   classifyGitError,
+  discardBounds,
+  discardDoneMessage,
   discardLine,
   lastGitLine,
   previewSentence,
@@ -306,7 +308,20 @@ describe('discard lines and remote addresses', () => {
     expect(discardLine({ path: 'draft.md', action: 'delete', staged: true })).toBe('draft.md — new, deleted (its staged version is kept too)')
     expect(discardLine({ path: 'keep.md', action: 'bring-back' })).toBe('keep.md — deleted, comes back')
     expect(discardLine({ path: 'x/new.md', action: 'unrename', from: 'x/old.md' })).toBe('new.md — renamed back to old.md')
-    expect(skipLine({ path: 'img/photo.png', reason: 'binary' })).toMatch(/^photo\.png — stays: binary/)
+    expect(skipLine({ path: 'img/film.mov', reason: 'too-big' })).toBe('film.mov — stays: over 100 MB, too big to keep a copy of')
+    expect(skipLine({ path: 'a.bin', reason: 'discard-full' })).toContain('at most 500 MB')
+    expect(skipLine({ path: 'a.bin', reason: 'space-full' })).toContain('1 GB of discarded copies at most')
+  })
+  it('the bounds are named when a copy or a bound matters, and the result says where things are', () => {
+    const text = { path: 'a.md', action: 'restore' as const }
+    const bytes = { path: 'a.log', action: 'delete' as const, copied: 5_000_000, fileOnly: true }
+    expect(discardBounds({ items: [text], skipped: [{ path: 'l', reason: 'link' }] })).toBeNull()
+    expect(discardBounds({ items: [text, bytes], skipped: [] })).toBe('Pomade keeps up to 100 MB a file, 500 MB a discard, 1 GB in all.')
+    expect(discardBounds({ items: [text], skipped: [{ path: 'l', reason: 'too-big' }] })).not.toBeNull()
+    expect(discardDoneMessage(2, 0)).toBe('Discarded 2 files — kept for 7 days in Document history.')
+    expect(discardDoneMessage(1, 1, { fileOnly: true, changed: ['a.log'] })).toBe(
+      'Discarded 1 file — kept for 7 days under Discarded. 1 file was left as it is. a.log changed meanwhile and was not discarded.'
+    )
   })
   it('refuses option-like or spaced addresses', () => {
     expect(remoteUrlProblem('')).not.toBeNull()

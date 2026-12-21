@@ -75,7 +75,9 @@ export function useDocHistory(params: {
       return
     }
     let cancelled = false
-    void window.pomade.recovery.drafts(path).then(
+    // A raster picture's discarded versions are exact copies, never texts.
+    const kept = isRasterPath(path) ? window.pomade.recovery.pictureCopies(path) : window.pomade.recovery.drafts(path)
+    void kept.then(
       (list) => {
         if (!cancelled) setDrafts(list.map((d) => ({ id: d.id, discardedAt: d.discardedAt, reason: d.reason })))
       },

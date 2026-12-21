@@ -119,7 +119,7 @@ src/
 │   ├── doc-watch.ts · file-watch.ts   # the open-doc watcher (rule 8); watching single files by their folders
 │   ├── name-index.ts · name-index-rank.ts · path-probe.ts · fm-index.ts
 │   │                        # basename/stem index and its ranking; path probe; frontmatter index
-│   ├── recovery-store.ts    # recovery copies and discarded drafts (user data)
+│   ├── recovery-store.ts · discarded-copies.ts   # recovery copies and discarded drafts; byte copies of discarded files (user data)
 │   ├── local-history.ts · local-history-store.ts · local-history-scheduler.ts   # file snapshots (Apps/Pomade/local-history)
 │   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-pressure.ts · pty-pressure-core.ts   # the Mac's PTYs in use; the Workspace notice when they run low
@@ -129,7 +129,7 @@ src/
 │   ├── agent-service.ts · agent-check-core.ts  # roster, session scan, command check
 │   ├── agents-live.ts · agent-sessions.ts      # agents live in a folder; the agents app's sessions
 │   ├── git-state.ts · git-service.ts · git-history.ts   # repo state; diffs and deleted files; history reads
-│   ├── git-ops.ts · git-run.ts · git-operator.ts · git-branches.ts · git-runs.ts
+│   ├── git-ops.ts · git-run.ts · git-discard.ts · git-operator.ts · git-branches.ts · git-runs.ts
 │   │                        # the operation entry; rails; staging/sync/rebase/conflicts; branches/worktrees; pomade-git runs
 │   ├── app-registry.ts · app-icon-tint.ts      # hostable apps, pomade-app:// scheme; icon tint check
 │   ├── app-install-core.ts · bundled-apps.ts · bundled-apps-core.ts   # build folders, retired builds, removals; bundled installs
@@ -310,7 +310,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 ├── Partitions/browser/   # the browser's session: sign-ins, cookies, site data
 ├── browser-permissions.json   # what each site may use
 ├── browser-visited.json   # visited pages, for the address field's suggestions
-├── recovery/buffers/ · recovery/drafts/   # unsaved-edit copies; discarded drafts (7 days)
+├── recovery/buffers/ · recovery/drafts/ · recovery/discarded/   # unsaved-edit copies; discarded drafts and files (7 days)
 ├── git/runs.jsonl        # the pomade-git run log
 ├── zsh-integration/      # the generated zsh shim
 ├── apps/<id>             # installed app → its current build in apps/.builds/

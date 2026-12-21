@@ -213,7 +213,9 @@ const api: PomadeApi = {
     drafts: invoke(CH.recovery.drafts),
     discardedFiles: invoke(CH.recovery.discardedFiles),
     markRestored: invoke(CH.recovery.markRestored),
-    forgetDiscarded: invoke(CH.recovery.forgetDiscarded)
+    forgetDiscarded: invoke(CH.recovery.forgetDiscarded),
+    pictureCopies: invoke(CH.recovery.pictureCopies),
+    restoreDiscarded: invoke(CH.recovery.restoreDiscarded)
   },
   // E-044 — local history snapshots.
   localHistory: {

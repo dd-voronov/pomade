@@ -5,6 +5,9 @@
 // Every write is atomic (tmp + rename), and every operation on one key runs in order on a per-key
 // queue, so a recovery copy still being written can never land after the remove that follows it.
 // Drafts older than DRAFT_TTL_MS are pruned once at launch.
+// T-204: what a git discard keeps is a draft only when it is text; anything else is a byte-exact copy in a
+// store of its own beside the drafts (discarded-copies.ts). The Discarded rows, the prune, the purge, Forget
+// and the restored mark cover both.
 // T-310: git-discard drafts also answer the Git panel's Discarded section — which files are not
 // back (`discardedFiles`), a restore from Document history (`markRestored`) and Forget.
 
@@ -12,8 +15,9 @@ import { app, type IpcMain } from 'electron'
 import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 
-import { CH } from '@shared/ipc-api'
+import { CH, EV } from '@shared/ipc-api'
 import type { RemovalSize } from '@shared/local-history'
+import { isRasterPath, PICTURE_VERSION_MAX_BYTES, type PictureRestored } from '@shared/pictures'
 import {
   discardedRowShown,
   draftsBefore,
@@ -22,14 +26,30 @@ import {
   type DiscardedFile,
   recoveryFileName,
   recoveryKey,
+  type DiscardedCopy,
   type DiscardedDraft,
+  type DiscardRestore,
   type DraftPut,
   type RecoveryPut,
   type RecoveryRecord
 } from '@shared/recovery'
 
-import { writeJsonAtomic } from './atomic-write'
+import { writeFileAtomic, writeJsonAtomic } from './atomic-write'
+import {
+  findCopy,
+  forgetCopies,
+  hashFile,
+  listCopies,
+  markCopiesRestored,
+  measureCopies,
+  pruneCopies,
+  purgeCopies,
+  restoreCopy,
+  type CopyRecord
+} from './discarded-copies'
 import { defineHandler } from './ipc'
+import { notePomadeChange } from './page-files'
+import { safeBroadcast } from './windows'
 import { abs, requireRoot } from './ws-path'
 
 function recoveryDir(): string {
@@ -110,7 +130,8 @@ async function keepDraft(d: DraftPut): Promise<void> {
 
 /** E-039 — keep the content of files a git discard is about to remove, as discarded drafts.
  *  All or nothing: when one write fails, the drafts already written are removed again and the
- *  error is thrown — the caller then discards nothing. No doc's recovery copy is touched (an open
+ *  error is thrown — the caller then discards nothing. Resolves once every draft has reached the disk
+ *  itself and reads back as it was given. No doc's recovery copy is touched (an open
  *  doc's unsaved edits are its own). */
 export async function keepDiscardedFiles(drafts: readonly DraftPut[], now = Date.now()): Promise<void> {
   const workspace = requireRoot()
@@ -121,9 +142,10 @@ export async function keepDiscardedFiles(drafts: readonly DraftPut[], now = Date
       const file = draftFile(d.id)
       await enqueue(file, async () => {
         const draft: DiscardedDraft = { ...d, workspace, discardedAt: now }
-        await writeJsonAtomic(file, draft)
+        written.push(file)
+        await writeFileAtomic(file, JSON.stringify(draft, null, 2), { flush: true })
+        if ((await readJson<DiscardedDraft>(file))?.content !== d.content) throw new Error('the copy on disk is not the same')
       })
-      written.push(file)
     }
   } catch (err) {
     await Promise.all(written.map((f) => enqueue(f, () => fsp.rm(f, { force: true })).catch(() => {})))
@@ -160,6 +182,7 @@ async function listDrafts(path?: string): Promise<DiscardedDraft[]> {
 /** Launch-time housekeeping: delete drafts past their 7 days (and unreadable ones), across
  *  every workspace — retention is a property of the draft, not of the open workspace. */
 export async function pruneDrafts(now = Date.now()): Promise<void> {
+  await pruneCopies(now).catch(() => undefined)
   const entries = await readAllDrafts()
   const unreadable = entries.filter((e) => !e.draft).map((e) => e.file)
   const readable = entries.filter((e): e is { file: string; draft: DiscardedDraft } => !!e.draft)
@@ -190,17 +213,19 @@ function sizeOf(files: readonly { bytes: number }[]): RemovalSize {
   return { versions: files.length, bytes: files.reduce((n, f) => n + f.bytes, 0) }
 }
 
+const both = (a: RemovalSize, b: RemovalSize): RemovalSize => ({ versions: a.versions + b.versions, bytes: a.bytes + b.bytes })
+
 /** T-234 — what `purgeDrafts(before)` would delete. */
 export async function measureDrafts(before: number): Promise<RemovalSize> {
-  return sizeOf(await draftFilesBefore(before))
+  return both(sizeOf(await draftFilesBefore(before)), await measureCopies(before))
 }
 
-/** T-234 — Settings' Delete for the Discarded group: delete the current workspace's drafts
+/** T-234 — Settings' Delete for the Discarded group: delete the current workspace's drafts and copies
  *  discarded before `before`. Resolves what went. */
 export async function purgeDrafts(before: number): Promise<RemovalSize> {
   const files = await draftFilesBefore(before)
   await Promise.all(files.map((f) => enqueue(f.file, () => fsp.rm(f.file, { force: true }))))
-  return sizeOf(files)
+  return both(sizeOf(files), await purgeCopies(before))
 }
 
 /** A file Pomade compares with its kept copy is read only up to this size (the kept copies'
@@ -221,41 +246,81 @@ async function gitDiscardsByPath(): Promise<Map<string, { file: string; draft: D
   return by
 }
 
-async function fileNow(path: string): Promise<{ mtimeMs: number; content: string | null } | null> {
+async function fileNow(path: string): Promise<{ mtimeMs: number; size: number; ctimeMs: number } | null> {
   try {
     const st = await fsp.stat(abs(path))
-    if (!st.isFile()) return null
-    const content = st.size <= COMPARE_MAX_BYTES ? await fsp.readFile(abs(path), 'utf8') : null
-    return { mtimeMs: st.mtimeMs, content }
+    return st.isFile() ? st : null
   } catch {
     return null
   }
 }
 
+/** path → the hash of one state of its file: the rows are asked for at every change in the repository. */
+const fileHashes = new Map<string, { state: string; hash: string }>()
+const FILE_HASHES_LIMIT = 100
+
+async function hashNow(path: string, st: { mtimeMs: number; ctimeMs: number; size: number }): Promise<string | null> {
+  const target = abs(path)
+  const state = `${st.mtimeMs}:${st.ctimeMs}:${st.size}`
+  const known = fileHashes.get(target)
+  if (known?.state === state) return known.hash
+  const hash = await hashFile(target).catch(() => null)
+  if (hash === null) return null
+  if (fileHashes.size >= FILE_HASHES_LIMIT) fileHashes.clear()
+  fileHashes.set(target, { state, hash })
+  return hash
+}
+
+/** What the file at `path` holds now, to compare with `kept`: the text of a draft, the hash of a copy. Null when
+ *  it is not read: its size alone tells the two apart, or a text would be too big. */
+async function contentNow(path: string, st: { mtimeMs: number; ctimeMs: number; size: number }, kept: DiscardedDraft | CopyRecord): Promise<string | null> {
+  if ('hash' in kept) return st.size === kept.size ? hashNow(path, st) : null
+  return st.size <= COMPARE_MAX_BYTES ? fsp.readFile(abs(path), 'utf8').catch(() => null) : null
+}
+
+const toCopy = ({ id, path, discardedAt, reason, size }: CopyRecord): DiscardedCopy => ({ id, path, discardedAt, reason, size })
+
+/** The copies of `path` that Document history lists: those of a picture it can draw. */
+async function historyCopies(path: unknown): Promise<DiscardedCopy[]> {
+  if (typeof path !== 'string' || !isRasterPath(path)) return []
+  return (await listCopies(path)).filter((c) => c.size <= PICTURE_VERSION_MAX_BYTES).map(toCopy)
+}
+
 /** T-310 — the Discarded section's rows: files with kept copies whose content is not back, newest
  *  discard first. */
 export async function discardedFiles(): Promise<DiscardedFile[]> {
+  const drafts = await gitDiscardsByPath()
+  const copies = new Map<string, CopyRecord[]>()
+  for (const c of await listCopies()) copies.set(c.path, [...(copies.get(c.path) ?? []), c])
   const rows: DiscardedFile[] = []
-  for (const [path, list] of await gitDiscardsByPath()) {
-    const latest = list.find((e) => e.draft.reason === 'git-discard')?.draft ?? list[0].draft
-    const restored = list.map((e) => e.draft.restoredAt ?? 0).reduce((a, b) => Math.max(a, b), 0)
+  for (const path of new Set([...drafts.keys(), ...copies.keys()])) {
+    const texts = (drafts.get(path) ?? []).map((e) => e.draft)
+    const bytes = copies.get(path) ?? []
+    const all = [...texts, ...bytes].sort((a, b) => b.discardedAt - a.discardedAt)
+    const latest = all.find((e) => e.reason === 'git-discard') ?? all[0]
+    const restored = Math.max(0, ...all.map((e) => e.restoredAt ?? 0))
+    const file = await fileNow(path)
     const shown = discardedRowShown({
-      latestAt: list[0].draft.discardedAt,
-      kept: latest.content,
+      latestAt: all[0].discardedAt,
+      kept: 'hash' in latest ? latest.hash : latest.content,
       ...(restored > 0 ? { restoredAt: restored } : {}),
-      file: await fileNow(path)
+      file: file && { mtimeMs: file.mtimeMs, content: await contentNow(path, file, latest) }
     })
-    if (shown) rows.push({ path, at: list[0].draft.discardedAt, count: list.length })
+    if (!shown) continue
+    const inHistory = texts.length > 0 || (isRasterPath(path) && bytes.some((c) => c.size <= PICTURE_VERSION_MAX_BYTES))
+    rows.push({ path, at: all[0].discardedAt, count: all.length, copies: bytes.map(toCopy), inHistory })
   }
   return rows.sort((a, b) => b.at - a.at)
 }
 
 /** T-310 — the document at `path` was restored from Document history: its kept git-discard copies
- *  note when, so the row hides once the file is saved. */
-export async function markRestored(path: unknown, now = Date.now()): Promise<void> {
+ *  note when, so the row hides once the file is saved. A restore that wrote the file itself gives the
+ *  file's own time. */
+export async function markRestored(path: unknown, at = Date.now()): Promise<void> {
   if (typeof path !== 'string') return
   const list = (await gitDiscardsByPath()).get(path) ?? []
-  await Promise.all(list.map((e) => enqueue(e.file, () => writeJsonAtomic(e.file, { ...e.draft, restoredAt: now }))))
+  await Promise.all(list.map((e) => enqueue(e.file, () => writeJsonAtomic(e.file, { ...e.draft, restoredAt: at }))))
+  await markCopiesRestored(path, at)
 }
 
 /** T-310 — Forget: delete the kept git-discard copies of `path`. */
@@ -263,6 +328,24 @@ export async function forgetDiscarded(path: unknown): Promise<void> {
   if (typeof path !== 'string') return
   const list = (await gitDiscardsByPath()).get(path) ?? []
   await Promise.all(list.map((e) => enqueue(e.file, () => fsp.rm(e.file, { force: true }))))
+  await forgetCopies(path)
+}
+
+/** T-204 — Restore file: write a copy's exact bytes back where the file was, never over a file that is
+ *  there; `beside`: under a free name next to it. */
+export async function restoreDiscarded(path: unknown, id: unknown, beside: unknown): Promise<DiscardRestore> {
+  const copy = typeof path === 'string' && typeof id === 'string' ? await findCopy(path, id) : null
+  if (!copy) throw new Error('This copy is no longer kept.')
+  const done = await restoreCopy(copy, beside === true)
+  if (done.kind === 'taken') return done
+  const target = abs(done.path)
+  const { mtimeMs } = await fsp.stat(target)
+  await notePomadeChange(target)
+  // Before the watchers can tell: a picture's tab that is open on the path shows it as Pomade's own change.
+  if (isRasterPath(done.path)) safeBroadcast(EV.pictureRestored, { path: done.path, mtimeMs } satisfies PictureRestored)
+  // The file is back: failing to note it only leaves its row.
+  if (done.path === copy.path) await markRestored(copy.path, mtimeMs).catch(() => undefined)
+  return done
 }
 
 export function registerRecoveryStore(ipc: IpcMain): void {
@@ -274,4 +357,6 @@ export function registerRecoveryStore(ipc: IpcMain): void {
   defineHandler(ipc, CH.recovery.discardedFiles, () => discardedFiles())
   defineHandler(ipc, CH.recovery.markRestored, (_e, path) => markRestored(path))
   defineHandler(ipc, CH.recovery.forgetDiscarded, (_e, path) => forgetDiscarded(path))
+  defineHandler(ipc, CH.recovery.pictureCopies, (_e, path) => historyCopies(path))
+  defineHandler(ipc, CH.recovery.restoreDiscarded, (_e, path, id, beside) => restoreDiscarded(path, id, beside))
 }

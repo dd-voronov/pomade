@@ -47,7 +47,7 @@ import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef, VersionKind } from './local-history'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
-import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
+import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
 import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
@@ -185,7 +185,9 @@ export const CH = {
     drafts: 'recovery.drafts',
     discardedFiles: 'recovery.discardedFiles',
     markRestored: 'recovery.markRestored',
-    forgetDiscarded: 'recovery.forgetDiscarded'
+    forgetDiscarded: 'recovery.forgetDiscarded',
+    pictureCopies: 'recovery.pictureCopies',
+    restoreDiscarded: 'recovery.restoreDiscarded'
   },
   // E-044 — local history: the snapshots of a project file, stored in the workspace.
   localHistory: {
@@ -1108,6 +1110,12 @@ export interface PomadeApi {
     markRestored(path: string): Promise<void>
     /** T-310 — Forget: delete the kept git-discard copies of `path`. */
     forgetDiscarded(path: string): Promise<void>
+    /** T-204 — the kept git-discard copies of the raster picture at `path`, newest first: what Document
+     *  history lists under Discarded. Empty for any other file. */
+    pictureCopies(path: string): Promise<DiscardedCopy[]>
+    /** T-204 — Restore file: write the exact bytes of a discarded copy back at `path`. A file that is there
+     *  is never replaced: the answer is then `taken`; `beside` writes to a free name next to it. */
+    restoreDiscarded(path: string, id: string, beside?: boolean): Promise<DiscardRestore>
   }
   /** E-044 — local history: a project file's snapshots, kept 7 days in the workspace's store. */
   localHistory: {

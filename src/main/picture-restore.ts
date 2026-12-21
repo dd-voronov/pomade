@@ -13,7 +13,7 @@
 
 import { execFile } from 'node:child_process'
 import { constants, promises as fsp, renameSync, statSync, type Stats } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { promisify } from 'node:util'
 
 import { EV } from '@shared/ipc-api'
@@ -24,6 +24,7 @@ import { createFileAtomic, tmpPath } from './atomic-write'
 import { keepReplacedPicture, noteRestoredPicture } from './local-history'
 import { notePomadeWrite } from './page-files'
 import { findPictureVersion } from './picture-versions'
+import { markRestored } from './recovery-store'
 import { safeBroadcast } from './windows'
 import { abs } from './ws-path'
 
@@ -93,6 +94,8 @@ async function replace(path: string, target: string, next: Buffer, expected: Sta
 /** Put `next` where no file is; false when one has come to be there. */
 async function create(path: string, target: string, next: Buffer): Promise<boolean> {
   try {
+    // A discard takes the folder it emptied with it.
+    await fsp.mkdir(dirname(target), { recursive: true })
     await createFileAtomic(target, next)
   } catch (err) {
     if (errorCode(err) === 'EEXIST') return false
@@ -132,7 +135,9 @@ async function restore(path: string, ref: unknown): Promise<PictureRestore> {
     await notePomadeWrite(target, next)
     // The version is on disk: failing to list it as the newest one takes nothing away.
     await noteRestoredPicture(path, next).catch(() => undefined)
-    return 'restored'
+    // The file is back: its row under Discarded goes.
+    await fsp.stat(target).then((st) => markRestored(path, st.mtimeMs)).catch(() => undefined)
+    return before ? 'restored' : 'created'
   }
   throw new Error(`Another program keeps writing ${name}. Nothing was restored: try again when it is done.`)
 }

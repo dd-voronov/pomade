@@ -313,19 +313,19 @@ test('A conflicting change opens the conflict tab: Abort puts everything back ex
   await expect(page.getByTestId('strip-badge-git')).toHaveCount(0)
 })
 
-test('Discard a modified and a new file: both gone from disk, both restorable from Document history; a binary file stays', async () => {
+test('Discard a modified and a new file: both gone from disk, both restorable from Document history; a symbolic link stays', async () => {
   const committedReadme = g(fx.alpha, 'show', 'HEAD:README.md')
   await write(join(fx.alpha, 'README.md'), '# Alpha\n\nDiscard me, please.\n')
   await write(join(fx.alpha, 'ideas.md'), '# Ideas\n\nA brand-new file.\n')
-  await write(join(fx.alpha, 'photo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]))
+  await fs.symlink('README.md', join(fx.alpha, 'latest.md'))
   await changesCount(3)
 
-  // A binary file alone: nothing can be kept, so nothing is discarded.
-  const row = view().getByTestId('git-change-Projects/alpha/photo.png')
+  // A link alone: nothing can be kept, so nothing is discarded.
+  const row = view().getByTestId('git-change-Projects/alpha/latest.md')
   await row.hover()
-  await row.getByTestId('git-discard-Projects/alpha/photo.png').click()
+  await row.getByTestId('git-discard-Projects/alpha/latest.md').click()
   await expect(dialog().getByTestId('git-op-blocked')).toBeVisible()
-  await expect(dialog().getByTestId('git-op-skipped-Projects/alpha/photo.png')).toContainText('photo.png — stays: binary files are not discarded')
+  await expect(dialog().getByTestId('git-op-skipped-Projects/alpha/latest.md')).toContainText('latest.md — stays: a symbolic link, not a file')
   await expect(dialog().getByTestId('git-op-run')).toBeDisabled()
   await dialog().getByTestId('git-op-cancel').click()
 
@@ -335,7 +335,7 @@ test('Discard a modified and a new file: both gone from disk, both restorable fr
   )
   await expect(dialog().getByTestId('git-op-file-Projects/alpha/README.md')).toHaveText('README.md — back to the last commit')
   await expect(dialog().getByTestId('git-op-file-Projects/alpha/ideas.md')).toHaveText('ideas.md — new, deleted')
-  await expect(dialog().getByTestId('git-op-skipped-Projects/alpha/photo.png')).toBeVisible()
+  await expect(dialog().getByTestId('git-op-skipped-Projects/alpha/latest.md')).toBeVisible()
   await shot('discard-preview')
   await dialog().getByTestId('git-op-run').click()
   await expect(dialog()).toHaveCount(0)
@@ -343,7 +343,7 @@ test('Discard a modified and a new file: both gone from disk, both restorable fr
 
   expect(await fs.readFile(join(fx.alpha, 'README.md'), 'utf8')).toBe(`${committedReadme}\n`)
   expect(await fs.access(join(fx.alpha, 'ideas.md')).then(() => true, () => false)).toBe(false)
-  expect(await fs.readFile(join(fx.alpha, 'photo.png'))).toHaveLength(8)
+  expect(await fs.readlink(join(fx.alpha, 'latest.md'))).toBe('README.md')
   await changesCount(1)
 
   // Both are listed under Discarded; the new file opens (gone from disk) with its History.
@@ -386,7 +386,7 @@ test('Discard a modified and a new file: both gone from disk, both restorable fr
   for (const t of (await tabsOf(page, fx.projects.alpha)).filter((x) => x.kind === 'doc')) {
     await page.evaluate(({ p, id: tab }) => window.__pomadeStores.useTabsStore.getState().closeTab(p, tab), { p: fx.projects.alpha, id: t.id })
   }
-  await fs.rm(join(fx.alpha, 'photo.png'))
+  await fs.rm(join(fx.alpha, 'latest.md'))
   await fs.rm(join(fx.alpha, 'ideas.md'))
   // T-310: gone again — its row shows again.
   await expect(view().getByTestId('git-discarded-Projects/alpha/ideas.md')).toBeVisible()

@@ -161,6 +161,12 @@
 .skipped {
   color: var(--git-modified);
 }
+.bounds {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+}
 
 /* ── E-040: the box's two preview lines while something is staged ── */
 .labelled {

@@ -144,7 +144,9 @@ export function DocHistoryPanel({
   const [all, setAll] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const [menu, setMenu] = useState<{ x: number; y: number; row: HistoryRow } | null>(null)
-  const history = useDocHistory({ path, dirty, all, draftsNonce })
+  // A discard, a Restore file or a purge changes the kept copies while the panel is open.
+  const copiesNonce = useGitOpsStore((s) => s.draftsNonce)
+  const history = useDocHistory({ path, dirty, all, draftsNonce: draftsNonce + copiesNonce })
   const { rows, repo } = history
   const repoState = useGitStateStore((s) => (repo === null ? undefined : s.snapshot.repos.find((r) => r.root === repo)))
   const refs = useCommitRefs(repoState, true)
@@ -205,6 +207,7 @@ export function DocHistoryPanel({
     if (!ref) throw new Error('This version is no longer kept.')
     if (earlier !== null && !(await mayRenameBack(earlier))) return
     const outcome = await window.pomade.pictures.restore(path, ref)
+    if (outcome !== 'same') useGitOpsStore.setState((s) => ({ draftsNonce: s.draftsNonce + 1 }))
     const { title } = rowTexts(row, Date.now(), path)
     if (earlier !== null) {
       const name = earlierName(earlier, path)
@@ -216,9 +219,9 @@ export function DocHistoryPanel({
       }
       useTabsStore.getState().retargetPaths(path, earlier)
       if (outcome === 'same') toast(`Renamed back to ${name}; the picture is already this version.`, 'info')
-      else toast(`Renamed back to ${name}, with this version. The picture it replaced is in Local versions.`, 'info')
+      else toast(`Renamed back to ${name}, with this version.${outcome === 'created' ? '' : ' The picture it replaced is in Local versions.'}`, 'info')
     } else if (outcome === 'same') toast('The picture is already this version.', 'info')
-    else toast(`Restored “${title}”. The picture it replaced is in Local versions.`, 'info')
+    else toast(`Restored “${title}”.${outcome === 'created' ? '' : ' The picture it replaced is in Local versions.'}`, 'info')
   }
 
   const isTaken = (earlier: string): Promise<boolean> => statPath(earlier).then(() => true, () => false)
@@ -254,7 +257,8 @@ export function DocHistoryPanel({
   const canRestoreRow = (row: HistoryRow): boolean =>
     row.kind === 'commit' ||
     row.kind === 'snapshot' ||
-    (!onlyPicture && (row.kind === 'draft' || row.kind === 'discarded' || (row.kind === 'saved' && dirty)))
+    row.kind === 'discarded' ||
+    (!onlyPicture && (row.kind === 'draft' || (row.kind === 'saved' && dirty)))
 
   const restoreTip = (earlier: string | null): string => {
     const back = earlier === null ? null : earlierName(earlier, path)

@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom'
 
 import { relativeTime } from '@shared/git-history'
 import { squashMessage } from '@shared/git-branches'
-import { discardLine, skipLine, type GitOpRequest } from '@shared/git-ops'
+import { discardBounds, discardLine, skipLine, type GitOpRequest } from '@shared/git-ops'
 import type { RepoState } from '@shared/git-state'
 import { Modal } from '../../../components/Modal'
 import { Button, TextInput } from '../../../components/fields'
@@ -300,6 +300,11 @@ export function GitOpDialog({ repo, req: initial, title: fixedTitle }: { repo: R
                   </li>
                 ))}
               </ul>
+            )}
+            {p.op === 'discard' && discardBounds(p) && (
+              <p className={styles.bounds} data-testid="git-op-bounds">
+                {discardBounds(p)}
+              </p>
             )}
             {p.op === 'fetch-main-and-yours' && p.stays.length > 0 && (
               <ul className={styles.fileList} data-testid="git-op-stays">

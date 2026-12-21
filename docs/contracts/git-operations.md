@@ -8,7 +8,7 @@ kind: reference
 # Git: operations, rails, branches, conflicts
 
 Every change to a repository goes through **one entry**: `git.preview` then `git.run`
-(`main/git-ops.ts`, dispatching to `git-operator.ts`, `git-branches.ts` and `git-fetch-scope.ts`). The git logic lives in
+(`main/git-ops.ts`, dispatching to `git-discard.ts`, `git-operator.ts`, `git-branches.ts` and `git-fetch-scope.ts`). The git logic lives in
 `src/git-core/` (no Electron; lint rule `pomade/git-core-imports` refuses `electron`, `**/main/*`,
 `@renderer/*`), shared by main and the `pomade-git` command. The read side is
 [git-state-and-history](./git-state-and-history.md).
@@ -69,7 +69,8 @@ table).
 Every preview carries `{ op, repo, token, blocked: GitBlock | null }` (`GitBlock { message, copy? }`)
 plus its own fields: `CommitPushPreview { files, branch, push: PushTarget | null, pushes, pushCommits, behind }`
 · `SyncPreview { push, local }` · `UndoPreview { mode: 'undo' | 'revert', commit, merge, push }` ·
-`DiscardPreview { items, skipped }` · `ConnectPreview { url, host, branches, name }` ·
+`DiscardPreview { items: DiscardItem[], skipped: { path, reason: DiscardSkipReason }[] }` (an item's `copied` = the bytes
+kept as copies, `fileOnly` = Document history does not show them) · `ConnectPreview { url, host, branches, name }` ·
 `StagePreview { op, paths }` · `CommitStagedPreview { staged, others, branch, push, pushes, pushCommits }`
 · `CreateBranchPreview { name, from, at, carried }` · `SwitchPreview { branch, branches: BranchChoice[],
 local, carried, conflicts }` (blocked when the switch would replace uncommitted files) ·
@@ -111,9 +112,18 @@ Wording: `previewSentence(preview) → Seg[]` (`Seg = string | { term, text }`) 
   `GIT_LOCAL_TIMEOUT_MS` 120 s; SIGTERM, SIGKILL after 2 s).
 - **Never** `--force`, `reset --hard`, `branch -D`, `clean`, `stash`; `switch` without
   `--force` / `--merge`; an unmerged branch is never deleted.
-- `discard` keeps every discarded file as a draft first (`git-discard`, and `git-discard-staged`
-  when the staged version differed) — all or nothing (`recovery-store.keepDiscardedFiles`), limits
-  `DISCARD_MAX_BYTES` 2 MB, `DISCARD_MAX_FILES` 500.
+- `discard` (`main/git-discard.ts`) keeps every discarded file first (`git-discard`, and `git-discard-staged`
+  when the staged version differed, also of a file then deleted) — all or nothing. UTF-8 text up to
+  `DISCARD_MAX_BYTES` (2 MB) is a draft (`recovery-store.keepDiscardedFiles`); anything else, and every raster
+  picture, is a byte-exact copy (`discarded-copies.keepCopies`, [documents](./documents.md) "Copies of discarded files").
+  Limits: `DISCARD_MAX_FILES` 500; for copies `DISCARD_COPY_MAX_BYTES` 100 MB a file, `DISCARD_TOTAL_MAX_BYTES`
+  500 MB a discard, `DISCARD_SPACE_BYTES` 1 GB a workspace. What cannot be kept stays, with its `DiscardSkipReason`:
+  `too-big`, `discard-full`, `space-full`, `link` (symbolic link), `folder` (a submodule or nested repository), `lfs`
+  (its staged version is only a Git LFS pointer), `unreadable`.
+- The discard token also holds each file's identity, permissions, size and modified time: a file written after the
+  preview is `changed`. After keeping, every file is hashed again; one that differs drops the copies and discards
+  nothing (`changed`, naming it). In the call before a file goes its state is compared once more; one written in that
+  moment stays, and the result names it.
 - Pull and Rebase need nothing uncommitted. Before a rebase starts, the repo's `fingerprint` is
   recorded (in memory, per repo) and `rebase-abort` is checked against it.
 - A merge always starts `merge --no-ff --no-commit`; a squash finishes with `merge --quit` + `commit`.
