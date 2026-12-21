@@ -46,7 +46,8 @@ build. Pomade works with zero apps installed.
 | `pomade-planner` | app | **Planner** — to-dos, recurring tasks, daily notes, notes and thoughts, each one md file with frontmatter in a user-chosen tasks folder (project = sub-folder) |
 | `pomade-board` | app, built from the `pomade-planner` repo | **Board** — kanban over each project's frontmatter backlog (Signals · Problems · Solutions), ticket creation and ID assignment; data in `<workspace>/Apps/pomade-board/` |
 | `pomade-runner` | app, always-on background part | jobs of four kinds — Script · Agent · Git · Service — on schedules, hooks and chains; always-on services; missed-run policies; load control; run history and result cards; the sessions it runs, which Pomade tabs attach to |
-| `pomade-agents` | app | the agent **roster** (profiles, modes, launch specs, skills, agent creation) and **session data** (sessions per project, names, statuses, notes, attribution, messages, stats, "agent live here?") |
+| `pomade-agents` | app | the agent **roster** for every agent provider (profiles, modes, launch specs, skills, agent creation, remaining limits and model choice) and **session data** (sessions per project, names, statuses, notes, attribution, messages, stats per project, "agent live here?") |
+| `pomade-crew` | app | **Crew** — the engine for hands-off work, and an agent provider for the roster: first mates, team leads and its own workers, their sessions, cards and the card view, the crew command (worktree, brief, start, report), the strict steps of the process |
 | `pomade-kit` | library | the app SDK (Host API client, types, a fake host for standalone development and tests), shared pure logic (schedule format, date phrases, field-only frontmatter writes, agent output scanners) and the keeper library apps run for terminal sessions that outlive Pomade (with the attach protocol) |
 | Whiteboards, media viewers | app ideas | open-source components wrapped as apps |
 
@@ -218,6 +219,8 @@ user).
 | `schedule-format` | one agent-writable recurrence format and next-occurrence engine: fixed dates, intervals within hours, weekday filters, once-at, "N after completion", lead time | `pomade-kit` | Planner, Runner | pomade-kit:E-003 | built |
 | `date-phrases` | `fri`, `tomorrow`, `+3d`, `nov 20`, `tonight 23:00` → a date | `pomade-kit` | Planner, editor, Runner | pomade-kit:E-004 | built |
 | `agent-scanners` | detecting busy, waiting-for-you, attention and exit in agent terminal output | `pomade-kit` | platform terminals, Runner | pomade-kit:E-005 | built |
+| `cards` | the card format and its checks, the risk chart | `pomade-kit` | Crew, every agent | pomade-kit:E-007 | not built |
+| `agent-provider-contract` | the contract between the roster and an agent provider: its agents in the roster, their sessions and costs in session data | `pomade-kit` | Agents, Crew | pomade-kit:E-008 | not built |
 | `job-runner` | run a job on a time or event trigger, capture output, report the result | `pomade-runner` | Git jobs, agent jobs, hooks | pomade-runner backlog | not built |
 | `roster` | agent profiles, modes, launch specs | `pomade-agents` (platform folder scan as fallback) | "+" menu, Runner | pomade-agents backlog | minimal (platform scan) |
 | `session-data` | sessions, transcripts, last message, stats, attribution, "agent live here?" (`sessions.forRepo`, `sessions.liveIn` — contract in `pomade-kit/protocol`) | `pomade-agents` | Git (branch ↔ session link, merge blocking, `pomade-git`), Runner, platform history (fallback) | pomade-agents backlog; Git's reads pomade:E-043 | minimal (platform history; Pomade's own terminals answer "agent live here?") |
