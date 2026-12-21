@@ -8,10 +8,11 @@ kind: reference
 # Branches and worktrees — In progress, the branch tab, landing and cleaning up
 
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo view — the **In progress** section above
-History; the **branch tab** a row opens; the operation dialog · **Code:** `src/main/git-branches.ts`, `src/main/git-fetch-scope.ts`
+History; the **branch tab** a row opens; the operation dialog · **Code:** `src/git-core/branches.ts` (the operations and the local rows; shared with `pomade-git`), `src/git-core/landings.ts` (the squash landing record), `src/main/git-branches.ts` (a thin wrapper:
+the panel's list, the branch tab's reads, what this process injects), `src/main/git-fetch-scope.ts`
 (Electron-free), `src/main/agents-live.ts`, `src/main/agent-sessions.ts`, `src/shared/git-branches.ts`, `src/shared/worktree-folders.ts`,
 the UI in `src/renderer/modules/git/branches/` · **e2e:** `git-branches.spec.ts`, `git-branches-agent.spec.ts`,
-`git-branch-session.spec.ts`, `git-remote-branches.spec.ts`, `git-fetch-scope.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
+`git-branch-session.spec.ts`, `git-remote-branches.spec.ts`, `git-fetch-scope.spec.ts`, `pomade-git-branches.spec.ts` (the same operations by `pomade-git`) · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
 
 ## What it does
 
@@ -44,7 +45,7 @@ live agent tab, or resumes the session in a new agent tab in its start folder, i
 has none or that project is gone — PLATFORM rule 9) — the same as `agentTabs.resume`; a session that cannot be resumed says why in a toast. Without the app (absent, not
 responding, a malformed answer) there is no line and nothing else changes.
 
-The list is read when the repo view shows and again whenever the repo's git state moves, an agent starts or
+The list is read when the repo view shows and again whenever the repo's git state moves, a `pomade-git` run in that repo ends (a run can check a branch out to a worktree without any change git state follows), an agent starts or
 ends, an agent tab's session changes, or the Agents app starts or stops serving or says its sessions or what is
 live changed (`sessions.changed`, `liveNow.changed` — the panel listens once for all repos). **Opening the repo view fetches in the background** (the remote the branch follows, else `origin`), at most
 once every 5 minutes per repository, quietly: a failure or a busy repository is left to the Fetch button. It runs
@@ -104,7 +105,7 @@ After each of the three operations In progress is read again. The operations run
 ## The branch tab
 
 A row opens it (single click: the [preview tab](../tabs/preview-tabs.md), like a commit; right-click ▸ Open in a new tab or Enter: a tab that stays; the same for its commit and file rows; a deleted file's row reads **Open the deletion in a new tab**). A detached worktree has no branch and does not open a tab. The tab reads *Loading branch…*, then shows the kind, the counts against main, the
-worktree's folder and uncommitted changes, the live-agent note, then:
+worktree's folder and uncommitted changes, the live-agent note, then (the tab reads again when an agent starts or ends and after each `pomade-git` run in its repo):
 
 - **Commits main doesn't have** — `main..branch`, newest first (200 at most, then *and N older.*); each opens its
   commit tab. Nothing there: *None — its work is in main.*
@@ -214,13 +215,16 @@ in progress, so a conflict stops it with git's own `merge --abort` behind Abort:
   them, or discard them to go back. Nothing is lost.
 
 The record (mode, message, fingerprint) is kept in memory until the merge ends; a merge stopped before a restart
-— or started in a terminal — finishes as git's own merge commit.
+— or started in a terminal — finishes as git's own merge commit. A squash that lands is written down: branch, the exact tip squashed and the
+commit on main, in `pomade-landings.json` in the repository's common git directory (`git-core/landings.ts`), shared by the checkout and every
+worktree. The Git panel and `pomade-git` ([pomade-git](./pomade-git.md)) both write it and both read it, so what one squashed the other can remove. A record that
+cannot be written changes nothing about the landing; Remove then refuses.
 
 ## Landed — remove branch and worktree?
 
 A merge that lands a local branch replaces the dialog with the offer. **Remove** is only possible after a
 **verified landing**: the branch tip is reachable from main, or Pomade squash-merged exactly that tip and its
-squash commit is still on main (kept in memory for the session). Then `git worktree remove <folder>` — never
+squash commit is still on main (the record `pomade-landings.json`, which outlives a restart; the record is dropped with the branch). Then `git worktree remove <folder>` — never
 `--force`, so git also refuses a worktree with changes or untracked files — and the branch ref is deleted at that
 exact tip (`update-ref -d refs/heads/<b> <tip>`: a branch that moved since is left alone), with its config
 section. A remote branch of the same name stays, and the preview says so. Refused while an agent is live there,
@@ -245,4 +249,4 @@ GitHub `https://<host>/<owner>/<repo>/compare/<main>...<branch>?expand=1`, GitLa
 The remote is the branch's upstream's, else `origin`. Hidden for any other host or a local remote. No in-app
 review (P-034).
 
-Tickets: E-041, E-043, E-053, T-225, T-252, T-339, T-340, T-362, T-363, T-364.
+Tickets: E-041, E-043, E-053, T-225, T-252, T-339, T-340, T-362, T-363, T-364, T-386.

@@ -195,6 +195,13 @@ When one source sends several notices in a row, you still get a single notice to
 **"N more from <source>"**. Click that line to open the Notices panel in your project, where every notice is listed on its
 own.
 
+An app can take back a notice it no longer needs — an answered question, a finished job. The notice leaves the
+Notices panel, its notice toast and the bell's count by itself; when a notice toast shows a notice that is taken back, it
+goes back to the newest of the others it stands for, or closes when none is left. An app can also update a notice
+it posted: the updated notice is unread again, at the top of the panel, with a new notice toast. The same notice
+sent again unchanged does nothing — it keeps its place and stays read. A notice you deleted yourself comes
+back if the app sends it again.
+
 ### The Notices panel and the bell
 
 The bell icon on the icon strip (after Files and Git) opens the **Notices** panel. It lists every

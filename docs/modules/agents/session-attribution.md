@@ -56,8 +56,9 @@ TUIs stream constantly.
    reports) and never PTY output. Best-effort line tracking: printable keys and pasted text append,
    Backspace trims, Esc/Ctrl+C/Ctrl+U discard, Shift/Alt-Enter is a newline; submit = plain Enter on
    a non-empty line. Imperfect detection degrades gracefully: a false window is harmless, a missed
-   one resolves to Unbound. A launch prompt Pomade types for an app (`agentTabs.launch`) arms the
-   window the same way.
+   one resolves to Unbound. A prompt Pomade types for an app arms the window the same way: a launch
+   prompt (`agentTabs.launch`, in front or in the background) and a text sent to a running agent
+   (`agentTabs.sendText`, with its first line; [agent-tabs](./agent-tabs.md) "Send text").
 3. **Session commands** — the per-agent vocabulary (`AGENT_SESSION_COMMANDS` in `shared/types.ts`,
    data not code), read off the submitted line by `agent-commands.ts#matchSessionCommand`: a line
    is a command when it equals it or is `<command> <argument>`. Claude and folder agents: clear =
@@ -89,6 +90,11 @@ TUIs stream constantly.
   creation order follows submit order). Later submitters keep waiting for their own file.
 - **The only refusal:** two submits closer than `SUBMIT_TIE_MS` (750 ms) — pairwise alignment would
   be a coin flip — send every tied tab to Unbound. So does a window expiring empty.
+- **Background starts.** Several agents started at once by `agentTabs.launch` with `background: true`
+  would be tied submits. Pomade submits their prompts one after another per launch folder, each once
+  the tab before is bound or unbound (10 s at most), so the submit-order pairing above gets distinct
+  windows ([agent-tabs](./agent-tabs.md) "Background starts"). A submit the user or a launch in front
+  makes in that folder meanwhile is not queued and can still tie.
 - **Background sessions (Claude).** A Claude transcript whose first message line carries a
   `sessionKind` is a session Claude runs in the background — the copy its `/fork` starts, also daemon
   sessions. It is never an `await-new` candidate: the tab that typed `/fork` keeps its own session,
@@ -139,7 +145,9 @@ bound), **Ignore** (silences the mark for THIS unbound session only — runtime 
 
 ## Accepted residue (all → Unbound, never a wrong bind)
 
-Two genuinely simultaneous fresh submits in one store; a session launched but never prompted (nothing
+Two genuinely simultaneous fresh submits in one store (including a background start's prompt and
+one the user makes in that folder at that moment); a background agent that writes no transcript within the window;
+a session launched but never prompted (nothing
 exists to resume); an agent launched by a path the exec marker cannot name (indirect script exec).
 
-Tickets: E-025, T-113, T-127, T-327.
+Tickets: E-025, T-113, T-127, T-327, T-382, T-385.

@@ -10,7 +10,7 @@ kind: reference
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo view — Stage / Unstage on a change row, the
 Staged and Unstaged lists, **Commit staged** in the commit box, **Fetch** on the remote line, the `⋯` items; the
 [conflict tab](./conflict-tab.md) · **Code:** `src/main/git-operator.ts` (Electron-free), the rails in
-`src/main/git-run.ts`, the model in `src/shared/git-ops.ts` and `src/shared/git-conflict.ts`, the UI in
+`src/main/git-run.ts` (`src/git-core/rails.ts`; the branch-name check, `branchNameProblem`, and the agent block, `agentBlock`, are `src/git-core/branches.ts`'s), the model in `src/shared/git-ops.ts` and `src/shared/git-conflict.ts`, the UI in
 `src/renderer/modules/git/ops/` and `src/renderer/modules/git/panel/RepoView.tsx` · **e2e:**
 `git-operator.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "Conflicts", "Requests", "Previews and results", "Rails"
 

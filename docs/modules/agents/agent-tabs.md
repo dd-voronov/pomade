@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-tabs.md
 audience: engineers, product
-holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, events, tab environment variables; how it is built
+holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, events, tab environment variables; how it is built
 kind: reference
 ---
 
@@ -9,11 +9,14 @@ kind: reference
 
 **Module:** `agents` · **UI:** the unnamed mark on an agent tab (italic default title + hollow dot,
 `tab-unnamed-<tabId>`, tooltip "Unnamed session") · **Code:** `src/renderer/modules/agents/`
-(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`),
-`src/renderer/stores/agent-live-store.ts`, `src/main/pty-manager.ts` (live state, `agentTab.exited`,
-`POMADE_TAB_ID`), `src/main/agent-service.ts` (the app's roster) · **Contract:**
+(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`,
+`background-start.ts`, `background-prompt.ts`), `src/renderer/stores/agent-live-store.ts`,
+`src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`),
+`src/main/agent-submit.ts` (one try at submitting a message), `src/shared/message-text.ts`,
+`src/main/agent-service.ts` (the app's roster) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
-`app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`
+`app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
+`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`
 
 ## What it does
 
@@ -54,6 +57,11 @@ the Host API:
   for 700 ms; a multi-line prompt goes as one bracketed paste so its line breaks do not submit it
   early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
   would interleave it. A resume needs the session to exist in the agent's store for that folder.
+  With `background: true` neither call brings anything to the front ([Background starts](#background-starts)).
+  `cwd` is a folder outside the workspace's `.pomade` folder, or a git worktree Pomade made there
+  ([Worktree as the agent's folder](#worktree-as-the-agents-folder)).
+- **Send text.** An app submits a text to the agent running in a tab, in any project, without
+  switching anything ([Send text](#send-text)).
 - **Events.** Every change is one `agentTab.changed` naming what changed (`opened`, `closed`,
   `session`, `title`, `state`, `project`), from the moment the workspace's tabs are restored; a
   workspace load takes a fresh baseline, so the tabs it brings are not "opened". A change in launch
@@ -75,7 +83,131 @@ sends (`pty:agent-state`); main gates and checks each call and hands it over. Th
 launch is typed by Pomade into that tab, so it arms the tab's session binding exactly like a prompt
 the user submits. `agentTab.changed` events are a diff of the list, published like the renderer's
 other platform events; `agentTab.exited` is published by main when the PTY manager sees the agent end
-(`pty.setTab` tells main which tab and project each PTY runs in).
+(`pty.setTab` tells main which tab and project each PTY runs in). `agentTabs.sendText` is served in
+the renderer too (`agent-tab-send.ts`), which asks main for each try at typing (`pty.submitMessage`):
+main alone sees the terminal's process group and screen.
+
+## Send text
+
+`agentTabs.sendText { tabId, text, sessionId? }` — [HOST-API](../../HOST-API.md) §4 `agentTabs`
+`sendText` holds the call, the `reason` table and the cases a caller meets. Text and an Enter typed
+into the wrong place do harm — a plain shell runs them, a permission prompt takes the Enter as an
+answer, an unsent draft goes out with them — so a try types only on evidence read as late as possible.
+
+**The renderer** (`agent-tab-send.ts`) decides whether to try, and for how long:
+
+1. Sends to one tab go one after another (a promise chain per tab). The call as a whole ends within
+   7 s, so a socket client (10 s call timeout) is never told it failed about a text that arrives later.
+2. It waits for every project's tabs to be restored (`not-ready` when they are not within that time),
+   so a tab missing from the store is closed (`not-found`), not still to load.
+3. A tab that is not an agent tab in a live terminal is refused `exited`.
+4. With `sessionId`, the tab must hold that session (`resumeSessionId`), bound
+   (`bindState` not `unbound`), and not be in doubt (`isSessionUnsure`: a bind window is open or a
+   session command is pending, so the session in the store may be stale) — else `other-session`.
+5. It asks main for a try (`pty.submitMessage`) and repeats it every 100 ms for up to 3 s while the
+   outcome is passing (`no-agent`, `no-input`, `typing`: an agent that starts, redraws or was just typed
+   into). Final at once: `exited`, `waits` (→ `needs-you`), `draft`. After the wait a passing outcome ends
+   as `exited` (`no-agent`), `needs-you` (`no-input`) or `draft` (`typing`).
+6. A sent text is the tab's prompt like one the user submits: `handleSubmit` is called with its first
+   line, so the first one opens the session binding ([session-attribution](./session-attribution.md) "The signals").
+
+**Main** (`agent-submit.ts#submitMessage`, wired to the terminal in `pty-manager.ts#submitMessage`) makes
+one try, in this order:
+
+- The shell is alive (else `exited`), and an agent runs in it by the shell's markers with a scanner
+  reading it (else `no-agent`).
+- No message of an earlier send is still unanswered (`sending`: up to 1.5 s after the send, or 300 ms
+  after the agent's first output following it) — else `no-input`; and the user did not type for 250 ms
+  (`typedAt`, stamped by every write into the terminal) — else `typing`.
+- From here what the user types is **held** and written in order after the try (`hold`), so it can
+  neither slip into the message nor change the session under it.
+- The scanner has parsed everything written so far (`settled`, at most 1 s), and the agent's input box is
+  on screen and empty (`AgentStateScanner.inputBox`, pomade-kit). No box: `waits` when the agent's state
+  is waiting (permission, folder-trust or question prompt), else `no-input` (a menu is open, nothing
+  drawn).
+- **A draft** (text the user typed and has not sent): when the agent can set it aside (`stash: 'free'`:
+  Claude's Ctrl+S, `\x13`) it is, and the box is polled for up to 1 s until empty; Claude puts the
+  draft back by itself after the message. With one set aside already (`taken`) or no such key (`none`,
+  Codex) the try ends `draft`.
+- **The agent is in front:** the terminal's foreground process group (`ps -o tpgid=`) is the group
+  noted at the agent's first output (`agentGroup`; the shell's own group does not count). The shell's
+  "command ended" marker comes only after its prompt hooks ran, so only the system tells at once that
+  the agent is gone. Asked right before the write, and before the stash key.
+- The box is read once more after the last wait, in the same tick as the write; then
+  `messageKeys(text)` is written in **one** write.
+
+**The text** (`shared/message-text.ts#messageKeys`): control characters other than line breaks and tabs are
+dropped, so the text can neither end the paste nor act as a key; the blanks around it go; it is one
+bracketed paste with the Enter after it. A space goes before a leading `!` (Claude's shell mode would
+run the text) and after a trailing `\` (the Enter would be a line break). A text that starts with `/` and
+names one of the agent's commands runs it; the agent reads the paste as it reads typed text.
+
+**Known limits.** The few milliseconds between what the agent draws (or its end) and Pomade reading it
+stay open; what lands then depends on the agent ([HOST-API](../../HOST-API.md) §4 `sendText` "What
+cannot be ruled out"). After `/clear`, a fork or a resume in the tab, a send with `sessionId` is
+`other-session` until the new session is bound. When the user deletes a draft that was refused, no
+event says so. The input-box reading is built for Claude and Codex screens; the stand-in
+`e2e/fixtures/claude-tui.mjs` imitates Claude's, and Codex is not exercised by any test.
+
+Tests: `agent-submit.unit.test.ts` (a scripted terminal through every outcome),
+`message-text.unit.test.ts`, `app-agent-send-text.spec.ts` (a backend sends into a tab that is not in front:
+idle, working, a permission prompt, a draft, concurrent sends, the moment an agent has just ended).
+
+## Background starts
+
+`background: true` on `agentTabs.launch` / `agentTabs.resume` ([HOST-API](../../HOST-API.md) §4
+`agentTabs` "`background: true`") opens or finds the tab without changing the active project, the active
+tab or the keyboard. `serveAgentTabs` loads the target project's tabs without activating the project
+(`showProject` with `stayPut`) and the tab is opened by `openTabInBackground` (`background-start.ts`).
+
+- **Where the tab goes.** In a project that is not in front and has no active tab, `openTab` as usual: the
+  tab becomes the one the project shows when it is opened. Otherwise `openTab(tab, { background: true })`
+  inserts it right of the project's active tab, after the tab last opened there in the background when the
+  active tab is still the same one (`lastInBackground`), so a row started together stands in start
+  order. An empty project in front keeps no active tab, and the pane area shows its placeholder
+  ([pane-host](../tabs/pane-host.md)).
+- **The agent runs without being looked at.** A tab never shown is mounted all the same; its PTY keeps the
+  spawn size, 80 × 24, until the pane is first shown and fitted. The agent starts, draws, is scanned and
+  bound as in any tab; what it wrote before the first view stays wrapped at 80 columns.
+- **The first prompt waits for the agent's input** (`submitInBackground`; a launch in front waits for the
+  first output and 700 ms, `sendAgentPrompt`). Every 150 ms the tab's buffer after the shell's exec
+  marker (`agentOutput`) is read; `takesPrompt` is true when no dialog is up (`needs-you` never) and the
+  agent has turned bracketed paste on, or has written for 3 s without doing so, or has written nothing
+  for 30 s. It must hold for 700 ms. A dialog (folder trust, permission) therefore holds the prompt back
+  until the user answers; when the agent ends or the tab closes first the prompt is dropped and nothing is
+  typed (the shell would run it).
+- **One folder, one turn at a time.** Prompts of tabs with the same launch folder (`cwdAtLaunch`, else
+  `cwd`) go in through `inTurn`: each runs after the one before has its session (`bindState` set — bound
+  or unbound — the tab gone, or 10 s), then writes its prompt like the foreground path
+  (`submitPrompt`, one bracketed paste when multi-line) and calls `handleSubmit`. The session watcher
+  tells two sessions of one folder apart only by the order of their prompts
+  ([session-attribution](./session-attribution.md) "Disambiguation"). A dialog that came up while the tab
+  waited for its turn hands the turn on and the tab waits again. Folders are independent; projects are not
+  a key.
+- **Resume.** A live tab bound to the session is returned as it is, without focus. Otherwise
+  `reviveSessionTab` looks for a tab of an earlier run that holds the session, is not `unbound` and waits
+  for its project to be opened (`pendingRevive`) — a second tab on that session would leave two agents on one
+  transcript once the project is opened — and revives it in place, returning its id when it is live.
+  Else a new tab opens in the background. Two resumes of one session at the very same moment can still open
+  two tabs.
+- **What stays open.** A session that Pomade cannot tell from one started in the same folder at the same
+  moment by something other than a background start (the user prompting another agent, a launch in front) stays
+  `sessionId: null` and ⚠, as does one whose agent writes no transcript within the 30 s bind window.
+
+Tests: `background-prompt.unit.test.ts` (`takesPrompt`, `agentOutput`, `inTurn`),
+`app-agent-tabs-background.spec.ts` (agents started in other projects while the user types, several in one
+folder, a trust dialog, resume cases, the 80 × 24 start, the first view).
+
+## Worktree as the agent's folder
+
+A git worktree Pomade made (**Check out to a worktree**) lies in `<project>/.pomade/worktrees/<repo>/<branch>`
+(placement: `src/shared/worktree-folders.ts`).
+`launch` and `resume` check `cwd` with `requireAgentFolder` (`host-api-fs.ts`) instead of
+`requireNotPomadeFolder`: the folder, or one inside it, passes when its real path is under the
+workspace's `.pomade/worktrees` (`isPomadeWorktreePath`, pomade-kit) and the worktree's root holds a `.git`
+file, found walking up from the folder while the path stays inside `.pomade/worktrees`. Everything else under `.pomade` stays
+`capability-denied`, and `files.*` reads and writes are unchanged. Test: the worktree case of
+`app-agent-tabs-background.spec.ts`.
 
 ## How the cause is derived
 
@@ -126,4 +258,4 @@ working, not known, needs-you, idle; a tab the app gives no state for takes the 
 and a Runner run is never idle. `pomade-git` skips a repo for any entry that is not idle; the Git
 panel counts every entry.
 
-Tickets: E-033, E-031, E-043, T-323, T-327, T-354.
+Tickets: E-033, E-031, E-043, T-323, T-327, T-354, T-382, T-385.

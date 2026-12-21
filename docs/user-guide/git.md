@@ -387,17 +387,23 @@ Git operations without opening the Git panel, with Pomade open or closed — for
 Pomade's own terminals have it on PATH; for other terminals turn on **Settings ▸ General ▸ Commands**.
 
 ```
-pomade-git <commit-push | pull | push | fetch> <repo…> [--json] [--job <name>] [--message <text>] [--wait <seconds>]
+pomade-git <commit-push | pull | push | fetch | list> <repo…> [--json] [--job <name>] [--message <text>] [--wait <seconds>]
+pomade-git <worktree | rebase | merge | remove> <repo> <branch> [--new] [--merge-commit] [--message <text>] [--json] [--wait <seconds>]
 ```
 
-A repo is its name in the Git panel (`Knowledge`, `Pomade`) or a path.
+A repo is its name in the Git panel (`Knowledge`, `Pomade`) or a path. `pomade-git --help` prints the usage.
 
 - **commit-push** commits every change (*Committed automatically · &lt;date time&gt;*), gets their changes, pushes.
 - **pull**, **push**, **fetch** do what they say. pull only on a repo with nothing uncommitted.
+- **list** shows the repo's branches and worktrees: commits ahead of and behind main, uncommitted changes, whether each has landed, which agents work there. It changes nothing.
+- **worktree** checks a branch out in a new folder, as **Check out to a worktree…** does, and prints the folder; `--new` makes the branch from main. **rebase** puts the branch on top of main. **merge** lands the
+  branch on main as one commit (`--merge-commit` keeps its commits under a merge commit; `--message` sets the message) and needs the repo's checkout on main with nothing uncommitted. **remove** deletes a branch that has
+  landed and its worktree. These are the Git panel's own operations with its own rules, and nothing forces them: **remove** refuses a branch that has not landed, so run it right after **merge**; it refuses the worktree you work in.
+- A **conflict** in rebase or merge puts everything back and fails, naming the files.
 - It **skips** a repo where an agent is working or waiting for you (`agent working`) — in the repo's folder, below
   it, or in a folder that holds it, such as the project's — or another operation holds it
   for longer than `--wait` (default 30 s). An agent that Pomade sees idle at its prompt, and the process in its
-  terminal, do not hold the repo. With Pomade closed, any `claude` or `codex` running in the repo's folder or one that holds it holds the repo.
+  terminal, do not hold the repo. With Pomade closed, any `claude` or `codex` running in the repo's folder or one that holds it holds the repo. The agent that runs the command never holds the repo against itself.
 - It **fails** without changing anything if their changes conflict — the repo ends exactly as before. A push that
   fails keeps the commit; the next run pushes it.
 - Exit code: 0 done or skipped, 1 a repo failed, 2 bad command line. `--json` prints the structured result.

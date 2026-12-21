@@ -143,6 +143,7 @@ In **Live** and **Rendered** an image in a markdown document shows as a small ch
 
 - **Esc**, or a click beside the picture, closes it and you are back at the same place in the document, ready to type. The picture zooms and copies as in a tab (right-click ▸ **Open in a new tab**, **Copy image**, **Copy path**, **Reveal in Finder**).
 - **Cmd+click** on the chip opens the picture in a tab instead.
+- An app can open the same window on its own pictures (a card's attachments, say). When there are several, **Left** and **Right** step through them, round the ends, and **Esc** gives the keyboard back to the app.
 - A chip whose file is missing says `No file at …` under it. An address on the web opens where web links open. **Raw** shows only the text of the image link.
 
 ## Links

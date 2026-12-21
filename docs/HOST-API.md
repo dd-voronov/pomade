@@ -1102,6 +1102,8 @@ interface AgentTabInfo {
     | `other-session` | the tab is not known to be on the session `sessionId` names | `session` |
     | `draft` | the user has unsent text in the agent's input box and it cannot be set aside | `state`, when they submit it; none when they delete it |
 
+    While Pomade is still restoring the tabs of its last run, the call waits for them, and answers the
+    error `not-ready` when that takes longer than the call may (7 s); try again.
     A tab that is closed or unknown is the error `not-found`. The checks run in the order `not-found`,
     `exited`, `other-session`, then the screen.
   - **`sessionId`** makes the call for that session only. It is refused as `other-session` also when

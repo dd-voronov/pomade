@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/notices.md
 audience: engineers, product
-holds: notices (notice toasts and what a click does, the project a notice belongs to — a command's included — the Notices panel, muting, coalescing, the closed-Pomade queue) and the unread dots, counters and badges on strip icons and project rows; how it is built
+holds: notices (notice toasts and what a click does, the project a notice belongs to — a command's included — keys, replacing and withdrawing a notice, the Notices panel, muting, coalescing, the closed-Pomade queue) and the unread dots, counters and badges on strip icons and project rows; how it is built
 kind: reference
 ---
 
@@ -11,10 +11,10 @@ kind: reference
 **Code:** `src/renderer/modules/notices/` (`notice-model.ts`, `NoticeToasts.tsx`, `NoticesPanel.tsx`,
 `notice-actions.ts`, `source-name.ts`), `src/renderer/stores/notices-store.ts`,
 `src/renderer/stores/marks-store.ts`, `src/renderer/modules/git/repo-holders.ts`, `src/renderer/modules/side-panels/builtin-panels.tsx`,
-`src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`),
+`src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`, `notices.withdraw`),
 `src/main/host-socket.ts`,
 `src/main/notice-queue.ts`, `src/main/notice-queue-core.ts` · **unit:** `notice-model.unit.test.ts`,
-`marks-store.unit.test.ts`, `repo-holders.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts`, `git-failure-marks.spec.ts`, `attached-terminals.spec.ts` (the `openAttached` action), `browser-downloads.spec.ts` (the Reveal in Finder notice) ·
+`marks-store.unit.test.ts`, `repo-holders.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-keys.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts`, `git-failure-marks.spec.ts`, `attached-terminals.spec.ts` (the `openAttached` action), `browser-downloads.spec.ts` (the Reveal in Finder notice) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 `notices` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md)
 
@@ -62,6 +62,37 @@ Workspace project ([PLATFORM](../../PLATFORM.md) rule 9). A notice's row switche
 whichever one is in front by then. A notice whose project has since been removed shows no project name. When the click cannot run — the project or the app is gone — an error
 toast says so.
 
+### Keys: replacing and withdrawing
+
+A notice posted with a `key` (1–200 characters, compared as given) is the one its source names by it:
+the source's own name for the notice. A notice is found by `source` and `key` together
+(`noticeWithKey`), so two sources' same key are two notices; an app's frames, its backend and its
+commands share one source, hence one set of keys, and no call names another source, so a source never
+replaces or withdraws another's notice.
+
+- **Posting a key again** never adds a second notice. With the same title, body and action
+  (`repeatsNotice`, the kit's `sameNoticeContent`; an action that names no project is compared as
+  opening in the notice's own project) the notice stays untouched: its place, its read state, no
+  toast. With other content it is news: the notice keeps its `id`, moves last in the list, is unread
+  and shows a toast; a toast that already stood for it counts it once. A notice the user deleted is not
+  listed, so its key posted again is a new notice.
+- **`notices.withdraw { key }`** takes the source's notice back (`withdrawn`): its row, its place in
+  every toast and its unread count go, muted or not. A toast that shows it goes back to the newest of
+  its burst still listed, with its timer restarted, and leaves when none is left; a toast that only
+  counts it counts one less ("4 more" → "3 more"). An unknown key is no error. A key that is not a string of
+  1–200 characters is `invalid-params`, in `notices.post` too. It needs no capability, like posting.
+- **Where it works.** A frame, a backend and a command call both methods; a platform command names
+  its source as in `notices.post` (`platformSource` in `host-socket.ts`). With Pomade closed,
+  `pomade-kit/node`'s `withdrawNotice` queues the withdrawal (below).
+- **Order.** A call about a key (post with a key, withdraw) from a frame or the socket runs through
+  `afterQueuedNotices` (`notices-store.ts`): it drains the closed-Pomade queue first and acts after
+  what came out, so a notice queued earlier is neither brought back after its withdrawal nor replaces a
+  later post. A post without a key shows at once.
+- **Over a restart.** Notices live for one run. An app with notices still open posts them again with
+  their keys on `pomade.ready`; each shows once, also when one waited in the queue. `pomade.ready` is
+  sticky, so a backend that reconnects to the same run posts again too: that changes nothing, except
+  that a notice the user deleted comes back ([HOST-API](../../HOST-API.md) §4 `notices`).
+
 ### A command's notice
 
 A command run in a terminal tab of a project — a terminal or an agent tab — posts that project's notice;
@@ -97,7 +128,8 @@ A burst from one source never stacks up: while a source's notice toast is on scr
 it takes that notice toast over — it shows the newest, restarts its timer and counts the rest, "5 more
 from Runner". Clicking that line opens the Notices panel in the project in front, where each notice is listed on its
 own and each row names its project; Pomade never switches project for it. Different sources keep
-separate notice toasts.
+separate notice toasts. The toast keeps the ids of the notices it stands for (`earlier`, oldest first), so
+a withdrawn or deleted one leaves the count.
 
 The bell-slash on a notice toast mutes its source: its notices no longer pop up, but they are still listed
 in the panel and still counted on the Notices icon — in grey while every unread notice is from a
@@ -147,10 +179,14 @@ posts with `pomade-kit/node`'s `postNotice`, whether Pomade is running or not. T
 file in Pomade's user data (`notices/queue/`); Pomade shows every waiting notice at its next launch,
 oldest first, each keeping the time it was posted, and while it runs shows a new one within moments
 (the queue folder is watched, drains debounced 100 ms). Each file is removed once shown; a
-file that is not a valid notice is renamed `.invalid` and never shown. A dev Pomade and the stable
+file that is neither a valid notice nor a valid withdrawal is renamed `.invalid` and never shown.
+`withdrawNotice` writes a withdrawal (`{ withdraw: key, source, postedAt }`) into the same folder; the
+files are applied in name order, which is posting order, so a notice posted and then withdrawn before
+Pomade opens is never shown, one withdrawn and then posted is
+(`parseQueueFile` tells the two apart; `drainQueueDir` returns both, `serveQueued` in `notices-store.ts` applies them in turn). A dev Pomade and the stable
 one have separate queues, like everything else in their user data. A command's queued notice carries its tab like a live one (see "A command's notice"). A notice
 queued while Pomade was closed, from a tab since dragged to another project, belongs to the project the
 tab was opened in when that project's tabs are not loaded yet at launch. Pomade posts no macOS system
 notifications — Runner shows its own when the user is away.
 
-Tickets: T-286, T-313, T-332, T-337, T-356, T-373.
+Tickets: T-286, T-313, T-332, T-337, T-356, T-373, T-383.

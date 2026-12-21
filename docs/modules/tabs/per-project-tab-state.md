@@ -15,7 +15,8 @@ left them · **Code:** `src/renderer/stores/{tabs-store,mounts-store,side-panel-
 ## What it does
 
 Every project — the Workspace project included — owns its own tab strip: its open tabs, their
-order, and which one is active. Switching projects swaps the whole set instantly (nothing is torn
+order, and which one is active — or none: tabs opened in the background into an empty strip leave the
+project with no active tab ([pane host](./pane-host.md) "Why this is THE invariant"). Switching projects swaps the whole set instantly (nothing is torn
 down — see [pane host](../tabs/pane-host.md)). Each project persists to
 `.pomade/state/<projectId>.json` inside the workspace; the key is the project id, not its path.
 
@@ -95,4 +96,4 @@ overwrite a state file.
   machine-local and does not travel with the repository. `workspace.json` (groups, projects, ignore
   list, identity) does.
 
-Tickets: E-004, E-026, T-149, T-156, T-157, T-290, T-365, T-369.
+Tickets: E-004, E-026, T-149, T-156, T-157, T-290, T-365, T-369, T-385.

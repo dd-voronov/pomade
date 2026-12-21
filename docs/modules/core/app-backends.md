@@ -225,7 +225,7 @@ Pomade runs they can ask it what only it knows (`agents.liveIn`: "is an agent wo
 right now?", answered from Pomade's terminals joined with the agents app's tabs and runs; each agent
 comes with its `state` — working, needs-you or idle — when known, and the shells of the Pomade
 terminals it runs in as `terminalPids`). They read app APIs through the broker (`apps.call`)
-and post notices (`notices.post`, shown as `pomade` or the source they name); every other method is
+and post and withdraw notices (`notices.post`, `notices.withdraw`, shown as `pomade` or the source they name); every other method is
 `capability-denied`.
 
 ## Events and notices from backends and commands
@@ -235,9 +235,11 @@ subscribes to (and declares in its manifest): a project renamed, another app's e
 or command that has something to tell the user posts a notice; while Pomade runs it appears at
 once, and while Pomade is closed it waits in the notice queue until Pomade next starts. The
 kit's `postNotice` picks the way, so the app never has to ([notices](./notices.md)
-"Notices while Pomade is closed"). A backend can badge its app's icons with `strip.setBadge` like a
+"Notices while Pomade is closed"). A notice posted with a `key` can be replaced by posting the key again
+and taken back with `withdrawNotice` (queued the same way while Pomade is closed); the app's frames,
+backend and commands share its keys ([notices](./notices.md) "Keys: replacing and withdrawing"). A backend can badge its app's icons with `strip.setBadge` like a
 frame; the badge goes to every window. Its session ends with its connection: its watches and
 subscriptions go with it.
 
 
-Tickets: T-287, T-288.
+Tickets: T-287, T-288, T-383.

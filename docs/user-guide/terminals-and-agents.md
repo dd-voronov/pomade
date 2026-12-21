@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/terminals-and-agents.md
 audience: users
-holds: how to work with terminals and coding agents in Pomade — opening them, the agents Pomade knows, unread tabs, copy/paste, links, session history and resuming, restart behavior, attached terminals, shortcuts
+holds: how to work with terminals and coding agents in Pomade — opening them, the agents Pomade knows, unread tabs, copy/paste, links, session history and resuming, what apps can do with agent tabs (start in the background, send a message), restart behavior, attached terminals, shortcuts
 kind: reference
 ---
 
@@ -65,6 +65,31 @@ document menu and the session history all follow this.
 Agents offer two launch modes: **Normal**, and **Full autonomy** (Claude `--dangerously-skip-permissions`,
 Codex `--dangerously-bypass-approvals-and-sandbox`). The "+" menu always starts Normal; apps can
 start an agent in Full autonomy.
+
+## Apps that start or message agents
+
+An app can work with agents without you opening them.
+
+- **Starts an agent in the background.** The new agent tab opens right of the tab you are on (after the ones
+  started the same way, in the order they started) and nothing else changes: the project and tab in front,
+  your scrolling and what you are typing stay as they are. In another project, the new tab is the one you see
+  when you open that project. In a project in front with no tabs, the tab joins the strip and the pane area
+  says "No tab selected. Pick one in the tab strip." until you click it. The agent works at once and its
+  prompt goes in by itself; when you open the tab, its output is there. Until then the agent draws at 80
+  columns, so lines it wrote before stay that narrow.
+  - A folder-trust or permission dialog holds the agent's prompt back until you answer it.
+  - Several agents started at once in one folder get their prompts one after another, so each tab learns its
+    own session. If something else starts an agent in that folder at the same moment, a tab can get the
+    ⚠ mark (see "Session not identified" below).
+- **Sends a message to a running agent**, in any project, without switching to it. The agent gets it as
+  one message, as if you had pasted it and pressed Enter. If the agent waits for you at a permission or
+  question prompt, has quit (the tab is a terminal again), or is in a menu, nothing is typed and the app is
+  told why; it tries again later. A message to an agent that is working is queued behind its turn.
+  - Text you have typed in the agent's input and not sent is not lost: Claude Code sets it aside and puts it
+    back after the message. Codex cannot do that, so an app's message is not sent until you send or clear
+    yours. What you type while a message is being sent waits a moment and then appears.
+  - A long message can show up in the agent as pasted text.
+- **Starts an agent in a worktree folder** made by **Check out to a worktree**, in the foreground or the background.
 
 ## Working in a tab
 
@@ -170,6 +195,8 @@ press **Bind**, or choose **Ignore** to hide the mark for this session. After a 
 (`/branch` in Claude, `/fork` in Codex), a new first message identifies the new session. Claude's
 `/fork` starts a copy in the background and leaves the tab on its own session, so nothing changes in
 the tab.
+A message an app sends to a running agent counts as your next message in that tab: the first one
+identifies the session.
 
 ## After you restart Pomade
 

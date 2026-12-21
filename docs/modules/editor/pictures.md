@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/pictures.md
 audience: engineers, product
-holds: pictures in the Editor — the picture tab (types, drawing, zoom, pan, copying, stepping through a folder, an SVG's Rendered / Raw, a picture that changes on disk), the picture popup, the image chips of markdown; how it is built, invariants, tests, known limits
+holds: pictures in the Editor — the picture tab (types, drawing, zoom, pan, copying, stepping through a folder, an SVG's Rendered / Raw, a picture that changes on disk), the picture popup (opened by an image chip or by an app), the image chips of markdown; how it is built, invariants, tests, known limits
 kind: reference
 ---
 
@@ -10,10 +10,10 @@ kind: reference
 **Module:** `editor` · **UI:** the picture tab (`picture-view`, `picture`, `picture-facts`, `picture-zoom`, `picture-menu`, `picture-failed`), the picture popup (`picture-popup`), the image chip (`image-chip`) ·
 **Code:** `src/renderer/modules/editor/picture/` — `usePictureTab.ts` (a tab's picture: source, zoom, keys, menus), `PictureBody.tsx` (the body, the failure panel), `PictureView.tsx` (the one component that draws, fits and zooms),
 `PictureControls.tsx` (facts, zoom button, menu items), `picture-keys.ts` (the keyboard), `useDrawnPicture.ts` (what became of an address, copying), `usePicturePair.ts` and `picture-version.ts` (two views at one zoom; the address of a version, used by the comparison and version tabs),
-`PicturePopup.tsx` and `picture-popup-store.ts` (the popup); `image-chip.ts` (the chip, `openImage`); `EditorPane.tsx` and `EditorHeader.tsx` (the picture's header), `useDocFile.ts` (`picture` mode), `doc-kind.ts` (`richKindFor` → `picture`, `opensInTab`), `open-mode.ts`;
-`src/shared/pictures.ts` (`PICTURE_EXTS`, addresses, zoom arithmetic, `pictureAt`); `src/main/pictures.ts` (the scheme, addresses, the clipboard, the zoom hand-over) ·
-**e2e:** `picture-tab.spec.ts`, `picture-popup.spec.ts`, `editor-live-blocks.spec.ts` (the chip), `filetree-open-view.spec.ts`, `terminal-links.spec.ts`, `outside-unsupported-in-tab.spec.ts` ·
-**Contracts:** [ipc-app](../../contracts/ipc-app.md) "Pictures", [renderer](../../contracts/renderer.md) "Pictures"
+`PicturePopup.tsx` and `picture-popup-store.ts` (the popup); `image-chip.ts` (the chip, `openImage`); `modules/apps/delegated-calls.ts` (`pictures.show` of an app); `EditorPane.tsx` and `EditorHeader.tsx` (the picture's header), `useDocFile.ts` (`picture` mode), `doc-kind.ts` (`richKindFor` → `picture`, `opensInTab`), `open-mode.ts`;
+`src/shared/pictures.ts` (addresses, zoom arithmetic, `pictureAt`; re-exports `PICTURE_EXTS` and `isPicturePath` of `pomade-kit/protocol`); `src/main/pictures.ts` (the scheme, addresses, the clipboard, the zoom hand-over); `src/main/host-api.ts` and `host-api-data.ts` (`requirePictures`) check an app's `pictures.show` ·
+**e2e:** `picture-tab.spec.ts`, `picture-popup.spec.ts`, `app-pictures.spec.ts` (an app's `pictures.show`), `editor-live-blocks.spec.ts` (the chip), `filetree-open-view.spec.ts`, `terminal-links.spec.ts`, `outside-unsupported-in-tab.spec.ts` ·
+**Contracts:** [ipc-app](../../contracts/ipc-app.md) "Pictures", [renderer](../../contracts/renderer.md) "Pictures", [HOST-API](../../HOST-API.md) "`pictures`"
 
 ## What it does
 
@@ -24,7 +24,7 @@ Save. A picture has the history of a document ([document-history](../git/documen
 
 ## What opens as a picture
 
-`PICTURE_EXTS` (`src/shared/pictures.ts`) is the one list: `png`, `jpg`, `jpeg`, `gif` (animated ones move), `webp`, `svg`, `avif`, `bmp`, `ico` — what Chromium's `<img>` draws. The file tree's icons use the same list.
+`PICTURE_EXTS` (`pomade-kit/protocol`, re-exported by `src/shared/pictures.ts`) is the one list, the one an app's `pictures.show` is checked against too: `png`, `jpg`, `jpeg`, `gif` (animated ones move), `webp`, `svg`, `avif`, `bmp`, `ico` — what Chromium's `<img>` draws. The file tree's icons use the same list.
 
 - **Every opener alike.** `richKindFor` gives such a path `picture` and `initialDocMode` the mode `rendered`, so the file tree, a terminal link, a link or chip in a document, Go to path and an app's open make
   the same tab through `openDocByPath`. A link never reveals a picture in Finder: `opensInTab` (`doc-kind.ts`) refuses only the binary containers (archives, office files, databases, fonts, `icns`, media,
@@ -81,16 +81,19 @@ with `Reload` and `Dismiss` stands over the picture and the old picture stays. `
 
 ## The picture popup
 
-A click on the chip of a picture in a markdown document opens the picture **over the window** (`PicturePopup.tsx`, one host in `App.tsx`, a `Modal` of 82 % × 86 % with no header of its own), so what you read stays where it was. It also draws over a tab with a web page and holds the keyboard while it is open
+A click on the chip of a picture in a markdown document, or an app's `pictures.show`, opens the picture **over the window** (`PicturePopup.tsx`, one host in `App.tsx`, a `Modal` of 82 % × 86 % with no header of its own), so what you read stays where it was. It also draws over a tab with a web page and holds the keyboard while it is open
 (a tab beneath that asks for the keyboard does not get Escape or the arrows).
 
 - **The bar:** `Previous` / `Next` and `N of M` when there is more than one picture, the name (tooltip: the path), the facts, the zoom button, `Open in a new tab` and `Close (Esc)`. **Esc** closes an open menu first, then the popup; a click beside the popup closes it.
 - **Right-click** on the picture: `Open in a new tab`, a separator, `Copy image`, `Copy path`, `Reveal in Finder`. `Open in a new tab` goes to the picture's tab when one is open (`openDocByPath`).
 - **Keys:** `Left` / `Right` step through the list and around, `Cmd+C` copies, the zoom items zoom — those of the picture tab (`usePictureKeys`). Each picture opens fitted. Cmd+C copies the picture even while text is selected in the document beneath.
 - **A file that is gone** says `No file at <path>.`; one that cannot be drawn says why, with `Reveal in Finder`. The picture shown before stays until the next is drawn.
-- **Closing** puts the keyboard back: `returnFocus()` of the caller (the document's editor), else the element that had it, else the active tab. The document has not scrolled and the caret is where it was.
-- **One component for any caller.** `showPictures(pictures, { start?, returnFocus? })` (`picture-popup-store.ts`) takes a list of `{ path }` — a path as a doc tab has it — and a start index; the popup knows nothing of the opener, so cards of other apps can use it. Today the only opener is
-  the image chip, which gives one picture; only the tests give a list.
+- **Closing** puts the keyboard back: `returnFocus()` of the opener (the document's editor; the app's frame), else the element that had it, else the active tab. The document has not scrolled and the caret is where it was.
+- **One component for any opener.** `showPictures(pictures, { start?, returnFocus? })` (`picture-popup-store.ts`) takes a list of `{ path }` — a path as a doc tab has it — and a start index; the popup knows nothing of the opener. The openers are the image chip, which gives one
+  picture, and an app.
+- **An app opens it** with `pictures.show { paths, start? }` ([HOST-API](../../HOST-API.md) "`pictures`", capability `tabs.open`). Main checks the call (`checkShowPictures` of `pomade-kit/protocol`: 1–1000 workspace-relative paths, `start` an index, every
+  path a picture by `isPicturePath`) and `requirePictures`: each path is a file outside `.pomade` (also by symlink), or missing. The renderer serves it (`delegated-calls.ts`) only while the calling frame is shown — the active tab or the shown panel; an overlay frame, a hidden
+  frame, a backend and a command cannot. A refusal opens nothing. A missing file does not refuse the call: the popup says `No file at <path>.` in its place. Closing returns the keyboard to the frame that called (`returnFocus`); a new call replaces what the popup shows.
 - It shows the file on disk: an SVG's unsaved edits in a tab do not show in it, and a file that changes while the popup is open stays as it was until the popup is opened again.
 
 ## Image chips
@@ -112,12 +115,12 @@ A click on the chip of a picture in a markdown document opens the picture **over
 - A raster picture's bytes are never read as text, carried over IPC or written by the Editor; they reach the screen only through `pomade-picture://`. The address carries a random key of the run, so no page and no app can load a picture; it serves picture extensions only and keeps no cache ([ipc-app](../../contracts/ipc-app.md) "Pictures").
 - A picture on screen changes only when the Owner reloads it, or when Pomade itself put another version there.
 - `PictureView` knows no tab, file or header: the tab, the popup, the comparison and the deleted-file view draw through it.
-- `PICTURE_EXTS` is the one list of picture types; nothing else keeps a copy.
+- `PICTURE_EXTS` is the one list of picture types, `pomade-kit`'s; Pomade, its apps and the fake host share it; nothing else keeps a copy.
 
 ## Tests
 
 `picture-tab.spec.ts` (every type opens; a HEIC keeps the panel; a document link and Go to path; fit, zoom, pinch, scroll; stepping; an SVG's Raw and unsaved edits; no script, nothing loaded; copy and reveal; a damaged file; a changed and a deleted picture; Reload and Dismiss; 20 megapixels),
-`picture-popup.spec.ts` (Live and Rendered chips, Esc and focus, no byte of the document changed, a missing file, a web address, another file, a list, over a picture tab, over a web page), `editor-live-blocks.spec.ts`, `filetree-open-view.spec.ts` (`Open raw` of an SVG, none for a PNG),
+`picture-popup.spec.ts` (Live and Rendered chips, Esc and focus, no byte of the document changed, a missing file, a web address, another file, a list, over a picture tab, over a web page), `app-pictures.spec.ts` (an app's frame and panel open it, the arrows walk the list, Esc and Close return the keyboard to the frame, each refusal code, a background frame opens nothing), `editor-live-blocks.spec.ts`, `filetree-open-view.spec.ts` (`Open raw` of an SVG, none for a PNG),
 `terminal-links.spec.ts` and `outside-unsupported-in-tab.spec.ts` (the openers). Unit: `src/shared/pictures.unit.test.ts`, `doc-kind.unit.test.ts`, `open-mode.unit.test.ts`.
 
 ## Known limits
@@ -129,4 +132,4 @@ A click on the chip of a picture in a markdown document opens the picture **over
 - The popup does not follow unsaved SVG edits or a file that changes under it.
 - Cmd+W while the popup is open closes the tab beneath it, as with every dialog.
 
-Tickets: E-055, T-376, T-377, T-378.
+Tickets: E-055, T-376, T-377, T-378, T-384.

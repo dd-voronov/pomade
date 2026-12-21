@@ -161,7 +161,9 @@ runs the action only when the notice belongs to the project you are in; otherwis
 there, and the notice's row runs the action in its own project. Every notice stays
 in the **Notices** panel (the bell in the strip), and the bell counts the unread ones. The bell-slash on a
 notice toast mutes that app; muted apps still list their notices. Notices posted while Pomade is closed wait
-and show at the next start. Details, muting and deleting: see [Settings](settings.md) "Notices".
+and show at the next start. An app can take a notice back when it no longer applies — its row, its notice toast and its
+count go — and can update one it has posted: an updated notice comes back unread, at the top of the list, with a
+notice toast; a notice repeated unchanged does nothing. Details, muting and deleting: see [Settings](settings.md) "Notices".
 
 When Pomade installs or updates a bundled app at start, it posts a notice from **Pomade** — `2 apps
 installed with Pomade`, with `Installed: Planner 0.1.0, Board 0.1.0` under it. If the app touches paths outside your workspace, a second notice, `Outside the workspace`,

@@ -130,7 +130,7 @@ src/
 │   ├── agents-live.ts · agent-sessions.ts      # agents live in a folder; the agents app's sessions
 │   ├── git-state.ts · git-service.ts · git-history.ts   # repo state; diffs and deleted files; history reads
 │   ├── git-ops.ts · git-run.ts · git-discard.ts · git-operator.ts · git-branches.ts · git-runs.ts
-│   │                        # the operation entry; rails; staging/sync/rebase/conflicts; branches/worktrees; pomade-git runs
+│   │                        # the operation entry; rails; staging/sync/rebase/conflicts; the panel's branch reads (operations in git-core); pomade-git runs
 │   ├── app-registry.ts · app-icon-tint.ts      # hostable apps, pomade-app:// scheme; icon tint check
 │   ├── app-install-core.ts · bundled-apps.ts · bundled-apps-core.ts   # build folders, retired builds, removals; bundled installs
 │   ├── host-api.ts · host-api-core.ts · host-api-data.ts · host-api-data-core.ts · host-api-fs.ts

@@ -211,7 +211,7 @@ Without `--json`, one block per repo: `Knowledge · Commit & push · done`, then
 - **The repo row** (All repositories / a project's repos) shows the last run under the remote line:
   `Commit & push done 13:00 · committed a1b2c3d`, `… skipped 13:00 · agent working`, or the failure in red, its
   reason on up to two lines. A run on a branch reads by the panel's name for it and its last step: `Merge into main done
-  13:00 · landed “fix-login” on main as 1 commit (a1b2c3d)`. In progress and the branch tab read again after every run. Its hover (the shared `Tooltip`) lists the job, the reason and every step.
+  13:00 · landed “fix-login” on main as 1 commit (a1b2c3d)`. In progress and the branch tab read again after every run in the log (not `list`). Its hover (the shared `Tooltip`) lists the job, the reason and every step.
 - **The badge.** A failed run marks the repo row (marks-store source `git-run:<root>`) — at once when Pomade is
   open, at the next launch when it was closed — until the repo is opened. The mark rolls up to the **Git strip icon**
   of every project that holds the repo (the repos its Git panel lists; the Workspace project holds every repo), not

@@ -13,7 +13,10 @@ never restarts anything: a terminal you are not looking at keeps running.
 
 ## Open a tab
 
-A new tab opens **right of the tab you are on** and becomes the active one.
+A new tab opens **right of the tab you are on** and becomes the active one. The exception is a tab an app
+starts for you in the background (an agent working on a job): it joins the strip right of the tab you are on,
+after the ones started the same way, and leaves you where you are. In a project with no tabs, it
+joins the strip and the pane area reads **No tab selected.** — **Pick one in the tab strip.**
 
 | To open | Do this |
 |---|---|

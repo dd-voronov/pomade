@@ -9,12 +9,13 @@ kind: reference
 
 **Module:** `tabs` · **UI:** the main pane area (testid `panehost`) · **Code:**
 `src/renderer/layout/PaneHost.tsx`, `src/renderer/panes/registry.ts`, `src/renderer/App.tsx`
-(pane registration) · **e2e:** `tabs.spec.ts`, `terminals.spec.ts`, `tab-cross-project.spec.ts`
+(pane registration) · **e2e:** `tabs.spec.ts`, `terminals.spec.ts`, `tab-cross-project.spec.ts`, `app-agent-tabs-background.spec.ts` ("a project in front with no tabs")
 
 ## What it does
 
 Renders the panes of **every project's every tab** — all at once — and shows exactly one: the
-active tab of the active project. Everything else stays mounted in the DOM with `display:none`.
+active tab of the active project — none when that project has tabs but no active one (below).
+Everything else stays mounted in the DOM with `display:none`.
 Switching tabs or projects is purely a **visibility flip**, never a mount/unmount.
 
 A pane renderer is looked up by tab kind (`getPane(tab.kind)`): `PagePane` (doc and browser: the Editor and the page of one tab), `TerminalPane`
@@ -36,7 +37,11 @@ moment you glanced at another project. Because panes only hide:
   again.
 
 A pane is visible iff `project === activeProject && tab === project.activeTab`; there is no
-other visibility rule.
+other visibility rule. A project can hold tabs and have no active tab: tabs opened in the background
+into an empty strip (`openTab` with `background`, which never activates; `openTabInBackground` in
+`src/renderer/modules/agents/background-start.ts`, for an agent started with `background`, does it in the project in front). Every pane
+of such a project is hidden until the user picks a tab in the strip. In a project that is not in front and has no active tab,
+`openTabInBackground` opens the tab as the active one, so the project shows something when it is next opened.
 
 ## How it is built
 
@@ -71,7 +76,8 @@ agents, centred over the pane area like a pane's own close guard
   design.
 - Hidden panes stay **queryable in the DOM** (each pane carries `data-visible`, `data-tab-id`,
   testid `pane-<tabId>`), which e2e relies on.
-- With no tabs in the active project, the host shows the empty state (`panehost-empty`): "No tabs
-  open in this project." and "Use the “+” in the tab strip to open one."
+- With nothing to show in the active project, the host shows the empty state (`panehost-empty`).
+  No tabs: "No tabs open in this project." and "Use the “+” in the tab strip to open one." Tabs but none
+  active: "No tab selected." and "Pick one in the tab strip." Clicking a tab in the strip replaces it with that tab.
 
-Tickets: T-097, T-181, T-299.
+Tickets: T-097, T-181, T-299, T-385.

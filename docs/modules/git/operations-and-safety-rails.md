@@ -83,7 +83,7 @@ button. A box with nothing to commit has no message field; its **Push** is not g
 - **An agent busy in the checkout holds it.** While an agent works or waits for the person in the repository's own
   checkout (an idle one does not), the operations that rewrite its files — Merge into main, Pull, Get their changes
   then push, Rebase, Switch branch — are blocked in their preview and refused at run; commit, push, publish, fetch,
-  stage, New branch, undo and discard are not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?").
+  stage, New branch, undo and discard are not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?"). `pomade-git` holds to the same rail, except that the agent that runs the command does not hold it ([pomade-git](./pomade-git.md) "Rails").
 - **A commit takes exactly the previewed files** (`git add -A` on those paths, literal pathspecs, nested
   repositories left out), the message as typed (`--cleanup=whitespace`: a line starting with `#` stays). Hooks
   run. When the commit fails, the index is put back as it was before the files were added.
