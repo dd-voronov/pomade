@@ -34,6 +34,7 @@ import type {
 } from '@shared/types'
 import type { PageQuestion } from '@shared/page-questions'
 import type { ZoomStep } from '@shared/browser'
+import type { PictureRestored } from '@shared/pictures'
 import type { PageChanged } from '@shared/local-pages'
 
 // ─── Typed IPC helpers (T-164) ────────────────────────────────────────────────
@@ -222,6 +223,8 @@ const api: PomadeApi = {
     previewPurge: invoke(CH.localHistory.previewPurge),
     purge: invoke(CH.localHistory.purge),
     previewCap: invoke(CH.localHistory.previewCap),
+    used: invoke(CH.localHistory.used),
+    diskHash: invoke(CH.localHistory.diskHash),
     onChanged: makeEvent<[path: string]>(EV.localHistoryChanged)
   },
   app: {
@@ -444,7 +447,9 @@ const api: PomadeApi = {
     version: invoke(CH.pictures.version),
     copy: invoke(CH.pictures.copy),
     takeZoom: invoke(CH.pictures.takeZoom),
-    onZoom: makeEvent<[step: ZoomStep]>(EV.pictureZoom)
+    onZoom: makeEvent<[step: ZoomStep]>(EV.pictureZoom),
+    restore: invoke(CH.pictures.restore),
+    onRestored: makeEvent<[picture: PictureRestored]>(EV.pictureRestored)
   },
   // E-054 — the browser.
   browser: {

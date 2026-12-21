@@ -33,7 +33,7 @@ import {
   viewStateOf,
   type AppJson
 } from './app-settings-files'
-import { createStoreDirs } from './local-history-store'
+import { createLocalHistoryDirs } from './local-history-store'
 import { setUnwatchedFolders } from './skipped-paths'
 import { upgradeProject } from './project-upgrade'
 import { QUIT, acquireQuietly, claimWorkspace, releaseLocksExcept } from './workspace-lock'
@@ -281,7 +281,7 @@ class ConfigStore {
     // the watchers start, so a first snapshot never makes `Apps/` or `Apps/Pomade/` appear
     // mid-session. A workspace Pomade cannot write to still opens; the store then has nowhere to go.
     try {
-      await createStoreDirs(join(this.root, localHistoryStoreDir(buildFlavor(process.env, app.isPackaged))))
+      await createLocalHistoryDirs(join(this.root, localHistoryStoreDir(buildFlavor(process.env, app.isPackaged))))
     } catch (err) {
       console.error('[config-store] cannot create the local-history store', err)
     }

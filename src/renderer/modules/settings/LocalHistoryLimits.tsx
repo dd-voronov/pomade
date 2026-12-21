@@ -1,5 +1,5 @@
-// Pomade T-234 — the limits rows of Settings ▸ General ▸ Local history: the store's size cap
-// (lowering it previews what goes and asks first) and Delete versions now — one group, Local
+// Pomade T-234 — the limits rows of Settings ▸ General ▸ Local history: the size caps
+// of texts and of pictures (lowering one previews what goes and asks first) and Delete versions now — one group, Local
 // versions or Discarded, kept longer than a chosen age, previewed live and confirmed. The preview's
 // own `before` goes to the purge, so exactly what it counted is deleted.
 
@@ -7,12 +7,14 @@ import { useCallback, useEffect, useState } from 'react'
 
 import {
   LOCAL_HISTORY_CAP_CHOICES_MB,
+  MAX_FILE_BYTES,
   capLabel,
   formatBytes,
   removalLabel,
   type PurgeGroup,
   type PurgePreview,
-  type RemovalSize
+  type RemovalSize,
+  type VersionKind
 } from '@shared/local-history'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useToast } from '../../hooks/useToast'
@@ -38,22 +40,47 @@ function scopeLabel(group: PurgeGroup, days: number): string {
 }
 
 type Pending =
-  | { kind: 'cap'; capMb: number; size: RemovalSize }
+  | { kind: 'cap'; of: VersionKind; capMb: number; size: RemovalSize }
   | { kind: 'purge'; preview: PurgePreview; days: number }
 
+const CAP_ROWS: { of: VersionKind; label: string; hint: string; versions: string; testId: string }[] = [
+  {
+    of: 'text',
+    label: 'Space for local versions',
+    hint: 'When local versions take more, the oldest go first.',
+    versions: 'local versions',
+    testId: 'lh'
+  },
+  {
+    of: 'pictures',
+    label: 'Space for local versions of pictures',
+    hint: `Counted apart from the other versions. A picture over ${capLabel(MAX_FILE_BYTES.pictures / 1024 / 1024)} gets no versions.`,
+    versions: 'local versions of pictures',
+    testId: 'lh-pictures'
+  }
+]
+
+/** The caps to choose from; a value outside the list (a hand edit) is one more. */
+const choicesWith = (capMb: number): readonly number[] =>
+  LOCAL_HISTORY_CAP_CHOICES_MB.includes(capMb)
+    ? LOCAL_HISTORY_CAP_CHOICES_MB
+    : [...LOCAL_HISTORY_CAP_CHOICES_MB, capMb].sort((a, b) => a - b)
+
 export function LocalHistoryLimits(): React.JSX.Element {
-  const capMb = useAppSettingsStore((s) => s.localHistoryCapMb)
-  const setCapMb = useAppSettingsStore((s) => s.setLocalHistoryCapMb)
+  const textCap = useAppSettingsStore((s) => s.localHistoryCapMb)
+  const setTextCap = useAppSettingsStore((s) => s.setLocalHistoryCapMb)
+  const picturesCap = useAppSettingsStore((s) => s.localHistoryPicturesCapMb)
+  const setPicturesCap = useAppSettingsStore((s) => s.setLocalHistoryPicturesCapMb)
   const draftsNonce = useGitOpsStore((s) => s.draftsNonce)
   const toast = useToast()
   const [group, setGroup] = useState<PurgeGroup>('local')
   const [days, setDays] = useState(0)
-  const [usage, setUsage] = useState<RemovalSize | null>(null)
+  const [usage, setUsage] = useState<Record<VersionKind, number> | null>(null)
   const [preview, setPreview] = useState<PurgePreview | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [changes, setChanges] = useState(0)
 
-  // A version kept or removed anywhere (or a discard) re-asks both numbers, at most every 300 ms.
+  // A version kept or removed anywhere (or a discard) re-asks the numbers, at most every 300 ms.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null
     const off = window.pomade.localHistory.onChanged(() => {
@@ -70,9 +97,9 @@ export function LocalHistoryLimits(): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false
-    void window.pomade.localHistory.previewPurge('local', 0).then(
-      (all) => {
-        if (!cancelled) setUsage(all)
+    void window.pomade.localHistory.used().then(
+      (used) => {
+        if (!cancelled) setUsage(used)
       },
       () => {
         if (!cancelled) setUsage(null)
@@ -89,20 +116,21 @@ export function LocalHistoryLimits(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [group, days, changes, draftsNonce, capMb])
+  }, [group, days, changes, draftsNonce, textCap, picturesCap])
 
   const pickCap = useCallback(
-    async (next: number): Promise<void> => {
-      if (next >= capMb) return setCapMb(next)
+    async (of: VersionKind, next: number): Promise<void> => {
+      const set = of === 'text' ? setTextCap : setPicturesCap
+      if (next >= (of === 'text' ? textCap : picturesCap)) return set(next)
       try {
-        const size = await window.pomade.localHistory.previewCap(next)
-        if (size.versions === 0) await setCapMb(next)
-        else setPending({ kind: 'cap', capMb: next, size })
+        const size = await window.pomade.localHistory.previewCap(of, next)
+        if (size.versions === 0) await set(next)
+        else setPending({ kind: 'cap', of, capMb: next, size })
       } catch (err) {
         toast(`Could not change the space: ${cleanIpcError(err)}`, 'error')
       }
     },
-    [capMb, setCapMb, toast]
+    [textCap, setTextCap, picturesCap, setPicturesCap, toast]
   )
 
   const askPurge = async (): Promise<void> => {
@@ -127,34 +155,35 @@ export function LocalHistoryLimits(): React.JSX.Element {
     )
   }
 
-  const choices = LOCAL_HISTORY_CAP_CHOICES_MB.includes(capMb)
-    ? LOCAL_HISTORY_CAP_CHOICES_MB
-    : [...LOCAL_HISTORY_CAP_CHOICES_MB, capMb].sort((a, b) => a - b)
+  const caps: Record<VersionKind, number> = { text: textCap, pictures: picturesCap }
   const nothing = !preview || preview.versions === 0
 
   return (
     <>
-      <div className={`${styles.row} ${styles.rowAfterList}`}>
-        <span className={styles.rowText}>
-          <span className={styles.rowLabel}>Space for local versions</span>
-          <span className={styles.hint} data-testid="lh-usage">
-            When local versions take more, the oldest go first.
-            {usage ? ` Now: ${formatBytes(usage.bytes)}.` : ''}
+      {CAP_ROWS.map(({ of, label, hint, testId }, i) => (
+        <div key={of} className={`${styles.row} ${i === 0 ? styles.rowAfterList : ''}`}>
+          <span className={styles.rowText}>
+            <span className={styles.rowLabel}>{label}</span>
+            <span className={styles.hint} data-testid={`${testId}-usage`}>
+              {hint}
+              {usage ? ` Now: ${formatBytes(usage[of])}.` : ''}
+            </span>
           </span>
-        </span>
-        <select
-          className={styles.select}
-          data-testid="setting-lh-cap"
-          value={capMb}
-          onChange={(e) => void pickCap(Number(e.target.value))}
-        >
-          {choices.map((mb) => (
-            <option key={mb} value={mb}>
-              {capLabel(mb)}
-            </option>
-          ))}
-        </select>
-      </div>
+          <select
+            className={styles.select}
+            data-testid={`setting-${testId}-cap`}
+            aria-label={label}
+            value={caps[of]}
+            onChange={(e) => void pickCap(of, Number(e.target.value))}
+          >
+            {choicesWith(caps[of]).map((mb) => (
+              <option key={mb} value={mb}>
+                {capLabel(mb)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
 
       <p className={`${styles.rowLabel} ${styles.listLabel}`}>Delete versions now</p>
       <div className={styles.row}>
@@ -214,10 +243,10 @@ export function LocalHistoryLimits(): React.JSX.Element {
 
       {pending?.kind === 'cap' && (
         <ConfirmDialog
-          title={`Lower the space to ${capLabel(pending.capMb)}?`}
-          message={`${removalLabel(pending.size)} will be deleted now — the oldest local versions, until the rest fit in ${capLabel(pending.capMb)}. This can’t be undone.`}
+          title={`Lower the space${pending.of === 'pictures' ? ' for pictures' : ''} to ${capLabel(pending.capMb)}?`}
+          message={`${removalLabel(pending.size)} will be deleted now — the oldest ${CAP_ROWS.find((r) => r.of === pending.of)?.versions}, until the rest fit in ${capLabel(pending.capMb)}. This can’t be undone.`}
           confirmLabel="Lower and delete"
-          onConfirm={() => void setCapMb(pending.capMb)}
+          onConfirm={() => void (pending.of === 'text' ? setTextCap : setPicturesCap)(pending.capMb)}
           onClose={() => setPending(null)}
         />
       )}

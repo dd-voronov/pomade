@@ -10,7 +10,8 @@
 // workspace's own rename (tabs, tree and local history follow), then its text goes in. A
 // right-click opens the row's menu (T-226): open the version in its own tab, compare, restore,
 // copy a commit's hash.
-// E-055: a picture that is no text has no Restore: Restore puts a text into the editor.
+// E-055: a picture that is no text has no editor: its Restore puts the version on disk at once, and main
+// keeps the picture that was there as a local version first (picture-restore.ts).
 // T-338: a commit row carries the Git panel's ref chips and, for a commit a merge brought in, "on
 // <branch>" leading its second line (RefChips.tsx).
 
@@ -33,7 +34,7 @@ import {
 } from '@shared/doc-history'
 import { chipRefs, relativeTime } from '@shared/git-history'
 import { formatBytes, originLabel } from '@shared/local-history'
-import { isPicturePath, isSvgPath } from '@shared/pictures'
+import { isPicturePath, isRasterPath } from '@shared/pictures'
 import type { Id } from '@shared/types'
 import { ContextMenu, type MenuItem } from '../../../components/ContextMenu'
 import { CheckToggle } from '../../../components/CheckToggle'
@@ -42,6 +43,7 @@ import { useToast } from '../../../hooks/useToast'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { useAppSettingsStore } from '../../../stores/app-settings-store'
 import { statPath } from '../../editor/doc-io'
+import { storedVersion } from '../../editor/picture/picture-version'
 import { useGitOpsStore } from '../ops/git-ops-store'
 import { useGitStateStore } from '../git-state-store'
 import { BranchNote, RefChips } from '../RefChips'
@@ -86,7 +88,8 @@ export function rowTexts(row: HistoryRow, now: number, path: string): { title: s
         meta: row.staged ? 'its staged version, discarded in the Git panel' : 'discarded in the Git panel'
       }
     case 'snapshot': {
-      const meta = row.sameText ? 'same text — only the name changed' : `local version · ${formatBytes(row.size)}`
+      const same = isRasterPath(path) ? 'same picture' : 'same text'
+      const meta = row.sameText ? `${same} — only the name changed` : `local version · ${formatBytes(row.size)}`
       // A version kept before a rename says under which name (the rename's own row already does).
       const then = row.pathThen && row.pathThen !== path && row.origin !== 'renamed' ? row.pathThen : null
       return {
@@ -162,7 +165,7 @@ export function DocHistoryPanel({
   const fail = (what: string, err: unknown): void => toast(`${what}: ${cleanIpcError(err)}`, 'error')
 
   const picture = isPicturePath(path)
-  const onlyPicture = picture && !isSvgPath(path)
+  const onlyPicture = isRasterPath(path)
 
   const open = (row: HistoryRow): void => {
     if (onlyPicture && row.kind === 'saved' && row.git.state !== 'changed') {
@@ -175,6 +178,10 @@ export function DocHistoryPanel({
   const restore = async (row: HistoryRow): Promise<void> => {
     try {
       const earlier = earlierPath(row, ctx)
+      if (onlyPicture) {
+        await restorePicture(row, earlier)
+        return
+      }
       if (earlier !== null) {
         await restoreUnder(row, earlier)
         return
@@ -191,21 +198,47 @@ export function DocHistoryPanel({
     }
   }
 
+  /** Put a picture's version on disk; then, for one kept under another path, rename the picture back. */
+  const restorePicture = async (row: HistoryRow, earlier: string | null): Promise<void> => {
+    const source = rowVersion(row, ctx)
+    const ref = source && storedVersion(source)
+    if (!ref) throw new Error('This version is no longer kept.')
+    if (earlier !== null && !(await mayRenameBack(earlier))) return
+    const outcome = await window.pomade.pictures.restore(path, ref)
+    const { title } = rowTexts(row, Date.now(), path)
+    if (earlier !== null) {
+      const name = earlierName(earlier, path)
+      try {
+        await window.pomade.fs.rename(path, earlier)
+      } catch (err) {
+        fail(`This version is on disk, but the picture could not be renamed back to ${name}`, err)
+        return
+      }
+      useTabsStore.getState().retargetPaths(path, earlier)
+      if (outcome === 'same') toast(`Renamed back to ${name}; the picture is already this version.`, 'info')
+      else toast(`Renamed back to ${name}, with this version. The picture it replaced is in Local versions.`, 'info')
+    } else if (outcome === 'same') toast('The picture is already this version.', 'info')
+    else toast(`Restored “${title}”. The picture it replaced is in Local versions.`, 'info')
+  }
+
+  const isTaken = (earlier: string): Promise<boolean> => statPath(earlier).then(() => true, () => false)
+
+  /** The earlier path is free, and the Owner agrees to go back to it. */
+  const mayRenameBack = async (earlier: string): Promise<boolean> => {
+    const free = async (): Promise<boolean> => {
+      if (!(await isTaken(earlier))) return true
+      toast(restoreUnderTaken(path, earlier), 'error')
+      return false
+    }
+    return (await free()) && (await onConfirmRestoreUnder(earlier)) && (await free())
+  }
+
   /** A version kept under another path: rename the document back, then put its text in. The text
    *  is read first — the version's store path follows the rename. */
   const restoreUnder = async (row: HistoryRow, earlier: string): Promise<void> => {
     const name = earlierName(earlier, path)
-    const taken = (): Promise<boolean> => statPath(earlier).then(() => true, () => false)
-    if (await taken()) {
-      toast(restoreUnderTaken(path, earlier), 'error')
-      return
-    }
-    if (!(await onConfirmRestoreUnder(earlier))) return
+    if (!(await mayRenameBack(earlier))) return
     const text = await readRowText(row, ctx)
-    if (await taken()) {
-      toast(restoreUnderTaken(path, earlier), 'error')
-      return
-    }
     await window.pomade.fs.rename(path, earlier)
     useTabsStore.getState().retargetPaths(path, earlier)
     const outcome = await onRestore(text)
@@ -219,8 +252,16 @@ export function DocHistoryPanel({
   const current = currentRow(rows)
 
   const canRestoreRow = (row: HistoryRow): boolean =>
-    !onlyPicture &&
-    (row.kind === 'commit' || row.kind === 'snapshot' || row.kind === 'draft' || row.kind === 'discarded' || (row.kind === 'saved' && dirty))
+    row.kind === 'commit' ||
+    row.kind === 'snapshot' ||
+    (!onlyPicture && (row.kind === 'draft' || row.kind === 'discarded' || (row.kind === 'saved' && dirty)))
+
+  const restoreTip = (earlier: string | null): string => {
+    const back = earlier === null ? null : earlierName(earlier, path)
+    if (onlyPicture) return `${back ? `Rename the picture back to ${back} and put` : 'Put'} this version on disk; the picture there now stays in History`
+    if (back) return `Rename the document back to ${back} and put this version into the editor as an unsaved edit`
+    return 'Put this version into the editor as an unsaved edit (Cmd+Z undoes it)'
+  }
 
   const openInTab = (row: HistoryRow): void => {
     const source = rowVersion(row, ctx)
@@ -337,11 +378,7 @@ export function DocHistoryPanel({
             type="button"
             className={styles.restore}
             data-testid={`history-restore-${id}`}
-            title={
-              earlier !== null
-                ? `Rename the document back to ${earlierName(earlier, path)} and put this version into the editor as an unsaved edit`
-                : 'Put this version into the editor as an unsaved edit (Cmd+Z undoes it)'
-            }
+            title={restoreTip(earlier)}
             onClick={(e) => {
               e.stopPropagation()
               void restore(row)

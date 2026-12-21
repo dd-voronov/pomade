@@ -23,7 +23,7 @@ vi.mock('./config-store', () => ({
   onWorkspaceReady: () => undefined,
   onWorkspaceTeardown: () => undefined
 }))
-vi.mock('./doc-watch', () => ({ isDocOpen: () => false }))
+vi.mock('./doc-watch', () => ({ isDocOpen: () => false, openDocs: () => [] }))
 vi.mock('./fs-watch', () => ({
   holdAppWatch: () => 'k',
   releaseAppWatch: () => undefined,

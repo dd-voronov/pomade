@@ -206,7 +206,7 @@ test('gitignored files, node_modules, binaries, empty and oversized files get no
   await write(join(alpha, 'ignored-dir/inside.md'), 'inside an ignored folder\n')
   await write(join(alpha, 'node_modules/pkg/readme.md'), 'a dependency doc\n')
   await fs.writeFile(join(alpha, 'nul.txt'), Buffer.from([104, 105, 0, 1, 2, 3, 0, 104]))
-  await fs.writeFile(join(alpha, 'pic.png'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  await fs.writeFile(join(alpha, 'pic.heic'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   await write(join(alpha, 'big.md'), big)
   await write(join(alpha, 'empty.md'), '')
   await sleep(500)
@@ -214,7 +214,7 @@ test('gitignored files, node_modules, binaries, empty and oversized files get no
   await write(join(alpha, 'control.md'), 'control one\n')
   await expect.poll(() => count('Projects/alpha/control.md')).toBe(1)
   await sleep(800)
-  for (const p of ['ignored.md', 'ignored-dir/inside.md', 'node_modules/pkg/readme.md', 'nul.txt', 'pic.png', 'big.md', 'empty.md']) {
+  for (const p of ['ignored.md', 'ignored-dir/inside.md', 'node_modules/pkg/readme.md', 'nul.txt', 'pic.heic', 'big.md', 'empty.md']) {
     expect(await count(`Projects/alpha/${p}`), p).toBe(0)
   }
   // The same content written again is not a new version.

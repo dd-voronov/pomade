@@ -19,7 +19,7 @@ import {
   type Normalized,
   type Refusal
 } from './doc-io'
-import { onOpenDocChanged } from './open-doc-watch'
+import { onOpenDocChanged, onPictureRestored } from './open-doc-watch'
 
 export interface DocFile {
   content: string
@@ -277,6 +277,20 @@ export function useDocFile(
       if (p === pathRef.current) void checkDiskRef.current()
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one subscription per pane; pathRef and checkDiskRef are refs read at event time
+  }, [])
+
+  // … and a version of a picture that Pomade put there: every tab of it shows it at once.
+  useEffect(() => {
+    return onPictureRestored(({ path: p, mtimeMs }) => {
+      if (version || p !== pathRef.current) return
+      if (picture) {
+        syncRef.current = { mtimeMs, hash: '' }
+        setMissing(false)
+        settleChange()
+        setReloadNonce((k) => k + 1)
+      } else if (!lastDirtyRef.current) reloadFromDiskRef.current()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one subscription per pane; a tab never becomes a version or a picture, and the rest are refs and setters
   }, [])
 
   // E-016 — re-check the file when this pane comes back into view: a backstop for anything the

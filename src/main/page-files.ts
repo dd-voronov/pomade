@@ -44,11 +44,11 @@ async function signatureNow(real: string): Promise<Signature> {
 const written = new Map<string, Signature>()
 const WRITTEN_MAX = 500
 
-/** Pomade saved `text` to the file at `path`. */
-export async function notePomadeWrite(path: string, text: string): Promise<void> {
+/** Pomade wrote `content` to the file at `path`. */
+export async function notePomadeWrite(path: string, content: string | Uint8Array): Promise<void> {
   try {
     const real = await fs.realpath(path)
-    const bytes = Buffer.from(text)
+    const bytes = typeof content === 'string' ? Buffer.from(content) : content
     const signature = readsWhole(real, bytes.length) ? signatureOfBytes(bytes) : signatureOfStat(await fs.stat(real))
     written.delete(real)
     written.set(real, signature)

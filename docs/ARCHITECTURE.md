@@ -149,6 +149,7 @@ src/
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: changes to its files, the Editor's text it is served
 │   ├── pictures.ts          # pictures: the pomade-picture:// scheme, copying one, the zoom of the focused one
+│   ├── picture-restore.ts   # Restore of a picture: keep what is on disk, then replace it
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
@@ -282,7 +283,7 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 └── .gitignore            # written by Pomade: "state/"
 
 <workspace>/Apps/Pomade/
-├── local-history/        # file snapshots (blobs/ + paths/, 7 days, 256 MB cap; its own .gitignore "*";
+├── local-history/        # file snapshots (blobs/ + paths/, and pictures/ alike; 7 days, a 256 MB cap each; its own .gitignore "*";
 │                         #   skipped by path by watchers, indexes and the tree — shown only with ignored items)
 ├── perf/                 # the performance log: <day>.jsonl, one line a minute, and captured profiles
 │                         #   (30 days; its own .gitignore "*"; skipped by path like local-history)

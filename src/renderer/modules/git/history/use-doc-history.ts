@@ -11,9 +11,10 @@ import { buildHistoryRows, type DiskFile, type DraftRef, type HistoryRow } from 
 import type { FileCommit } from '@shared/git-history'
 import { blobHash, SNAPSHOT_MAX_FILE_BYTES, type SnapshotRef } from '@shared/local-history'
 import { repoOfPath, type GitFileChange } from '@shared/git-state'
-import { isPicturePath, isSvgPath } from '@shared/pictures'
+import { isRasterPath } from '@shared/pictures'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { readPath, statPath } from '../../editor/doc-io'
+import { onOpenDocChanged } from '../../editor/open-doc-watch'
 import { useGitStateStore, useGitStateSubscription } from '../git-state-store'
 
 export interface DocHistory {
@@ -125,7 +126,11 @@ export function useDocHistory(params: {
     void (async (): Promise<DiskFile | null> => {
       const st = await statPath(path)
       if (!st.isFile) return null
-      if (st.size > SNAPSHOT_MAX_FILE_BYTES || (isPicturePath(path) && !isSvgPath(path))) return { mtime: st.mtimeMs, size: st.size, hash: null }
+      if (isRasterPath(path)) {
+        const hash = path.startsWith('/') ? null : await window.pomade.localHistory.diskHash(path)
+        return { mtime: st.mtimeMs, size: st.size, hash }
+      }
+      if (st.size > SNAPSHOT_MAX_FILE_BYTES) return { mtime: st.mtimeMs, size: st.size, hash: null }
       const text = await readPath(path)
       return { mtime: st.mtimeMs, size: st.size, hash: text.includes('\u0000') ? null : blobHash(text) }
     })().then(
@@ -140,6 +145,19 @@ export function useDocHistory(params: {
       cancelled = true
     }
   }, [path, dirty, snapshots, status, head])
+
+  // A picture another writer changed may get no version (too large, ignored by git): its time alone says that
+  // the disk no longer holds the newest one. Its bytes are not read for that.
+  useEffect(() => {
+    if (!isRasterPath(path)) return
+    return onOpenDocChanged((changed) => {
+      if (changed !== path) return
+      void statPath(path).then(
+        (st) => setDisk((d) => (d?.mtime === st.mtimeMs ? d : { mtime: st.mtimeMs, size: st.size, hash: null })),
+        () => setDisk(null)
+      )
+    })
+  }, [path])
 
   useEffect(() => {
     const gen = ++generation.current

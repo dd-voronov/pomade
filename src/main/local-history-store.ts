@@ -1,9 +1,12 @@
 // Pomade — E-044: the local-history snapshot store of one workspace. It lives in the workspace
 // (`Apps/Pomade/local-history/`, shared/local-history.ts `localHistoryStoreDir`), so it travels with
 // a copy of the workspace; it keeps itself out of git with its own `.gitignore`. Content-addressed,
-// pruned by age and by size.
+// pruned by age and by size. A workspace has one per kind of version (`VersionKind`): the texts in
+// that folder, the pictures in `pictures/` inside it. They differ in how content is named: a text's
+// hash is the one the renderer computes too (`blobHash`), any other content's is its SHA-256, checked
+// again when it is read.
 //
-//   <dir>/blobs/<hash>.txt      one file per distinct content — equal content is stored once
+//   <dir>/blobs/<hash>.txt      (`.bin` for bytes) one file per distinct content — equal content is stored once
 //   <dir>/paths/<key>.json      one PathRecord per workspace-relative path: its snapshots, oldest
 //                               first; the key hashes the path alone, so the store still reads
 //                               when the workspace sits at another path on another Mac
@@ -19,11 +22,13 @@
 // the cap is the user's setting and changes while the store is open (`setCap`). A purge removes
 // every snapshot observed before a moment, whatever the cap (Settings' Delete).
 
+import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 
 import { recoveryFileName } from '@shared/recovery'
 import {
+  PICTURES_STORE_DIR,
   SNAPSHOT_CAP_BYTES,
   SNAPSHOT_TTL_MS,
   blobHash,
@@ -49,9 +54,17 @@ interface PathRecord {
 export interface LocalHistoryStoreOptions {
   /** The store's root directory. */
   dir: string
+  /** What the content is: texts (the default), or bytes of any kind. */
+  content?: 'text' | 'bytes'
   now?: () => number
   ttlMs?: number
   capBytes?: number
+}
+
+/** The folders of both of a workspace's stores (`createStoreDirs`), `dir` being the texts'. */
+export async function createLocalHistoryDirs(dir: string): Promise<void> {
+  await createStoreDirs(dir)
+  await createStoreDirs(join(dir, PICTURES_STORE_DIR))
 }
 
 /** A store's folders and its `.gitignore` (`*`: nothing in the store is ever committed); what is
@@ -64,8 +77,13 @@ export async function createStoreDirs(dir: string): Promise<void> {
   if (!(await fsp.stat(ignore).then(() => true, () => false))) await writeFileAtomic(ignore, '*\n')
 }
 
+/** The least a secured snapshot has left of its time. */
+const SPARE_MS = 24 * 60 * 60 * 1000
+
 export class LocalHistoryStore {
   private readonly dir: string
+  private readonly bytes: boolean
+  private readonly ext: '.txt' | '.bin'
   private readonly now: () => number
   private readonly ttlMs: number
   private capBytes: number
@@ -79,13 +97,21 @@ export class LocalHistoryStore {
 
   constructor(opts: LocalHistoryStoreOptions) {
     this.dir = opts.dir
+    this.bytes = opts.content === 'bytes'
+    this.ext = this.bytes ? '.bin' : '.txt'
     this.now = opts.now ?? Date.now
     this.ttlMs = opts.ttlMs ?? SNAPSHOT_TTL_MS
     this.capBytes = opts.capBytes ?? SNAPSHOT_CAP_BYTES
   }
 
   private blobFile(hash: string): string {
-    return join(this.dir, 'blobs', `${hash}.txt`)
+    return join(this.dir, 'blobs', `${hash}${this.ext}`)
+  }
+
+  /** The hash this store names `content` by. */
+  hashOf(content: string | Uint8Array): string {
+    if (this.bytes) return createHash('sha256').update(content).digest('hex')
+    return blobHash(typeof content === 'string' ? content : Buffer.from(content).toString('utf8'))
   }
 
   private pathFile(path: string): string {
@@ -136,8 +162,8 @@ export class LocalHistoryStore {
    *  it — a rename (origin 'renamed', `from` = the old path) is kept even then: it marks when the
    *  file arrived under this name (unless the newest snapshot is that very rename). Resolves the
    *  snapshot when one was added. */
-  async record(path: string, content: string, origin: SnapshotOrigin, from?: string): Promise<SnapshotRef | null> {
-    const hash = blobHash(content)
+  async record(path: string, content: string | Uint8Array, origin: SnapshotOrigin, from?: string): Promise<SnapshotRef | null> {
+    const hash = this.hashOf(content)
     const renamed = origin === 'renamed'
     if (!renamed && (await this.newestHash(path)) === hash) return null
     const file = this.pathFile(path)
@@ -151,7 +177,7 @@ export class LocalHistoryStore {
       }
       await this.ensureDirs()
       const blob = this.blobFile(hash)
-      const size = Buffer.byteLength(content, 'utf8')
+      const size = Buffer.byteLength(content)
       const have = await fsp.stat(blob).then((s) => s.size === size, () => false)
       if (!have) await writeFileAtomic(blob, content)
       const at = Math.max(this.now(), (newest?.at ?? 0) + 1)
@@ -161,6 +187,44 @@ export class LocalHistoryStore {
       this.lastHash.set(file, hash)
       this.index?.set(file, { path, hash })
       return snapshotRef(entry)
+    })
+  }
+
+  /** Keep `content` as the path's newest snapshot, for a caller about to replace the file that holds it:
+   *  resolves only once the store has exactly these bytes and they have reached the disk itself. Rejects when
+   *  they cannot be kept. Bytes that already are the newest snapshot get a new one when that one has little
+   *  time left, or would be pruned for the `incoming` bytes that are to be kept next. */
+  secure(path: string, content: Uint8Array, origin: SnapshotOrigin, incoming = 0): Promise<void> {
+    const hash = this.hashOf(content)
+    const file = this.pathFile(path)
+    return this.enqueue(async () => {
+      await this.ensureDirs()
+      const blob = this.blobFile(hash)
+      const have = await fsp.readFile(blob).then((b) => b.equals(content), () => false)
+      if (!have) await writeFileAtomic(blob, content, { flush: true })
+      const rec = (await this.recordOf(path)) ?? { path, entries: [] }
+      const newest = rec.entries[rec.entries.length - 1]
+      if (newest?.hash === hash && (await this.staysKept(file, newest, incoming))) return
+      rec.entries.push({ at: Math.max(this.now(), (newest?.at ?? 0) + 1), hash, size: content.byteLength, origin })
+      await writeFileAtomic(file, JSON.stringify(rec, null, 2), { flush: true })
+      this.lastHash.set(file, hash)
+      this.index?.set(file, { path, hash })
+    })
+  }
+
+  /** Does the snapshot outlive a prune once `incoming` more bytes are kept, with a day to spare? */
+  private async staysKept(file: string, entry: SnapshotEntry, incoming: number): Promise<boolean> {
+    const now = this.now()
+    const all = LocalHistoryStore.candidates(await this.readRecords(false))
+    all.push({ ref: '', at: now, hash: '', size: incoming })
+    return !planPrune(all, now, this.ttlMs - SPARE_MS, this.capBytes).has(`${file}\n${snapshotId(entry)}`)
+  }
+
+  /** The bytes of all distinct content kept. */
+  usedBytes(): Promise<number> {
+    return this.enqueue(async () => {
+      const all = LocalHistoryStore.candidates(await this.readRecords(false))
+      return removalSize(all, new Set(all.map((c) => c.ref))).bytes
     })
   }
 
@@ -229,15 +293,27 @@ export class LocalHistoryStore {
     return rec.entries.map(snapshotRef).sort((a, b) => b.at - a.at)
   }
 
-  /** One snapshot's content; null when it is gone (pruned) or unreadable. */
-  async read(path: string, id: string): Promise<string | null> {
-    const entry = (await this.list(path)).find((e) => e.id === id)
+  /** One snapshot; null when it is gone (pruned). */
+  async find(path: string, id: string): Promise<SnapshotRef | null> {
+    return (await this.list(path)).find((e) => e.id === id) ?? null
+  }
+
+  /** One snapshot's bytes; null when it is gone (pruned) or unreadable, or, in a store of bytes, when they
+   *  are not the ones that were kept. */
+  async readBytes(path: string, id: string): Promise<Buffer | null> {
+    const entry = await this.find(path, id)
     if (!entry) return null
     try {
-      return await fsp.readFile(this.blobFile(entry.hash), 'utf8')
+      const bytes = await fsp.readFile(this.blobFile(entry.hash))
+      return this.bytes && this.hashOf(bytes) !== entry.hash ? null : bytes
     } catch {
       return null
     }
+  }
+
+  /** One snapshot's text; null when there is none. */
+  async read(path: string, id: string): Promise<string | null> {
+    return (await this.readBytes(path, id))?.toString('utf8') ?? null
   }
 
   /** Every readable path record, by path file; `dropUnreadable` removes the unreadable ones. */
@@ -302,11 +378,11 @@ export class LocalHistoryStore {
         blobs = []
       }
       for (const b of blobs) {
-        if (!b.endsWith('.txt')) {
+        if (!b.endsWith(this.ext)) {
           if (b.endsWith('.tmp')) await fsp.rm(join(this.dir, 'blobs', b), { force: true })
           continue
         }
-        if (!live.has(b.slice(0, -4))) await fsp.rm(join(this.dir, 'blobs', b), { force: true })
+        if (!live.has(b.slice(0, -this.ext.length))) await fsp.rm(join(this.dir, 'blobs', b), { force: true })
       }
       return { removed, paths }
     })

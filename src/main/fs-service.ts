@@ -17,7 +17,7 @@ import { CH } from '@shared/ipc-api'
 
 import { configStore } from './config-store'
 import { defineHandler } from './ipc'
-import { noteMoved, noteSaved } from './local-history'
+import { keepOpened, noteMoved, noteSaved } from './local-history'
 import { notePomadeWrite } from './page-files'
 import { abs, requireAbs, requireRoot, toRel } from './fs-shared'
 import { showDialog } from './windows'
@@ -229,7 +229,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.fs.unwatch, (_e, rootRel) => stopWatch(rootRel || ''))
   // E-035 — the open-doc watcher (rule 8), kept in its own module beside the tree watchers.
   defineHandler(ipc, CH.fs.watchDocs, (_e, paths) => {
-    setWatchedDocs(paths)
+    keepOpened(setWatchedDocs(paths))
   })
 
   // ── Wave 2a: native picker constrained to the workspace ─────────────────────

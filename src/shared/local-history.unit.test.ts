@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  LOCAL_HISTORY_CAP_CHOICES_MB,
+  MAX_FILE_BYTES,
   SNAPSHOT_CAP_BYTES,
   SNAPSHOT_TTL_MS,
   capBytesOf,
@@ -19,21 +21,23 @@ import {
   removalLabel,
   removalSize,
   snapshotId,
+  versionKind,
   versionRule,
   type PruneCandidate
 } from './local-history'
 
 describe('isTrackablePath', () => {
-  it('tracks ordinary text paths, hidden files and extension-less names', () => {
+  it('tracks ordinary text paths, pictures, hidden files and extension-less names', () => {
     // A .log is a text file like any other here: the never-list setting keeps it out (versionRule).
-    for (const p of ['docs/a.md', 'Projects/alpha/src/x.ts', '.env', 'Makefile', 'notes/a.b.c.txt', 'data.CSV', 'build.log']) {
+    for (const p of ['docs/a.md', 'Projects/alpha/src/x.ts', '.env', 'Makefile', 'notes/a.b.c.txt', 'data.CSV', 'build.log', 'img/a.PNG', 'img/a.svg', 'img/a.avif']) {
       expect(isTrackablePath(p), p).toBe(true)
     }
   })
 
   it('skips binaries, caches, node_modules, .git and editor temp files', () => {
     for (const p of [
-      'img/a.PNG',
+      'img/a.heic',
+      'img/a.icns',
       'a/b.zip',
       'x.pdf',
       'a/node_modules/x/index.js',
@@ -229,5 +233,16 @@ describe('limits (T-234)', () => {
     expect(removalLabel({ versions: 1, bytes: 640 })).toBe('1 version, 640 B')
     expect(removalLabel({ versions: 3, bytes: 1258291 })).toBe('3 versions, 1.2 MB')
     expect(removalLabel({ versions: 0, bytes: 0 })).toBe('0 versions, 0 B')
+  })
+})
+
+describe('the kinds of version', () => {
+  it('an SVG is a text; every other picture Pomade shows is a picture', () => {
+    for (const p of ['a.png', 'b/c.JPG', 'd.gif', 'e.webp', 'f.avif', 'g.bmp', 'h.ico']) expect(versionKind(p), p).toBe('pictures')
+    for (const p of ['a.svg', 'b.md', 'Makefile', 'png']) expect(versionKind(p), p).toBe('text')
+  })
+
+  it('the smallest limit holds two pictures of the largest size', () => {
+    expect(2 * MAX_FILE_BYTES.pictures).toBeLessThanOrEqual(LOCAL_HISTORY_CAP_CHOICES_MB[0] * 1024 * 1024)
   })
 })

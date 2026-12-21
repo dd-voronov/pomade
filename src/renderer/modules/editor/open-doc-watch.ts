@@ -3,9 +3,11 @@
 // ONE IPC listener (a listener per pane would grow with the number of open docs).
 
 import { useTabsStore } from '../../stores/tabs-store'
+import type { PictureRestored } from '@shared/pictures'
 import type { Tab } from '@shared/types'
 
 type Listener = (path: string) => void
+type RestoredListener = (picture: PictureRestored) => void
 
 const listeners = new Set<Listener>()
 let ipcOff: (() => void) | null = null
@@ -21,6 +23,21 @@ export function onOpenDocChanged(cb: Listener): () => void {
   listeners.add(cb)
   return () => {
     listeners.delete(cb)
+  }
+}
+
+const restoredListeners = new Set<RestoredListener>()
+let restoredOff: (() => void) | null = null
+
+/** Subscribe to pictures that Pomade itself put a version in place of. It comes before the change events of
+ *  that write, so a view that follows it here never takes it for another writer's. */
+export function onPictureRestored(cb: RestoredListener): () => void {
+  restoredOff ??= window.pomade.pictures.onRestored((picture) => {
+    for (const l of restoredListeners) l(picture)
+  })
+  restoredListeners.add(cb)
+  return () => {
+    restoredListeners.delete(cb)
   }
 }
 

@@ -714,10 +714,12 @@ export interface AppSettings {
   // normalized extensions (`.md`). A preference; main applies an edit at once.
   localHistoryAlways: string[]
   localHistoryNever: string[]
-  // T-234 — the local-history store's size cap in MB (Settings ▸ General ▸ Local history, one of
+  // T-234 — the size cap of local history's texts in MB (Settings ▸ General ▸ Local history, one of
   // LOCAL_HISTORY_CAP_CHOICES_MB): above it the oldest local versions go first. A preference; main
   // applies it at once, and a lower cap prunes right away.
   localHistoryCapMb: number
+  // E-055 — the same for the versions of pictures, which have a store and a cap of their own.
+  localHistoryPicturesCapMb: number
   // E-054 — where a web link opens on Cmd+click, and on a plain click where one opens links;
   // Cmd+Shift+click opens it in the other place (shared/browser.ts `webLinkPlace`). A preference.
   webLinksOpenIn: 'pomade' | 'default-browser'
@@ -751,6 +753,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalFont: 'sf-mono',
   editorRawFont: 'sf-mono',
   localHistoryCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
+  localHistoryPicturesCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
   webLinksOpenIn: 'pomade'
 }
 

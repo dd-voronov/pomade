@@ -67,13 +67,16 @@ interface DraftPut { id; path; tabId; title; content; reason; recoveryPath?: str
 
 ```ts
 localHistory.list(path: string): Promise<SnapshotRef[]>     // current workspace, newest first
-localHistory.read(path: string, id: string): Promise<string | null>   // null = no longer kept
+localHistory.read(path: string, id: string): Promise<string | null>   // null = no longer kept, or a picture's
 localHistory.keep(path: string): Promise<boolean>
 localHistory.previewPurge(group: PurgeGroup, olderThanDays: number): Promise<PurgePreview>
 localHistory.purge(group: PurgeGroup, before: number): Promise<RemovalSize>
-localHistory.previewCap(capMb: number): Promise<RemovalSize>
+localHistory.previewCap(kind: VersionKind, capMb: number): Promise<RemovalSize>
+localHistory.used(): Promise<Record<VersionKind, number>>            // the bytes each kind takes
+localHistory.diskHash(path: string): Promise<string | null>          // of a picture on disk; null = too large, or a text
 localHistory.onChanged(cb: (path: string) => void): () => void       // EV 'localHistory:changed'
 
+type VersionKind = 'text' | 'pictures'           // versionKind(path)
 type SnapshotOrigin = 'disk' | 'saved' | 'renamed'
 interface SnapshotEntry { at; hash; size; origin; from?: string /* a rename's old path */ }
 interface SnapshotRef extends SnapshotEntry { id: string /* `${at}-${hash}` */ }
@@ -85,14 +88,22 @@ interface PurgePreview extends RemovalSize { group: PurgeGroup; before: number /
 - Paths are workspace-relative. `keep(path)` snapshots the current content now, no quiet window:
   true when that content is the path's newest snapshot afterwards; false when local history does
   not keep the file (absolute path, not trackable, ignored by git, empty, missing).
-- Limits: `SNAPSHOT_TTL_MS` 7 days, `SNAPSHOT_MAX_FILE_BYTES` 2 MB, `SNAPSHOT_CAP_BYTES` 256 MB
-  (tunable in tests). `isTrackablePath(rel)` excludes `node_modules`, `.git`, `.pomade`,
+- Two kinds: `'pictures'` are the types of `PICTURE_EXTS` that are no text (`isRasterPath`); an SVG is a
+  `'text'`. Each kind has its own store and cap. Limits: `SNAPSHOT_TTL_MS` 7 days, `MAX_FILE_BYTES` 2 MB for a
+  text and 32 MB for a picture (`PICTURE_VERSION_MAX_BYTES`: every kept version can be drawn),
+  `SNAPSHOT_CAP_BYTES` 256 MB for each kind (tunable in tests). `isTrackablePath(rel)` excludes `node_modules`, `.git`, `.pomade`,
   binary/generated extensions, backup and temp names; `looksBinary` = a NUL in the first 8000 bytes.
 - Recording: `startLocalHistory()` holds one app-style watch on the workspace root
   (`holdAppWatch('')`) and taps its raw changes; per path (debounced by `PathScheduler`: quiet window
   1500 ms, max wait 20 s, bounded pool, excess paths dropped): cheap filters → version rule → stat
   → (streaming file: stop, unread) → read → UTF-8/NUL check → newest-hash check → burst count →
-  `git check-ignore` → `record` (`'disk'`).
+  `git check-ignore` → `record` (`'disk'`). A picture is hashed instead of the UTF-8 check; one that changed
+  while it was read waits for a new quiet window.
+- A picture that comes to be open in the Editor (`keepOpened`, from `fs.watchDocs`) is kept as it is once it
+  has stayed open for a quiet window — unless git has it as it is or ignores it, or the cap has no room: what
+  another writer replaces would be nowhere else.
+- Restore of a picture (`main/picture-restore.ts`, [ipc-app](ipc-app.md) "Pictures") keeps what it replaces
+  through `keepReplacedPicture`, whatever the version rule and git say.
 - Version rule (`versionRule(rel, lists, openInEditor)`, in this order): a document open in the
   Editor (`doc-watch.isDocOpen` — the `fs.watchDocs` set) or an extension in
   `AppSettings.localHistoryAlways` → `'every'` change kept; an extension in `localHistoryNever` →
@@ -108,29 +119,33 @@ interface PurgePreview extends RemovalSize { group: PurgeGroup; before: number /
   `'renamed'` snapshot). A new path whose content is exactly the newest snapshot of a path that no
   longer exists (a terminal `mv`) is `'renamed'` too. Prune 30 s after start, then hourly
   (`planPrune`: expired first, then oldest until the distinct content fits; shared content counts once).
-- Limits (T-234): the cap is `AppSettings.localHistoryCapMb` (`capBytesOf`; the test hook
-  `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` overrides it). A lower cap saved by the user prunes at once;
-  `previewCap(mb)` is what that prune would remove now (`planPrune` + `removalSize`: content shared with
+- Limits (T-234): the caps are `AppSettings.localHistoryCapMb` and `localHistoryPicturesCapMb` (`capBytesOf`;
+  the test hooks `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` and `…_PICTURES_CAP_BYTES` override them). Pictures are
+  also pruned each time a quarter of their cap was added. A lower cap saved by the user prunes at once;
+  `previewCap(kind, mb)` is what that prune would remove now (`planPrune` + `removalSize`: content shared with
   a version that stays frees nothing). `previewPurge(group, days)` counts the current workspace's
-  versions of the group kept before `now − days` (0 = all; `planPurge` for `'local'`, `measureDrafts`
+  versions of the group kept before `now − days` (0 = all; `planPurge` for `'local'`, texts and pictures together; `measureDrafts`
   for `'discarded'`) and returns that `before`; `purge(group, before)` deletes exactly those. Every
   prune and purge emits `localHistory:changed` for each path that lost versions; a Discarded purge
   emits nothing (the renderer bumps `git-ops-store.draftsNonce`).
-- Store: one per workspace, in the workspace — `localHistoryStoreDir(flavor)`:
+- Stores: two per workspace, in the workspace. The texts' is `localHistoryStoreDir(flavor)`:
   `Apps/Pomade/local-history/` for the stable Pomade, `Apps/Pomade/dev/local-history/` for a dev
   build (`buildFlavor`; `POMADE_TEST_BUILD_FLAVOR` under test). Layout `blobs/<hash>.txt` +
   `paths/<key>.json` (`{ path, entries }`, key = `recoveryFileName(path)` — the workspace-relative
-  path alone, so a workspace copied to another path or Mac keeps its versions) + `.gitignore` (`*`).
+  path alone, so a workspace copied to another path or Mac keeps its versions) + `.gitignore` (`*`). The
+  pictures' is its subfolder `pictures/` (`PICTURES_STORE_DIR`), laid out alike with `blobs/<sha256>.bin`
+  (option `content: 'bytes'`: the exact bytes, and a blob that no longer matches its name reads as null).
   Atomic writes; one FIFO queue for every mutation. `isTrackablePath` excludes both flavors' store
   folders (`isLocalHistoryStorePath`) and perf folders (`isPerfLogPath`, [perf-log](perf-log.md)); the platform watcher, the name and frontmatter indexes and the
   tree skip them by the same path test, which also covers the unwatched folders (`isSkippedPath`) ([ipc-workspace-and-files](ipc-workspace-and-files.md)). `LocalHistoryStore` API (all paths workspace-relative):
-  `record`, `newestHash`, `list`, `read`, `move`, `known`, `prune` (resolves the paths that lost
+  `record`, `secure` (for a caller about to replace the file: resolves once the bytes are on the disk itself, in
+  a version the next prune leaves), `newestHash`, `list`, `find`, `read`, `readBytes`, `usedBytes`, `move`, `known`, `prune` (resolves the paths that lost
   versions), `ensureDirs()`,
   `setCap(bytes)`, `measurePrune(capBytes)`, `measurePurge(before)`, `purge(before)` (resolves
   `{ removed, paths }`). Opened at boot and on workspace
   ready, dropped on teardown; the store follows a workspace switch. The workspace bootstrap
   (config-store, before `workspace:ready` and before any tree or watcher) creates the active flavor's
-  store folder with `createStoreDirs`, so a first snapshot never creates `Apps/` or `Apps/Pomade/`
+  store folders with `createLocalHistoryDirs`, so a first snapshot never creates `Apps/` or `Apps/Pomade/`
   mid-session.
 
 ## Comparison sources (`shared/compare.ts`)
@@ -192,7 +207,7 @@ right, `currentRow` is the live document `{ kind: 'file' }`; otherwise `rowSourc
 (swap: the row is the other side's version) | `{ kind: 'same' }` | `{ kind: 'blocked'; reason }` (the live
 document on the left — `LIVE_RIGHT_ONLY` — or a swap that would put it there — `LIVE_SWAP_BLOCKED`). The saved row is the file on disk, whenever it exists; it absorbs the newest
 snapshot when that snapshot's `hash` equals `disk.hash` (`blobHash` of the disk text, from
-`shared/local-history.ts`) and the snapshot is not a rename's. A new row source adds a kind, a group
+`shared/local-history.ts`; `localHistory.diskHash` for a picture that is no text) and the snapshot is not a rename's. A new row source adds a kind, a group
 and a `rowSource` case. Folded groups persist in `AppSettings.docHistoryFolded`; `foldedGroups` reads
 a saved `changes` as `current`, `withGroupFolded` writes a fold.
 
@@ -210,7 +225,8 @@ came from. It is **not** the document's tab: every "the doc tab for a path" look
 follows a document move. Its Save replaces the document after a confirm, keeping the replaced text
 first (`localHistory.keep`, else a `'replaced'` draft). It runs no rule-8 checks, keeps its recovery
 copy under `''` + its tab id, and registers no doc channel. A picture's version is drawn from its store
-(`pictures.version`); one that is no text has no Save, and History offers no Restore of it.
+(`pictures.version`); one that is no text has no Save. History's Restore of it goes through
+`pictures.restore`: to disk at once, not into an editor.
 
 ## Doc channels and the editor controller (renderer)
 

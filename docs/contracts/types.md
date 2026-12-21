@@ -229,6 +229,7 @@ interface AppSettings {
   localHistoryAlways: string[]              // ['.md', '.txt'] — Always keep every change for (DEFAULT_LOCAL_HISTORY_ALWAYS)
   localHistoryNever: string[]               // ['.log', '.jsonl', '.ndjson'] — Never keep versions of (DEFAULT_LOCAL_HISTORY_NEVER)
   localHistoryCapMb: number                 // 256 — Space for local versions (DEFAULT_LOCAL_HISTORY_CAP_MB; choices LOCAL_HISTORY_CAP_CHOICES_MB)
+  localHistoryPicturesCapMb: number         // 256 — Space for local versions of pictures (the same default and choices)
   webLinksOpenIn: 'pomade' | 'default-browser'   // 'pomade' — where a web link opens; Cmd+Shift+click opens it in the other place
 }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }
@@ -254,9 +255,10 @@ is ignored. A stored layout with the old keys `sidebarWidth` / `sidebarCollapsed
 `main/layout-settings.ts#upgradeLayout` on read: each value moves to `projectsPanelWidth` /
 `projectsPanelCollapsed` unless that key is already set. `localHistoryAlways` / `localHistoryNever` hold normalized extensions
 (`normalizeExtension`: leading dot, lower case); main's local history hears every `setAppSettings`
-through `config-store.onAppSettingsChanged` and applies the lists at once. `localHistoryCapMb` is read
-by `capBytesOf` (anything but a positive number is the default) and applied the same way; a lower cap
-saved by the user prunes at once, the cap loaded with a workspace waits for the scheduled prune.
+through `config-store.onAppSettingsChanged` and applies the lists at once. `localHistoryCapMb` and
+`localHistoryPicturesCapMb` are read by `capBytesOf` (anything but a positive number is the default)
+and applied the same way; a lower cap saved by the user prunes that kind at once, the cap loaded
+with a workspace waits for the scheduled prune.
 
 ## App hosting payloads
 

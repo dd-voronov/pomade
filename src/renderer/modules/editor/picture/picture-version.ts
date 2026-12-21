@@ -2,7 +2,7 @@
 // keep (`pictures.version`); an SVG's discarded drafts and local versions are texts, drawn from the text.
 
 import type { VersionSource } from '@shared/doc-version'
-import { isSvgPath, PICTURE_VERSION_MAX_BYTES, type PictureVersion } from '@shared/pictures'
+import { isSvgPath, PICTURE_VERSION_MAX_BYTES, type PictureVersion, type PictureVersionRef } from '@shared/pictures'
 import { sizeLabel } from '../../../lib/size-label'
 import { readVersion } from '../../git/history/version-text'
 
@@ -16,10 +16,18 @@ export function svgAddress(text: string): string {
 
 export const textBytes = (text: string): number => new TextEncoder().encode(text).length
 
+/** The name of a version in main's stores of pictures; null for a discarded draft, which is a text. */
+export function storedVersion(source: VersionSource): PictureVersionRef | null {
+  if (source.kind === 'rev') return source
+  return source.kind === 'snapshot' ? { kind: 'snapshot', path: source.path, id: source.id } : null
+}
+
 /** Look up a version of a picture; throws a plain sentence when a draft or a local version is gone. */
 export async function findPictureVersion(source: VersionSource): Promise<PictureVersion> {
-  if (source.kind === 'rev') return window.pomade.pictures.version(source)
-  if (!isSvgPath(source.path)) return { kind: 'gone' }
+  if (source.kind === 'rev' || !isSvgPath(source.path)) {
+    const ref = storedVersion(source)
+    return ref ? window.pomade.pictures.version(ref) : { kind: 'gone' }
+  }
   const text = await readVersion(source)
   return { kind: 'picture', src: svgAddress(text), bytes: textBytes(text) }
 }

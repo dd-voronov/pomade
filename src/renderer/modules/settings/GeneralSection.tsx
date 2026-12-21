@@ -5,7 +5,7 @@
 //   - Browser (E-054): where web links open; Clear browser data….
 //   - Commands in other terminals (E-028): the ~/.zprofile PATH line, on explicit action only.
 //   - Local history (T-274): the two extension lists — every change / never any version; the
-//     store's size cap and Delete versions now (T-234, LocalHistoryLimits).
+//     size caps of texts and of pictures, and Delete versions now (T-234, LocalHistoryLimits).
 
 import { useState } from 'react'
 
@@ -235,7 +235,7 @@ export function GeneralSection(): React.JSX.Element {
       <div data-testid="settings-local-history">
         <p className={`${styles.sectionTitle} ${styles.group}`}>Local history</p>
         <p className={styles.hint}>
-          Pomade keeps a version each time a project text file changes, for 7 days. Open documents,
+          Pomade keeps a version each time a project text file or picture changes, for 7 days. Open documents,
           your saves in Pomade and files in the first list keep every change. Any other file that
           keeps changing — more than 12 times within an hour — gets no versions until it has been
           quiet for an hour; files in the second list never get versions.

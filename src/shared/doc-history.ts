@@ -122,8 +122,8 @@ export interface DraftRef {
   reason: string
 }
 
-/** The file on disk as the list needs it. `hash` = its text's local-history content hash
- *  (`blobHash`), null when it was not read (too big, binary). */
+/** The file on disk as the list needs it. `hash` = its local-history content hash (a text's
+ *  `blobHash`, a picture's from main), null when it was not read (too big, binary). */
 export interface DiskFile {
   mtime: number
   size: number
@@ -303,6 +303,10 @@ export function restoreUnderQuestion(path: string, earlier: string): string {
 /** Restore's confirm, second line: what happens to the text. */
 export const RESTORE_UNDER_DETAIL =
   'The document is renamed back and this version’s text goes into the editor as an unsaved edit.'
+
+/** The same for a picture, which has no editor to go into. */
+export const RESTORE_PICTURE_UNDER_DETAIL =
+  'The picture is renamed back and this version takes its place on disk. The picture as it is now stays in History.'
 
 /** Restore refused: another file holds the earlier path. */
 export function restoreUnderTaken(path: string, earlier: string): string {

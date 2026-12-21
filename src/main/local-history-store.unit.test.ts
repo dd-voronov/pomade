@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -233,5 +234,74 @@ describe('LocalHistoryStore', () => {
     expect(await s.prune()).toEqual(['a.md', 'b.md'])
     expect(await s.list('c.md')).toHaveLength(1)
     expect(blobs()).toHaveLength(1)
+  })
+})
+
+describe('a store of bytes', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0xfe, 0xc3, 0x28])
+  const pictures = join('pictures', 'blobs')
+  const make2 = (capBytes?: number): LocalHistoryStore =>
+    new LocalHistoryStore({ dir: join(dir, 'pictures'), content: 'bytes', now: () => clock, capBytes })
+
+  it('gives back exactly the bytes, and nothing when they are not the ones it kept', async () => {
+    const s = make2()
+    const ref = await s.record('a.png', PNG, 'disk')
+    expect((await s.readBytes('a.png', ref!.id))?.equals(PNG)).toBe(true)
+    expect(ref!.hash).toBe(createHash('sha256').update(PNG).digest('hex'))
+    writeFileSync(join(dir, pictures, `${ref!.hash}.bin`), Buffer.from(PNG).fill(0, 9))
+    expect(await s.readBytes('a.png', ref!.id)).toBeNull()
+  })
+
+  it('secure keeps the bytes once, and mends a damaged copy of them', async () => {
+    const s = make2()
+    await s.secure('a.png', PNG, 'disk')
+    await s.secure('a.png', PNG, 'disk')
+    const [only, ...more] = await s.list('a.png')
+    expect(more).toEqual([])
+    writeFileSync(join(dir, pictures, `${only.hash}.bin`), Buffer.from(PNG).fill(0, 9))
+    await s.secure('a.png', PNG, 'disk')
+    expect((await s.readBytes('a.png', only.id))?.equals(PNG)).toBe(true)
+    expect(await s.list('a.png')).toHaveLength(1)
+  })
+
+  it('secure gives a new snapshot to bytes whose newest one would soon be pruned, by age or for room', async () => {
+    const s = make2(30)
+    const a = Buffer.alloc(10, 1)
+    const secured = async (incoming: number): Promise<number> => {
+      await s.secure('a.png', a, 'disk', incoming)
+      return (await s.list('a.png')).length
+    }
+    await s.record('a.png', a, 'disk')
+    clock += 5 * 24 * 60 * 60 * 1000
+    expect(await secured(10)).toBe(1)
+    clock += 1.5 * 24 * 60 * 60 * 1000
+    expect(await secured(10)).toBe(2)
+    clock += 1000
+    await s.record('b.png', Buffer.alloc(10, 2), 'disk')
+    expect(await secured(10)).toBe(2)
+    expect(await secured(11)).toBe(3)
+    // What it was for: the next picture is kept, and the secured one outlives the prune.
+    clock += 1000
+    await s.record('a.png', Buffer.alloc(11, 3), 'saved')
+    await s.prune()
+    const left = await s.list('a.png')
+    expect((await s.readBytes('a.png', left[1].id))?.equals(a)).toBe(true)
+  })
+
+  it('texts and pictures are counted, pruned and purged apart, though one folder holds both', async () => {
+    const texts = make(10)
+    const pics = make2(10)
+    await texts.record('a.md', 'a'.repeat(8), 'disk')
+    for (const n of [1, 2, 3]) {
+      clock += 1000
+      await pics.record('a.png', Buffer.alloc(8, n), 'disk')
+    }
+    expect([await texts.usedBytes(), await pics.usedBytes()]).toEqual([8, 24])
+    await texts.prune()
+    expect(await pics.usedBytes()).toBe(24)
+    await pics.prune()
+    expect([await texts.usedBytes(), await pics.usedBytes()]).toEqual([8, 8])
+    await texts.purge(clock + 1)
+    expect([await texts.usedBytes(), await pics.usedBytes()]).toEqual([0, 8])
   })
 })

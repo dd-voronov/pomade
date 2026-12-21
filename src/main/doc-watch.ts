@@ -59,8 +59,10 @@ function resolveDoc(docPath: string): string | null {
   }
 }
 
-/** Replace the watched set with `docPaths` (ws-relative, or absolute for outside docs). */
-export function setWatchedDocs(docPaths: string[]): void {
+/** Replace the watched set with `docPaths` (ws-relative, or absolute for outside docs). Returns the paths
+ *  that were not in it. */
+export function setWatchedDocs(docPaths: string[]): string[] {
+  const before = new Set(open)
   open.clear()
   for (const p of docPaths) if (p) open.add(p)
   docsAt = new Map()
@@ -72,12 +74,18 @@ export function setWatchedDocs(docPaths: string[]): void {
     else docsAt.set(absPath, new Set([p]))
   }
   files.set(docsAt.keys())
+  return [...open].filter((p) => !before.has(p))
 }
 
 /** Is the document at `docPath` (ws-relative, or absolute for an outside doc) open in the Editor
  *  of any project? A set lookup — local history asks it for every change it considers. */
 export function isDocOpen(docPath: string): boolean {
   return open.has(docPath)
+}
+
+/** Every document that is open, as the renderer named it. */
+export function openDocs(): string[] {
+  return [...open]
 }
 
 /** Workspace switch: every open doc belongs to the old root. */

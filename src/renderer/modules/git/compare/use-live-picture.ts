@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { isSvgPath } from '@shared/pictures'
 import type { DocChannel, DocChannelState } from '../../editor/doc-buffers'
-import { onOpenDocChanged } from '../../editor/open-doc-watch'
+import { onOpenDocChanged, onPictureRestored } from '../../editor/open-doc-watch'
 import { svgAddress, textBytes } from '../../editor/picture/picture-version'
 import { readDiskPicture, type PictureSide } from './picture-sides'
 import { useDocChannel } from './use-doc-channel'
@@ -83,11 +83,16 @@ export function useLivePicture(projectId: string, path: string, on: boolean): Li
       if (p === path) check()
     })
     const offTree = window.pomade.fs.onChanged(check)
+    // Pomade's own Restore is no other writer's change.
+    const offRestored = onPictureRestored((p) => {
+      if (p.path === path) reload()
+    })
     return () => {
+      offRestored()
       offDoc()
       offTree()
     }
-  }, [on, fromText, path, label])
+  }, [on, fromText, path, label, reload])
 
   const fromDoc = useMemo<PictureSide | null>(
     () => (text === null ? null : { label, picture: { src: svgAddress(text), bytes: textBytes(text) } }),

@@ -45,7 +45,7 @@ export function SideLabel({
   text: string | null
   detail?: string
   commit?: RevisionInfo
-  /** Shown at the label's end; the commit's subject is then in the chip's tooltip. */
+  /** Shown at the label's end; the chip's tooltip then has the whole version and the commit's subject. */
   facts?: React.ReactNode
   testId: string
   dirty?: boolean
@@ -58,6 +58,7 @@ export function SideLabel({
     <span className={styles.label} data-testid={testId} data-dirty={dirty || undefined}>
       <Tooltip
         lines={[
+          ...(facts && text ? [text] : []),
           ...(facts && commit ? [commit.subject] : []),
           chip.side === 'left' ? 'Choose the version on the left' : 'Choose the version on the right'
         ]}

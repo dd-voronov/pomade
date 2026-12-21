@@ -38,6 +38,11 @@ export function isSvgPath(path: string): boolean {
   return extOf(path) === 'svg'
 }
 
+/** A picture that is no text: its bytes are never read as a text, nor sent over IPC. */
+export function isRasterPath(path: string): boolean {
+  return isPicturePath(path) && !isSvgPath(path)
+}
+
 /** Build the address of the absolute `path` (main only: the renderer cannot know the key). */
 export function pictureUrl(key: string, path: string, version: string): string {
   return `${PICTURE_SCHEME}://${key}${path.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(version)}`
@@ -49,6 +54,8 @@ export type PictureVersionRef =
   | { kind: 'rev'; repo: string; rev: string; path: string }
   /** One side of an open conflict on the file. */
   | { kind: 'conflict'; repo: string; path: string; side: 'theirs' | 'yours' }
+  /** A local version (`localHistory.list`) of a picture that is no text. */
+  | { kind: 'snapshot'; path: string; id: string }
 
 /** What there is of a version. `absent`: the file did not exist in it; `gone`: the version itself is no
  *  longer kept. */
@@ -61,6 +68,15 @@ export type PictureVersion =
 /** The largest version that is drawn: main holds a version whole while it serves it. A file on disk is
  *  streamed and has no limit. */
 export const PICTURE_VERSION_MAX_BYTES = 32 * 1024 * 1024
+
+/** What `pictures.restore` did: the version is on disk now, or it was there already. */
+export type PictureRestore = 'restored' | 'same'
+
+/** Pomade put a version in place of the picture at the workspace-relative `path`; the file's time now. */
+export interface PictureRestored {
+  path: string
+  mtimeMs: number
+}
 
 /** Build the address of a version (main only). `state` names its content in the store. */
 export function pictureVersionUrl(key: string, ref: PictureVersionRef, state: string): string {

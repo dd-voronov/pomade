@@ -309,6 +309,8 @@ pictures.version(ref: PictureVersionRef): Promise<PictureVersion>
 pictures.copy(png: ArrayBuffer): Promise<void>
 pictures.takeZoom(on: boolean): Promise<void>
 pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:zoom`
+pictures.restore(path: string, ref: PictureVersionRef): Promise<'restored' | 'same'>
+pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `pictures:restored`
 ```
 
 - `src/shared/pictures.ts` holds `PICTURE_EXTS`, the one list of what Pomade shows as a picture; `src/main/pictures.ts`
@@ -320,13 +322,22 @@ pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:z
 - `version` gives the address of an earlier version, or why there is none: `absent` (the file did not exist in it),
   `gone` (the version is not kept), `too-big` (over `PICTURE_VERSION_MAX_BYTES`, 32 MB: main holds a version whole
   while it serves it). It rejects when `ref` names no picture or nothing this workspace could show. A
-  `PictureVersionRef` names the version as its store does: `rev` (repo, rev, path) or `conflict` (repo, path, side).
+  `PictureVersionRef` names the version as its store does: `rev` (repo, rev, path), `conflict` (repo, path, side) or
+  `snapshot` (path, id: a local version).
   The address is `pomade-picture://<key>/<name>?v=<state>&version=<ref>`, with `HEAD` replaced by its commit.
 - `src/main/picture-versions.ts` holds the stores. Main looks the ref up there both to issue an address and to serve
   it, with every check of the store, and serves only while the store's `state` is the address's. A new store is a kind
   in `PictureVersionRef` and an entry in `STORES`.
 - The scheme is served in the default session only, for picture extensions only, with no caching; a file is streamed.
   The renderer's CSP allows it for images alone. An SVG drawn so runs no script and loads nothing.
+- `restore` (`main/picture-restore.ts`) puts a version in place of the picture that is no text at the
+  workspace-relative `path`, byte for byte. In this order: the version is read and checked; the picture on disk is
+  kept as a local version and flushed; the version is written beside it and renamed over it, only while the file is
+  still the one that was kept — another writer's change starts the round again, five times at most. The file keeps
+  its permissions and Finder tags; a link stays a link. When the picture on disk cannot be kept (over 32 MB, no room
+  under the cap, a disk error), or the file is read-only, it rejects with a plain sentence and the file is as it was.
+- `onRestored` comes before any watcher event of that write: open tabs and comparisons show the picture as Pomade's
+  own change, with no notice.
 - `copy` puts PNG bytes on the clipboard; anything else is refused.
 - `takeZoom(true)` says that a picture has the keyboard: the zoom menu items then arrive as `onZoom` (1, -1, or 0 for
   fit). `modules/editor/picture/picture-keys.ts` is its one caller.

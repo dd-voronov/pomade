@@ -3,7 +3,8 @@
 // / outside-save / save-conflict; the close guard owns the unsaved-changes prompt. Extracted from
 // EditorPane so the pane holds state + wiring, not markup.
 
-import { RESTORE_UNDER_DETAIL, restoreUnderQuestion } from '@shared/doc-history'
+import { RESTORE_PICTURE_UNDER_DETAIL, RESTORE_UNDER_DETAIL, restoreUnderQuestion } from '@shared/doc-history'
+import { isRasterPath } from '@shared/pictures'
 import { replaceDirtyLine, replaceQuestion } from '@shared/doc-version'
 import { basename } from './doc-kind'
 import { DialogShell } from '../../components/DialogShell'
@@ -331,7 +332,7 @@ export function RestoreUnderDialog({
       <p className={styles.modalText} data-testid="restore-under-text">
         {restoreUnderQuestion(path, earlier)}
       </p>
-      <p className={styles.modalText}>{RESTORE_UNDER_DETAIL}</p>
+      <p className={styles.modalText}>{isRasterPath(path) ? RESTORE_PICTURE_UNDER_DETAIL : RESTORE_UNDER_DETAIL}</p>
     </DialogShell>
   )
 }

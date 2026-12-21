@@ -25,6 +25,7 @@ import {
 
 import { defineHandler } from './ipc'
 import { MIME } from './mime'
+import { restorePicture } from './picture-restore'
 import { findPictureVersion } from './picture-versions'
 import { abs, requireAbs } from './ws-path'
 
@@ -124,6 +125,7 @@ export function registerPictures(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.pictures.version, (_e, ref) => pictureVersion(ref))
   defineHandler(ipc, CH.pictures.copy, (_e, png) => copyPicture(png))
   defineHandler(ipc, CH.pictures.takeZoom, (e, on) => takeZoom(e.sender, on))
+  defineHandler(ipc, CH.pictures.restore, (_e, path, ref) => restorePicture(path, ref))
 }
 
 /** Run AFTER app `ready`. */

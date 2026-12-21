@@ -44,7 +44,7 @@ import type { ZoomStep } from './browser'
 import type { EditorText, PageChanged } from './local-pages'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { VisitedPage } from './visited-pages'
-import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
+import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef, VersionKind } from './local-history'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
@@ -56,7 +56,7 @@ import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
 import type { FolderGitInfo, GitOpPreview, GitOpRequest, GitOpResult, GitOpRun, InitRepoResult } from './git-ops'
 import type { RevisionFile } from './compare'
-import type { PictureVersion, PictureVersionRef } from './pictures'
+import type { PictureRestore, PictureRestored, PictureVersion, PictureVersionRef } from './pictures'
 
 // T-166 — the structured result of `fs.write`. A plain write always resolves `{ ok: true }`;
 // an exclusive write (Save-As collision detection) resolves `{ ok: false, code: 'EEXIST' }`
@@ -194,7 +194,9 @@ export const CH = {
     keep: 'localHistory.keep',
     previewPurge: 'localHistory.previewPurge',
     purge: 'localHistory.purge',
-    previewCap: 'localHistory.previewCap'
+    previewCap: 'localHistory.previewCap',
+    used: 'localHistory.used',
+    diskHash: 'localHistory.diskHash'
   },
   pty: {
     // Wave 2b
@@ -352,7 +354,8 @@ export const CH = {
     address: 'pictures.address',
     version: 'pictures.version',
     copy: 'pictures.copy',
-    takeZoom: 'pictures.takeZoom'
+    takeZoom: 'pictures.takeZoom',
+    restore: 'pictures.restore'
   },
   // E-054 — the browser (main/browser.ts): a page's icon, the page keyboard focus is on, a local page's
   // address, its Editor's text, where Back and Forward lead, and what a right-click points at.
@@ -451,6 +454,8 @@ export const EV = {
   editorFind: 'editor:find',
   // E-055 — a zoom item of the application menu, for the picture that has the keyboard (a ZoomStep).
   pictureZoom: 'pictures:zoom',
+  // E-055 — Pomade itself put a version in place of a picture on disk (a PictureRestored).
+  pictureRestored: 'pictures:restored',
   // E-007 (T-030) — Cmd+B app-menu accelerator (main → renderer, no payload). Toggles the
   // Projects panel between full and a collapsed rail. Routed at the menu level (like
   // Cmd+W) so the keystroke never reaches a focused terminal/xterm.
@@ -1108,7 +1113,8 @@ export interface PomadeApi {
   localHistory: {
     /** The current workspace's snapshots of the ws-relative `path`, newest first. */
     list(path: string): Promise<SnapshotRef[]>
-    /** One snapshot's text; null when it is no longer kept. */
+    /** One snapshot's text; null when it is no longer kept, and for a picture that is no text
+     *  (`pictures.version` gives its address). */
     read(path: string, id: string): Promise<string | null>
     /** T-226 — keep the file's current content as a snapshot now (no quiet window). True when that
      *  content is the path's newest snapshot afterwards; false when local history does not keep
@@ -1120,8 +1126,13 @@ export interface PomadeApi {
     /** T-234 — delete the current workspace's versions of `group` kept before `before` (a
      *  preview's own `before`, so exactly what it counted goes). Resolves what went. */
     purge(group: PurgeGroup, before: number): Promise<RemovalSize>
-    /** T-234 — what the store's prune would remove now under a cap of `capMb` MB. */
-    previewCap(capMb: number): Promise<RemovalSize>
+    /** T-234 — what a prune would remove now if the versions of `kind` had a cap of `capMb` MB. */
+    previewCap(kind: VersionKind, capMb: number): Promise<RemovalSize>
+    /** E-055 — the bytes the current workspace's versions of each kind take. */
+    used(): Promise<Record<VersionKind, number>>
+    /** E-055 — the hash of the picture on disk at the ws-relative `path`, as its snapshots have it; null for
+     *  one too large to have any, and for a text. */
+    diskHash(path: string): Promise<string | null>
     /** Subscribe to EV.localHistoryChanged (a path's snapshots changed: one kept, or some removed by
      *  a prune or a purge); returns unsubscribe. */
     onChanged(cb: (path: string) => void): () => void
@@ -1149,6 +1160,13 @@ export interface PomadeApi {
     takeZoom(on: boolean): Promise<void>
     /** Subscribe to those zoom items. Returns unsubscribe. */
     onZoom(cb: (step: ZoomStep) => void): () => void
+    /** Put a version in place of the picture that is no text at the workspace-relative `path`, on disk and at
+     *  once. What is there now is kept as a local version first; when it cannot be, this rejects with a plain
+     *  sentence and the file is as it was. */
+    restore(path: string, ref: PictureVersionRef): Promise<PictureRestore>
+    /** Subscribe to EV.pictureRestored: it comes before any event of the file watchers for that write.
+     *  Returns unsubscribe. */
+    onRestored(cb: (picture: PictureRestored) => void): () => void
   }
   /** E-054 — the browser (docs/contracts/ipc-app.md "Browser"). */
   browser: {

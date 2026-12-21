@@ -7,7 +7,7 @@
 import { promises as fsp, writeFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 
-function tmpPath(target: string): string {
+export function tmpPath(target: string): string {
   return `${target}.${randomBytes(6).toString('hex')}.tmp`
 }
 
@@ -21,10 +21,11 @@ export class ChangedOnDiskError extends Error {
   }
 }
 
-/** Atomic write of raw text: write to a sibling `.tmp`, then rename over `target`. On failure
+/** Atomic write of raw text or bytes: write to a sibling `.tmp`, then rename over `target`. On failure
  *  (write OR rename) the tmp file is removed before the error is rethrown — a half-written
  *  temp file must never linger next to the real one. Caller is responsible for the parent
- *  directory existing (`fs.mkdir(..., { recursive: true })` first). `mode` sets the written
+ *  directory existing (`fs.mkdir(..., { recursive: true })` first). `flush`: the data has reached the
+ *  disk itself before the rename. `mode` sets the written
  *  file's permission bits (a replaced file keeps its own); default: the process umask's.
  *
  *  `ifMtime` makes the write conditional: `target` is replaced only while its mtime is exactly
@@ -33,10 +34,14 @@ export class ChangedOnDiskError extends Error {
  *  done before it: no JavaScript — so no other write of this process — runs between the check and
  *  the rename. Another process can still land a write in the gap between those two consecutive
  *  system calls; POSIX has no compare-and-rename, so that gap is as small as the filesystem allows. */
-export async function writeFileAtomic(target: string, data: string, opts?: { mode?: number; ifMtime?: number }): Promise<void> {
+export async function writeFileAtomic(
+  target: string,
+  data: string | Uint8Array,
+  opts?: { mode?: number; ifMtime?: number; flush?: boolean }
+): Promise<void> {
   const tmp = tmpPath(target)
   try {
-    await fsp.writeFile(tmp, data, 'utf8')
+    await fsp.writeFile(tmp, data, { encoding: 'utf8', flush: opts?.flush === true })
     if (opts?.mode !== undefined) await fsp.chmod(tmp, opts.mode)
     if (opts?.ifMtime === undefined) {
       await fsp.rename(tmp, target)
@@ -54,7 +59,7 @@ export async function writeFileAtomic(target: string, data: string, opts?: { mod
 /** Atomic EXCLUSIVE create: write a sibling `.tmp`, then hard-link it to `target` — the link
  *  fails with EEXIST when anything exists there, so an existing file is never replaced and no
  *  reader ever sees a half-written file. The tmp name is removed either way. */
-export async function createFileAtomic(target: string, data: string): Promise<void> {
+export async function createFileAtomic(target: string, data: string | Uint8Array): Promise<void> {
   const tmp = tmpPath(target)
   try {
     await fsp.writeFile(tmp, data, 'utf8')

@@ -9,6 +9,7 @@ import { isPicturePath, type PictureVersionRef } from '@shared/pictures'
 
 import { conflictSide } from './git-operator'
 import { fileVersion } from './git-service'
+import { pictureSnapshot } from './local-history'
 
 export interface KeptPicture {
   kind: 'kept'
@@ -37,6 +38,11 @@ const STORES: { [K in PictureVersionRef['kind']]: (ref: Extract<PictureVersionRe
     const found = await conflictSide(repo, path, which)
     if (!found) return { kind: 'absent' }
     return { kind: 'kept', ref: { kind: 'conflict', repo, path, side: which }, state: found.sha, size: found.size, read: found.read }
+  },
+  snapshot: async ({ path, id }) => {
+    const found = await pictureSnapshot(path, String(id))
+    if (!found) return { kind: 'gone' }
+    return { kind: 'kept', ref: { kind: 'snapshot', path, id: found.id }, state: found.hash, size: found.size, read: found.read }
   }
 }
 

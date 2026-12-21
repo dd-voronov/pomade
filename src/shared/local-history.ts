@@ -4,6 +4,7 @@
 // prune removes are decided in one place and pinned by vitest (local-history.unit.test.ts).
 
 import { isPerfLogPath } from './perf-log'
+import { isRasterPath, PICTURE_VERSION_MAX_BYTES } from './pictures'
 import { contentHash } from './recovery'
 
 /** Who wrote the content a snapshot holds: another writer ('disk': an agent, git, an app,
@@ -33,21 +34,38 @@ export interface SnapshotRef extends SnapshotEntry {
 /** Snapshots are kept this long. */
 export const SNAPSHOT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Files over this size are never snapshotted (the editor's own cap). */
+/** Text files over this size are never snapshotted (the editor's own cap). */
 export const SNAPSHOT_MAX_FILE_BYTES = 2 * 1024 * 1024
+
+/** What a file's versions are kept as. Each kind has a store and a size cap of its own, so neither
+ *  pushes out the other's versions. An SVG is a text. */
+export const VERSION_KINDS = ['text', 'pictures'] as const
+export type VersionKind = (typeof VERSION_KINDS)[number]
+
+export function versionKind(rel: string): VersionKind {
+  return isRasterPath(rel) ? 'pictures' : 'text'
+}
+
+/** Files over this size are never snapshotted. A picture's bound is that of a version Pomade draws:
+ *  every kept picture can be looked at. */
+export const MAX_FILE_BYTES: Record<VersionKind, number> = {
+  text: SNAPSHOT_MAX_FILE_BYTES,
+  pictures: PICTURE_VERSION_MAX_BYTES
+}
 
 const MB = 1024 * 1024
 
-/** The store's size caps the user can pick (Settings ▸ General ▸ Local history), in MB. */
+/** The size caps the user can pick for each kind (Settings ▸ General ▸ Local history), in MB. The
+ *  smallest holds two pictures of the largest size: the one a Restore replaces, and the restored one. */
 export const LOCAL_HISTORY_CAP_CHOICES_MB: readonly number[] = [64, 128, 256, 512, 1024, 2048]
 
-/** The store's size cap until the user picks another, in MB. */
+/** Each kind's size cap until the user picks another, in MB. */
 export const DEFAULT_LOCAL_HISTORY_CAP_MB = 256
 
 /** The store's size cap: the bytes of distinct content kept, pruned oldest first. */
 export const SNAPSHOT_CAP_BYTES = DEFAULT_LOCAL_HISTORY_CAP_MB * MB
 
-/** The cap in bytes for the setting `localHistoryCapMb`; anything but a positive number reads as
+/** The cap in bytes for `localHistoryCapMb` or `localHistoryPicturesCapMb`; anything but a positive number reads as
  *  the default. */
 export function capBytesOf(capMb: unknown): number {
   return typeof capMb === 'number' && Number.isFinite(capMb) && capMb > 0 ? Math.round(capMb * MB) : SNAPSHOT_CAP_BYTES
@@ -72,9 +90,10 @@ export function snapshotRef(e: SnapshotEntry): SnapshotRef {
   return { ...e, id: snapshotId(e) }
 }
 
-/** Extensions whose files are binary (or generated noise) — never read, never snapshotted. */
+/** Extensions whose files are binary (or generated noise) — never read, never snapshotted. The
+ *  pictures Pomade shows are not among them. */
 const SKIPPED_EXTENSIONS = new Set([
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'icns', 'tif', 'tiff', 'heic',
+  'icns', 'tif', 'tiff', 'heic',
   'mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'mp4', 'mov', 'mkv', 'avi', 'webm',
   'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'tar', 'dmg', 'iso', 'pkg',
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'key', 'pages', 'numbers',
@@ -82,6 +101,10 @@ const SKIPPED_EXTENSIONS = new Set([
   'ttf', 'otf', 'woff', 'woff2', 'eot',
   'db', 'sqlite', 'sqlite3', 'lock', 'tmp', 'swp', 'swo', 'map', 'pyc'
 ])
+
+/** The pictures' store, inside a workspace's local history. A folder of its own: a Pomade that knows
+ *  only the texts beside it neither lists, counts nor prunes it. */
+export const PICTURES_STORE_DIR = 'pictures'
 
 /** Where a workspace keeps its local history, relative to the workspace root: the stable Pomade in
  *  `Apps/Pomade/local-history`, a dev build in `Apps/Pomade/dev/local-history`, so the two never
@@ -102,8 +125,8 @@ export function isLocalHistoryStorePath(rel: string): boolean {
 /** Path segments that are never tracked, beyond the platform watcher's own ignore list. */
 const SKIPPED_SEGMENTS = new Set(['.git', 'node_modules', '.pomade'])
 
-/** Could a file at this workspace-relative path hold a trackable text file? A name-level
- *  filter that costs nothing: no I/O, so a burst of events never reads a binary. */
+/** Could a file at this workspace-relative path be a text or a picture to keep versions of? A
+ *  name-level filter that costs nothing: no I/O, so a burst of events never reads any other binary. */
 export function isTrackablePath(rel: string): boolean {
   if (!rel) return false
   const parts = rel.split('/')
