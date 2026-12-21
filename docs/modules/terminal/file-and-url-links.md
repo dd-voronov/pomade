@@ -125,10 +125,10 @@ work (no probe runs).
 | web URL (`http(s)`) | where web links open: a browser tab of the active project or the default browser, by Settings ▸ General ▸ Browser ▸ **Web links open in**; Cmd+Shift+click opens it in the other one (see "Web links" below) |
 | directory the tree shows — under the active project's root or under one of its visible mounts | reveal + focus in the file tree (a mount's folder in the mount's section) |
 | any other directory (incl. outside the workspace) | Reveal in Finder |
-| **in-workspace** file the editor cannot open (image/binary; an `.svg` is text and opens as a doc tab) | Reveal in Finder |
+| **in-workspace** binary container no tab shows (zip, pdf, …; `opensInTab`, by extension) | Reveal in Finder |
 | file the tree shows | doc tab here, revealed in the tree (a file under a mount, in the mount's section); an `.html` / `.htm` file opens as its page ([local html files](../browser/local-html-files.md)), or as text at the line when the link has a `:line` |
 | other file in the workspace, outside this project | doc tab **here** + orange "outside this project" tab badge |
-| other file **outside the workspace root**, any type | doc tab **here**, keyed on the ABSOLUTE path (image/binary/oversize → the refusal panel) |
+| other file **outside the workspace root**, any type | doc tab **here**, keyed on the ABSOLUTE path (a picture as a [picture](../editor/pictures.md); another binary or an oversize file → the refusal panel) |
 
 **Visible mounts.** The tree shows a path when it lies under the active project's root or under one of
 the project's visible mounts, whatever the mount's scope (`routeProbe` → `mountTreePath`). Each mount
@@ -139,7 +139,7 @@ scrolled into view). A file under a mount opens on the **mount's tree path** —
 a mount inside the workspace, absolute for an outside one — the same path a tree click opens, so both
 entry points share one tab; it is revealed in the section too, and the tab's scope mark follows the
 project scope (an in-scope mount: no mark). A file under a mount inside the workspace that the
-editor cannot open (image/binary, not `.svg`) still goes to Finder. A file in an
+editor cannot show (a binary container) still goes to Finder. A file in an
 app scope folder is not shown by the tree and routes as any other file the tree cannot show. The
 same router serves the editor's links and the file tree's go-to-path row ([the-tree](../filetree/the-tree.md)).
 
@@ -153,7 +153,7 @@ class: it opens as a doc tab whose `path` is the **absolute** path (never in the
 workspace-relative form). The editor reads and writes it through the narrow `fs.readOutside` /
 `fs.writeOutside` / `fs.statOutside` door; the first save in a tab session asks "Save outside your
 workspace?" (later saves are silent; reopening the tab re-arms it), and a restored outside tab whose
-path no longer resolves is dropped silently. An outside image/binary/oversize file shows the standard
+path no longer resolves is dropped silently. An outside binary or oversize file that is no picture shows the standard
 refusal/unsupported panel (with a Reveal-in-Finder button); only an outside **folder** goes to
 Finder. Full detail: [save-and-file-lifecycle](../editor/save-and-file-lifecycle.md) and [contracts/ipc-workspace-and-files](../../contracts/ipc-workspace-and-files.md) "fs — outside-workspace doors".
 

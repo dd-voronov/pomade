@@ -65,7 +65,7 @@ Everything here is **app-level**: persisted in the active workspace's `.pomade/s
 - **Web links open in** (`setting-web-links-open-in`) — `Pomade` (default) / `Default browser`; the stored
   value is `pomade` / `default-browser`. Where a web link (`http` / `https`) opens: a new browser tab of
   the active project, or the Mac's default browser. It applies to Cmd+click in a terminal and in a
-  document (and the link popover's `Open`), and to a plain click on a Live view image chip with a web
+  document (and the link popover's `Open`), and to a plain click on an image chip with a web
   address, on a link in a commit message and on the Branches pane's pull-request link. Cmd+Shift+click always opens
   the link in the other place. Every opener calls `openWebLink` (`modules/browser/web-links.ts`);
   `webLinkPlace` (`src/shared/browser.ts`) picks the place; an address that is not `http` / `https` goes

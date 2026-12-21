@@ -1,24 +1,24 @@
 ---
 doc: docs/user-guide/editor.md
 audience: users
-holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views (and an html file's page), markdown, CSV tables, the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, shortcuts
+holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views (and an html file's page), markdown, CSV tables, pictures (the picture tab, zoom, copying, the popup over a document), the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, shortcuts
 kind: reference
 ---
 
 # The editor
 
 A document tab edits one file. Markdown opens in a formatted view that still keeps your text exactly as you
-typed it; every other text file opens as plain, highlighted source; a CSV opens as a table, and an html file as its page (see the [browser guide](./browser.md)). Pomade never
+typed it; every other text file opens as plain, highlighted source; a CSV opens as a table, an html file as its page (see the [browser guide](./browser.md)) and a picture as a picture ([Pictures](#pictures)). Pomade never
 saves for you: you press **Cmd+S** (below), and until then your edits are held safely, even through a crash.
 
 ## Open a document
 
-- **File tree**: click a file. A `.csv` opens as its table and an `.html` / `.htm` file as its page; right-click ▸ **Open raw** / **Open rendered** opens a file in its other view (see [Files](./files.md)). With *Single click opens a preview tab* on (Settings ▸ General ▸ Tabs) a
+- **File tree**: click a file. A `.csv` opens as its table, an `.html` / `.htm` file as its page and a picture as a picture; right-click ▸ **Open raw** / **Open rendered** opens a file in its other view (see [Files](./files.md)). With *Single click opens a preview tab* on (Settings ▸ General ▸ Tabs) a
   single click opens an italic preview tab that the next click replaces; it stays once you click into it or
   edit it.
 - **New document**: the **+** in the tab strip ▸ **New doc**. It starts empty as **Untitled**, behaves as
   markdown, and asks for a name when you save.
-- **From a terminal**: Cmd+click a file path in terminal output. A trailing `:12` opens the file at that line (an html file then opens as text, since a line is a place in its text).
+- **From a terminal**: Cmd+click a file path in terminal output. A trailing `:12` opens the file at that line (an html file or an SVG then opens as text, since a line is a place in its text).
 - **Go to path…**: the box in the file tree accepts a path, including one outside your workspace.
 - **From a link in a document**: Cmd+click (see [Links](#links)).
 - **From an app**: an app can open a file for you (a note it just created, for example). The tab comes
@@ -26,7 +26,7 @@ saves for you: you press **Cmd+S** (below), and until then your edits are held s
   the line after the properties block) and you need not click first. A file that is already open keeps your
   caret where it was.
 
-A file over 2 MB, or one that contains binary data, does not open for editing. The tab explains why and offers
+A file over 2 MB, or one that contains binary data (a HEIC photo, say), does not open for editing. The tab explains why and offers
 **Reveal in Finder**; **Save** stays disabled (its tooltip reads "File is not supported: editing is not
 available"), so a refused file is never overwritten.
 
@@ -84,7 +84,7 @@ bold goes with it.
 - **Auto-closing pairs** (Raw): typing `(`, `[`, `{`, `<`, `"`, `'` or a backtick adds the closing half; typing
   the closing half steps over it. With text selected, typing an opener wraps the selection; `*` and `_` wrap
   too (press again to stack `**`). Not in `.csv`.
-- **Images** in Live appear as a small chip with the file name; click it to open the image. Obsidian
+- **Images** in Live and Rendered appear as a small chip with the file name; click it to look at the picture without leaving the document ([Pictures in a document](#pictures-in-a-document)). Obsidian
   `![[embeds]]` show as link-styled text.
 
 Pomade also shows `[[wikilinks]]` as links in every view.
@@ -121,6 +121,29 @@ A `.csv` file opens as its **Table**. Click **Table** to switch to **Raw**, and 
 - **Cmd+Z** and **Cmd+Shift+Z** undo and redo cell and row/column edits. **Cmd+F** finds cells.
 - Only the cells you edit change in the file; quoting, spacing and line endings elsewhere are kept.
 - If the file cannot be read as a table (an open quote, no data rows) it stays in Raw with a note.
+
+## Pictures
+
+A PNG, JPEG, GIF, WebP, SVG, AVIF, BMP or ICO file opens as a **picture** in its own tab: from the file tree, a terminal link, a link in a document or **Go to path…**. An animated GIF moves. A format Pomade cannot draw (HEIC, say) shows
+the **Binary file** note with **Reveal in Finder**; a file that is not the picture its name says shows **This picture can’t be shown**. Pomade never changes a picture you look at.
+
+The header shows the name, the type, then `1600 × 900 · 240 KB`, the zoom (**Fit** or a percentage), for an SVG the **Rendered** / **Raw** button, **History**, **⋯** and **×**. The picture is centred; a checkerboard shows through its transparent parts.
+
+- **Zoom.** The picture opens fitted to the tab, never enlarged. A double click, or the zoom button, switches between **Fit** and **100%**. Pinch on the trackpad, or press **Cmd+Plus**, **Cmd+Minus** and **Cmd+0** (fit): the picture zooms, not Pomade's window.
+  Zoom goes from 5% to 1600%. A picture larger than the tab scrolls. **⋯** has **Zoom in**, **Zoom out**, **Fit** and **100%** too.
+- **Next and previous.** **Left** and **Right** open the other pictures of the same folder in the same tab, in the file tree's order and round the ends; what the tree hides is skipped. An SVG with unsaved edits stays in its tab and the next picture opens in a new one.
+- **Copy.** Right-click ▸ **Copy image** (or **Cmd+C**) puts the picture on the clipboard; **Copy path** copies its path; **Reveal in Finder** shows the file.
+- **An SVG** opens as its picture. **Rendered** switches to its text (**Raw**), where you can edit it; back in the picture your unsaved edits show before you save, and **Save** appears while there are some. In the file tree, right-click ▸ **Open raw** opens the text directly. An SVG's scripts never run.
+- **History.** **History** (**Cmd+Shift+H**) lists the earlier versions of a picture, its commits and the versions Pomade kept, and each opens as a picture; see [Git](./git.md#document-history).
+- **When the file changes on disk** — an agent overwrote the picture — the old picture stays and the note **This file changed on disk outside Pomade.** asks: **Reload** shows the new one and keeps your zoom and place, **Dismiss** keeps the old one until the file changes again.
+
+### Pictures in a document
+
+In **Live** and **Rendered** an image in a markdown document shows as a small chip, `🖼 chart.png`. Click it and the picture opens over the window, with its size, **Fit**, **Open in a new tab** and close (×); the document stays where it is.
+
+- **Esc**, or a click beside the picture, closes it and you are back at the same place in the document, ready to type. The picture zooms and copies as in a tab (right-click ▸ **Open in a new tab**, **Copy image**, **Copy path**, **Reveal in Finder**).
+- **Cmd+click** on the chip opens the picture in a tab instead.
+- A chip whose file is missing says `No file at …` under it. An address on the web opens where web links open. **Raw** shows only the text of the image link.
 
 ## Links
 
@@ -227,7 +250,8 @@ disk) is named and the quit stops.
 Another program, an agent or git may change a file you have open. Pomade never overwrites either version
 silently and never reloads on its own.
 
-- **No unsaved edits**: a note **This file changed on disk outside Pomade.** with **Reload** and **Dismiss**.
+- **No unsaved edits**: a note **This file changed on disk outside Pomade.** with **Reload** and **Dismiss**. Dismiss keeps what you see and stays quiet until the file changes again.
+- **A picture or an html page**: the same note, and the picture or the page stays as it was until you press **Reload**; Reload keeps your place. A page also asks when a stylesheet or data file it uses changes. Coming back to the tab shows the note, never a silent reload.
 - **With unsaved edits**: an amber banner **File changed since your edits.** with **Compare**. Compare opens a
   tab with the disk version on the left and your version, still editable, on the right. Copy over what you
   want, then:
@@ -237,7 +261,7 @@ silently and never reloads on its own.
 - **Saving over a changed file** asks **File changed on disk** with **Cancel**, **Reload instead** (drops your
   edits, no write) or **Overwrite**.
 
-Edits made inside Pomade (saving, renaming, moving a file) never trigger these.
+Edits made inside Pomade (saving, renaming, moving a file, restoring a version) never trigger these.
 
 ## Recovery of unsaved edits
 
@@ -269,12 +293,15 @@ last save or commit.
 | Cmd+F | find in the document |
 | Cmd+Shift+H | open or close Document history |
 | Cmd+Shift+G | quick peek of what changed |
-| Cmd+click | open the link under the pointer |
+| Cmd+click | open the link under the pointer; open a picture's chip in a tab |
+| Left, Right | previous, next picture of the folder (in a picture tab) |
+| Cmd+Plus, Cmd+Minus, Cmd+0 | zoom a picture in, out, to fit |
+| Cmd+C | copy the picture on screen |
 | Cmd+B, Cmd+I | bold, italic (Live, Rendered) |
 | Cmd+Z, Cmd+Shift+Z | undo, redo (a CSV table has its own stack) |
 | Enter, Shift+Enter | new paragraph, soft line break (Rendered); next, previous match (find) |
 | Tab, Shift+Tab | indent, outdent (Raw, lists); next, previous cell (CSV) |
-| Esc | cancel a cell edit, a field, a popover or the find bar; close a menu |
+| Esc | cancel a cell edit, a field, a popover or the find bar; close a menu or the picture popup |
 | Cmd+W | close the tab (asks if it has unsaved changes) |
 | Cmd+Shift+T | reopen the last closed tab |
 | Cmd+Alt+1 … 6, 0 | heading levels, paragraph (Rendered) |

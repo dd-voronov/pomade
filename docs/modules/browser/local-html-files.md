@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/browser/local-html-files.md
 audience: engineers, product
-holds: html files as pages in the browser — Rendered and Raw, one tab between a file and the web, unsaved edits shown in the page, reload when files change, the reading rules and areas, links from a local page; how it is built, invariants, tests, known limits
+holds: html files as pages in the browser — Rendered and Raw, one tab between a file and the web, unsaved edits shown in the page, what happens when its files change on disk (a notice, Reload), the reading rules and areas, links from a local page; how it is built, invariants, tests, known limits
 kind: reference
 ---
 
@@ -9,10 +9,10 @@ kind: reference
 
 **Module:** `browser` · **UI:** the `Rendered` button on the browser bar and the `Raw` button in the Editor's header, `Open raw` in the file tree's
 right-click menu, the notices between the bar and the page · **Code:** `src/renderer/modules/browser/`
-`PagePane.tsx`, `BrowserPane.tsx`, `useFilePage.ts`, `open-browser.ts`; `src/renderer/modules/editor/` `EditorPane.tsx` (`behindPage`),
+`PagePane.tsx`, `BrowserPane.tsx`, `useFilePage.ts`, `open-browser.ts`; `src/renderer/modules/editor/` `EditorPane.tsx` (`behindPage`), `DocNotices.tsx`, `useDocFile.ts`,
 `open-mode.ts`, `doc-kind.ts` (`richKindFor` → `page`); `src/shared/{local-pages,page-tab}.ts`; `src/main/{local-pages,page-files,file-watch}.ts` ·
 **e2e:** `browser-local-pages.spec.ts`, `browser-edit-reload.spec.ts` · **Contracts:** [ipc-app](../../contracts/ipc-app.md) "Browser" ("Local pages"),
-[renderer](../../contracts/renderer.md) "Browser page", [documents](../../contracts/documents.md) (the doc channel's `unsaved()`)
+[renderer](../../contracts/renderer.md) "Browser page", [documents](../../contracts/documents.md) (the doc channel's `pageText()`)
 
 ## What it does
 
@@ -29,7 +29,7 @@ A link, the address field, Back and Forward move it between the two under one id
 views under the one pane `PaneHost` keeps mounted:
 
 - the **Editor**, mounted while the tab is a file's, with its buffer, guards, recovery and dialogs; while the page shows it draws no header and no editor
-  (`behindPage`), and its notices (`DocNotices`) are drawn between the bar and the page;
+  (`behindPage`), and its notices (`DocNotices`) are drawn between the bar and the page; Raw draws the same notices under its header, from the same state;
 - the **page**, made at the first `Rendered` and then only hidden. Under `Raw` the tab stays the file's whatever the hidden page does; a page that
   went elsewhere meanwhile is brought back to the file when it shows again.
 
@@ -38,10 +38,11 @@ under its new address (`PageHandle.moved`, a `history.replaceState` inside the s
 
 ## Unsaved edits show in the page
 
-The page shows the file as it is now (`useFilePage.ts`): the Editor's unsaved text, as Save would write it, is given to main
-(`browser.unsaved`), which serves it to that tab's page in place of the file, after the reading rules, for that one file. The page loads again
-when the text it shows is not the text now, keeping its scroll position; a page out of sight reloads when it shows. Edits undone back to the saved text show the file again.
-`Cmd+S` in the page or its bar saves the file as the Editor does (`onSaveKey`; `pageKeyAction` takes the chord from a focused page).
+The page shows the file as the Editor holds it (`useFilePage.ts`). While the Editor's text is not what the disk holds — it has unsaved edits, or another writer changed the file — the text, as Save would write it, is given to main
+(`browser.editorText`, `EditorText { text, unsaved }`), which serves it to that tab's page in place of the file, after the reading rules, for that one file. The page loads again
+when the text it shows is not the text now, keeping its scroll position; a page out of sight loads when it shows. Edits undone back to the saved text show the file again.
+`Cmd+S` in the page or its bar saves the file as the Editor does (`onSaveKey`; `pageKeyAction` takes the chord from a focused page). The saved text of a file that another writer changed, when it cannot be written back as it was read (another encoding, mixed line ends), is not served
+(`DocChannel.pageText()` answers `as-shown`): the page stays as it is until Reload.
 
 While the file has unsaved edits its tab stays on it (main refuses a navigation that leaves the file):
 
@@ -52,14 +53,26 @@ While the file has unsaved edits its tab stays on it (main refuses a navigation 
 - unsaved edits recovered after a crash show in the page with the Editor's `Recovered unsaved edits` notice
   ([unsaved-recovery](../editor/unsaved-recovery.md)).
 
-## Reload when files change
+## Changes on disk
 
-Every file served to the page — the html, its stylesheets, scripts, data — is watched (`src/main/file-watch.ts`: one non-recursive `fs.watch` per folder, at most 256
+Every file served to the page — the html, its stylesheets, scripts, pictures, data — is watched (`src/main/file-watch.ts`: one non-recursive `fs.watch` per folder, at most 256
 folders per page) and known by its content, or by size and time over 4 MB (64 MB for an html file). After 200 ms of quiet (1 s at most) a file whose
-content really differs raises `browser:page-changed` and the page reloads. Said nothing: a touched file, Pomade's own save of what the page already shows, a file the page read again meanwhile, a file that is
-gone (the page stays; once back with other content it reloads), the page's own file while it has unsaved text. The watches go when the page moves on or its tab closes. A file
-that a worker loads is not seen. A page out of sight remembers that it is out of date and loads again when it shows. Behind the page the Editor's clean text follows the disk
-(it reloads from disk when it has no unsaved edits).
+content really differs raises `browser:page-changed` **once for each content** (`PageFiles.told`), with the kind of change (`PageChange`):
+
+- `page` — the page's own file. The Editor compares the disk with its text (`checkDisk`) and decides whether another writer did it;
+- `files` — a file the page loaded that another writer changed: the tab's notice shows (`PagePane`'s `filesChanged`);
+- `stale` — a file the page loaded that Pomade itself wrote (`notePomadeWrite`, from `fs.write` and `fs.writeOutside`), or an Editor's text that came while the page was being read: the page loads again, with no notice.
+
+Said nothing: a touched file, Pomade's own save of what the page already shows, a file the page read again meanwhile, a file that is gone (the page stays; once back with other content it says so), a change already told. The watches go when the page moves on or its tab
+closes. A file that a worker loads is not seen.
+
+**The page never reloads for another writer's change.** The tab has one notice, `This file changed on disk outside Pomade.`, for the file itself and for the files it loaded — the same in Rendered and Raw, with **Reload** and **Dismiss**
+([external-changes](../editor/external-changes.md) "Behind a page"). The notice's Reload, the bar's Reload and Cmd+R in the page are one action (`useFilePage.reload`): the page loads again and, when the Editor has no unsaved edits, it reads the file too, so
+the page and Raw show one text; the scroll position stays. With unsaved edits the notice for a loaded file reads `A file this page uses changed on disk outside Pomade.`, and Reload loads the page again with the edits kept.
+**Dismiss** keeps what is shown and holds until that file's content changes again. A page out of sight remembers the change: coming back shows the notice, never a silent load. Any new load of the page ends the notice of its files.
+
+A load of Pomade's own (`PageHandle.refresh`, never `reload`) waits while the page is on its way to an address (Back, Forward, a link, the address field) and is dropped when the page leaves its file, so it never takes the page back from where the Owner sent it.
+A page that says `Can't find <name>` stays so until **Retry**, even when the file appears; Retry then loads the page, and the Editor reads the file too unless it has unsaved edits, with no notice.
 
 ## Reading rules
 
@@ -86,19 +99,22 @@ same way; `Range` requests are served (video and sound seek); an html page that 
 
 - The page's address is never shown, stored or passed outside `PageView` and main: callers see `file://` addresses.
 - The reading rules are checked on every request, and again on every navigation (`will-navigate`): only a page of the same area leads to a local file, never a website or a redirect.
-- The Editor's text and the page never diverge silently: unsaved text is served, or the file on disk is.
-- One browser tab's page gets its Editor's unsaved text; no other page does (the tab's mark header, which no page sees).
+- The Editor's text and the page never diverge silently: the page shows the text the Editor holds, or the file on disk when the Editor's text is the disk's.
+- Another writer's change never reloads the page or the Editor's text by itself; only Reload does.
+- One browser tab's page gets its Editor's text; no other page does (the tab's mark header, which no page sees).
 
 ## Tests
 
 `browser-local-pages.spec.ts` (rendered report with styles, scripts, data and a web library; Rendered / Raw swap; link rules; the reading rules; the address field with files; rename follow; `Open raw`; preview tabs;
-restart on the file), `browser-edit-reload.spec.ts` (unsaved edits in the page, Cmd+S, rewrite and stylesheet reloads, a page out of sight, edits and links, rewrite under edits, recovery). Unit: `src/shared/local-pages.unit.test.ts`,
+restart on the file), `browser-edit-reload.spec.ts` (unsaved edits in the page, Cmd+S, a rewritten stylesheet or file asks and Reload keeps the scroll, Dismiss until the next change, a page out of sight, a stylesheet saved in Pomade, edits and links, rewrite under edits, recovery, a version restored from History). Unit: `src/shared/local-pages.unit.test.ts`,
 `src/main/local-pages.unit.test.ts` (rights, areas), `src/main/page-files.unit.test.ts`, `src/main/file-watch.unit.test.ts`.
 
 ## Known limits
 
-- A file that a worker loads is not watched, so a change to it does not reload the page.
+- A file that a worker loads is not watched, so a change to it raises no notice.
+- A page that reads a data file again by itself still gets the notice when that file changes, though it may already show the new data.
+- A page in another encoding or with mixed line ends stays as it is until Reload; if it loads itself meanwhile, it shows the file on disk while the notice is up.
 - A page reads nothing outside its rights: a report outside the workspace cannot load a stylesheet from a sibling folder.
 - A page of a local file cannot be saved by Chromium; `Save page as…` assembles it from what it shows ([downloads-and-saving](./downloads-and-saving.md)).
 
-Tickets: E-054, T-366, T-367, T-368.
+Tickets: E-054, E-055, T-366, T-367, T-368, T-377.

@@ -19,7 +19,7 @@ feature: what it does and its product rules, how it is built, invariants, tests,
 | `projects` | groups and projects — the Projects panel, project and group config, create, delete, reorder, icons | `src/renderer/modules/projects-panel/`, `stores/workspace-store.ts` |
 | `filetree` | the file tree: roots and mounts, live refresh, file management, multi-select, symlinks | `src/renderer/modules/filetree/`, `src/main/fs-*.ts`, `stores/mounts-store.ts` |
 | `tabs` | tab strip, pane host, per-project tab state, preview tabs, closing, scope marks | `src/renderer/layout/{TabStrip,PaneHost,TabDetails}.tsx`, `stores/tabs-store.ts` |
-| `editor` | the document pane: rendered, raw and live view, CSV, properties, save, recovery | `src/renderer/modules/editor/`, `src/main/{recovery-store,doc-watch,fm-index}.ts` |
+| `editor` | the document pane: rendered, raw and live view, CSV, pictures, properties, save, recovery | `src/renderer/modules/editor/`, `src/main/{recovery-store,doc-watch,fm-index}.ts` |
 | `terminal` | PTY terminals: panes, lifecycle, links, copy and paste, rendering, attached terminals | `src/renderer/modules/terminal/`, `src/main/{pty-manager,attached-terminals,name-index,path-probe}.ts` |
 | `agents` | agent providers, roster, agent tabs, session history and attribution | `src/renderer/modules/agents/`, `src/main/{agent-*,agents-live,session-watcher,codex-rollout}.ts` |
 | `git` | git in the tree, Git panel, history, comparison, operations, branches and worktrees, `pomade-git` | `src/git-core/`, `src/main/{git-*,local-history*}.ts`, `src/shared/git-*.ts`, `src/renderer/modules/git/` |
@@ -86,6 +86,7 @@ the default), Rendered (Milkdown) or the CSV table — and never overwrites a ch
 - [frontmatter-properties](editor/frontmatter-properties.md) — YAML frontmatter as typed rows.
 - [find-in-document](editor/find-in-document.md), [editor-links](editor/editor-links.md), [color-swatches](editor/color-swatches.md), [spellcheck](editor/spellcheck.md), [fonts](editor/fonts.md).
 - [editor-header](editor/editor-header.md), [editor-context-menu](editor/editor-context-menu.md) — the pane's chrome.
+- [pictures](editor/pictures.md) — the picture tab (zoom, copying, stepping through a folder, an SVG's two views), the picture popup, image chips.
 - [save-and-file-lifecycle](editor/save-and-file-lifecycle.md) — saving, guards, Untitled, refused and outside-workspace files, version tabs.
 - [external-changes](editor/external-changes.md) — rule 8: detecting other writers, the banner, Compare / Keep mine / Use disk version.
 - [unsaved-recovery](editor/unsaved-recovery.md) — recovery copies and 7-day discarded drafts.

@@ -114,7 +114,8 @@ field), `Cmd+T` / `Cmd+W` / `Cmd+Shift+T` (the menu items run, as in any browser
 Every other menu accelerator (`Cmd+B`, `Cmd+F`, `Cmd+R`, `Opt+Cmd+I`, `Cmd+0`, `Cmd+=`, `Cmd+-`) reaches the menu only
 once the page left it unhandled, so a site's own use of a key works. The window reports which page's tab has
 keyboard focus (`browser.pageFocus`: in the page or its bar), and the menu's Reload, zoom and Toggle Developer Tools act on that page,
-else on Pomade's window. A new window-level chord joins `PAGE_FORWARDED_CHORDS`.
+else the zoom acts on the [picture](../editor/pictures.md) that has the keyboard (`pictures.takeZoom`), else on Pomade's window. The menu's Reload is the tab's own (`browser:page-reload`): it does what the bar's `Reload` does,
+which for a local file also reads its text again ([local-html-files](./local-html-files.md) "Changes on disk"). A new window-level chord joins `PAGE_FORWARDED_CHORDS`.
 
 The visible browser tab takes the keyboard: its page, or the address field of a blank tab. A local file's tab takes it as its
 Editor does, only when asked (the `Rendered` / `Raw` button, an app's open).
@@ -186,4 +187,4 @@ developer tools), `browser-visited-pages.spec.ts` (the address list), `web-links
 - A page's developer tools open in a separate window.
 - A saved site zoom is Chromium's preference, not part of Clear browser data ([security-and-permissions](./security-and-permissions.md)).
 
-Tickets: E-054, T-365, T-369, T-370, T-374.
+Tickets: E-054, E-055, T-365, T-369, T-370, T-374, T-377.

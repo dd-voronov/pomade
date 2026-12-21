@@ -10,7 +10,7 @@ kind: reference
 **Module:** `editor` · **UI:** `DocTab.mode === 'rendered'`, the mode button reading `Rendered` (markdown
 only) · **Code:** `src/renderer/modules/editor/RenderedMarkdown.tsx` (component, controller, task-item
 node view), `md-config.ts` (shared pipeline + plugins), `md-roundtrip.ts` (headless parse check), `md-link-literal.ts` (plain-URL write-back),
-`pm-search.ts` (find), `pm-editor-links.ts` (links: Cmd+click and the link popover), `pm-focus-sync.ts` (caret after focus) ·
+`pm-search.ts` (find), `pm-editor-links.ts` (links: Cmd+click and the link popover), `image-chip.ts` (the image chip), `pm-focus-sync.ts` (caret after focus) ·
 **e2e:** `editor.spec.ts`, `editor-rendered-url-literals.spec.ts`, `editor-render-default.spec.ts`, `editor-roundtrip.spec.ts`,
 `editor-checkboxes.spec.ts`, `editor-linebreak.spec.ts`, `editor-nested-lists.spec.ts`,
 `editor-list-spacing.spec.ts`, `editor-rendered-startup-typing.spec.ts`, `app-open-file-focus.spec.ts`
@@ -61,6 +61,7 @@ line. A line break inside a paragraph is one
 - **Line breaks:** Enter = new paragraph, Shift+Enter = soft break (`\n`), see
   [markdown-editing.md](./markdown-editing.md).
 - **`--` + space / Tab / Enter → em-dash** in prose (`emDashProsePlugin`).
+- **Images** are the chip `🖼 filename` of Live (a node view of the `image` node, [pictures.md](./pictures.md) "Image chips"): a click opens the picture in the popup, Cmd+click in a tab; neither changes the document.
 - **`[[wikilinks]]`** are literal text drawn link-styled (decoration only); **Cmd+click** opens links, see
   [editor-links.md](./editor-links.md).
 - **Find:** the custom find panel, see [find-in-document.md](./find-in-document.md).
@@ -86,4 +87,4 @@ line. A line break inside a paragraph is one
 - A doc whose body Milkdown cannot parse never enters this view: it opens Raw, and a Raw → Rendered click
   leaves it Raw with a note at the mode button.
 
-Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336, T-358.
+Tickets: E-002, E-023, T-016, T-038, T-041, T-053, T-054, T-124, T-152, T-184, T-206, T-336, T-358, T-378, E-055.

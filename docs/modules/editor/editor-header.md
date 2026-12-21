@@ -50,8 +50,8 @@ Right side, in order: the **mode button**, **History**, **Save / Saved**, the **
   A Raw → Rendered click on text Milkdown cannot parse leaves the pane Raw and shows the note "Can't show
   this file rendered" under the button until the next click, key or scroll.
   See [editing-modes.md](./editing-modes.md).
-- **History** (testid `doc-history-toggle`, tooltip "Every version of this document (Cmd+Shift+H)"): pressed
-  while the panel is open; absent for an Untitled doc and for a version tab. See
+- **History** (testid `doc-history-toggle`, tooltip "Document history (Cmd+Shift+H)"): pressed
+  while the panel is open; absent for an Untitled doc and for a version tab; present for a picture. See
   [Document history](../git/document-history.md).
 - **Save / Saved** (testid `doc-save`): label `Save` and enabled when the buffer is dirty **or** the file on
   disk has diverged from the buffer's sync point; `Saved` and disabled when the buffer is clean and the disk
@@ -66,6 +66,10 @@ Right side, in order: the **mode button**, **History**, **Save / Saved**, the **
   for markdown, **Rich view: Live/Rendered**; and, for a markdown doc without frontmatter in a rich view,
   **Add properties** ([frontmatter-properties.md](./frontmatter-properties.md)).
 - **×** (tooltip "Close document"): close through the dirty-doc guard.
+
+**A picture's header.** A picture tab ([pictures](./pictures.md)) puts the picture's facts (`1600 × 900 · 240 KB`, testid `picture-facts`) and the zoom button (`picture-zoom`: `Fit` or `NN%`) first in the cluster. A raster picture has no mode button;
+an SVG has `Rendered` / `Raw`. `Save` shows only while an SVG has unsaved edits, or on a version tab of an SVG. The `⋯` (tooltip `Picture actions`) holds the zoom items and `Copy image`, `Copy path`, `Reveal in Finder` in place of the document
+actions, and a right-click on the name opens the same items as a right-click on the picture.
 
 ## Header right-click
 
@@ -99,4 +103,4 @@ the header ([external-changes.md](./external-changes.md), [unsaved-recovery.md](
   preference, not per-doc state.
 - The setting survives relaunch; there is no way, and no need, to set it outside the click.
 
-Tickets: T-090, T-101, T-139, T-143, T-290, E-021, E-038.
+Tickets: T-090, T-101, T-139, T-143, T-290, T-376, E-021, E-038, E-055.

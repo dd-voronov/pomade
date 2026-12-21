@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/editing-modes.md
 audience: engineers, product
-holds: the Raw / Live / Rendered / Table views of a doc — the mode button, the open-mode rule, the Rendered parse-health gate, caret and reading-position preservation across toggles
+holds: the Raw / Live / Rendered / Table views of a doc (and an SVG's picture) — the mode button, the open-mode rule, the Rendered parse-health gate, caret and reading-position preservation across toggles
 kind: reference
 ---
 
@@ -27,7 +27,7 @@ Markdown edits in three views: **Live** (byte-true CodeMirror decoration layer, 
 [rendered-view.md](./rendered-view.md)) or **Raw** (CodeMirror source, see [raw-view.md](./raw-view.md)).
 CSV edits in **Table** or Raw ([csv-editing.md](./csv-editing.md)). One header button switches Raw ⇄
 the doc's RICH view; its label shows the **current** view (`Live`, `Rendered`, `Table` or `Raw`), not the
-click target. Files without a rich view (code, plain text) get no button.
+click target. An SVG's rich view is its picture, labelled `Rendered`; an html file's is its page, whose button is on the browser bar. Files without a rich view (code, plain text, a raster picture) get no button.
 
 **Which rich view a markdown doc gets.** The app setting **"Editing markdown"** (Settings ▸ General ▸
 Editor) — *Keep formatting* (default) → Live, *Adjust formatting* → Rendered — picks the rich view for
@@ -50,6 +50,8 @@ links, symlink popover, go-to-path, New doc, Document history's version tab), th
 `stores/tabs-store.ts`:
 
 - a `.csv` opens in its **Table** view (a malformed one falls back to raw with its notice);
+- an `.html` / `.htm` file opens as its page (`rendered`, [local html files](../browser/local-html-files.md));
+- a picture (`PICTURE_EXTS`) opens as a picture (`rendered`, [pictures.md](./pictures.md)); a link with a line to an SVG (`logo.svg:12`) opens it in Raw at that line, as for html;
 - any other non-markdown path opens **raw**;
 - a markdown path (`.md` `.markdown` `.mdown` `.mkd` `.mdx`, per `MARKDOWN_EXTS`) opens in the rich view
   the "Editing markdown" setting selects (Live under Keep), or **raw** when "New markdown opens as" is Raw.
@@ -59,8 +61,8 @@ The settings are read at open time only; restored tabs keep their persisted mode
 The file tree's **Open raw** / **Open rendered** item goes through the same action with
 `view: 'raw' | 'rich'`: a new tab opens in that view, an open tab of the file switches to it (leaving a
 markdown rich view records `richView`, so the toggle's return leg comes back to it). Which files have
-the item is `hasBothViews` in `open-mode.ts` (markdown and CSV; a new type is one entry in its
-`BOTH_VIEWS` set); `otherViewAction(path)` names the item — **Open raw**, or **Open rendered** for
+the item is `hasBothViews` in `open-mode.ts` (markdown, CSV, html and SVG; a new type is one entry in its
+`BOTH_VIEWS` set, a picture that is no text has none); `otherViewAction(path)` names the item — **Open raw**, or **Open rendered** for
 markdown while "New markdown opens as" is Raw. A tab opened rendered that way is exempt from the
 raw-default coercion below, once, on its first mount (`markExplicitRich` / `takeExplicitRich`; runtime
 only, a restored tab is coerced as before).

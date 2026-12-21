@@ -25,14 +25,14 @@ rules listed there.
 Right-click a row. Items, in order:
 
 - **Open in editor** (files) — always a real tab, never the preview slot, in the view a plain open gives (a CSV
-  as its table, an html file as its page).
-- **Open raw** / **Open rendered** (files with two views: markdown, CSV, `.html` / `.htm`) — a real tab of
+  as its table, an html file as its page, a picture as a picture).
+- **Open raw** / **Open rendered** (files with two views: markdown, CSV, `.html` / `.htm`, SVG) — a real tab of
   the file in the view a plain open does not give: **Open raw** for a CSV (opens as its table), an html
-  file (opens as its page) and markdown (opens rich), **Open rendered** for markdown while "New markdown
+  file (opens as its page), an SVG (opens as its picture) and markdown (opens rich), **Open rendered** for markdown while "New markdown
   opens as" is Raw (`otherViewAction` in `editor/open-mode.ts`; `modeForView` picks the mode: a CSV's
-  table, the html page, markdown's own rich view or the "Editing markdown" default). An open tab of the file
+  table, the html page, an SVG's picture, markdown's own rich view or the "Editing markdown" default). An open tab of the file
   switches to that view instead of opening twice (`openDocByPath` with `view`); a tab opened rendered this
-  way stays rendered under the Raw default (`markExplicitRich`). Other files have no such item.
+  way stays rendered under the Raw default (`markExplicitRich`). Other files, a raster picture included, have no such item.
 - **Show history** (files) — opens the doc with its [Document history](../git/document-history.md)
   panel showing.
 - **New file** / **New folder** — created in the folder the row implies (folder → itself, file → its
@@ -111,4 +111,4 @@ disk" notice. Main records in-workspace moves for [local history](../git/local-h
 - Deleting is always trash; there is no delete-permanently affordance.
 - Multi-selection changes the menu and the paste rules — see [multi-select](./multi-select.md).
 
-Tickets: E-012, E-016, T-133, T-182, T-368.
+Tickets: E-012, E-016, E-055, T-133, T-182, T-368, T-376.

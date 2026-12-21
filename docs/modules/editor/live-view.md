@@ -54,7 +54,8 @@ inline code, bullet lists (• widget over the marker char; hanging indent), ord
 writes the one-char diff and refocuses the editor), blockquotes and callouts (`> ` hidden,
 styled border; `[!note]` stays visible text), fenced code (nested-language highlighting via
 a local `LanguageDescription` list; fence lines dimmed), horizontal rules (widget), images
-(atomic `🖼 filename` chip; click opens http(s) externally or the local file's own tab),
+(atomic `🖼 filename` chip; a click opens a picture in the popup (Cmd+click: its tab), an http(s) address where web links open;
+see [pictures.md](./pictures.md) "Image chips"),
 regular links (text shown link-styled and edited letter-by-letter; `[` + `](url)` hidden;
 a plain click opens the link popover with edit + Open — never inline-revealed; Cmd+click
 opens the destination directly; see [editor-links.md](./editor-links.md)),
@@ -113,7 +114,7 @@ behind an explicit setting, and it is reversible (Backspace as the very next key
 
 ## Boundaries worth knowing
 
-- No marker reveal of any kind, no table/callout/HTML widgets, no image embeds, no "Format
+- No marker reveal of any kind, no table/callout/HTML widgets, no image embeds (a chip stands for an image), no "Format
   document" command; per-object widgets (tables first) are the planned next step.
 - Toggling views without editing never dirties the doc; an unedited save writes
   byte-identical content.
@@ -121,4 +122,4 @@ behind an explicit setting, and it is reversible (Backspace as the very next key
 - The hanging list indent is `ch`-approximate (proportional font); wrapped lines align
   under the text, not pixel-exactly under the first character.
 
-Tickets: E-024, T-126, T-152, T-184, T-198, T-358. Design: P-024 (§4 contract, §5 coverage, §6 widget ladder).
+Tickets: E-024, E-055, T-126, T-152, T-184, T-198, T-358, T-378. Design: P-024 (§4 contract, §5 coverage, §6 widget ladder).

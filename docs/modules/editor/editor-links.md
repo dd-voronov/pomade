@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/editor-links.md
 audience: engineers, product
-holds: links in the editor — plain paths and URLs, [[wikilinks]], markdown links; one resolution chain, routing, the link popover, the missing-target note, the ambiguity picker, the Live image chip
+holds: links in the editor — plain paths and URLs, [[wikilinks]], markdown links; one resolution chain, routing, the link popover, the missing-target note, the ambiguity picker, the image chip
 kind: reference
 ---
 
@@ -13,7 +13,7 @@ dashed for a missing target); the link popover; the "No file at …" note; the "
 resolver `resolveRegionOutcome`, `openEditorLinkRegion`), `cm-editor-links.ts` (Raw + Live engine),
 `pm-editor-links.ts` (Rendered engine), `useEditorLinkNav.ts` (resolution bases, surface state,
 `useStableLinkNav`), `EditorLinkPopover.tsx` (popover and note), `EditorLinkPicker.tsx`,
-`useDocActions.ts` (`handleOpenTarget`, image chips), and the terminal stack it reuses:
+`image-chip.ts` (the image chip, `openImage`), and the terminal stack it reuses:
 `src/renderer/modules/terminal/term-links.ts` (scanner), `term-link-open.ts` (resolver and router) ·
 **e2e:** `editor-links.spec.ts`, `editor-link-feedback.spec.ts`, `editor-live-links.spec.ts`,
 `editor-links.unit.test.ts`
@@ -78,8 +78,9 @@ through `openWebLink`, which reads the click's Cmd and Shift keys — `activateR
 | file in the active project | doc tab, revealed in the file tree; an `.html` / `.htm` file opens as its page ([local html files](../browser/local-html-files.md)), or as text when the link has a `:line` |
 | file elsewhere in the workspace | doc tab here with the orange "Outside this project" mark |
 | file outside the workspace | doc tab keyed on the absolute path, red "Outside the workspace" mark |
-| image or binary inside the workspace (an `.svg` is text: a doc tab) | Reveal in Finder |
-| image or binary outside the workspace | doc tab showing the refusal panel with Reveal in Finder |
+| a picture (`PICTURE_EXTS`), inside or outside the workspace | picture tab ([pictures](./pictures.md)); an `.svg` with a `:line` opens its text at that line |
+| binary container inside the workspace (zip, pdf, …) | Reveal in Finder |
+| binary or oversize file outside the workspace | doc tab showing the refusal panel with Reveal in Finder |
 | folder in the active project | reveal in the tree (Files) |
 | any other folder | Reveal in Finder |
 
@@ -115,16 +116,15 @@ a click elsewhere, the wheel or Esc closes it too. A double click or a range sel
 - **Open** writes an edit (Live), then opens the target through `openEditorLinkRegion` — the same path as
   Cmd+click: file → tab, folder → Files, missing → the note, several matches → the picker.
 
-## Live view: image chip
+## Image chip
 
-A clicked `🖼 filename` image chip routes through `handleOpenTarget`: `http(s)` to where web links open (a plain click
-follows the setting; Cmd+Shift+click goes to the other place); a local path
-(resolved against the doc's folder, `file://` accepted, an absolute path inside the workspace made
-workspace-relative) as its own doc tab, which for an image shows the type refusal panel.
+`![alt](target)` shows as the chip `🖼 name` in Live and Rendered; a click on it goes through `openImage` (`image-chip.ts`), which resolves the destination with the one resolver above (fresh, no cache) and then: a picture opens in the
+[picture popup](./pictures.md), and in a tab with Cmd; an `http(s)` destination opens where web links open (`openWebLink`; Cmd+Shift+click opens the other place); any other file, a folder or several matches do what a link does; a missing file
+shows the note `No file at <path>` at the click. Raw shows no chip. Full behavior: [pictures.md](./pictures.md) "Image chips".
 
 ## Test hook
 
 `window.__pomadeEditorLinkResolve[tabId](text)` answers whether a line of text holds a link that resolves in
 that doc's context (a missing target counts as not resolving).
 
-Tickets: T-184, T-198, T-335, T-336, T-366, T-369, E-020.
+Tickets: T-184, T-198, T-335, T-336, T-366, T-369, T-378, E-020, E-055.

@@ -25,7 +25,7 @@ dialog.
 | Cmd+Shift+W | Close the window (asks before quitting) |
 | Cmd+Q | Quit (asks when sessions are running or documents are unsaved) |
 | Cmd+R · Opt+Cmd+I | Reload the window · developer tools (of the browser page that has the keyboard, else of the window) |
-| Cmd+0 · Cmd+= · Cmd+- | Reset zoom · zoom in · zoom out (the browser page that has the keyboard, else the window) |
+| Cmd+0 · Cmd+= · Cmd+- | Reset zoom · zoom in · zoom out (the browser page or picture that has the keyboard, else the window) |
 | Ctrl+Cmd+F · Cmd+M · Cmd+H | Full screen · minimize · hide |
 | ← / → on a focused column divider | Resize the column by 16 px |
 
@@ -54,6 +54,19 @@ There are no shortcuts for switching between tabs.
 
 In Raw view, Cmd+B shows or hides the Projects panel. Cmd+Shift+B always toggles the side panel, never a
 blockquote.
+
+## Pictures
+
+In a picture tab, a picture comparison and the popup a picture in a document opens in.
+
+| Keys | What it does |
+|---|---|
+| Left · Right | Previous · next picture of the folder (in a picture tab) |
+| Cmd+= · Cmd+- · Cmd+0 | Zoom in · zoom out · fit |
+| Double click | Switch between Fit and 100% |
+| Cmd+C | Copy the picture |
+| Cmd+click on a picture's chip in a document | Open the picture in a tab |
+| Esc | Close the popup |
 
 ## Terminals and agents
 

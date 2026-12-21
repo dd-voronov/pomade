@@ -80,13 +80,15 @@ session.
 ## What opens in the editor
 
 Any text file opens. Markdown and CSV additionally get their rich views ([editing-modes.md](./editing-modes.md),
-[csv-editing.md](./csv-editing.md)); everything else is Raw-only with a language badge and no mode button.
+[csv-editing.md](./csv-editing.md)); everything else is Raw-only with a language badge and no mode button. A file of a picture type
+(`PICTURE_EXTS`) opens as a picture and is never read as text ([pictures.md](./pictures.md)); its pane holds no buffer
+(`Refusal { reason: 'picture' }`), so it has no `Save` button and Cmd+S does nothing for it, and no write can truncate it. An SVG is text as well and saves as any text.
 Refusals, checked on load and on reload:
 
 - **Over 2 MB** (checked by `stat` before reading): panel **"File too large"**, "This file is larger than
   2 MB and won’t be opened in the editor."
 - **Contains a NUL byte**: panel **"Binary file"**, "Pomade’s editor only opens text files. This looks like a
-  binary file." Images are classified here (their bytes trip the sniff).
+  binary file." A file Chromium cannot draw (a HEIC, say) is classified here.
 
 Both panels carry a **Reveal in Finder** button (testid `refusal-reveal`, `app.showItemInFolder` on the doc's
 absolute path: the workspace root prepended for in-workspace docs). While a refusal panel shows, the header
@@ -112,8 +114,8 @@ channels. The open-doc watcher covers it like any other doc.
   open tab are silent; closing and reopening the tab re-arms the confirm. Cancel aborts that one save (tab
   stays dirty, no toast). An in-workspace doc outside the project is freely editable with no confirm; the
   confirm keys on the path being absolute.
-- **Unsupported outside files** (image, binary, oversize) open in a tab on the same refusal panel (with
-  Reveal in Finder); only an outside *folder* reveals in Finder.
+- **Unsupported outside files** (binary, oversize) open in a tab on the same refusal panel (with
+  Reveal in Finder), an outside picture as a picture; only an outside *folder* reveals in Finder.
 - **Restore:** an outside tab persists like any tab; if its absolute path no longer resolves on restore (moved
   or deleted, or `.pomade` synced from another machine) the tab is dropped silently.
 
@@ -132,15 +134,15 @@ version tab.
 
 ## Boundaries worth knowing
 
-- The image/binary **extension** gate (`opensInEditor` in `doc-kind.ts`: raster images, archives,
-  office containers, databases, fonts, media, compiled artifacts) applies only to terminal and editor links, and
+- The binary **extension** gate (`opensInTab` in `doc-kind.ts`: archives, office containers, databases, fonts,
+  `icns`, media, compiled artifacts) applies only to terminal and editor links, and
   go-to-path to a path outside the active project, that resolve to a file **inside the workspace**: those reveal
   in Finder. A file opened from the file tree, or by go-to-path inside the active project, always opens a tab
-  (a `.png` or `.zip` lands on the refusal panel), as does
-  an **outside-workspace** file of any type. An `.svg` is text: every opener opens it as an editable buffer.
+  (a `.zip` lands on the refusal panel), as does
+  an **outside-workspace** file of any type. A picture is no binary here: every opener opens it as a picture, an `.svg` also as an editable buffer in Raw.
 - Line endings are one flag per file: a mixed-endings file is rewritten uniformly (to CRLF if any CRLF was
   present) on save.
 - Two dirty tabs on the same file (one per project; buffers are never merged) share one recovery copy: the
   last one typed in wins.
 
-Tickets: T-044, T-095, T-096, T-102, T-106, T-109, T-139, T-142, T-187, T-192, T-226, E-021, E-035.
+Tickets: T-044, T-095, T-096, T-102, T-106, T-109, T-139, T-142, T-187, T-192, T-226, T-376, E-021, E-035, E-055.

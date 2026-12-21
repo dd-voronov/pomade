@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/files.md
 audience: users
-holds: how to work with the file tree — roots and mounted folders, opening (and the other view of a CSV, html or markdown file), creating, renaming, moving, deleting, multi-select, drag and drop, go to path, reveal in Finder, symlinks, ignored items, unwatched folders, git marks
+holds: how to work with the file tree — roots and mounted folders, opening (and the other view of a CSV, html, SVG or markdown file; pictures), creating, renaming, moving, deleting, multi-select, drag and drop, go to path, reveal in Finder, symlinks, ignored items, unwatched folders, git marks
 kind: reference
 ---
 
@@ -19,9 +19,11 @@ Folders load as you open them. Under the header you can have more sections: **mo
 
 - Click a file to open it in a tab. With *Single click opens a preview tab* on (Settings ▸ General ▸
   Tabs) it opens an italic preview tab that the next click replaces; edit it or click into it to keep it. See the [editor guide](./editor.md).
-- A `.csv` file opens as its table, and an `.html` / `.htm` file as its page in Pomade's browser (see the
-  [browser guide](./browser.md)); every other file opens as text, markdown in the view Settings ▸ General picks.
-  Right-click ▸ **Open raw** opens a CSV, an html file or a markdown file as text; with *New markdown opens
+- A `.csv` file opens as its table, an `.html` / `.htm` file as its page in Pomade's browser (see the
+  [browser guide](./browser.md)) and a picture (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) as a picture (see
+  [Pictures](./editor.md#pictures)); every other file opens as text, markdown in the view Settings ▸ General picks.
+  Right-click ▸ **Open raw** opens a CSV, an html file, an SVG or a markdown file as text; a PNG or another picture
+  that is no text has no such item. With *New markdown opens
   as* set to Raw, a markdown file's item reads **Open rendered**. A tab that already shows the file switches
   to that view instead of opening a second one.
 - Click a folder to open or close it.
@@ -137,6 +139,7 @@ box pastes from the clipboard. **Esc** clears the box; so does switching to anot
   tab shows an orange or red warning triangle for where it lives); the tree does not move. A file in a
   mounted folder outside the project shows the same triangle unless the folder is in the project's scope.
 - A folder that is in neither the project nor a mounted folder: it opens in Finder.
+- Once a path has opened something, the box lets go of the keyboard: the keys go to what it opened (the arrow keys of a picture, say).
 - `Not found` appears under the box when nothing exists at that path. When the path would exist under
   your home folder — typically because the `~` was deleted from `~/Downloads/x` — a note offers `did you
   mean ~/…?`; **Apply** opens it, **×** or Esc dismisses the note.

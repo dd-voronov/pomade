@@ -23,7 +23,7 @@ Shows the **active project's** folder (the whole workspace for the Workspace pro
 first root, followed by any folders the project has [mounted](./mounts.md). Directories load lazily,
 one level per expand. The tree stays live through filesystem watchers, hides the
 workspace's ignored items, jumps to any typed path, and reveals items in Finder. A click on a file opens
-it as a doc tab (with *Single click opens a preview tab* on, in the preview slot — see
+it as a doc tab (a picture as a picture) (with *Single click opens a preview tab* on, in the preview slot — see
 [preview tabs](../tabs/preview-tabs.md)); a click on a folder toggles it.
 
 ## Roots
@@ -155,7 +155,8 @@ clipboard button (`Paste path`) fills the input from the clipboard (Enter still 
 clears the input. A path is **relative**, **absolute**, or **`~`-prefixed** (expanded through
 `window.pomade.env.home`); a leading `./` and trailing `/` are dropped. The inline error is `Not found`,
 cleared on the next edit. Switching the active project clears the box: the text, the error and the
-suggestion popover (the row is keyed on the active project id).
+suggestion popover (the row is keyed on the active project id). Once a path has opened something the input
+lets go of the keyboard, so the keys are those of what it opened (a picture's Left and Right, say).
 
 A **relative** path is read against the **active project's root first** — the form agents and
 terminals print — and, when nothing is there, against the **workspace root**. So `private/prototypes`
@@ -179,10 +180,10 @@ canonical path, and a missing mount is left out:
   ([mounts](./mounts.md) "Project scope");
 - any **other file inside the workspace** opens a doc tab keyed on its workspace-relative path
   (orange scope mark); the tree does not move;
-- any **other file outside the workspace** opens a tab keyed on the absolute path (red scope mark);
-  an image, binary or oversize file shows the standard refusal panel;
-- a **folder the tree does not show** is revealed in Finder; an in-workspace image (not `.svg`, which opens as a text tab) or binary the
-  editor cannot open is too.
+- any **other file outside the workspace** opens a tab keyed on the absolute path (red scope mark); a picture
+  opens as a picture ([pictures](../editor/pictures.md)), a binary or oversize file shows the standard refusal panel;
+- a **folder the tree does not show** is revealed in Finder; an in-workspace binary container the
+  editor cannot open (an archive, say) is too.
 
 When a root-anchored path fails but the same path under `$HOME` exists — the usual result of deleting
 the leading `~` from `~/Downloads/x` — a small cancelable popover under the input says
@@ -225,4 +226,4 @@ app's `files.reveal` (Host API) sets it: the folder is loaded and expanded. A fi
 - An unwatched folder is not polled: its open listing stays as read until it is collapsed and expanded
   again.
 
-Tickets: E-026, T-019, T-105, T-122, T-143, T-144, T-243, T-273, T-275, T-292, T-296, T-314, T-315.
+Tickets: E-026, T-019, T-105, T-122, T-143, T-144, T-243, T-273, T-275, T-292, T-296, T-314, T-315, T-376, E-055.

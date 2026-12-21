@@ -10,11 +10,11 @@ kind: reference
 **Module:** `editor` · **UI:** the notices under the header ("This file changed on disk outside Pomade.", the
 amber "File changed since your edits.", "This file no longer exists on disk …"), the comparison tab's
 resolution bar, the "File changed on disk" confirm · **Code:** `src/renderer/modules/editor/useDocFile.ts`
-(sync point, `checkDiskRef`, reload, Keep mine), `doc-io.ts` (`probeDisk`), `DocNotices.tsx`,
+(sync point, `checkDiskRef`, `behind` and the dismissed change, reload, Keep mine), `doc-io.ts` (`probeDisk`), `DocNotices.tsx`,
 `open-doc-watch.ts` (renderer fan-out), `doc-buffers.ts` (the doc channel), `useSavePipeline.ts` (conflict
 guard), `src/main/doc-watch.ts` (the watcher), `src/main/file-watch.ts` (watching single files by their folders), `src/shared/recovery.ts` (`SyncPoint`, `syncVerdict`),
 `src/renderer/modules/git/compare/ComparePane.tsx` (resolution bar) · **e2e:** `rule8-recovery.spec.ts`,
-`editor-save-state.spec.ts`, `browser-edit-reload.spec.ts` (the text behind a page)
+`editor-save-state.spec.ts`, `browser-edit-reload.spec.ts` (the text behind a page), `picture-tab.spec.ts` (a picture)
 
 ## What it does
 
@@ -22,7 +22,8 @@ guard), `src/main/doc-watch.ts` (the watcher), `src/main/file-watch.ts` (watchin
 Obsidian, Finder — may change a file that is open in Pomade, and Pomade never overwrites either version
 silently and never reloads on its own. A doc without unsaved edits gets a notice with **Reload** / **Dismiss**;
 a doc with unsaved edits gets an amber banner whose **Compare** opens a side-by-side where the two
-versions are reconciled; a file that disappeared says so.
+versions are reconciled; a file that disappeared says so. The same holds for a [picture](./pictures.md) and for
+an html file's page ([local html files](../browser/local-html-files.md)): what is on screen stays until Reload.
 
 ## Detection
 
@@ -44,7 +45,8 @@ down).
 its bytes, set by Pomade's own load, save, reload and Keep mine. `probeDisk` stats the file; the same mtime
 means in sync, a different mtime means read and hash the bytes. **Bytes decide, never the clock**: a touch, a
 checkout to identical content, or Pomade's own save racing its watcher event is in sync (the sync point
-follows the new mtime). A refused file, never read, treats any mtime change as a change. A missing file is
+follows the new mtime). A refused file, never read, treats any mtime change as a change: a picture that is no text is followed so, by its time alone
+(its sync point holds no hash), and the same content written again is a change. A missing file is
 reported as missing. Pomade's own save, an in-app rename or move, and retargeting never show a banner: a save
 moves the sync point to the bytes it is about to write before the write, and in-app renames and moves retarget
 open tabs across all projects with buffer and dirty state intact. App writes through the platform file layer
@@ -53,8 +55,16 @@ count as external.
 ## What the user sees
 
 **Doc without unsaved edits.** The notice **"This file changed on disk outside Pomade."** with **Reload**
-(re-reads the disk; the Rendered and CSV views remount) and **Dismiss** (a later change raises it again). The
-header Save button reads `Save`, not `Saved`, while the disk differs.
+(re-reads the disk; the Rendered and CSV views remount; a picture is drawn from its new address, keeping its zoom and scroll position) and **Dismiss**.
+The header Save button reads `Save`, not `Saved`, while the notice shows.
+
+**Dismiss holds until that file changes again.** `useDocFile` keeps the content last seen on disk (`seenRef`: its hash, or its time for a file that was
+not read) and the content whose notice was dismissed. `behind` says the disk holds a change the buffer does not; `changedOutside`, which shows the notice, is `behind` unless that change was dismissed. A later change to other content raises the notice again; coming back to the tab,
+a change to some other file and a touch that leaves the content as it was do not. Typing after a Dismiss raises the amber banner, since the edits now stand over a disk that differs. The channel (`DocChannelState`) carries both flags, so a
+comparison tab of the doc agrees.
+
+**A picture and an html file's page.** The notice stands over the picture or the page, which stays as it is until **Reload**. A tab that was out of sight shows the notice when it comes back, never a silent reload. Pomade's own saves and
+restores raise none. See [pictures](./pictures.md) and [local html files](../browser/local-html-files.md) "Changes on disk".
 
 **Doc with unsaved edits.** The amber banner **"File changed since your edits."** with **Compare**; neither
 the disk nor the buffer changes on its own. Compare opens a [comparison tab](../git/comparison-tab.md)
@@ -75,12 +85,14 @@ quick peek. An edit made there replaces the buffer here as an unsaved edit, and 
 remounts the next time the pane is shown.
 
 **Behind a page.** An html file in Rendered is shown by the browser, and its Editor stays mounted behind it with the
-file's text ([browser tabs](../browser/browser-tabs.md)). The text there follows the disk: a change by another writer
-is reloaded at once when the doc has no unsaved edits (`EditorPane` reloads behind a page whenever the doc is clean, changed
-and not missing), with no Reload / Dismiss notice, so Raw always opens on what the page showed. With unsaved
-edits the page and the notices differ from a doc in Raw: the page shows the unsaved text, and the amber banner
-(**Compare**), the missing-file notice and the recovered-edits notice (`DocNotices`) are drawn above the page
-instead of under the editor header. The page itself reloads when a file it loaded changes on disk.
+file's text ([browser tabs](../browser/browser-tabs.md)). The tab has **one notice**, the Editor's (`DocNotices`), drawn under the header in Raw and between the
+bar and the page in Rendered, from one state: the file's own change (`changedOutside`) and a change to a file the page loaded
+(`PagePane`'s `filesChanged`, a stylesheet or a data file; the notice then reads the same). Neither the page nor the Editor's text follows another writer's change by itself:
+the Editor's text stays as it was, and the page is served that text while the disk holds another one, so a load of the page (a link back, a reload by the page) shows what Raw shows.
+**Reload** (the notice's, the bar's and Cmd+R in the page are one action, `useFilePage.reload`) reads the file into the Editor when it has no unsaved edits and loads the page, keeping its scroll position;
+with unsaved edits the page loads again and the edits stay, and the notice for a page's file says `A file this page uses changed on disk outside Pomade.` **Dismiss** settles both views and holds until that content changes again.
+With unsaved edits to the html file itself the amber banner (**Compare**) shows in either view, and so do the missing-file and recovered-edits notices (`DocNotices`); the page shows the unsaved text.
+A file the page loaded that Pomade itself wrote (`fs.write`, `fs.writeOutside`) raises no notice: the page loads again. When the Editor's text cannot be written back as it was read (another encoding, mixed line ends), the page is left as it is until Reload.
 
 **File missing.** **"This file no longer exists on disk (moved or deleted). Saving will recreate it."**
 
@@ -94,6 +106,7 @@ diverged file as blocked instead of asking.
 
 - Dirty tabs on the same file in two projects are never merged; each compares against the disk on its own.
 - Version tabs have no rule-8 checks.
+- A page that reads a data file again by itself still gets the notice when that file changes, though it may already show the new data; a file that only a page's worker loads is not watched.
 - Test hook: `globalThis.__pomadeDocWatch.dirs` (main process) is the number of directory watches held.
 
-Tickets: E-016, E-030, E-035, E-037, T-142, T-367.
+Tickets: E-016, E-030, E-035, E-037, E-055, T-142, T-367, T-376, T-377.

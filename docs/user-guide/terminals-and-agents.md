@@ -139,7 +139,7 @@ What opens where:
   workspace open too, and ask before the first save.
 - A folder in this project, or under a folder mounted in this project's tree, is shown in the file
   tree (a mounted one in its mount's section); a file under a mount is revealed there too. Any other
-  folder, and pictures (other than `.svg`, which is text and opens as a tab) or binary files inside the workspace, are revealed in Finder.
+  folder, and binary files such as a zip or a PDF inside the workspace, are revealed in Finder. A picture opens in its own tab.
 - `path:42` or `path:42:7` (compiler errors, `grep -n`) opens the file at that line.
 - A bare name like `VISION` or `me.md` finds the matching file in your workspace. When several files
   match, a list appears — pick one (Escape cancels). Matching ignores upper and lower case.
