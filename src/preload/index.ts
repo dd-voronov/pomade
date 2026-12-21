@@ -34,6 +34,7 @@ import type {
 } from '@shared/types'
 import type { PageQuestion } from '@shared/page-questions'
 import type { ZoomStep } from '@shared/browser'
+import type { PageChanged } from '@shared/local-pages'
 
 // ─── Typed IPC helpers (T-164) ────────────────────────────────────────────────
 
@@ -450,10 +451,12 @@ const api: PomadeApi = {
     pageFocus: invoke(CH.browser.pageFocus),
     windowZoom: () => webFrame.getZoomFactor(),
     localPage: invoke(CH.browser.localPage),
-    unsaved: invoke(CH.browser.unsaved),
+    editorText: invoke(CH.browser.editorText),
+    refresh: invoke(CH.browser.refresh),
     historyAddress: invoke(CH.browser.historyAddress),
     spot: invoke(CH.browser.spot),
-    onPageChanged: makeEvent<[webContentsId: number]>(EV.browserPageChanged),
+    onPageChanged: makeEvent<[e: PageChanged]>(EV.browserPageChanged),
+    onPageReload: makeEvent<[webContentsId: number]>(EV.browserPageReload),
     openFileOutside: invoke(CH.browser.openFileOutside),
     onPageKey: makeEvent<[key: BrowserPageKey]>(EV.browserPageKey),
     onOpen: makeEvent<[request: BrowserOpenRequest]>(EV.browserOpen),

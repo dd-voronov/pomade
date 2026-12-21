@@ -1,7 +1,8 @@
 // modules: browser, editor, tabs, core
-// T-367 e2e — an html file edited and seen: the Editor's unsaved text in Rendered, the dot and Cmd+S
-// there, whatever leaves the file opening in a new tab while it has unsaved edits, and the page loading
-// again by itself, where it was scrolled to, when its file or a file it loaded changes on disk.
+// T-367, T-377 e2e — an html file edited and seen: the Editor's unsaved text in Rendered, the dot and Cmd+S
+// there, whatever leaves the file opening in a new tab while it has unsaved edits, and the one notice of the
+// tab when its file or a file the page loaded changes on disk: the page and the text stay until Reload,
+// which keeps the scroll position.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +11,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
-import { addressField, goTo, guestId, pressInPage, runInPage } from './fixtures/browser-pages'
+import { addressField, goTo, guestId, newBrowserTab, pressInPage, runInPage } from './fixtures/browser-pages'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf, tabsOf, type TabSnap } from './fixtures/stores'
 import { expectQuiet } from './fixtures/timing'
@@ -120,48 +121,143 @@ test.describe('T-367 an html file edited and seen', () => {
     expect((await tabOf())?.dirty).toBe(false)
   })
 
-  test('a rewrite of the file or of its stylesheet shows without a click and keeps the scroll', async () => {
+  const color = (): Promise<string> => inPage("getComputedStyle(document.querySelector('h1')).color")
+  const css = (rgb: string): Promise<void> => fs.writeFile(abs('reports/report.css'), `h1 { color: ${rgb} }`)
+  const notice = () => visible('editor-changed-outside')
+  /** Everything the watchers and the page would have done by now; `kept` tells that the page did not load again. */
+  const stays = (kept: number): Promise<void> =>
+    expectQuiet(async () => expect(await inPage('window.kept')).toBe(kept), 1200)
+
+  test('a rewritten stylesheet asks above the page; Reload keeps the scroll, Dismiss lasts until the next change', async () => {
+    await inPage('scrollTo(0, 500); window.kept = 1')
+    await css('rgb(200, 0, 0)')
+    await expect(notice()).toContainText('This file changed on disk outside Pomade.')
+    await stays(1)
+    await inPage('scrollTo(0, 0)')
+    await saveShot(SHOTS, page, '06-changed-above-the-page')
     await inPage('scrollTo(0, 500)')
-    await fs.writeFile(abs('reports/report.css'), 'h1 { color: rgb(200, 0, 0) }')
-    await expect.poll(() => inPage("getComputedStyle(document.querySelector('h1')).color")).toBe('rgb(200, 0, 0)')
+    await visible('editor-reload').click()
+    await expect.poll(color).toBe('rgb(200, 0, 0)')
     await expect.poll(() => inPage('scrollY')).toBe(500)
+    await expect(notice()).toHaveCount(0)
+
+    await inPage('window.kept = 2')
+    await css('rgb(0, 90, 0)')
+    // Raw has the same notice, and Dismiss there settles both views.
+    await expect(notice()).toBeVisible()
+    await mode().click()
+    await expect(visible('editor-pane').locator('.cm-content')).toBeVisible()
+    await expect(notice()).toBeVisible()
+    await saveShot(SHOTS, page, '07-changed-in-raw')
+    await visible('editor-dismiss-change').click()
+    await expect(notice()).toHaveCount(0)
+    await mode().click()
+    await stays(2)
+    await expect(notice()).toHaveCount(0)
+    expect(await color()).toBe('rgb(200, 0, 0)')
+    await css('rgb(0, 0, 90)')
+    await expect(notice()).toBeVisible()
+    await stays(2)
+    await visible('browser-reload').click()
+    await expect.poll(color).toBe('rgb(0, 0, 90)')
+    await expect(notice()).toHaveCount(0)
+  })
+
+  test('a rewritten file: page and text stay until Reload in either view; Dismiss lasts until the next change', async () => {
+    const text = () => visible('editor-pane').locator('.cm-content')
+    await inPage('scrollTo(0, 500); window.kept = 3')
     // Replaced by rename, as agents write.
     await fs.writeFile(abs('reports/.new'), report('Rewritten'))
     await fs.rename(abs('reports/.new'), abs(REPORT))
+    await expect(notice()).toBeVisible()
+    await stays(3)
+    await mode().click()
+    await expect(text()).toContainText('<h1>Two</h1>')
+    await visible('editor-reload').click()
+    await expect(text()).toContainText('Rewritten')
+    await expect(notice()).toHaveCount(0)
+    await mode().click()
     await expect.poll(() => heading()).toBe('Rewritten')
     await expect.poll(() => inPage('scrollY')).toBe(500)
-    // Raw holds the new text, with nothing to reload.
+    await expect(notice()).toHaveCount(0)
+
+    await inPage('window.kept = 4')
+    await fs.writeFile(abs(REPORT), report('Again'))
+    await visible('editor-dismiss-change').click()
+    // A file beside it changes: that is no change of this one.
+    await fs.writeFile(abs('reports/beside.txt'), 'x')
+    await stays(4)
+    await expect(notice()).toHaveCount(0)
+    // The page's own reload shows what the tab holds, not what was dismissed.
+    await inPage('location.reload()')
+    await expect.poll(() => inPage('window.kept ?? 0')).toBe(0)
+    await expect.poll(() => heading()).toBe('Rewritten')
     await mode().click()
-    await expect(visible('editor-pane').locator('.cm-content')).toContainText('Rewritten')
-    await expect(page.getByTestId('editor-changed-outside')).toHaveCount(0)
+    await expect(text()).toContainText('Rewritten')
+    await expect(notice()).toHaveCount(0)
     await mode().click()
-    // Nothing changes: nothing loads again.
-    await inPage('window.kept = 2')
+    await fs.writeFile(abs(REPORT), report('Once more'))
+    await expect(notice()).toBeVisible()
+    await visible('editor-reload').click()
+    await expect.poll(() => heading()).toBe('Once more')
+    await mode().click()
+    await expect(text()).toContainText('Once more')
+    await mode().click()
+
+    // Cmd+R, the application menu's Reload, does the same with the page in focus.
+    await page.getByTestId(`browser-page-${tab}`).focus()
+    await fs.writeFile(abs(REPORT), report('By key'))
+    await expect(notice()).toBeVisible()
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('menu-reload')!.click())
+    await expect.poll(() => heading()).toBe('By key')
+    await expect(notice()).toHaveCount(0)
+    // Nothing changes: nothing is said.
+    await inPage('window.kept = 5')
     await fs.utimes(abs(REPORT), new Date(), new Date())
-    await expectQuiet(async () => expect(await inPage('window.kept')).toBe(2), 1200)
+    await stays(5)
+    await expect(notice()).toHaveCount(0)
   })
 
-  test('a page out of sight is up to date when it shows', async () => {
+  test('coming back to a page out of sight shows the notice, not the new page', async () => {
     await page.evaluate((p) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, 'welcome.md'), WS)
     const other = await newTab()
-    await inPage('window.kept = 3')
-    await fs.writeFile(abs('reports/report.css'), 'h1 { color: rgb(0, 0, 200) }')
-    await expectQuiet(async () => expect(await inPage('window.kept')).toBe(3), 1200)
+    await inPage('window.kept = 6')
+    await css('rgb(0, 0, 200)')
+    await fs.writeFile(abs(REPORT), report('While away'))
+    await stays(6)
     await page.getByTestId(`tab-${tab}`).click()
-    await expect.poll(() => inPage("getComputedStyle(document.querySelector('h1')).color")).toBe('rgb(0, 0, 200)')
+    await expect(notice()).toBeVisible()
+    await stays(6)
+    await visible('editor-reload').click()
+    await expect.poll(() => heading()).toBe('While away')
+    await expect.poll(color).toBe('rgb(0, 0, 200)')
+    await expect(notice()).toHaveCount(0)
+    await closeTab(other)
+  })
+
+  test('a stylesheet saved in Pomade updates the page without a notice', async () => {
+    await page.evaluate((p) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, 'reports/report.css'), WS)
+    const other = await newTab()
+    await visible('editor-pane').locator('.cm-content').click()
+    await page.keyboard.press('Meta+a')
+    await page.keyboard.insertText('h1 { color: rgb(7, 7, 7) }')
+    await page.keyboard.press('Meta+s')
+    await expect.poll(() => fs.readFile(abs('reports/report.css'), 'utf8')).toBe('h1 { color: rgb(7, 7, 7) }')
+    await page.getByTestId(`tab-${tab}`).click()
+    await expect.poll(color).toBe('rgb(7, 7, 7)')
+    await expect(notice()).toHaveCount(0)
     await closeTab(other)
   })
 
   test('after Back from a website the page still follows its files', async () => {
-    await fs.writeFile(abs(REPORT), report('Rewritten'))
-    await visible('browser-reload').click()
-    await expect.poll(() => heading()).toBe('Rewritten')
     await inPage("document.getElementById('web').click()")
     await expect.poll(async () => (await tabOf())?.kind).toBe('browser')
     await visible('browser-back').click()
-    await expect.poll(() => heading()).toBe('Rewritten')
-    await fs.writeFile(abs('reports/report.css'), 'h1 { color: rgb(9, 9, 9) }')
-    await expect.poll(() => inPage("getComputedStyle(document.querySelector('h1')).color")).toBe('rgb(9, 9, 9)')
+    await expect.poll(() => heading()).toBe('While away')
+    await css('rgb(9, 9, 9)')
+    await expect(notice()).toBeVisible()
+    await visible('editor-reload').click()
+    await expect.poll(color).toBe('rgb(9, 9, 9)')
   })
 
   test('with unsaved edits, links, Back and the address field open a new tab', async () => {
@@ -229,6 +325,18 @@ test.describe('T-367 an html file edited and seen', () => {
     await keepsEdits('Kept')
   })
 
+  test('a stylesheet rewritten under unsaved edits: Reload brings it and the edits stay', async () => {
+    await inPage('window.kept = 7')
+    await css('rgb(1, 2, 3)')
+    await expect(notice()).toContainText('A file this page uses changed on disk outside Pomade.')
+    await stays(7)
+    await saveShot(SHOTS, page, '08-stylesheet-under-unsaved-edits')
+    await visible('editor-reload').click()
+    await expect.poll(color).toBe('rgb(1, 2, 3)')
+    await keepsEdits('Kept')
+    await expect(notice()).toHaveCount(0)
+  })
+
   test('the file rewritten under unsaved edits: the page keeps them and says so', async () => {
     await fs.writeFile(abs(REPORT), report('Theirs'))
     await expect(visible('editor-changed-dirty')).toContainText('File changed since your edits.')
@@ -259,4 +367,147 @@ test.describe('T-367 an html file edited and seen', () => {
     await page.getByTestId('editor-recovered-discard').click()
     await expect.poll(() => heading()).toBe('Theirs')
   })
+
+  test('replacing the file with an earlier version from its tab updates the page without a notice', async () => {
+    const shown = await heading()
+    await mode().click()
+    await visible('doc-history-toggle').click()
+    const row = page.locator('[data-testid^="history-row-snapshot-"]').last()
+    await expect(async () => {
+      await row.click({ button: 'right', timeout: 2000 })
+      await expect(page.getByTestId('history-menu-open-tab')).toBeVisible({ timeout: 2000 })
+    }).toPass()
+    await page.getByTestId('history-menu-open-tab').click()
+    const version = await newTab()
+    await visible('editor-pane').locator('.cm-content').click()
+    await page.keyboard.press('Meta+s')
+    await page.getByTestId('replace-version-ok').click()
+    await expect.poll(() => fs.readFile(abs(REPORT), 'utf8')).not.toContain(`<h1>${shown}</h1>`)
+    const title = present(/<h1>(.*)<\/h1>/.exec(await fs.readFile(abs(REPORT), 'utf8')), 'the heading')[1]
+    await page.getByTestId(`tab-${tab}`).click()
+    await visible('doc-history-toggle').click()
+    await mode().click()
+    await expect.poll(() => heading()).toBe(title)
+    await expectQuiet(() => expect(notice()).toHaveCount(0), 1000)
+    await closeTab(version)
+  })
+
+  test('a load of Pomade’s own never takes the page back from where the Owner sends it', async () => {
+    const to = web.url('/held')
+    web.extra['/held'] = {
+      body: '<!doctype html><title>Held</title><h1>Held</h1>',
+      headers: { 'cache-control': 'no-store' }
+    }
+    const path = 'reports/leaving.html'
+    const file = `<!doctype html><title>Leaving</title><link rel="stylesheet" href="leaving.css"><h1>Leaving</h1><a id="held" href="${to}">Held</a>`
+    await fs.writeFile(abs(path), file)
+    await fs.writeFile(abs('reports/leaving.css'), 'h1 { top: 0 }')
+    const toHeld = () => goTo(page, to)
+    const toFile = () => goTo(page, abs(path))
+    const back = () => visible('browser-back').click()
+    let n = 0
+    for (const [way, before, go] of [
+      ['Back', [[toHeld, 'Held'], [toFile, 'Leaving']], back],
+      ['Forward', [[toFile, 'Leaving'], [toHeld, 'Held'], [back, 'Leaving']], () => visible('browser-forward').click()],
+      ['the address field', [[toFile, 'Leaving']], toHeld],
+      ['a link', [[toFile, 'Leaving']], (own: string) => inPage("document.getElementById('held').click()", own)]
+    ] as const) {
+      const own = await newBrowserTab(page, WS)
+      for (const [step, title] of before) {
+        await step()
+        await expect.poll(() => heading(own)).toBe(title)
+      }
+      let answer = (): void => {}
+      web.waits['/held'] = new Promise((done) => (answer = done))
+      const asked = web.arrived['/held']
+      await go(own)
+      await expect.poll(() => web.arrived['/held'], { message: way }).toBe(asked + 1)
+      // Pomade's own save makes the page load again; so did the late text of an Editor.
+      await page.evaluate((text) => window.pomade.fs.write('reports/leaving.css', text), `h1 { top: ${++n}px }`)
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- the save must have reached the page while it is on its way
+      await page.waitForTimeout(700)
+      web.waits['/held'] = undefined
+      answer()
+      await expect.poll(async () => (await tabOf(own))?.url, { message: way }).toBe(to)
+      await expect.poll(() => heading(own), { message: way }).toBe('Held')
+      await closeTab(own)
+    }
+    await page.getByTestId(`tab-${tab}`).click()
+  })
+
+  // The Editor asks for recovered edits last, after it found no file; held here, it is still opening.
+  const holdEditor = (): Promise<void> =>
+    app.evaluate(({ ipcMain }) => {
+      const g = globalThis as unknown as { letOpen: () => void }
+      ipcMain.removeHandler('recovery.get')
+      const wait = new Promise<void>((done) => (g.letOpen = done))
+      ipcMain.handle('recovery.get', () => wait.then(() => null))
+    })
+  const letEditorOpen = (): Promise<void> => app.evaluate(() => (globalThis as unknown as { letOpen: () => void }).letOpen())
+  const nothing = (): Promise<void> => Promise.resolve()
+  for (const [name, when, before, after] of [
+    ['late-1', 'open', nothing, nothing],
+    ['late-2', 'still opening', holdEditor, letEditorOpen]
+  ] as const) {
+    test(`a missing file that is there at Retry: the Editor, ${when} by then, holds it without a notice`, async () => {
+      const path = `reports/${name}.html`
+      await before()
+      const own = await newBrowserTab(page, WS)
+      await goTo(page, web.url('/garden'))
+      await expect.poll(() => heading(own)).toBe('Garden Almanac')
+      await goTo(page, abs(path))
+      await expect(visible('browser-failure')).toContainText("Can't find")
+      await expect.poll(async () => (await tabOf(own))?.path).toBe(path)
+      await expectQuiet(() => expect(visible('browser-failure')).toBeVisible(), 300)
+      await fs.writeFile(abs(path), '<h1>Here now</h1>')
+      // Seen by every watcher, the page still says so until Retry.
+      await expectQuiet(() => expect(visible('browser-failure')).toBeVisible(), 600)
+      await visible('browser-retry').click()
+      await expect.poll(() => heading(own)).toBe('Here now')
+      await after()
+      await inPage('window.kept = 1', own)
+      await expectQuiet(async () => {
+        await expect(notice()).toHaveCount(0)
+        expect(await inPage('window.kept', own)).toBe(1)
+      }, 1000)
+      await mode().click()
+      await expect(visible('editor-pane').locator('.cm-content')).toContainText('<h1>Here now</h1>')
+      await expect(notice()).toHaveCount(0)
+      expect((await tabOf(own))?.dirty).toBe(false)
+      await mode().click()
+      await visible('browser-back').click()
+      await expect.poll(async () => (await tabOf(own))?.kind).toBe('browser')
+      await closeTab(own)
+    })
+  }
+
+  // What the Editor cannot hold as it is on disk is asked about too, and the page stays as it was.
+  const encoded = (word: number[]): Buffer =>
+    Buffer.concat([Buffer.from('<!doctype html><meta charset="windows-1251"><h1>'), Buffer.from(word), Buffer.from('</h1>')])
+  const large = (title: string): string => `<!doctype html><h1>${title}</h1><!--${'x'.repeat(3_000_000)}-->`
+  for (const [what, name, before, after, titles] of [
+    ['a page in another encoding', 'cyrillic.html', encoded([0xc4, 0xe0]), encoded([0xcd, 0xe5, 0xf2]), ['Да', 'Нет']],
+    ['a page too large for the Editor', 'large.html', large('Before'), large('After'), ['Before', 'After']]
+  ] as const) {
+    test(`${what} stays until Reload, also when it was out of sight`, async () => {
+      const path = `reports/${name}`
+      await fs.writeFile(abs(path), before)
+      await page.evaluate(([p, f]) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, f), [WS, path])
+      const own = await newTab()
+      await expect.poll(() => heading(own)).toBe(titles[0])
+      await inPage('window.kept = 1', own)
+      await fs.writeFile(abs(path), after)
+      await expect(notice()).toBeVisible()
+      await page.getByTestId(`tab-${tab}`).click()
+      await expect.poll(() => active()).toBe(tab)
+      await page.getByTestId(`tab-${own}`).click()
+      await expect(notice()).toBeVisible()
+      await expectQuiet(async () => expect(await inPage('window.kept', own)).toBe(1), 1000)
+      expect(await heading(own)).toBe(titles[0])
+      await visible('editor-reload').click()
+      await expect.poll(() => heading(own)).toBe(titles[1])
+      await expect(notice()).toHaveCount(0)
+      await closeTab(own)
+    })
+  }
 })

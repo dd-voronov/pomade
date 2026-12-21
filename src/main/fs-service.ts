@@ -18,6 +18,7 @@ import { CH } from '@shared/ipc-api'
 import { configStore } from './config-store'
 import { defineHandler } from './ipc'
 import { noteMoved, noteSaved } from './local-history'
+import { notePomadeWrite } from './page-files'
 import { abs, requireAbs, requireRoot, toRel } from './fs-shared'
 import { showDialog } from './windows'
 import { buildTree, treeOutside } from './fs-tree'
@@ -114,6 +115,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
       // detect a collision rather than silently overwriting. Plain write truncates as before.
       await fs.writeFile(target, content, { encoding: 'utf8', flag: opts?.exclusive ? 'wx' : 'w' })
       noteSaved(rel, content)
+      await notePomadeWrite(target, content)
       return { ok: true } as const
     } catch (err) {
       if (opts?.exclusive && (err as NodeJS.ErrnoException).code === 'EEXIST') {
@@ -315,6 +317,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
     const target = requireAbs(absPath)
     await fs.mkdir(target.slice(0, target.lastIndexOf(sep)), { recursive: true })
     await fs.writeFile(target, content, 'utf8')
+    await notePomadeWrite(target, content)
   })
   defineHandler(ipc, CH.fs.statOutside, async (_e, absPath) => {
     const target = requireAbs(absPath)

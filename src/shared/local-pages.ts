@@ -64,3 +64,22 @@ export function shownAddress(url: string): string {
   const local = parseLocalPageUrl(url)
   return local ? fileAddress(local.path, local.suffix) : url
 }
+
+/** The Editor's text of a page's file, served in place of the file on disk. */
+export interface EditorText {
+  /** As Save would write it. */
+  text: string
+  /** It has unsaved edits; else it is the text from before another writer changed the file. */
+  unsaved: boolean
+}
+
+/** What happened to the files a local page was made from:
+ *  - `page`: its own file has other content on disk. The Editor decides whether another writer did it;
+ *  - `files`: another writer changed a file it loaded (a stylesheet, a script, a picture, data);
+ *  - `stale`: Pomade itself saved such a file, or the Editor's text came late: the page loads again. */
+export type PageChange = 'page' | 'files' | 'stale'
+
+export interface PageChanged {
+  webContentsId: number
+  change: PageChange
+}

@@ -23,8 +23,8 @@
 //
 // **Whose page asks.** Each request of a browser tab's page carries that tab's mark, a random one that
 // main puts on it (`onBeforeSendHeaders`) and no page sees. By it a tab's page, and no other, gets the
-// unsaved text of the tab's Editor for that one file, and the files it loads are remembered for its
-// reload (`page-files.ts`). A worker's requests, which Electron reports to nobody, have none.
+// text of the tab's Editor for that one file, and the files it loads are watched for changes
+// (`page-files.ts`). A worker's requests, which Electron reports to nobody, have none.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream, promises as fs, realpathSync } from 'node:fs'
@@ -33,7 +33,7 @@ import { Readable } from 'node:stream'
 
 import type { CustomScheme, OnBeforeRequestListenerDetails, OnBeforeSendHeadersListenerDetails, Session } from 'electron'
 
-import { isHtmlPath, LOCAL_PAGE_SCHEME, localPageUrl, parseLocalPageUrl } from '@shared/local-pages'
+import { isHtmlPath, LOCAL_PAGE_SCHEME, localPageUrl, parseLocalPageUrl, type PageChange } from '@shared/local-pages'
 import { MIME } from './mime'
 import { PageFiles, readsWhole, signatureOfBytes, signatureOfStat, type Signature } from './page-files'
 
@@ -107,11 +107,11 @@ export class LocalPages {
   private pages = new Map<number, { mark: string; files: PageFiles }>()
   private byMark = new Map<string, PageFiles>()
 
-  /** `getRoot` — the open workspace's folder; `pageChanged` — a file that the page of these web
-   *  contents was made from changed on disk. */
+  /** `getRoot` — the open workspace's folder; `pageChanged` — something happened to the files
+   *  that the page of these web contents was made from. */
   constructor(
     private getRoot: () => string | null,
-    private pageChanged: (webContentsId: number) => void = () => {}
+    private pageChanged: (webContentsId: number, change: PageChange) => void = () => {}
   ) {}
 
   /** The files of the page in the web contents `id`, from its first use to `closePage`. */
@@ -122,7 +122,7 @@ export class LocalPages {
   private known(id: number): { mark: string; files: PageFiles } {
     let page = this.pages.get(id)
     if (!page) {
-      page = { mark: randomBytes(24).toString('hex'), files: new PageFiles(() => this.pageChanged(id)) }
+      page = { mark: randomBytes(24).toString('hex'), files: new PageFiles((change) => this.pageChanged(id, change)) }
       this.pages.set(id, page)
       this.byMark.set(page.mark, page.files)
     }
@@ -197,10 +197,10 @@ export class LocalPages {
     const real = realPathOf(page.path)
     if (!mayRead(real, area.rights)) return refused()
     const files = this.byMark.get(request.headers.get(MARK) ?? '')
-    const unsaved = files?.unsavedAt(real) ?? null
-    if (unsaved !== null) {
-      files?.served(real, signatureOfBytes(unsaved))
-      return new Response(unsaved, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
+    const held = files?.heldAt(real) ?? null
+    if (held !== null) {
+      files?.served(real, signatureOfBytes(held))
+      return new Response(held, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
     }
     files?.reads(real)
     try {

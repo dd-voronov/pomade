@@ -64,7 +64,7 @@ export function useSavePipeline(params: {
   versionTab: boolean
 }): SavePipeline {
   const { projectId, tabId, pathRef, rootPath, doc, markDirty, setDocMeta, toast, flushEdits, versionTab } = params
-  const { savedRef, normRef, syncRef, lastDirtyRef, refusal, setMissing, setChangedOutside, setRecoveredAt } =
+  const { savedRef, normRef, syncRef, lastDirtyRef, refusal, setMissing, settleChange, setRecoveredAt } =
     doc
 
   const [saveAs, setSaveAs] = useState<{ open: boolean; name: string }>({ open: false, name: '' })
@@ -148,7 +148,7 @@ export function useSavePipeline(params: {
       lastDirtyRef.current = false
       markDirty(projectId, tabId, false)
       setMissing(false)
-      setChangedOutside(false)
+      settleChange()
       setRecoveredAt(null)
       if (assign) {
         pathRef.current = rel

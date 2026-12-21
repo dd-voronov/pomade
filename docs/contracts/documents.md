@@ -207,9 +207,14 @@ copy under `''` + its tab id, and registers no doc channel.
 ## Doc channels and the editor controller (renderer)
 
 - **`DocChannel`** (`modules/editor/doc-buffers.ts`): each mounted `EditorPane` of a document
-  registers `{ tabId, projectId, path(), read(), unsaved(), state(): { loaded, dirty, changedOutside,
-  missing, refused }, write(next), save(), reload(), dismissChange(), keepMine(), loadDisk(),
-  subscribe(fn) }`; `unsaved()` is the text as Save would write it, null when nothing is unsaved.
+  registers `{ tabId, projectId, path(), read(), pageText(), state(): { loaded, dirty, changedOutside,
+  behind, missing, refused }, write(next), save(), reload(), dismissChange(), checkDisk(), keepMine(),
+  loadDisk(), subscribe(fn) }`. `behind` = the disk holds another writer's change that the buffer does not,
+  its notice dismissed or not; `changedOutside` = the notice shows. A dismissed notice returns when the
+  file's content changes again, or when edits are made on top. `pageText()` is what the file's page shows in
+  place of the disk (`EditorText`): the unsaved text as Save would write it, or the saved text while
+  `behind`; null when the disk holds it; `'as-shown'` when the saved text cannot be written back as it was
+  read (another encoding, mixed line ends) and the page is left as it is.
   `docChannelOf(tabId)`, `findDocChannel(projectId, path)`, `findDocChannelsFor(path)`,
   `onDocChannels(fn)`, `readDocBuffer(tabId)`. The quick peek, the comparison tab and an html file's page
   reach a live buffer only through it.

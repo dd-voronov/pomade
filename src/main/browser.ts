@@ -30,7 +30,7 @@ import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type
 
 import { BROWSER_PARTITION, isBrowsableUrl, isLoadableUrl, nextZoom, pageKeyAction, type ZoomStep } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
-import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl } from '@shared/local-pages'
+import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl, type PageChanged } from '@shared/local-pages'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
 import { clearBrowserData } from './browser-data'
@@ -53,9 +53,12 @@ const FAVICON_TIMEOUT_MS = 10_000
 /** The guest id of the page whose browser tab has keyboard focus, as the window reports it. */
 let focusedPage: number | null = null
 
+/** The pages on their way to an address: started, and not yet on screen. */
+const underWay = new Set<number>()
+
 const localPages = new LocalPages(
   () => configStore.getRoot(),
-  (id) => safeBroadcast(EV.browserPageChanged, id)
+  (id, change) => safeBroadcast(EV.browserPageChanged, { webContentsId: id, change } satisfies PageChanged)
 )
 
 /** The browser's one session. */
@@ -77,8 +80,14 @@ export function registerBrowser(ipc: IpcMain): void {
   localPages.register(s)
   watchDownloads(s)
   defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
-  defineHandler(ipc, CH.browser.unsaved, (_e, id, path, text) =>
-    webContents.fromId(id) ? localPages.page(id).setUnsaved(path, realPathOf(path), text) : false
+  defineHandler(ipc, CH.browser.refresh, (_e, id) => {
+    const page = webContents.fromId(id)
+    if (!page || underWay.has(id)) return false
+    page.reload()
+    return true
+  })
+  defineHandler(ipc, CH.browser.editorText, (_e, id, path, held) =>
+    webContents.fromId(id) ? localPages.page(id).setEditorText(path, realPathOf(path), held) : false
   )
   defineHandler(ipc, CH.browser.historyAddress, (_e, id, step) => {
     const history = webContents.fromId(id)?.navigationHistory
@@ -202,12 +211,22 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
   guest.on('will-redirect', (event) => {
     if (!isBrowsableUrl(event.url) || isLocalPageUrl(event.url)) event.preventDefault()
   })
-  guest.on('did-navigate', (_e, url) => localPages.page(id).shows(url))
+  guest.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) underWay.add(id)
+  })
+  guest.on('did-stop-loading', () => underWay.delete(id))
+  guest.on('did-navigate', (_e, url) => {
+    underWay.delete(id)
+    localPages.page(id).shows(url)
+  })
   guest.on('did-navigate-in-page', (_e, url, isMainFrame) => {
     const at = isMainFrame ? parseLocalPageUrl(url) : null
     if (at) localPages.page(id).movedTo(at.path, realPathOf(at.path))
   })
-  guest.once('destroyed', () => localPages.closePage(id))
+  guest.once('destroyed', () => {
+    underWay.delete(id)
+    localPages.closePage(id)
+  })
   // The developer tools have a window of their own, which would stay when the page's tab closes.
   guest.on('devtools-opened', () => {
     const tools = guest.devToolsWebContents
@@ -254,10 +273,10 @@ function appChords(): string[] {
     .flatMap((a) => a.shortcuts.map((k) => k.key))
 }
 
-/** Reload the page whose browser tab has keyboard focus; false when none has. The application
- *  menu's Reload. */
+/** Reload the page whose browser tab has keyboard focus, as its bar's Reload does (the tab knows whether a
+ *  file's text is read again too); false when none has. The application menu's Reload. */
 export function reloadFocusedPage(): boolean {
-  return onFocusedPage((page) => page.reload())
+  return onFocusedPage((page) => safeBroadcast(EV.browserPageReload, page.id))
 }
 
 /** Zoom the page whose browser tab has keyboard focus; false when none has. */

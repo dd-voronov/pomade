@@ -134,7 +134,8 @@ localPage(path: string): Promise<string>
 openFileOutside(address: string): Promise<void>
 pageFocus(webContentsId: number | null): Promise<void>
 windowZoom(): number
-unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
+editorText(webContentsId: number, path: string, held: EditorText | null): Promise<boolean>
+refresh(webContentsId: number): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 spot(webContentsId: number): Promise<PageSpotRead | null>
 answer(id: number, answer: PageAnswer): Promise<void>
@@ -158,9 +159,12 @@ clearData(): Promise<void>
   none has.
 - `windowZoom` — the zoom factor of Pomade's own window, read in the preload with no call to main. A page's
   `context-menu` event gives its place in the window in unzoomed pixels.
-- `unsaved` — the unsaved text of the page's file at `path` (absolute), as Save would write it; null = none.
-  Main serves it to that page in place of the file. Answers whether the page shows other content and should
+- `editorText` — the Editor's text of the page's file at `path` (absolute), `EditorText { text, unsaved }`: the
+  unsaved edits as Save would write them, or (`unsaved: false`) the text from before another writer's change;
+  null = the disk holds the Editor's text. Main serves it to that page in place of the file. Answers whether the page shows other content and should
   load again.
+- `refresh` — loads the page again for Pomade's own reasons; false, and nothing done, while the page is on its
+  way to an address (a reload would cancel it). PageView asks again when it has arrived.
 - `historyAddress` — the address one step Back (-1) or Forward (1), a page address for a local file; null when
   there is none.
 - `spot` — what the page's last right-click points at, for a page quote: the text selected before the press, the
@@ -194,7 +198,8 @@ clearData(): Promise<void>
 | `browser:question-gone` | the question's id | `onQuestionGone(cb)` | it was answered, or its page left or closed |
 | `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
 | `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`), or a local page's link to a file that is no page. `url` is a web address or a `file://` one; the window opens it right of the page's tab |
-| `browser:page-changed` | the page's web contents id | `onPageChanged(cb)` | a file the local page was made from has other content on disk |
+| `browser:page-changed` | `PageChanged { webContentsId, change: 'page' \| 'files' \| 'stale' }` | `onPageChanged(cb)` | a file the local page was made from has other content on disk |
+| `browser:page-reload` | the page's web contents id | `onPageReload(cb)` | the application menu's Reload with that page in focus; the tab reloads it as its bar's Reload does |
 
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
   sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)`,
@@ -215,17 +220,20 @@ clearData(): Promise<void>
   - *Navigation.* Only a page of the same area leads to a local file, never a website or a redirect. A
     link to a page with other rights loads under that page's own address; `file:` links in a local
     page are followed the same way; a link to a file that is no page becomes `browser:open`.
-  - *Unsaved text.* Each request of a tab's page carries the tab's mark, a random header main sets
-    (`onBeforeSendHeaders`, the session's one listener) and no page sees. The text given with `unsaved` is served
-    after the reading rules, for that one file and to that tab's page only. While there is one, a navigation
+  - *The Editor's text.* Each request of a tab's page carries the tab's mark, a random header main sets
+    (`onBeforeSendHeaders`, the session's one listener) and no page sees. The text given with `editorText` is served
+    after the reading rules, for that one file and to that tab's page only. While it has unsaved edits, a navigation
     that leaves the file is refused and becomes `browser:open`; from a page nobody has used since it loaded it is
     only refused.
-  - *Reload on change* (`src/main/page-files.ts`). Every file served to the page is watched
+  - *Changes on disk* (`src/main/page-files.ts`). Every file served to the page is watched
     (`src/main/file-watch.ts`, one watch per folder, 256 folders at most) and known by its content, or by
     size and time over 4 MB (64 MB for html). After 200 ms of quiet (1 s at most) a file with other content
-    raises `browser:page-changed`. The same content, a file that is gone, and the page's own file while it has
-    unsaved text raise nothing. The watches go when the page moves on or its tab closes. A file that a worker
-    loads is not seen.
+    raises `browser:page-changed`, once for each content: `page` for the page's own file (the Editor then
+    compares the disk with its text), `files` for one it loaded that another writer changed (the notice shows),
+    `stale` for one that Pomade itself saved (`notePomadeWrite`, from `fs.write` and `fs.writeOutside`) and for
+    an Editor's text that came while the page was being read (the page loads again). The same content and a
+    file that is gone raise nothing. The watches go when the page moves on or its tab closes. A file that a
+    worker loads is not seen.
 - **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
   agent leaves out Electron's and Pomade's tokens.
 - **Page questions** (`src/main/page-questions.ts`; types and words in `src/shared/page-questions.ts`). `ask` is

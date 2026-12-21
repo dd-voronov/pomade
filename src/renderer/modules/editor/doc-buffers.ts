@@ -4,12 +4,16 @@
 // its comparison share ONE buffer, one dirty flag and one save path. The pane owns the buffer; a
 // channel only forwards.
 
+import type { EditorText } from '@shared/local-pages'
+
 /** What another view needs to mirror a doc tab's state (the rule-8 notices included). */
 export interface DocChannelState {
   loaded: boolean
   dirty: boolean
   /** Another writer changed the file since the buffer's sync point (rule 8). */
   changedOutside: boolean
+  /** The disk holds another writer's change that this buffer does not, its notice dismissed or not. */
+  behind: boolean
   missing: boolean
   /** The file was refused (binary / too big): there is no buffer to share. */
   refused: boolean
@@ -21,8 +25,11 @@ export interface DocChannel {
   path(): string
   /** The live buffer (pending editor edits flushed first). */
   read(): string
-  /** The unsaved buffer as Save would write it; null when there are no unsaved edits. */
-  unsaved(): string | null
+  /** What the file's page shows in place of the file on disk: the unsaved buffer as Save would write it,
+   *  or the saved text while the disk holds another writer's. Null: the disk holds it. `as-shown`: the
+   *  disk does not, and the text cannot be written as it was read (its encoding or mixed line ends), so
+   *  the page is left as it is. */
+  pageText(): EditorText | 'as-shown' | null
   state(): DocChannelState
   /** An edit made in another view: replaces the buffer as an unsaved edit; the doc's own editor
    *  follows. */
@@ -34,6 +41,8 @@ export interface DocChannel {
   /** The rule-8 notice actions, as the doc tab offers them. */
   reload(): void
   dismissChange(): void
+  /** Compare the disk with the buffer now. */
+  checkDisk(): Promise<void>
   /** Keep mine: the current disk becomes the base; the buffer stays as unsaved edits. */
   keepMine(): Promise<void>
   /** Load the disk version; the unsaved state is kept as a discarded draft. */

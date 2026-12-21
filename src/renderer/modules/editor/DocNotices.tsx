@@ -1,8 +1,9 @@
 // Pomade — a document's on-disk notices (rule 8), shared by the doc tab and the comparison tab that
 // shares its buffer, so both say the same thing:
 //   missing          the file is gone; saving recreates it (not a picture that is no text)
-//   changed, clean   another writer changed the file — Reload / Dismiss (never a silent reload of a
-//                    text on screen; behind an html file's page the text follows the disk)
+//   changed, clean   another writer changed the file, or one its page uses — Reload / Dismiss (never a
+//                    silent reload)
+//   page's files changed, dirty   the same, about the page's files only: the edits stay
 //   changed, dirty   the amber banner — the file changed under unsaved edits; Compare opens
 //                    disk ↔ my edits in a comparison tab, where the edits are resolved
 //   recovered        unsaved edits restored after a crash — Compare / Discard / Dismiss
@@ -13,6 +14,8 @@ import styles from './EditorPane.module.css'
 export function DocNotices(props: {
   missing: boolean
   changedOutside: boolean
+  /** E-055 — another writer changed a file that the html file's page uses (a stylesheet, data). */
+  pageFilesChanged?: boolean
   dirty: boolean
   refused: boolean
   /** E-055 — a picture that is no text: Pomade holds nothing that could recreate it. */
@@ -27,6 +30,7 @@ export function DocNotices(props: {
   onDismissRecovered?: () => void
 }): React.JSX.Element {
   const { missing, changedOutside, dirty, refused, recoveredAt = null } = props
+  const amber = changedOutside && dirty
   return (
     <>
       {missing && !refused && (
@@ -34,10 +38,16 @@ export function DocNotices(props: {
           This file no longer exists on disk (moved or deleted).{!props.unsavable && ' Saving will recreate it.'}
         </div>
       )}
-      {changedOutside && !missing && !refused && !dirty && (
+      {(changedOutside || props.pageFilesChanged) && !missing && !refused && !amber && (
         <div className={styles.notice} data-testid="editor-changed-outside">
-          This file changed on disk outside Pomade.
-          <button type="button" className={styles.noticeBtn} data-testid="editor-reload" onClick={props.onReload}>
+          {dirty ? 'A file this page uses changed on disk outside Pomade.' : 'This file changed on disk outside Pomade.'}
+          <button
+            type="button"
+            className={styles.noticeBtn}
+            data-testid="editor-reload"
+            title={dirty ? 'Load the page again; your unsaved edits stay' : undefined}
+            onClick={props.onReload}
+          >
             Reload
           </button>
           <button
@@ -51,7 +61,7 @@ export function DocNotices(props: {
         </div>
       )}
       {/* E-035 (rule 8) — the file changed under unsaved edits: neither side changes on its own. */}
-      {changedOutside && !missing && !refused && dirty && props.onCompareDisk && (
+      {amber && !missing && !refused && props.onCompareDisk && (
         <div className={`${styles.notice} ${styles.noticeWarning}`} data-testid="editor-changed-dirty">
           File changed since your edits.
           <button

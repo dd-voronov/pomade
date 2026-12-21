@@ -29,18 +29,24 @@ another module silently.
 
 - `modules/browser/PageView.tsx` is the only code that touches the `<webview>` tag. Callers give it a
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
-  request, a changed file, Cmd+L, a right-click, find matches, developer tools) and drive it through its
-  `PageHandle` (`load`, `moved`, `back`, `forward`, `reload`, `stop`, `historyAddress`, `focus`, `find`,
+  request, a changed file, the menu's Reload, Cmd+L, a right-click, find matches, developer tools) and drive it through its
+  `PageHandle` (`load`, `moved`, `back`, `forward`, `reload`, `refresh`, `stop`, `historyAddress`, `focus`, `find`,
   `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `guestId`). A feature that needs the page adds to these two.
 - `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
   file and the web keeps its page. In a tab restored from saved state (`tabs-store.restoredTabs`) the page is
   mounted when the tab is first on screen, since each page is a process; in one opened in this run, at once. For an html file it holds both views: the Editor (mounted behind the page
   too, with its buffer, guards and recovery) and the page, made at the first Rendered and then only hidden,
   never moved or mounted again.
-- `modules/browser/useFilePage.ts` keeps a local page in step with its file: it gives main the Editor's unsaved
-  text (`DocChannel.unsaved()`) and reloads the page when that or a file on disk changes; a page out of sight
-  reloads when it shows. Behind the page the Editor's clean text follows the disk, and its notices
-  (`DocNotices`) are drawn between the bar and the page.
+- `modules/browser/useFilePage.ts` keeps a local page in step with its Editor: it gives main the Editor's text
+  (`DocChannel.pageText()`) while the disk holds another, and loads the page again when it shows other text; a
+  page out of sight loads when it shows. Neither the page nor the text follows another writer's change by itself.
+- A load of Pomade's own is `PageHandle.refresh`, never `reload`: it waits while the page is on its way elsewhere
+  (Back, Forward, an address, a link) and is dropped when the page leaves its file. A page that says its file is
+  missing stays so until Retry; when it loads, the Editor reads the file too.
+- **One notice per html tab.** `DocNotices` is drawn under the Editor's header in Raw and between the bar and the
+  page in Rendered, from one state: the Editor's `changedOutside`, and `PagePane`'s `filesChanged` for the files the
+  page loaded. The notice's Reload, the bar's Reload and Cmd+R in the page are one action (`useFilePage.reload`):
+  the Editor's text when it has no unsaved edits, and the page. Any new load of the page ends `filesChanged`.
 - While the file has unsaved edits its tab stays on it: links, the address field, Back and Forward open what
   they lead to in a new tab.
 - A caller of PageView gives and gets `file://` addresses for local pages, never `local-page://` ones.

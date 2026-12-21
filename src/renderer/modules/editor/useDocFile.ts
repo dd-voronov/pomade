@@ -32,9 +32,16 @@ export interface DocFile {
   missing: boolean
   setMissing: (b: boolean) => void
   /** Another writer changed the file since the buffer's sync point (rule 8). With unsaved edits
-   *  this raises the amber banner; without, the plain "changed on disk" notice. */
+   *  this raises the amber banner; without, the plain "changed on disk" notice, until it is dismissed. */
   changedOutside: boolean
-  setChangedOutside: (b: boolean) => void
+  /** The same, whether or not the notice was dismissed. */
+  behind: boolean
+  /** `behind`, readable from callbacks at once. */
+  behindRef: MutableRefObject<boolean>
+  /** Dismiss the plain notice until the file changes again. */
+  dismissChange: () => void
+  /** The buffer and the disk agree again (a save wrote the buffer). */
+  settleChange: () => void
   /** Set when the buffer was restored from a recovery copy at load (banner time), else null. */
   recoveredAt: number | null
   setRecoveredAt: (t: number | null) => void
@@ -88,7 +95,21 @@ export function useDocFile(
   const loadedRef = useRef(false)
   const [refusal, setRefusal] = useState<Refusal>(null)
   const [missing, setMissing] = useState(false)
-  const [changedOutside, setChangedOutside] = useState(false)
+  const [behind, setBehindState] = useState(false)
+  const behindRef = useRef(false)
+  const setBehind = (b: boolean): void => {
+    behindRef.current = b
+    setBehindState(b)
+  }
+  /** The disk's content (its hash, or its time when it was not read) as last seen changed. */
+  const seenRef = useRef('')
+  /** The content whose notice was dismissed. */
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const dismissChange = (): void => setDismissed(seenRef.current)
+  const settleChange = (): void => {
+    setBehind(false)
+    setDismissed(null)
+  }
   const [recoveredAt, setRecoveredAt] = useState<number | null>(null)
   // E-016 — bumped on every disk reload. Used to REMOUNT the rendered (Milkdown) / CSV editor,
   // which capture their `initial`/content once and ignore later prop changes — so a reload
@@ -190,7 +211,8 @@ export function useDocFile(
             // Edits taken against an older disk state: keep that state as the sync point so
             // the save-conflict guard holds until the Owner chooses, and raise the amber banner.
             syncRef.current = rec.base
-            setChangedOutside(true)
+            seenRef.current = diskHash ?? ''
+            setBehind(true)
           } else {
             setRecoveredAt(rec.savedAt)
           }
@@ -218,9 +240,10 @@ export function useDocFile(
   const checkDiskRef = useRef<() => Promise<void>>(async () => {})
   checkDiskRef.current = async (): Promise<void> => {
     const p = pathRef.current
-    if (version || !p || !loadedRef.current) return
+    // A refused file is never loaded, and followed all the same.
+    if (version || !p || !(loadedRef.current || refusalRef.current)) return
     const sync = syncRef.current
-    const { verdict, mtimeMs } = await probeDisk(p, sync, !refusalRef.current)
+    const { verdict, mtimeMs, hash } = await probeDisk(p, sync, !refusalRef.current)
     if (pathRef.current !== p) return // retargeted (in-app rename/move) while probing
     if (verdict === 'missing') {
       setMissing(true)
@@ -232,7 +255,12 @@ export function useDocFile(
       syncRef.current = { mtimeMs, hash: sync.hash }
     }
     // A reload or save that moved the sync point while probing decided already.
-    if (verdict === 'changed' && syncRef.current === sync) setChangedOutside(true)
+    if (verdict === 'changed' && syncRef.current === sync) {
+      const seen = hash ?? String(mtimeMs)
+      if (seen !== seenRef.current) setDismissed(null)
+      seenRef.current = seen
+      setBehind(true)
+    }
   }
 
   // Writes anywhere in the active project's tree (the file tree's watcher) …
@@ -256,10 +284,10 @@ export function useDocFile(
       wasVisibleRef.current = false
       return
     }
-    if (!loaded || wasVisibleRef.current) return
+    if (!(loaded || refusal) || wasVisibleRef.current) return
     wasVisibleRef.current = true
     void checkDiskRef.current()
-  }, [visible, loaded])
+  }, [visible, loaded, refusal])
 
   // Reload the file from disk, discarding the in-memory copy.
   const reloadFromDiskRef = useRef<() => void>(() => {})
@@ -268,7 +296,7 @@ export function useDocFile(
     const settle = (): void => {
       setDirtyFlag(false)
       setRefusal(null)
-      setChangedOutside(false)
+      settleChange()
       setRecoveredAt(null)
       stretchRef.current = null
       // Remount the rendered/CSV editor so it re-reads the reloaded content (they don't
@@ -301,7 +329,7 @@ export function useDocFile(
         (st) => {
           syncRef.current = { mtimeMs: st.mtimeMs, hash: '' }
           setMissing(false)
-          setChangedOutside(false)
+          settleChange()
           setReloadNonce((k) => k + 1)
         },
         () => setMissing(true)
@@ -314,12 +342,14 @@ export function useDocFile(
         if (st.size > MAX_BYTES) {
           syncRef.current = { mtimeMs: st.mtimeMs, hash: '' }
           setRefusal({ reason: 'too-big' })
+          settleChange()
           return
         }
         const raw = await readPath(p)
         if (raw.includes('\u0000')) {
           syncRef.current = { mtimeMs: st.mtimeMs, hash: '' }
           setRefusal({ reason: 'binary' })
+          settleChange()
           return
         }
         syncRef.current = { mtimeMs: st.mtimeMs, hash: contentHash(raw) }
@@ -349,7 +379,7 @@ export function useDocFile(
         setMissing(true) // gone meanwhile: the missing notice takes over; Save recreates it
       }
     }
-    setChangedOutside(false)
+    settleChange()
     const d = contentRef.current !== savedRef.current
     if (d !== lastDirtyRef.current) setDirtyFlag(d)
   }
@@ -372,8 +402,12 @@ export function useDocFile(
     refusal,
     missing,
     setMissing,
-    changedOutside,
-    setChangedOutside,
+    // Edits made after a Dismiss are at risk: the amber banner shows.
+    changedOutside: behind && (dismissed === null || content !== savedRef.current),
+    behind,
+    behindRef,
+    dismissChange,
+    settleChange,
     recoveredAt,
     setRecoveredAt,
     reloadNonce,

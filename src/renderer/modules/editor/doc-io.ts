@@ -86,12 +86,13 @@ export function duplicatePath(p: string): Promise<string> {
 // ─── E-035 (rule 8): has another writer changed the file since the sync point? ──────────────────
 // Stat first; only a differing mtime pays a read + hash (bytes decide, never the clock alone).
 // `readBytes: false` (a refused file, never read) treats any mtime change as a change.
-// `mtimeMs` is the observed disk mtime, so an 'in-sync' caller can move its sync point to it.
+// `mtimeMs` is the observed disk mtime, so an 'in-sync' caller can move its sync point to it; `hash` is
+// there when the bytes were read.
 export async function probeDisk(
   p: string,
   sync: SyncPoint,
   readBytes = true
-): Promise<{ verdict: 'in-sync' | 'changed' | 'missing'; mtimeMs: number }> {
+): Promise<{ verdict: 'in-sync' | 'changed' | 'missing'; mtimeMs: number; hash?: string }> {
   let mtimeMs: number
   try {
     mtimeMs = (await statPath(p)).mtimeMs
@@ -104,7 +105,7 @@ export async function probeDisk(
   try {
     const hash = contentHash(await readPath(p))
     const v = syncVerdict(sync, { mtimeMs, hash })
-    return { verdict: v === 'in-sync' ? 'in-sync' : 'changed', mtimeMs }
+    return { verdict: v === 'in-sync' ? 'in-sync' : 'changed', mtimeMs, hash }
   } catch {
     return { verdict: 'missing', mtimeMs: 0 }
   }

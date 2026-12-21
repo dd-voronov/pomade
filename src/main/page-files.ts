@@ -1,18 +1,18 @@
 // Pomade — E-054: what one browser tab's local page was made from: the files it has loaded, and the
-// Editor's text it is served in place of its own file while that file has unsaved edits.
+// Editor's text it is served in place of its own file while the disk holds another one.
 //
-// **Reload on change.** Every file served to the page is watched and remembered by its content as it
-// was served. When one changes on disk the tab is told, once the changes pause, and only when the
-// content really differs: a touched file, Pomade's own save of what the page already shows, or a file
-// the page has read again meanwhile say nothing. A file that is gone says nothing either (the page
-// stays); once it is back with other content it does. The page's own file is left alone while it has
-// unsaved edits.
+// **Changes on disk.** Every file served to the page is watched and remembered by its content as it was
+// served. When one changes the tab is told, once the changes pause, and only when the content really
+// differs: a touched file, Pomade's own save of what the page already shows, a file the page has read
+// again meanwhile, or one the tab was told of already say nothing. A file that is gone says nothing either
+// (the page stays); once it is back with other content it does. The page never loads again for another
+// writer's change: the tab asks the Owner. It does for Pomade's own save of a file it loaded.
 
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 
 import { createChangeBatch } from '@shared/change-batch'
-import { isHtmlPath, parseLocalPageUrl } from '@shared/local-pages'
+import { isHtmlPath, parseLocalPageUrl, type EditorText, type PageChange } from '@shared/local-pages'
 import { FileWatch } from './file-watch'
 
 /** How long a page's files must be quiet before it is told: a build or an agent writes several. */
@@ -40,6 +40,24 @@ async function signatureNow(real: string): Promise<Signature> {
   }
 }
 
+/** The last content Pomade itself wrote to a file, by real path: such a change is no other writer's. */
+const written = new Map<string, Signature>()
+const WRITTEN_MAX = 500
+
+/** Pomade saved `text` to the file at `path`. */
+export async function notePomadeWrite(path: string, text: string): Promise<void> {
+  try {
+    const real = await fs.realpath(path)
+    const bytes = Buffer.from(text)
+    const signature = readsWhole(real, bytes.length) ? signatureOfBytes(bytes) : signatureOfStat(await fs.stat(real))
+    written.delete(real)
+    written.set(real, signature)
+    if (written.size > WRITTEN_MAX) written.delete(written.keys().next().value!)
+  } catch {
+    /* gone again: nothing to tell apart */
+  }
+}
+
 /** One load of a page. */
 interface Load {
   /** The page's path in its address. */
@@ -48,13 +66,14 @@ interface Load {
   real: string
   /** Every file served to it, by real path. */
   files: Map<string, Signature>
+  /** The content on disk the tab was last told of, by real path. */
+  told: Map<string, Signature>
 }
 
-/** The Editor's unsaved text of the file at `path`, whose real path is `real`. */
-interface Unsaved {
+/** The Editor's text of the file at `path`, whose real path is `real`. */
+interface Held extends EditorText {
   path: string
   real: string
-  text: string
 }
 
 export class PageFiles {
@@ -62,16 +81,15 @@ export class PageFiles {
   private shown: Load | null = null
   /** The page being loaded, until it takes the screen. Meanwhile both may ask for files. */
   private coming: Load | null = null
-  private unsaved: Unsaved | null = null
+  private held: Held | null = null
   private watch = new FileWatch((path) => this.batch.add(path, true), MAX_FOLDERS)
   private batch = createChangeBatch<true>((changes) => void this.check(changes), QUIET_MS)
 
-  /** `changed` — what the page shows is out of date: it should load again. */
-  constructor(private changed: () => void) {}
+  constructor(private changed: (change: PageChange) => void) {}
 
   /** The page at `path` starts to load. */
   loads(path: string, real: string): void {
-    this.coming = { path, real, files: new Map() }
+    this.coming = { path, real, files: new Map(), told: new Map() }
   }
 
   /** `url` took the screen. */
@@ -102,27 +120,28 @@ export class PageFiles {
     for (const page of [this.shown, this.coming]) page?.files.set(real, signature ?? MISSING)
     this.watch.add(real)
     // The Editor's text came while the file was being read.
-    const unsaved = this.unsavedAt(real)
-    if (unsaved !== null && signature !== signatureOfBytes(unsaved)) this.changed()
+    const held = this.heldAt(real)
+    if (held !== null && signature !== signatureOfBytes(held)) this.changed('stale')
   }
 
-  /** The unsaved text to serve for the file at `real`; null when there is none. */
-  unsavedAt(real: string): string | null {
-    return this.unsaved?.real === real ? this.unsaved.text : null
+  /** The Editor's text to serve for the file at `real`; null when the disk holds it. */
+  heldAt(real: string): string | null {
+    return this.held?.real === real ? this.held.text : null
   }
 
-  /** The Editor's text of the page's file (null: none is unsaved). True when the page shows another
-   *  one and should load again. */
-  async setUnsaved(path: string, real: string, text: string | null): Promise<boolean> {
-    this.unsaved = text === null ? null : { path, real, text }
-    const now = text === null ? await signatureNow(real) : signatureOfBytes(text)
+  /** The Editor's text of the page's file (null: the disk holds it). True when the page shows another
+   *  one and should load again. A page that says its file is missing stays so until Retry. */
+  async setEditorText(path: string, real: string, held: EditorText | null): Promise<boolean> {
+    this.held = held && { ...held, path, real }
+    const now = held === null ? await signatureNow(real) : signatureOfBytes(held.text)
     const shown = (this.coming ?? this.shown)?.files.get(real)
+    if (held === null && shown === MISSING) return false
     return shown !== undefined && now !== MISSING && now !== shown
   }
 
   /** Whether going to `url` would leave the page's file while it has unsaved edits. */
   leavesUnsaved(url: string): boolean {
-    const path = this.unsaved?.path
+    const path = this.held?.unsaved ? this.held.path : undefined
     return path !== undefined && this.shown?.path === path && parseLocalPageUrl(url)?.path !== path
   }
 
@@ -134,7 +153,7 @@ export class PageFiles {
   close(): void {
     this.batch.cancel()
     this.watch.close()
-    this.shown = this.coming = this.unsaved = null
+    this.shown = this.coming = this.held = null
   }
 
   private rewatch(): void {
@@ -146,14 +165,15 @@ export class PageFiles {
     this.rewatch()
     const page = this.shown
     if (!page) return
+    const found = new Set<PageChange>()
     for (const real of [...(changes ?? page.files).keys()]) {
-      if (!page.files.has(real) || this.unsavedAt(real) !== null) continue
+      if (!page.files.has(real)) continue
       const now = await signatureNow(real)
       if (this.shown !== page) return
-      if (now !== MISSING && now !== page.files.get(real)) {
-        this.changed()
-        return
-      }
+      if (now === MISSING || now === page.files.get(real) || now === page.told.get(real)) continue
+      page.told.set(real, now)
+      found.add(real === page.real ? 'page' : written.get(real) === now ? 'stale' : 'files')
     }
+    for (const change of found) this.changed(change)
   }
 }

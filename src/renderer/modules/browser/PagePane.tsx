@@ -10,8 +10,10 @@
 //   the file's text, unsaved state, guards and dialogs, and its notices about unsaved edits show above
 //   the page. A page that goes to another file gets another
 //   Editor (`pageMovesByTab`); a rename or move of the file keeps it.
+// A file the page loaded (a stylesheet, data) that another writer changed raises the same notice as the
+// file itself, in both views, and its Reload or Dismiss settles both.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { isHtmlTab, showsPage } from '@shared/page-tab'
 import type { Id } from '@shared/types'
@@ -33,15 +35,33 @@ export function PagePane({ tab }: PaneProps): React.JSX.Element {
   const [hadPage, setHadPage] = useState(loads)
   if (loads && !hadPage) setHadPage(true)
   const [noticesAt, setNoticesAt] = useState<HTMLElement | null>(null)
+  const [filesChanged, setFilesChanged] = useState(false)
+  const reloadRef = useRef<(() => void) | null>(null)
   const canShowPage = tab.kind === 'browser' || isHtmlTab(tab)
   useSavedIcon(tab.id, !hadPage && tab.kind === 'browser' ? tab.iconUrl : undefined)
 
   return (
     <>
-      {tab.kind === 'doc' && <EditorPane key={moves} tab={tab} behindPage={page} noticesAt={noticesAt} />}
+      {tab.kind === 'doc' && (
+        <EditorPane
+          key={moves}
+          tab={tab}
+          behindPage={page}
+          noticesAt={noticesAt}
+          pageFilesChanged={filesChanged}
+          onDismissPageFiles={() => setFilesChanged(false)}
+          pageReloadRef={reloadRef}
+        />
+      )}
       {canShowPage && hadPage && (
         <div className={styles.slot} style={{ display: page ? undefined : 'none' }}>
-          <BrowserPane tab={tab} shown={page} noticesRef={setNoticesAt} />
+          <BrowserPane
+            tab={tab}
+            shown={page}
+            noticesRef={setNoticesAt}
+            reloadRef={reloadRef}
+            onFilesChanged={setFilesChanged}
+          />
         </div>
       )}
     </>

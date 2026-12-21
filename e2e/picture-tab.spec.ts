@@ -344,6 +344,50 @@ test('a picture that changes on disk stays until Reload; one that is deleted say
   await expect(picture()).toBeVisible()
 })
 
+test('a changed picture: Reload keeps the place, Dismiss lasts until the next change, out of sight it waits', async () => {
+  const file = abs('shots/zz-tall.png')
+  const paint = (r: number): Promise<void> => fs.writeFile(file, png(1200, 3000, () => [r, 0, 0, 255]))
+  const notice = (): Locator => vis('editor-changed-outside')
+  const top = (): Promise<number> => vis('picture-view').evaluate((el) => el.scrollTop)
+  await paint(10)
+  await expect(treeNode('shots/zz-tall.png')).toBeVisible()
+  await open('shots/zz-tall.png', '1200 × 3000')
+  await zoom().click()
+  await expect(zoom()).toHaveText('100%')
+  await vis('picture-view').evaluate((el) => (el.scrollTop = 700))
+  expect(await top()).toBe(700)
+
+  await paint(20)
+  await expect(notice()).toBeVisible()
+  await vis('editor-reload').click()
+  await expect.poll(async () => (await pixel(5, 5))[0]).toBe(20)
+  await expect(notice()).toHaveCount(0)
+  expect(await top()).toBe(700)
+
+  await paint(30)
+  await vis('editor-dismiss-change').click()
+  await fs.writeFile(abs('shots/zz-beside.txt'), 'x')
+  await expectQuiet(async () => {
+    await expect(notice()).toHaveCount(0)
+    expect((await pixel(5, 5))[0]).toBe(20)
+  }, 1000)
+  await paint(40)
+  await expect(notice()).toBeVisible()
+  await vis('editor-dismiss-change').click()
+
+  const { id } = await active()
+  await page.evaluate((p) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, 'welcome.md'), alpha)
+  await expect.poll(async () => (await active()).id).not.toBe(id)
+  await paint(50)
+  await page.evaluate(({ p, id }) => window.__pomadeStores.useTabsStore.getState().setActive(p, id), { p: alpha, id })
+  await expect(notice()).toBeVisible()
+  expect((await pixel(5, 5))[0]).toBe(20)
+  expect(await top()).toBe(700)
+  await vis('editor-reload').click()
+  await expect.poll(async () => (await pixel(5, 5))[0]).toBe(50)
+  expect(await top()).toBe(700)
+})
+
 test('a picture of 20 megapixels opens and zooms without freezing the window', async () => {
   // Noise compresses badly: a file of tens of megabytes.
   let seed = 1

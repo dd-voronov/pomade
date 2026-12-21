@@ -40,7 +40,7 @@ import {
   type LoadFailure,
   type ZoomStep
 } from '@shared/browser'
-import { parseFileAddress, parseLocalPageUrl, shownAddress } from '@shared/local-pages'
+import { parseFileAddress, parseLocalPageUrl, shownAddress, type PageChange } from '@shared/local-pages'
 import { quotedWords, type PageSpotRead } from '@shared/page-quote'
 import { menuImage, menuLink, type PageSpot } from './page-menu'
 import styles from './BrowserPane.module.css'
@@ -60,8 +60,10 @@ export interface PageMatches {
 export interface PageEvents {
   /** The page is attached: its guest id is known. */
   onAttached: () => void
-  /** The page shows this address now (a navigation, a redirect, a change within the page). */
-  onAddress: (url: string) => void
+  /** The page shows this address now: it has loaded anew, or only its address changed (`within` the page). */
+  onAddress: (url: string, within: boolean) => void
+  /** The page at this address has loaded, after `onAddress`; not when it cannot be shown. */
+  onShown: (url: string) => void
   onTitle: (title: string) => void
   /** The page names its icon's address (after it has loaded; a reload does not name it again). */
   onIcon: (url: string) => void
@@ -72,8 +74,10 @@ export interface PageEvents {
   /** The page asked for a new window at `url`, behind its own tab when `background`, or its link leads
    *  to a file that is no page. */
   onOpen: (url: string, background: boolean) => void
-  /** A file the local page was made from changed on disk. */
-  onChanged: () => void
+  /** A file the local page was made from changed. */
+  onChanged: (change: PageChange) => void
+  /** The application menu's Reload was chosen with the page in focus. */
+  onReload: () => void
   /** Cmd+L was pressed in the page. */
   onAddressKey: () => void
   /** The page was right-clicked, and has no menu of its own there. */
@@ -93,6 +97,9 @@ export interface PageHandle {
   back: () => void
   forward: () => void
   reload: () => void
+  /** Load the page again for Pomade's own reasons. It never cancels the way to another address: it waits,
+   *  and is dropped when the page leaves its file. */
+  refresh: () => void
   stop: () => void
   /** The address one step Back (-1) or Forward (1); null when there is none. */
   historyAddress: (step: -1 | 1) => Promise<string | null>
@@ -123,6 +130,10 @@ async function loadAddress(url: string): Promise<string> {
   const file = parseFileAddress(url)
   return file ? (await window.pomade.browser.localPage(file.path)) + file.suffix : url
 }
+
+/** Back, Forward or a load asked for counts as under way this long before the page says that it started:
+ *  a step that leads nowhere never says so. */
+const ASKED_MS = 1000
 
 /** How long the menu waits for what it can quote: a page that is busy still gets its menu. */
 const SPOT_WAIT_MS = 300
@@ -160,6 +171,45 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     useLayoutEffect(() => {
       eventsRef.current = events
     })
+
+    /** A refresh that waits: the address it is for. */
+    const refreshRef = useRef<string | null>(null)
+    /** A way to another address was asked for and has not started yet. */
+    const askedRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const started = (): void => {
+      if (askedRef.current) clearTimeout(askedRef.current)
+      askedRef.current = null
+    }
+    const asked = (): void => {
+      started()
+      loadSeq.current++
+      askedRef.current = setTimeout(() => {
+        askedRef.current = null
+        refreshNow.current()
+      }, ASKED_MS)
+    }
+    useEffect(() => started, [])
+    /** Do the refresh that waits, unless the page is on its way: called again when it has arrived. */
+    const refresh = (): void => {
+      const id = guestIdRef.current
+      const at = refreshRef.current
+      if (at === null || id === null || askedRef.current) return
+      if (failedRef.current !== null) {
+        refreshRef.current = null
+        load(failedRef.current)
+        return
+      }
+      void window.pomade.browser
+        .refresh(id)
+        .catch(() => true) // the page is gone
+        .then((done) => {
+          if (done && refreshRef.current === at) refreshRef.current = null
+        })
+    }
+    const refreshNow = useRef(refresh)
+    refreshNow.current = refresh
+    const startedNow = useRef(started)
+    startedNow.current = started
 
     /** The latest load asked for: an earlier one still waiting for its address is dropped. */
     const loadSeq = useRef(0)
@@ -211,19 +261,34 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     }
 
     useImperativeHandle(handle, () => ({
-      load,
+      load: (url) => {
+        asked()
+        load(url)
+      },
       moved: (address) => void moved(address).catch(() => load(address)),
       back: () => {
-        if (readyRef.current) elRef.current?.goBack()
+        if (!readyRef.current) return
+        asked()
+        elRef.current?.goBack()
       },
       forward: () => {
-        if (readyRef.current) elRef.current?.goForward()
+        if (!readyRef.current) return
+        asked()
+        elRef.current?.goForward()
       },
       reload: () => {
         const failed = failedRef.current
         if (failed) load(failed)
         else if (readyRef.current) elRef.current?.reload()
         else reloadQueuedRef.current = true
+      },
+      refresh: () => {
+        if (!readyRef.current) {
+          reloadQueuedRef.current = true
+          return
+        }
+        refreshRef.current = failedRef.current ?? shownAddress(elRef.current?.getURL() ?? '')
+        refresh()
       },
       stop: () => {
         if (readyRef.current) elRef.current?.stop()
@@ -304,7 +369,9 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         else if (again) el.reload()
       }
       const started = (e: DidStartNavigationEvent): void => {
-        if (!e.isMainFrame || e.isInPlace) return
+        if (!e.isMainFrame) return
+        startedNow.current()
+        if (e.isInPlace) return
         clearFailure()
       }
       /** Electron names a page whose source is shown by the page's own address. */
@@ -312,8 +379,15 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const source = pageSourceAddress(url)
         return el.getURL() === source ? source : shownAddress(url)
       }
+      /** The page is at `address`: a refresh that waited is still wanted when that is the same file. */
+      const arrived = (address: string): void => {
+        const waits = refreshRef.current
+        if (waits === null) return
+        if (parseFileAddress(waits)?.path !== parseFileAddress(shownAddress(address))?.path) refreshRef.current = null
+        else refreshNow.current()
+      }
       const navigated = (e: DidNavigateEvent): void => {
-        on().onAddress(addressOf(e.url))
+        on().onAddress(addressOf(e.url), false)
         history()
         // Main answers a local page it cannot serve with a status, and Chromium shows its text.
         const file = parseLocalPageUrl(e.url)
@@ -321,10 +395,13 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const status = (e as unknown as { httpResponseCode: number }).httpResponseCode
         const failure = file && fileFailure(status, file.path)
         if (failure) fail(failure, e.url)
+        else on().onShown(addressOf(e.url))
+        arrived(e.url)
       }
       const navigatedInPage = (e: DidNavigateInPageEvent): void => {
         if (!e.isMainFrame) return
-        on().onAddress(shownAddress(e.url))
+        on().onAddress(shownAddress(e.url), true)
+        refreshNow.current()
         history()
       }
       const failed = (e: DidFailLoadEvent): void => {
@@ -332,7 +409,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const url = addressOf(e.validatedURL)
         const failure = loadFailure(e.errorCode, url)
         if (!failure) return
-        on().onAddress(url)
+        on().onAddress(url, false)
         fail(failure, url)
         history()
       }
@@ -384,6 +461,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         ['did-start-loading', () => on().onLoading(true)],
         ['did-stop-loading', () => {
           on().onLoading(false)
+          refreshNow.current()
           history()
         }],
         ['page-title-updated', (e: PageTitleUpdatedEvent) => on().onTitle(e.title)],
@@ -397,7 +475,8 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       }
     }, [mounted])
 
-    // What main says of this page: the keys it took from it, its new-window requests, a change of its files.
+    // What main says of this page: the keys it took from it, its new-window requests, a change of its
+    // files, the menu's Reload.
     useEffect(() => {
       const offKey = window.pomade.browser.onPageKey((k) => {
         const el = elRef.current
@@ -423,13 +502,17 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       const offOpen = window.pomade.browser.onOpen((r) => {
         if (r.webContentsId === guestIdRef.current) eventsRef.current.onOpen(shownAddress(r.url), r.background)
       })
-      const offChanged = window.pomade.browser.onPageChanged((id) => {
-        if (id === guestIdRef.current) eventsRef.current.onChanged()
+      const offChanged = window.pomade.browser.onPageChanged(({ webContentsId, change }) => {
+        if (webContentsId === guestIdRef.current) eventsRef.current.onChanged(change)
+      })
+      const offReload = window.pomade.browser.onPageReload((id) => {
+        if (id === guestIdRef.current) eventsRef.current.onReload()
       })
       return () => {
         offKey()
         offOpen()
         offChanged()
+        offReload()
       }
     }, [])
 

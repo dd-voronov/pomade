@@ -10,7 +10,6 @@ import type { InitialView } from './initial-view'
 import type { EditorLinkNav } from './editor-links'
 import type { Refusal } from './doc-io'
 import type { EditorFind } from './useEditorFind'
-import { DocNotices } from './DocNotices'
 import { PropertiesPanel } from './PropertiesPanel'
 import { RawEditor } from './RawEditor'
 import { LiveEditor } from './LiveEditor'
@@ -23,18 +22,9 @@ import dialogStyles from '../../components/dialog.module.css'
 export function EditorBody(props: {
   onContextMenu: (e: React.MouseEvent) => void
   onMouseDownCapture: () => void
-  // notices
-  missing: boolean
-  changedOutside: boolean
-  dirty: boolean
+  /** The on-disk notices (DocNotices). */
+  notices: React.ReactNode
   csvMalformed: boolean
-  onReload: () => void
-  onDismissChange: () => void
-  onCompareDisk: () => void
-  recoveredAt: number | null
-  onRecoveredCompare: () => void
-  onRecoveredDiscard: () => void
-  onDismissRecovered: () => void
   // body
   refusal: Refusal
   loaded: boolean
@@ -67,17 +57,8 @@ export function EditorBody(props: {
   const {
     onContextMenu,
     onMouseDownCapture,
-    missing,
-    changedOutside,
-    dirty,
+    notices,
     csvMalformed,
-    onReload,
-    onDismissChange,
-    onCompareDisk,
-    recoveredAt,
-    onRecoveredCompare,
-    onRecoveredDiscard,
-    onDismissRecovered,
     refusal,
     loaded,
     liveShown,
@@ -108,19 +89,7 @@ export function EditorBody(props: {
 
   return (
     <>
-      <DocNotices
-        missing={missing}
-        changedOutside={changedOutside}
-        dirty={dirty}
-        refused={!!refusal}
-        onReload={onReload}
-        onDismissChange={onDismissChange}
-        onCompareDisk={onCompareDisk}
-        recoveredAt={recoveredAt}
-        onRecoveredCompare={onRecoveredCompare}
-        onRecoveredDiscard={onRecoveredDiscard}
-        onDismissRecovered={onDismissRecovered}
-      />
+      {notices}
       {csvMalformed && (
         <div className={styles.notice} data-testid="csv-malformed">
           This CSV could not be parsed as a table — showing the raw text instead.

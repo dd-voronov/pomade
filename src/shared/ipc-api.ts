@@ -41,6 +41,7 @@ import type {
   BrowserPageKey
 } from './types'
 import type { ZoomStep } from './browser'
+import type { EditorText, PageChanged } from './local-pages'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
@@ -352,12 +353,13 @@ export const CH = {
     takeZoom: 'pictures.takeZoom'
   },
   // E-054 — the browser (main/browser.ts): a page's icon, the page keyboard focus is on, a local page's
-  // address, its file's unsaved text, where Back and Forward lead, and what a right-click points at.
+  // address, its Editor's text, where Back and Forward lead, and what a right-click points at.
   browser: {
     favicon: 'browser.favicon',
     pageFocus: 'browser.pageFocus',
     localPage: 'browser.localPage',
-    unsaved: 'browser.unsaved',
+    editorText: 'browser.editorText',
+    refresh: 'browser.refresh',
     historyAddress: 'browser.historyAddress',
     spot: 'browser.spot',
     openFileOutside: 'browser.openFileOutside',
@@ -512,8 +514,10 @@ export const EV = {
   browserPageKey: 'browser:page-key',
   // E-054 — a page asked for a new window: BrowserOpenRequest.
   browserOpen: 'browser:open',
-  // E-054 — a file a local page was made from changed on disk: the page's web contents id.
+  // E-054 — a file a local page was made from changed: PageChanged.
   browserPageChanged: 'browser:page-changed',
+  // E-055 — the application menu's Reload, for the page with keyboard focus: its web contents id.
+  browserPageReload: 'browser:page-reload',
   // E-054 — a page asks the Owner something (PageQuestion), and a question that is gone (its id).
   browserQuestion: 'browser:question',
   browserQuestionGone: 'browser:question-gone'
@@ -1154,18 +1158,23 @@ export interface PomadeApi {
     /** The address the browser loads the local html file at the absolute `path` from: it carries what
      *  the page may read (main/local-pages.ts), so only main can issue one. Good for this run. */
     localPage(path: string): Promise<string>
-    /** The unsaved text of the file at the absolute `path` (as Save would write it; null: none), which
-     *  the page `webContentsId` is served instead of the file. True when the page shows other content
-     *  and should load again. */
-    unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
+    /** The Editor's text of the file at the absolute `path`, which the page `webContentsId` is served
+     *  instead of the file; null: the disk holds it. True when the page shows other content and should
+     *  load again. */
+    editorText(webContentsId: number, path: string, held: EditorText | null): Promise<boolean>
+    /** Load the page `webContentsId` again unless it is on its way to another address, which a reload would
+     *  cancel; false then. */
+    refresh(webContentsId: number): Promise<boolean>
     /** The address (a page address for a local file) one step Back (-1) or Forward (1) of the page
      *  `webContentsId`; null when there is none. */
     historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
     /** What the last right-click in the page `webContentsId` points at, for a page quote; null when that is
      *  not known. Its text is the page's: untrusted. Never answers in a `view-source:` page. */
     spot(webContentsId: number): Promise<PageSpotRead | null>
-    /** Subscribe to EV.browserPageChanged (a file this local page was made from changed on disk). */
-    onPageChanged(cb: (webContentsId: number) => void): () => void
+    /** Subscribe to EV.browserPageChanged (a file this local page was made from changed). */
+    onPageChanged(cb: (e: PageChanged) => void): () => void
+    /** Subscribe to EV.browserPageReload (the application menu's Reload is for this page). */
+    onPageReload(cb: (webContentsId: number) => void): () => void
     /** Open the local html file at this `file://` address in the Mac's default browser. Rejects when it
      *  is not an html file, is not there, or no default browser answers. */
     openFileOutside(address: string): Promise<void>

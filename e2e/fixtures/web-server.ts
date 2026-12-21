@@ -32,6 +32,10 @@ export class WebServer {
   readonly loads: Record<string, number> = {}
   /** What else it serves, by path: a spec's own pages and scripts, or a redirect (`location`). */
   readonly extra: Record<string, { type?: string; body?: string; location?: string; headers?: Record<string, string> }> = {}
+  /** Requests per path, the ones that still wait included. */
+  readonly arrived: Record<string, number> = {}
+  /** Paths that are answered only once their promise settles. */
+  readonly waits: Record<string, Promise<void> | undefined> = {}
   /** The held downloads (`/hold-<name>`): each sends its first half at once and the rest when released. */
   private readonly held = new Map<string, ServerResponse>()
   /** The `Cookie` header of each path's last request. */
@@ -47,7 +51,13 @@ export class WebServer {
   }
 
   async start(): Promise<void> {
-    const server = createServer((req, res) => this.answer(req, res))
+    const server = createServer((req, res) => {
+      const path = (req.url ?? '/').split('?')[0]
+      this.arrived[path] = (this.arrived[path] ?? 0) + 1
+      const wait = this.waits[path]
+      if (wait) void wait.then(() => this.answer(req, res))
+      else this.answer(req, res)
+    })
     await new Promise<void>((done, fail) => {
       server.once('error', fail)
       server.listen(this.port, 'localhost', done)

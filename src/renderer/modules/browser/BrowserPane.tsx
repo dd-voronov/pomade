@@ -7,11 +7,10 @@
 // Under Raw (`shown` false) the tab stays the file's whatever the hidden page does; a page that went
 // elsewhere meanwhile is brought back to the file when it shows again.
 //
-// The page shows its file as it is now: the Editor's unsaved text, or the file on disk, loaded again
-// when either changes (`useFilePage`). While there are unsaved edits the tab stays on the file: whatever
+// The page shows its file as the Editor holds it, unsaved edits included (`useFilePage`). While there are unsaved edits the tab stays on the file: whatever
 // leads elsewhere (a link, the address field, Back and Forward) opens in a new tab.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 
 import { BLANK_PAGE, hostOf, isWebAddress, pageTitle, pageSourceAddress, parseAddress, sourcePage, type LoadFailure } from '@shared/browser'
 import { fileAddress, isHtmlPath, parseFileAddress } from '@shared/local-pages'
@@ -66,12 +65,18 @@ function tabPath(path: string): string {
 export function BrowserPane({
   tab,
   shown,
-  noticesRef
+  noticesRef,
+  reloadRef,
+  onFilesChanged
 }: {
   tab: Tab
   shown: boolean
   /** The place between the bar and the page for the Editor's notices. */
   noticesRef: (el: HTMLElement | null) => void
+  /** Takes the tab's Reload, for the notice. */
+  reloadRef: MutableRefObject<(() => void) | null>
+  /** Another writer changed files the page loaded (true), or the page is up to date (false). */
+  onFilesChanged: (changed: boolean) => void
 }): React.JSX.Element {
   const t = tab as DocTab | BrowserTab
   const tabId = t.id
@@ -138,8 +143,16 @@ export function BrowserPane({
     path: file === null ? null : docAbsolutePath(file, useWorkspaceStore.getState().root),
     visible,
     attached,
-    page: pageRef
+    page: pageRef,
+    onFilesChanged
   })
+  const reload = filePage.reload
+  useEffect(() => {
+    reloadRef.current = reload
+    return () => {
+      reloadRef.current = null
+    }
+  }, [reload, reloadRef])
 
   const pageId = attached ? (pageRef.current?.guestId() ?? null) : null
   const question = usePageQuestion(pageId)
@@ -153,6 +166,8 @@ export function BrowserPane({
   shownRef.current = shown
   /** The address the page is on; null until it answers first. */
   const pageAt = useRef<string | null>(null)
+  /** The file the page could not load. */
+  const failedFile = useRef<string | null>(null)
   /** The page went to another address while Raw was shown. */
   const strayed = useRef(false)
 
@@ -190,13 +205,19 @@ export function BrowserPane({
 
   const events: PageEvents = {
     onAttached: () => setAttached(true),
-    onAddress: (url) => {
+    onAddress: (url, within) => {
+      if (!within) onFilesChanged(false)
       setPending(null)
       pageAt.current = url
       if (shownRef.current) follow(url)
       // Chromium names no title for a source.
       if (sourcePage(url) !== null) setTitle(pageTitle('', url))
       else strayed.current = parseFileAddress(url)?.path !== parseFileAddress(address)?.path
+    },
+    onShown: (url) => {
+      const failed = failedFile.current
+      failedFile.current = null
+      if (failed !== null && parseFileAddress(url)?.path === failed) filePage.readAgain()
     },
     onTitle: (title) => {
       const now = currentTab(tabId)
@@ -214,6 +235,7 @@ export function BrowserPane({
       setFailure(f)
       setIcon(tabId, f ? null : lastIcon.current)
       if (!f) return
+      failedFile.current = parseFileAddress(f.url)?.path ?? null
       setPending(null)
       setTitle(pageTitle('', f.url))
     },
@@ -223,6 +245,7 @@ export function BrowserPane({
       else if (now) openBrowserTab(now.projectId, { url, afterTabId: tabId, background })
     },
     onChanged: filePage.changed,
+    onReload: reload,
     onAddressKey: () => barRef.current?.focusAddress(),
     onMenu: (at) => {
       const now = currentTab(tabId)
@@ -462,7 +485,7 @@ export function BrowserPane({
         history={history}
         onBack={() => void step(-1)}
         onForward={() => void step(1)}
-        onReload={() => pageRef.current?.reload()}
+        onReload={reload}
         onStop={() => pageRef.current?.stop()}
         onSubmit={(text) => void submit(text)}
         onLeaveAddress={() => pageRef.current?.focus()}

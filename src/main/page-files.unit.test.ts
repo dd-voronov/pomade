@@ -1,5 +1,5 @@
-// T-367 — what a tab's local page was made from: the Editor's text it is served, whose page gets it, and
-// when a change on disk makes the page load again.
+// T-367, T-377 — what a tab's local page was made from: the Editor's text it is served, whose page gets
+// it, and what the tab is told when one of its files changes on disk.
 
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,13 +7,15 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { PageChange } from '@shared/local-pages'
 import { LocalPages } from './local-pages'
+import { notePomadeWrite } from './page-files'
 
 const TAB = 7
 const OTHER = 8
 let ws: string
 let pages: LocalPages
-let changed: number[]
+let changed: [number, PageChange][]
 let page: string
 let css: string
 
@@ -36,7 +38,8 @@ async function load(id = TAB): Promise<void> {
   changed = []
 }
 const settled = (ms = 500): Promise<void> => new Promise((r) => setTimeout(r, ms))
-const reloads = (): Promise<void> => vi.waitFor(() => expect(changed).toEqual([TAB]), { timeout: 5000 })
+const tells = (...changes: PageChange[]): Promise<void> =>
+  vi.waitFor(() => expect(changed.map(([, change]) => change).sort()).toEqual(changes), { timeout: 5000 })
 
 beforeEach(() => {
   ws = realpathSync(mkdtempSync(join(tmpdir(), 'pomade-page-files-')))
@@ -49,7 +52,7 @@ beforeEach(() => {
   changed = []
   pages = new LocalPages(
     () => ws,
-    (id) => changed.push(id)
+    (id, change) => changed.push([id, change])
   )
 })
 afterEach(() => {
@@ -58,7 +61,8 @@ afterEach(() => {
 })
 
 describe('unsaved text', () => {
-  const unsaved = (path: string, value: string | null, id = TAB): Promise<boolean> => pages.page(id).setUnsaved(path, path, value)
+  const unsaved = (path: string, value: string | null, id = TAB): Promise<boolean> => 
+    pages.page(id).setEditorText(path, path, value === null ? null : { text: value, unsaved: true })
 
   it('is served to the tab’s own page for that one file, and to no other', async () => {
     await load()
@@ -95,9 +99,28 @@ describe('unsaved text', () => {
     const reading = ask(TAB, page, 'mainFrame')
     expect(await unsaved(page, 'mine')).toBe(false)
     expect(await (await reading).text()).toBe('<h1>Saved</h1>')
-    expect(changed).toEqual([TAB])
+    expect(changed).toEqual([[TAB, 'stale']])
     expect(await text(TAB, page)).toBe('mine')
-    expect(changed).toEqual([TAB])
+    expect(changed).toEqual([[TAB, 'stale']])
+  })
+
+  it('from before another writer’s change is served too, and keeps nobody on the file', async () => {
+    await load()
+    writeFileSync(page, '<h1>Theirs</h1>')
+    const held = { text: '<h1>Saved</h1>', unsaved: false }
+    expect(await pages.page(TAB).setEditorText(page, page, held)).toBe(false)
+    expect(await text(TAB, page)).toBe('<h1>Saved</h1>')
+    expect(pages.page(TAB).leavesUnsaved('https://example.com/')).toBe(false)
+    expect(await unsaved(page, null)).toBe(true)
+    expect(await text(TAB, page)).toBe('<h1>Theirs</h1>')
+  })
+
+  it('is not asked for again when the missing file of the page is there', async () => {
+    page = join(ws, 'later.html')
+    await load()
+    writeFileSync(page, 'here')
+    expect(await unsaved(page, null)).toBe(false)
+    expect(await unsaved(page, 'typed')).toBe(true)
   })
 
   it('is served for a file that is gone', async () => {
@@ -129,9 +152,9 @@ describe('a change on disk', () => {
       writeFileSync(page, `<h1>${i}</h1>`)
       await settled(40)
     }
-    await reloads()
+    await tells('files', 'page')
     await settled()
-    expect(changed).toEqual([TAB])
+    expect(changed).toHaveLength(2)
   })
 
   it('says nothing for the same content, another file, or a file that is gone until it is back', async () => {
@@ -143,7 +166,7 @@ describe('a change on disk', () => {
     await settled(700)
     expect(changed).toEqual([])
     writeFileSync(css, 'h1 { top: 0 }')
-    await reloads()
+    await tells('files')
   })
 
   it('is seen when a build deletes the folder and makes it again', async () => {
@@ -154,7 +177,7 @@ describe('a change on disk', () => {
     await settled()
     expect(changed).toEqual([])
     writeFileSync(css, 'h1 { top: 0 }')
-    await reloads()
+    await tells('files')
   })
 
   it('is seen for a file the page did not find, and for one behind a link outside the workspace', async () => {
@@ -169,25 +192,36 @@ describe('a change on disk', () => {
       await text(TAB, join(out, 'data.json'))
       await settled()
       writeFileSync(css, 'h1 {}')
-      await reloads()
+      await tells('files')
       await load()
       await text(TAB, join(out, 'data.json'))
       await settled()
       writeFileSync(join(out, 'v1.json'), '2')
-      await reloads()
+      await tells('files')
     } finally {
       rmSync(out, { recursive: true, force: true })
     }
   })
 
-  it('of the page’s own file waits while it has unsaved edits', async () => {
+  it('is told once, and again when the file changes further', async () => {
     await load()
-    await pages.page(TAB).setUnsaved(page, page, 'mine')
-    writeFileSync(page, 'theirs')
+    writeFileSync(css, 'h1 { top: 1px }')
+    await tells('files')
+    utimesSync(css, new Date(), new Date())
     await settled(700)
-    expect(changed).toEqual([])
-    writeFileSync(css, 'h1 { top: 0 }')
-    await reloads()
+    expect(changed).toHaveLength(1)
+    writeFileSync(css, 'h1 { top: 2px }')
+    await tells('files', 'files')
+  })
+
+  it('that Pomade saved itself makes the page load again; another writer’s after it does not', async () => {
+    await load()
+    writeFileSync(css, 'h1 { top: 1px }')
+    await notePomadeWrite(css, 'h1 { top: 1px }')
+    await tells('stale')
+    await load()
+    writeFileSync(css, 'h1 { top: 2px }')
+    await tells('files')
   })
 
   it('follows a renamed file', async () => {
@@ -198,7 +232,7 @@ describe('a change on disk', () => {
     await settled(700)
     expect(changed).toEqual([])
     writeFileSync(moved, 'new')
-    await reloads()
+    await tells('page')
   })
 
   it('is watched for no longer than the page is shown', async () => {

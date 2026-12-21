@@ -4,7 +4,7 @@
 //   - Cmd/Ctrl+S saves via fs.write; dirty tracking drives the tab dot.
 //   - Robust to missing / binary / huge files; preserves CRLF + trailing newline.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { createPortal } from 'react-dom'
 
 import { isPicturePath, isSvgPath } from '@shared/pictures'
@@ -38,6 +38,7 @@ import { useDocHistoryStore } from '../git/history/doc-history-store'
 import { docAbsolutePath, reconstruct, splitFrontmatter } from './doc-io'
 import { DocNotices } from './DocNotices'
 import { parsesCleanly } from './md-roundtrip'
+import { contentHash } from '@shared/recovery'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { CopyToModal } from './CopyToModal'
 import {
@@ -65,16 +66,24 @@ import styles from './EditorPane.module.css'
 const VIEWPORT_PERSIST_DEBOUNCE_MS = 500
 
 /** `behindPage` (E-054) — the tab shows the file's page (an html file in Rendered): the pane keeps its
- *  text, unsaved state, guards and dialogs, and draws no header and no editor; its notices about unsaved
- *  edits go into `noticesAt`, above the page. */
+ *  text, unsaved state, guards and dialogs, and draws no header and no editor; its notices go into
+ *  `noticesAt`, above the page. */
 export function EditorPane({
   tab,
   behindPage = false,
-  noticesAt = null
+  noticesAt = null,
+  pageFilesChanged = false,
+  onDismissPageFiles,
+  pageReloadRef
 }: {
   tab: Tab
   behindPage?: boolean
   noticesAt?: HTMLElement | null
+  /** E-055 — another writer changed a file the page uses: the notice shows for it too. */
+  pageFilesChanged?: boolean
+  onDismissPageFiles?: () => void
+  /** Reloads the page and this pane's text; null while the tab has had no page. */
+  pageReloadRef?: MutableRefObject<(() => void) | null>
 }): React.JSX.Element {
   const doc = tab as DocTab
   const projectId = doc.projectId
@@ -195,7 +204,10 @@ export function EditorPane({
     refusal,
     missing,
     changedOutside,
-    setChangedOutside,
+    behind,
+    behindRef,
+    dismissChange,
+    checkDiskRef,
     recoveredAt,
     setRecoveredAt,
     reloadNonce,
@@ -352,14 +364,14 @@ export function EditorPane({
   // (Milkdown, the CSV table) remounts the next time this pane is shown.
   const channelListeners = useRef(new Set<() => void>())
   const remountOnShowRef = useRef(false)
-  const channelStateRef = useRef<DocChannelState>({ loaded: false, dirty: false, changedOutside: false, missing: false, refused: false })
-  channelStateRef.current = { loaded: loaded && !refusal, dirty: content !== savedRef.current, changedOutside, missing, refused: !!refusal }
+  const channelStateRef = useRef<DocChannelState>({ loaded: false, dirty: false, changedOutside: false, behind: false, missing: false, refused: false })
+  channelStateRef.current = { loaded: loaded && !refusal, dirty: content !== savedRef.current, changedOutside, behind, missing, refused: !!refusal }
   const keepMineNow = async (): Promise<void> => {
     await keepMine()
     await recoveryRef.current.putNow().catch(() => {})
   }
-  const channelActionsRef = useRef({ keepMineNow, discardToDisk })
-  channelActionsRef.current = { keepMineNow, discardToDisk }
+  const channelActionsRef = useRef({ keepMineNow, discardToDisk, dismissChange })
+  channelActionsRef.current = { keepMineNow, discardToDisk, dismissChange }
   useEffect(() => {
     // A version tab is not the document: comparisons and the quick peek never reach its buffer.
     if (versionTab) return
@@ -372,9 +384,13 @@ export function EditorPane({
       projectId,
       path: () => pathRef.current,
       read,
-      unsaved: () => {
+      pageText: () => {
         const text = read()
-        return text === savedRef.current ? null : reconstruct(text, docFile.normRef.current)
+        const unsaved = text !== savedRef.current
+        if (!unsaved && !behindRef.current) return null
+        const written = reconstruct(text, docFile.normRef.current)
+        const asRead = !written.includes('\uFFFD') && contentHash(written) === docFile.syncRef.current.hash
+        return unsaved || asRead ? { text: written, unsaved } : 'as-shown'
       },
       state: () => channelStateRef.current,
       write: (next) => {
@@ -391,7 +407,8 @@ export function EditorPane({
         await handleSaveRef.current()
       },
       reload: () => reloadFromDiskRef.current(),
-      dismissChange: () => setChangedOutside(false),
+      dismissChange: () => channelActionsRef.current.dismissChange(),
+      checkDisk: () => checkDiskRef.current(),
       keepMine: () => channelActionsRef.current.keepMineNow(),
       loadDisk: () => channelActionsRef.current.discardToDisk('load-disk'),
       subscribe: (fn) => {
@@ -405,7 +422,7 @@ export function EditorPane({
   }, [tabId, projectId, versionTab])
   useEffect(() => {
     for (const fn of [...channelListeners.current]) fn()
-  }, [content, dirty, loaded, changedOutside, missing, refusal])
+  }, [content, dirty, loaded, changedOutside, behind, missing, refusal])
   useEffect(() => announceDocChannels(), [path])
   useEffect(() => {
     if (visible && remountOnShowRef.current) {
@@ -414,11 +431,6 @@ export function EditorPane({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fires per show; docFile is a fresh object every render and remountRich only bumps a nonce
   }, [visible])
-
-  // The page shows the file as it is on disk; so does the text behind it, unless it has unsaved edits.
-  useEffect(() => {
-    if (behindPage && loaded && !dirty && changedOutside && !missing) reloadFromDiskRef.current()
-  }, [behindPage, loaded, dirty, changedOutside, missing, reloadFromDiskRef])
 
   // The shared close guard (registers the tab-strip ×/Cmd+W/batch guard, holds the batch callback,
   // owns the T-118 focus-only-on-prompt rule). A dirty doc prompts; a clean one closes silently.
@@ -754,6 +766,34 @@ export function EditorPane({
     return 'restored'
   }
 
+  // One notice per tab: an html file's Raw and its page show the same one. A picture, and a page of a file
+  // the Editor cannot hold, show it too.
+  const notices = (
+    <DocNotices
+      missing={missing}
+      changedOutside={changedOutside}
+      pageFilesChanged={pageFilesChanged}
+      dirty={dirty}
+      refused={!!refusal && !pictureShown && !behindPage}
+      unsavable={!!refusal}
+      onReload={() => {
+        if (pageReloadRef?.current) pageReloadRef.current()
+        else reloadFromDiskRef.current()
+        if (behindPage) refocusEditor()
+      }}
+      onDismissChange={() => {
+        dismissChange()
+        onDismissPageFiles?.()
+        refocusEditor()
+      }}
+      onCompareDisk={compareWithDisk}
+      recoveredAt={recoveredAt}
+      onRecoveredCompare={handleCompare}
+      onRecoveredDiscard={() => discardToDisk('recovery-discard')}
+      onDismissRecovered={dismissRecovered}
+    />
+  )
+
   return (
     <div
       ref={rootRef}
@@ -815,23 +855,7 @@ export function EditorPane({
           <div className={styles.editorColumn}>
             {pictureShown ? (
               <>
-                <DocNotices
-                  missing={missing}
-                  changedOutside={changedOutside}
-                  dirty={dirty}
-                  refused={false}
-                  unsavable={!!refusal}
-                  onReload={() => reloadFromDiskRef.current()}
-                  onDismissChange={() => {
-                    setChangedOutside(false)
-                    refocusEditor()
-                  }}
-                  onCompareDisk={compareWithDisk}
-                  recoveredAt={recoveredAt}
-                  onRecoveredCompare={handleCompare}
-                  onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-                  onDismissRecovered={dismissRecovered}
-                />
+                {notices}
                 <PictureBody
                   picture={picture}
                   path={path}
@@ -843,20 +867,8 @@ export function EditorPane({
               <EditorBody
                 onContextMenu={onContextMenu}
                 onMouseDownCapture={onBodyMouseDownCapture}
-                missing={missing}
-                changedOutside={changedOutside}
-                dirty={dirty}
+                notices={notices}
                 csvMalformed={csvMalformed}
-                onReload={() => reloadFromDiskRef.current()}
-                onDismissChange={() => {
-                  setChangedOutside(false)
-                  refocusEditor()
-                }}
-                onCompareDisk={compareWithDisk}
-                recoveredAt={recoveredAt}
-                onRecoveredCompare={handleCompare}
-                onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-                onDismissRecovered={dismissRecovered}
                 refusal={refusal}
                 loaded={loaded}
                 liveShown={liveShown}
@@ -903,24 +915,7 @@ export function EditorPane({
         </div>
       )}
 
-      {behindPage &&
-        noticesAt &&
-        createPortal(
-          <DocNotices
-            missing={missing}
-            changedOutside={changedOutside && dirty}
-            dirty={dirty}
-            refused={!!refusal}
-            onReload={() => reloadFromDiskRef.current()}
-            onDismissChange={() => setChangedOutside(false)}
-            onCompareDisk={compareWithDisk}
-            recoveredAt={recoveredAt}
-            onRecoveredCompare={handleCompare}
-            onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-            onDismissRecovered={dismissRecovered}
-          />,
-          noticesAt
-        )}
+      {behindPage && noticesAt && createPortal(notices, noticesAt)}
 
       {/* T-184 — the link ambiguity picker, the link popover and the missing-target note (all
           modes share these). Keyed so a new click starts a fresh popover. */}
