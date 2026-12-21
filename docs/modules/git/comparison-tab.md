@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/comparison-tab.md
 audience: engineers, product
-holds: the comparison tab — its four modes, the live right side, Take old, Changes only and its fold bands, disk ↔ my edits, limits and lifecycle
+holds: the comparison tab — its four modes, the live right side, Take old, Changes only and its fold bands, disk ↔ my edits, two versions of a picture side by side, limits and lifecycle
 kind: reference
 ---
 
@@ -11,16 +11,16 @@ kind: reference
 [commit details](./commit-details.md) or in a branch tab ([branches and worktrees](./branches-and-worktrees.md)), a row of [Document history](./document-history.md), two tree files →
 **Compare**, or **Compare** on the amber "File changed since your edits"
 banner → a tab with the two-sheets glyph · **Code:** `src/renderer/modules/git/compare/`
-(`ComparePane.tsx`, `compare-sides.ts`, `fold-bands.ts`), `src/renderer/components/CheckToggle.tsx`, `open-compare.ts`, `src/shared/compare.ts`,
-`src/renderer/modules/editor/doc-buffers.ts` (the doc channel), `readRevisionFile` in
-`src/main/git-history.ts` · **e2e:** `compare-tab.spec.ts` (Changes only, fold bands), `rule8-recovery.spec.ts`, `doc-history.spec.ts` ·
-**Contract:** [contracts/documents](../../contracts/documents.md) "Comparison sources", "Doc channels and the editor controller"; [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History"
+(`ComparePane.tsx`, `compare-sides.ts`, `fold-bands.ts`; for pictures `PictureCompare.tsx`, `picture-sides.ts`, `use-live-picture.ts`, `use-doc-channel.ts`, `CompareLabel.tsx`), `src/renderer/modules/editor/picture/usePicturePair.ts`, `src/renderer/components/CheckToggle.tsx`, `open-compare.ts`, `src/shared/compare.ts`,
+`src/renderer/modules/editor/doc-buffers.ts` (the doc channel), `readRevisionFile` and `findRevisionBlob` in
+`src/main/git-history.ts`, `src/main/picture-versions.ts` · **e2e:** `compare-tab.spec.ts` (Changes only, fold bands), `rule8-recovery.spec.ts`, `doc-history.spec.ts`, `picture-versions.spec.ts` ·
+**Contract:** [contracts/documents](../../contracts/documents.md) "Comparison sources", "Doc channels and the editor controller"; [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History"; [contracts/ipc-app](../../contracts/ipc-app.md) "Pictures"
 
 ## What it does
 
 Shows two versions of a file side by side on `@codemirror/merge`: changed lines tinted with the
 git colors (the old side red, the new side green, changed words stronger), one scroll for both
-sides, line numbers, wrapping and syntax colors like the editor. A label over each side names the
+sides, line numbers, wrapping and syntax colors like the editor. When every side that has a file is a picture, the tab shows the two [as pictures](#pictures) instead. A label over each side names the
 version — `HEAD · c60bfe4 · Oct 17` plus the commit's subject, `Now`, `On disk now`, with
 `· not in this version` for a side where the file did not exist and `· unsaved edits` when the
 document is dirty. The tab title says what is compared: `BACKLOG.md · Oct 12 ↔ now`,
@@ -94,12 +94,22 @@ disk version** (the buffer becomes the disk version; the edits are kept as a dis
 Saving from this tab is Keep mine plus save — the disk version was in view. The left side follows
 the disk while the tab is open.
 
+## Pictures
+
+A comparison whose sides with a file are all pictures (`comparesPictures`: every path has a `PICTURE_EXTS` extension, [pictures](../editor/pictures.md)) is drawn by `PictureCompare` (`data-view="pictures"`) in place of the text merge view. The modes, sources, labels, version chips, `Open in tab` of a fixed version, preview-tab rule and one-tab-per-pair identity are those of the text comparison; Take old, Changes only and the fold bands do not exist for pictures.
+
+- **Two halves.** The older version on the left, the newer on the right, each under its label (the version chip and, at its end, the picture's facts `1600 × 900 · 240 KB`), each a picture view (`PictureView`) on the checkerboard. A side without a picture keeps its half and says why — `No picture on this side` (the label adds `· not in this version`, or reads `No earlier version` for a side with no source), `This version is no longer kept.`, `Version deadbee is no longer in this repository.`, `<name> is larger than 32 MB.`; a picture Chromium cannot draw gets the picture tab's failure panel.
+- **One zoom, one scroll** (`usePicturePair`). The two views share a single zoom. `Fit` is one scale for both — the smaller of the two fits — so a picture that doubled in size looks twice as large. The header's zoom button (`Fit` / `NN%`), a double click, a pinch and the menu's Cmd+Plus, Cmd+Minus and Cmd+0 act on both; the side zoomed last keeps the point under its pointer and the other follows. A scroll of one side puts the other at the same fraction of its own scroll room (middle beside middle), in a direction only when both have room there; the scroll Pomade itself places is not echoed back. The keys go to the side with the focus, else the right one; Cmd+C copies that side's picture, right-click offers `Copy image` and, for a side that is a file, `Copy path` and `Reveal in Finder`. There is no stepping.
+- **Where a side comes from.** A version (a commit, a local version, a discarded copy) from the store that keeps it, by `pictures.version` (`picture-versions.ts`: bytes never cross IPC; a version over 32 MB is not drawn); a file as on disk by `pictures.address`. The current picture on the right is followed as the picture tab follows it: it stays as drawn when another writer changes the file and the tab shows `This file changed on disk outside Pomade.` with **Reload** / **Dismiss** (or the missing-file notice), and a Restore by Pomade itself reloads it with no notice (`onPictureRestored`).
+- **Header.** The name and type, the zoom button, **Open in tab** (the right side is the current picture: that picture's own tab, not a version), **×**.
+- **An SVG is a picture and a text.** When both sides are SVGs the tab has both views; the header button names the view shown — `Rendered` over the pictures, `Raw` over the text comparison described above — and a press shows the other. The choice is kept on the tab (`CompareTab.raw`) and survives a restart. Unset, it opens as pictures — except disk ↔ my edits, which opens as text because the two texts are brought together there. An SVG's current side is the doc tab's text, so its unsaved edits show in the picture, its notices are the document's own and Cmd+S saves through the doc channel. A PNG against an SVG compares as pictures with no text view.
+
 ## Limits and failures
 
 Either side over 2 MB or binary shows "… is larger than 2 MB / is a binary file. Nothing to
-compare." instead of the sides; main checks the size before reading a revision. Diffing is
+compare." instead of the sides (two pictures are drawn instead, up to 32 MB a version; a file on disk has no limit); main checks the size before reading a revision. Diffing is
 bounded (scan limit, timeout), so a huge or wildly different pair degrades to coarser chunks
-instead of freezing. Line endings are normalized on both sides like the editor's buffer.
+instead of freezing. Line endings are normalized on both sides like the editor's buffer. A picture kept in Git LFS has only a small pointer file in its commits, so its old version cannot be drawn; two commits' versions of a PNG that was moved without git and also changed are not matched (a picture is found by its exact bytes). The tests drive the zoom through the menu's items and a stand-in for a trackpad pinch; a real pinch and real scrolling of two pictures are unproven.
 
 ## Lifecycle
 
@@ -115,4 +125,4 @@ mounted while hidden and survives a restart. A version that no longer resolves r
 no longer kept — discarded drafts are kept for 7 days." / "This version is no longer kept — local history keeps 7
 days." The Cmd+Shift+G overlay stays the quick peek ([diff view](./diff-view.md)).
 
-Tickets: E-037, E-038, T-226, T-228, T-267, T-278.
+Tickets: E-037, E-038, E-055, T-226, T-228, T-267, T-278, T-379.

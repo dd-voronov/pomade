@@ -93,7 +93,7 @@ each step.
 
 The uncommitted files, sorted by path, with the tree's letters and tints (`M` `U` `C` `R` `D`) and
 the folder after the name. A click opens the [comparison tab](./comparison-tab.md) last commit
-(HEAD) ↔ the current document — a renamed file from its old name, a new file against nothing; a
+(HEAD) ↔ the current document — a renamed file from its old name, a new file against nothing, a picture as [two pictures](./comparison-tab.md#pictures); a
 deleted file opens its last committed version (with Restore file); an untracked folder is revealed
 in Files. The first 500 rows are drawn, then "and N more"; an empty list reads *Nothing uncommitted.* On hover a row
 shows **Stage** (+) and a discard arrow (*Discard changes…* for that file, with its preview); a conflicted file's row
@@ -118,17 +118,25 @@ History.
 ## Discarded
 
 Files whose changes were discarded in this repo, kept 7 days, newest first, with when — only those whose content is
-not back. Shown only when there are any. A row opens the document — present or gone — with its Document history,
-where the discarded content can be compared or restored.
+not back. Shown only when there are any. A row whose content Document history can show (a text, or a picture up to 32 MB)
+opens the document — present or gone — with its Document history, where the discarded content can be compared or
+restored; a row of any other kept file (another binary file, a file over 2 MB, a text that is not UTF-8, a picture over 32 MB)
+opens nothing. Pointing at a row (or focusing it) puts two icons in the place of its time: **Restore file** (a file with a
+byte-exact copy) and **Forget**. What is kept and how: [operations](./operations-and-safety-rails.md#discard-changes).
 
 **Back** (`discardedRowShown`, decided in main by `recovery.discardedFiles`): the file holds the newest kept copy
-exactly, or it was restored from Document history (any version — the restore stamps `restoredAt` on the file's
+exactly (a text compared by its text, a byte copy by its SHA-256), or it was restored from Document history (any version — the restore stamps `restoredAt` on the file's
 kept copies) after the newest discard and saved since (its mtime is later). A file that is gone is never back; a newer
-discard makes the row show again. The section re-asks whenever the repo's changes or the kept drafts change.
+discard makes the row show again. The section re-asks whenever the repo's changes or the kept drafts and copies change (a discard, a restore, a Forget, a deletion in Settings).
 
-**Forget** — `×` at the row's end on hover — turns the row into *Forget the kept copy of notes.md?* · **Forget** ·
-**Keep** (Esc keeps); Forget deletes every kept git-discard copy of the file, so its Document history loses the
-*Discarded change* rows too.
+**Restore file** (the icon *Restore file*, `RestoreFileGlyph`) writes the copy's exact bytes back where the file was and
+never over a file: with a file there, the row becomes *photo.png is there now and stays as it is. Restore the discarded
+one beside it, as photo (discarded).png?* · **Restore** · **Cancel** (Esc cancels). A row with several kept copies opens a
+menu of them (time, `· staged version`, size). A toast says `Restored photo.png.`.
+
+**Forget** — the icon after Restore file — turns the row into *Forget the kept copy of notes.md?* (*copies* when
+several) · **Forget** · **Keep** (Esc keeps); Forget deletes every kept git-discard draft and copy of the file, so its
+Document history loses the *Discarded change* rows too.
 
 ## In progress
 
@@ -207,4 +215,4 @@ The panel takes the side panel's width (160–560 px). Below 200 px the "Every c
 and the box stays (its tooltip names it; the head's container query hides the label through `labelClassName`); repo names keep at least three characters while the
 branch gives way first.
 
-Tickets: E-053, T-276, T-320, T-322, T-338, T-353, T-355, T-356, T-362, T-363.
+Tickets: E-053, E-055, T-204, T-276, T-320, T-322, T-338, T-353, T-355, T-356, T-362, T-363.

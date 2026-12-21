@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/git.md
 audience: users
-holds: how to work with git in Pomade — marks, the Git panel, commit and push, history, comparison, branches and worktrees, conflicts, the pomade-git command, shortcuts
+holds: how to work with git in Pomade — marks, the Git panel, commit and push, history, comparison (also of pictures), discarding and getting work back, branches and worktrees, conflicts, the pomade-git command, shortcuts
 kind: reference
 ---
 
@@ -12,7 +12,7 @@ version of a document within reach. It runs your system `git`, so whatever signs
 (SSH agent, credential helper, `gh auth login`) signs Pomade in; Pomade stores no credentials.
 
 Every action that changes a repository **says what it will do before it runs**. A change is never lost
-silently: discarded text is kept 7 days, and Pomade never force-pushes, hard-resets, cleans or stashes.
+silently: what you discard is kept 7 days, and Pomade never force-pushes, hard-resets, cleans or stashes.
 
 ## What the marks mean
 
@@ -33,7 +33,9 @@ at the new one until both are staged. To turn the marks off or on, open the tree
 status** / **Show git status**.
 
 To bring back a deleted file: click its `D` row (*&lt;name&gt; · deleted* opens its last committed version), then
-**Restore file**. Esc or **×** closes the view. Restore refuses when something already exists at that path.
+**Restore file**. Esc or **×** closes the view. Restore refuses when something already exists at that path. A deleted
+picture shows as the picture, with its size and a zoom button (**Fit** or a percentage); an SVG also has a **Rendered** /
+**Raw** button.
 
 **In the Projects panel.** A project row shows `● 5 ↑2` — 5 uncommitted files, 2 commits not yet pushed. Nothing is shown
 when everything is committed and pushed. The Workspace row sums every repo; hover for the per-repo numbers. On the
@@ -103,8 +105,11 @@ back as uncommitted. Already pushed: Pomade adds a commit that cancels it and pu
 
 **To throw changes away:** hover a row and click the arrow (*Discard changes…*) for one file, or `⋯` ▸
 **Discard all changes…**. The dialog lists each file and what happens to it; **Discard N files** runs it. What the
-files held is kept 7 days: see [Get back discarded work](#get-back-discarded-work). Binary files, files over 2 MB and
-more than 500 files at once are left as they are, and the dialog says so.
+files held is kept 7 days: see [Get back discarded work](#get-back-discarded-work). Pictures, other binary files,
+large files and text that is not UTF-8 are discarded too, and come back byte for byte. A few files stay as they are, and
+the dialog says why for each: more than 100 MB, a symbolic link, a submodule or another repository, a file Pomade may not
+read, a staged version that is only a Git LFS pointer, and files that would not fit the room for copies. More than 500 files
+at once are not discarded.
 
 ### Connect a remote
 
@@ -188,7 +193,7 @@ Rows come in foldable groups:
 | Group | Rows |
 |---|---|
 | **Current** | **Unsaved edits** (while the document has unsaved changes); **Saved · Nov 11 11:42** — the file as it is on disk. A small `current` mark shows which of the two is what the editor holds. |
-| **Discarded** | **Discarded draft** (text you closed or replaced without saving); **Discarded change** (discarded in the Git panel) — both kept 7 days |
+| **Discarded** | **Discarded draft** (text you closed or replaced without saving); **Discarded change** (discarded in the Git panel) — both kept 7 days. A picture has only discarded changes. |
 | **Local versions** | every version Pomade saw on disk in the last 7 days, e.g. *Nov 11 11:00 · changed on disk* (another program wrote it) or *· saved in Pomade*; the newest one is shown as the **Saved** row when it matches the file on disk |
 | **Commits** | the commits that touched the file, following it across renames; **Show all commits** lists every one, **Show older** pages |
 
@@ -214,14 +219,26 @@ The right-click menu also has **Compare with your document**, **Restore** and, o
 **To compare two files:** select both in the tree, right-click ▸ **Compare**. The first is the left side as on
 disk; the second is the right side, editable.
 
+**A picture's History** has the same groups, with no *Unsaved edits*. A click opens the two versions [as
+pictures](#compare-and-quick-peek). **Restore** is different, because a picture has no editor: it puts that version on
+disk **at once**, with no question and no undo, and the picture it replaces is first kept as a **Local version** — the toast says
+so (*Restored “Nov 11 11:00”. The picture it replaced is in Local versions.*) — so Restore on that row brings it back.
+Restore refuses, and changes nothing, when it cannot keep the picture that is there (over 32 MB, or no room in the pictures'
+space), when a version is no longer kept, or when another program keeps writing the file. A version kept under the picture's earlier name asks
+before going back under that name. Clicking a **Saved** row that is the committed picture says *This is the picture
+as it is now.* An SVG is text, so its History works as a document's.
+
 A document outside any repo shows only its unsaved, discarded and local versions, and *Git history appears when this
 file is in a repository.*
 
 ### Local versions
 
-Pomade keeps a copy of a text file in the workspace each time its content changes — written by an agent, git,
-an app or Pomade itself — for 7 days. It sees changes only while Pomade is open. Files over 2 MB,
-binary files, empty files and files git ignores are not kept. A rename or move in Pomade carries the history along.
+Pomade keeps a copy of a text file or picture in the workspace each time its content changes — written by an agent, git,
+an app or Pomade itself — for 7 days. It sees changes only while Pomade is open. Texts over 2 MB, pictures over 32 MB,
+other binary files, empty files and files git ignores are not kept. A rename or move in Pomade carries the history along.
+A picture you open in Pomade is kept as it is (unless git has it as it is, or git ignores it), because a picture another
+program overwrites has no other copy; a picture that was never committed and never open in Pomade loses its first
+version to an overwrite, as a text does.
 
 Every change is kept for a document open in Pomade, for your saves, and for files ending in `.md` or `.txt`. Any
 other text file keeps getting versions unless its content changes constantly — more than 12 times within an
@@ -230,18 +247,32 @@ new versions until it has been quiet for an hour; the versions it already has st
 extensions are in **Settings ▸ General ▸ Local history** ([settings.md](./settings.md#local-history)).
 
 Versions are stored in the workspace, in `Apps/Pomade/local-history/` (git ignores it), so they travel with the
-workspace folder to another Mac. They take up to 256 MB per workspace; the oldest go first beyond that. **Settings ▸
-General ▸ Local history** has **Space for local versions** (64 MB to 2 GB) and **Delete versions now** — pick a group
+workspace folder to another Mac. Texts take up to 256 MB per workspace and pictures another 256 MB; the oldest of that kind
+go first beyond that. **Settings ▸
+General ▸ Local history** has **Space for local versions** and **Space for local versions of pictures** (64 MB to 2 GB each) and **Delete versions now** — pick a group
 (**Local versions** or **Discarded**) and an age (**Any age**, or older than 1–6 days); Pomade shows how many versions
 and how much space go before **Delete…** asks you to confirm. It cannot be undone.
 
 ### Get back discarded work
 
-Open the repo in the Git panel; **Discarded** lists the files discarded in the last 7 days whose discarded text is not
-back, newest first. Click a row: the document opens (even if its file is gone) with its Document history showing the
-*Discarded change* row — compare it or **Restore** it, then save. Once the file holds the discarded text again, or you
-restored any version from Document history and saved, the row hides; if the file is deleted later, it shows again.
-**×** at a row's end (on hover) forgets it: Pomade asks once, in the row, then deletes the kept copies for good.
+Open the repo in the Git panel; **Discarded** lists the files discarded in the last 7 days that are not back, newest
+first. Every discarded file is kept 7 days: a text as a discarded change in Document history, anything else — pictures,
+other binary files, files over 2 MB — as an exact copy of its bytes, in this Mac's user data beside the discarded drafts (not in
+the workspace). Pomade keeps up to 100 MB a file, 500 MB a discard and 1 GB of copies in all; when the 1 GB is full, files
+stay until copies are 7 days old or you delete some under **Settings ▸ General ▸ Local history ▸ Delete versions now ▸
+Discarded**.
+
+- **A text, or a picture up to 32 MB:** click the row. The document opens (even if its file is gone) with its Document
+  history showing the *Discarded change* row — compare it or **Restore** it (a text goes into the editor as an unsaved edit: save it; a picture goes on disk at once).
+- **Any other file:** the row opens nothing. Point at it: **Restore file** and **Forget** take the place of the time.
+  **Restore file** writes the exact bytes back where the file was and never over a file. When a file is there now it asks:
+  *photo.png is there now and stays as it is. Restore the discarded one beside it, as photo (discarded).png?* —
+  **Restore** writes that name, **Cancel** changes nothing. With several kept copies it opens a menu of them, by time and size.
+  A picture has **Restore file** too.
+
+Once the file holds the discarded content again, or you restored a version from Document history and saved, the row
+hides; if the file is deleted later, it shows again. **Forget** (the icon after **Restore file**) asks once, in the row, then
+deletes the kept copies for good.
 
 ## Compare and quick peek
 
@@ -249,8 +280,19 @@ restored any version from Document history and saved, the row hides; if the file
 version (`HEAD · c60bfe4 · Oct 17`, *Now*, *On disk now*). When the right side is your document it is editable, in
 sync with the document's own tab; Cmd+S or **Save** saves it, **Open in editor** goes to the document's tab. The
 arrow between the sides (**Take old**) copies that one change's old text into your document as an unsaved edit; Cmd+Z
-undoes it. A side that is a fixed version has **Open in tab** to edit it separately. Files over 2 MB and binary files
-are not compared.
+undoes it. A side that is a fixed version has **Open in tab** to edit it separately. Text files over 2 MB and other
+binary files are not compared.
+
+**Pictures** compare as pictures: the old version on the left, the new on the right, each with its size in its label,
+on the picture checkerboard. They have **one zoom** and scroll together: **Fit** draws both at the same scale, so a picture that
+doubled in size looks twice as large; the zoom button, a double click, a pinch and **Cmd+Plus**, **Cmd+Minus** and **Cmd+0**
+zoom both, and scrolling one scrolls the other by the same part of its way. **Cmd+C** or right-click ▸ **Copy image** copies
+the picture you point at. A side with no picture keeps its half and says why — *No picture on this side* for a picture that was added or
+deleted, *This version is no longer kept.*, or *<name> is larger than 32 MB.* (a version over 32 MB is not drawn). When the picture on disk changes
+under the open comparison, the note *This file changed on disk outside Pomade.* waits for **Reload**. **Open in tab** over a version opens
+it as a picture in its own tab; in the header it opens the picture itself. An SVG has the button **Rendered** (the pictures) / **Raw**
+(the two texts, with **Take old**); a comparison of the file on disk with your unsaved edits opens as text. The same two
+pictures appear for a picture in the Git panel's Changes, in a commit or branch tab, and for a version from History.
 
 **Changes only** (checkbox in the tab's header, left of **Open in editor**) hides the unchanged lines and keeps 3
 lines around each change. Each hidden stretch shows as one band across both sides, `⦚ 12 unchanged lines ⦚`;
@@ -331,7 +373,8 @@ opens (also from **Resolve conflicts…** in the repo head's bar or `⋯`). In a
 1. Pick a file chip, if there are several.
 2. For each conflict, click **→** to take the left version into the result, **←** to take the right one; click both to
    keep both, or type the result yourself. **Start over** empties it. A file that cannot be combined line by line
-   (deleted, binary or over 2 MB) shows two cards: **Take theirs** / **Take yours**.
+   (deleted, binary or over 2 MB) shows two cards: **Take theirs** / **Take yours**. For a picture each card shows its
+   picture, and the two zoom and scroll together.
 3. When every conflict is decided, click **Mark resolved & continue**. The last file continues the rebase
    (**Continue the rebase**) or finishes the merge (**Finish the merge**).
 
@@ -402,7 +445,8 @@ login` in a terminal.*) with git's own last line under it and a **Copy** button 
 | Cmd+Enter (Ctrl+Enter) in the commit box | commit (staged files when any are staged) |
 | Esc | close the commit box (while typing in it) · the quick peek · the deleted-file view · the Document history panel (inside it) |
 | Cmd+S in a comparison tab | save the document |
-| Cmd+Z | undo a Restore or a Take old |
+| Cmd+Z | undo a Restore or a Take old (a picture's Restore is not undone: the picture it replaced is in Local versions) |
+| Cmd+Plus, Cmd+Minus, Cmd+0 | zoom both pictures of a picture comparison |
 | Enter on a row | open it in a tab that stays (change, commit, branch, branch file, Document history version); on a Discarded row, open its Document history |
 | Right / Left on a merge row | show / hide the commits it brought in |
 | Cmd+click (Ctrl+click), Space on a Document history row | tick it for comparing |

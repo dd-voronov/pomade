@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/document-history.md
 audience: engineers, product
-holds: Document history — the per-document version list (current, discarded, local versions, commits), the Saved row and its meta line, compare, restore, version tabs, the Cmd+Shift+H shortcut
+holds: Document history — the per-document version list (current, discarded, local versions, commits), the Saved row and its meta line, compare, restore, version tabs, the history of a picture, the Cmd+Shift+H shortcut
 kind: reference
 ---
 
@@ -11,9 +11,9 @@ kind: reference
 right-click menu, **Cmd+Shift+H** (Ctrl+Shift+H elsewhere) · **Code:**
 `src/renderer/modules/git/history/` (`DocHistoryPanel.tsx`, `use-doc-history.ts`, `history-actions.ts`,
 `doc-history-store.ts`, `HistoryShortcut.tsx`, `open-version.ts`, `version-text.ts`), `src/shared/doc-history.ts`,
-`src/shared/doc-version.ts`, `readFileLog` in
+`src/shared/doc-version.ts`, `src/main/picture-restore.ts` (Restore of a picture), `readFileLog` in
 `src/main/git-history.ts`, `RefChips.tsx` + `refs-store.ts` (chips and the `on` note), `restoreVersion` in `EditorPane.tsx` · **e2e:** `doc-history.spec.ts`, `doc-history-groups.spec.ts`, `doc-history-rename.spec.ts`,
-`doc-history-version-tab.spec.ts`, `git-history-refs.spec.ts` ·
+`doc-history-version-tab.spec.ts`, `git-history-refs.spec.ts`, `picture-versions.spec.ts`, `picture-local-versions.spec.ts` ·
 **Contract:** [contracts/documents](../../contracts/documents.md) "Document history model", "Version tabs", [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History"
 
 ## What it does
@@ -40,7 +40,7 @@ while dirty, else the *Saved* row.
 One row for the file on disk. Its time is the newest local version's when that version holds exactly the disk text
 (compared by `blobHash`; the version then leaves *Local versions*, and the row opens as a version tab like a
 local version does), else the file's modified time. A rename's local version is never absorbed (it stands for
-the file under its old name). A file over 2 MB or with a NUL byte has no hash and absorbs nothing. The glyph and
+the file under its old name). A file over 2 MB or with a NUL byte has no hash and absorbs nothing. (A picture's hash comes from main: [Pictures](#pictures).) The glyph and
 the meta line say where git stands (`savedMeta` in `shared/doc-history.ts`):
 
 | Where the file stands | Glyph | Meta line |
@@ -78,8 +78,8 @@ path the file had then, so an old version compares and restores from its old nam
 
 A rename made in the tree or Finder is, to git, a deletion plus a new file, and `git log` has nothing under
 the new name. For such an untracked file the panel passes the repo's deleted files to main, which picks the
-one whose last committed text is most similar (at least half of its lines unchanged — git's own rename
-threshold; up to 50 candidates, 512 KB each) and lists that file's history. The Saved row then reads
+one with exactly the same bytes (any size) or, for a text, the one whose last committed text is most similar (at least half of its lines unchanged — git's own rename
+threshold; up to 50 candidates, 512 KB each) and lists that file's history. A picture has no lines to compare, so it is found only by identical bytes: a picture moved and also changed finds no old commits. The Saved row then reads
 `renamed from old.md · not committed`. A `git mv` (staged) rename uses git's own answer. Nothing is guessed below the
 threshold: the file then simply has no commits.
 
@@ -190,6 +190,15 @@ the text, not the rename). Cancel changes nothing. When a file already exists at
 refused before asking: *Can't restore under T-2.md — a file with that name is already there. Rename or move that
 file first.*
 
+## Pictures
+
+A document whose file is a picture (`PICTURE_EXTS`, [pictures](../editor/pictures.md)) has the same panel, opened from the picture's header **History**, Cmd+Shift+H or **Show history**. A **raster** picture (everything but SVG) is no text, so it has no buffer and no editor; an **SVG** is a text and its history is the text history above.
+
+- **Rows.** *Unsaved edits* never exists. **Saved** is the file on disk; its time is the newest local version's when that version has the file's hash (`localHistory.diskHash`, null above 32 MB), its meta line is `local version · 1.2 MB` or git's (`not committed`, `same as 0b8e744`); a change another writer makes re-reads the file's time, so a picture that got no version (too large, ignored by git) is not taken for the newest one. **Discarded** lists the kept copies of the picture's discarded changes (`recovery.pictureCopies`, up to 32 MB; [operations](./operations-and-safety-rails.md#discard-changes)) as *Discarded change* rows and never a draft. **Local versions** are the picture store's ([local history](./local-history.md#pictures)); a rename's row reads `same picture — only the name changed` when the bytes did not change. **Commits** follow the picture across renames by exact bytes.
+- **Click** opens the [picture comparison](./comparison-tab.md#pictures): the version on the left, the picture on disk on the right (the hint and the menu say *your picture*). Two ticked rows compare version with version. Clicking a **Saved** row that git does not list as changed (it is the committed picture, or the file is outside a repository) toasts `This is the picture as it is now.`. **Open this version in a tab** opens the version as a picture in its own tab (no **Save** for a raster; an SVG keeps its text and **Save**); a version that cannot be drawn throws its sentence and opens nothing.
+- **Restore** is on commits, local versions and discarded changes. It puts the version **on disk at once**, byte for byte, with no prompt and no undo (`pictures.restore`, `picture-restore.ts`); the row's tooltip says *Put this version on disk; the picture there now stays in History*. The picture that was there is first kept as a local version, whatever the version rule, git and the *Never keep versions of* list say, and flushed to the disk; when it cannot be kept (over 32 MB, no room in the pictures' space, a disk error) Restore refuses and the file is as it was. The write goes to a file beside it, renamed over the picture only while the picture is still the one that was kept; another writer's change in between starts again (five tries), then `Another program keeps writing <name>. Nothing was restored: try again when it is done.`. A file that does not exist is created (with its folder). Toasts: `Restored “<version>”. The picture it replaced is in Local versions.`, `The picture is already this version.` when the bytes are equal. Refused: a version no longer kept, one in Git LFS that is only a pointer, a read-only or non-file target, a picture outside the workspace. Every open tab of the picture shows the restored one at once, with no notice ([pictures](../editor/pictures.md) "Changes on disk"); the Git panel shows a change; the picture's **Discarded** row goes.
+- **A version kept under an earlier name** asks first (`The picture is renamed back and this version takes its place on disk. The picture as it is now stays in History.`), then restores and renames the file back (its tabs follow); a taken earlier path refuses before asking, as for a document.
+
 ## Where each row comes from
 
 Rows are built from independent sources (`buildHistoryRows` in `shared/doc-history.ts`) and each kind maps to a
@@ -203,8 +212,8 @@ when it sits higher in the list. A discarded change lives in the same drafts sto
 
 ## Limits and failures
 
-A version over 2 MB, binary, absent in that commit, or a draft or snapshot pruned meanwhile cannot be restored: a toast
-names why and nothing changes. A repository with no commits has no history. The panel reloads when HEAD
+A text version over 2 MB, binary, absent in that commit, or a draft or snapshot pruned meanwhile cannot be restored: a toast
+names why and nothing changes ([a picture's](#pictures) limits are its own). A repository with no commits has no history. The panel reloads when HEAD
 moves, the path changes (rename), a draft is kept, or a local version of the path is kept.
 
 ## Shortcut
@@ -216,4 +225,4 @@ accelerators and `POMADE_SHORTCUTS` (it joins the list, so apps cannot take it),
 fold, history and merge keymaps, Milkdown's commonmark / gfm / history keymaps (`Mod-Shift-b` is the only
 Shift chord there), and macOS system shortcuts (none on Cmd+Shift+H outside Finder).
 
-Tickets: E-038, T-219, T-223, T-226, T-228, T-230, T-266, T-272, T-338.
+Tickets: E-038, T-219, T-223, T-226, T-228, T-230, T-266, T-272, T-338, T-379, T-380, T-204.

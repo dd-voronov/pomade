@@ -9,15 +9,15 @@ kind: reference
 
 **Module:** `git` · **UI:** the [Git panel](./git-panel.md)'s repo view — **Commit & push…** in Changes, the
 discard arrow on a change row, the `⋯` menu in the repo head, the **Discarded** section; **Track with git** in
-the project dialog ([groups & projects](../projects/groups-and-projects.md)) · **Code:** `src/main/git-ops.ts`,
+the project dialog ([groups & projects](../projects/groups-and-projects.md)) · **Code:** `src/main/git-ops.ts`, `src/main/git-discard.ts` + `discarded-copies.ts` (Discard),
 `src/main/git-run.ts` + `src/git-core/` (the rails, shared with [`pomade-git`](./pomade-git.md)), `src/shared/git-ops.ts`, `src/shared/git-glossary.ts`, `src/renderer/modules/git/ops/`,
-`src/renderer/modules/git/GitTerm.tsx`, `src/renderer/modules/git/repo-holders.ts`, `src/renderer/stores/marks-store.ts` · **e2e:** `git-ops.spec.ts`, `git-ops-new-project.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` ·
+`src/renderer/modules/git/GitTerm.tsx`, `src/renderer/modules/git/repo-holders.ts`, `src/renderer/stores/marks-store.ts` · **e2e:** `git-ops.spec.ts`, `git-discard-files.spec.ts`, `git-ops-new-project.spec.ts`, `git-failure-marks.spec.ts`, `git-reveal-conflict.spec.ts` ·
 **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "Entry points", "Requests", "Previews and results", "Rails"
 
 ## What it does
 
 The operations that change a repository, built so a first-time committer cannot lose work: every operation says
-what it will do before it runs, every one is undoable or previewable, nothing discarded is lost for 7 days,
+what it will do before it runs, every one is undoable or previewable, nothing discarded is lost for 7 days (pictures and other binary files too),
 failures are explained in plain words with a copy button, and a failure leaves a mark until it is seen. The
 operator's operations — staging, branches, Fetch, Pull, Publish, Rebase and the conflict tab — run on the same
 rails: [operator layer](./operator-layer.md).
@@ -38,7 +38,7 @@ keeps the button off (`usePreview`'s `loadingNew`).
 | **Commit & push** | Changes head → an inline box: message, preview line, **Push after committing**, one button | *This will commit 5 files and push 1 commit to GitHub (origin/main).* — Push after committing off (**Commit**): *This will commit 5 files. Nothing is pushed — the commit stays on this Mac until you push.* — local only: *This will commit 5 files. No remote — the commit stays on this Mac.* — nothing to commit: *This will push 2 commits to …*; a branch not on the remote yet adds *— a new branch there.* |
 | **Get their changes, then push** | the failure of a rejected push, a blocked Push, the went-different-ways bar, and `⋯` (with commits to push) | *This will get the new commits from GitHub (origin/main), put your 1 unpushed commit on top of them (rebase), then push. If their changes conflict with yours, a conflict tab opens: combine them there, then it pushes — or abort, back to before.* |
 | **Undo last commit** | `⋯` | not pushed: *Not pushed yet — this takes back “Fix typo”: the commit goes away and its changes are back as uncommitted.* · pushed: *Already on GitHub — this adds a commit that cancels “Fix typo” (revert) and pushes it. Nothing is rewritten.* |
-| **Discard changes** | the arrow on a change row (one file), `⋯ › Discard all changes…` | *This will discard the changes to 2 files. What they hold now is kept for 7 days in Document history.* plus one line per file and per file that stays |
+| **Discard changes** | the arrow on a change row (one file), `⋯ › Discard all changes…` | *This will discard the changes to 2 files. What they hold now is kept for 7 days in Document history.* (*… under Discarded.* when Document history cannot show some of it) plus one line per file, per file that stays, and the bounds of byte copies when they matter |
 | **Connect remote** | `⋯`, on a repo with no remote | after **Check**: *github.com/you/repo answered — it has 3 branches. This will add it as the remote “origin”; Commit & push then sends your commits there.* |
 
 The host is named from the remote URL: GitHub, GitLab, a host name, or the path of a local remote.
@@ -136,30 +136,25 @@ a remote only by a push from this clone, which moves the tracking ref, so no fet
 
 ### Discard changes
 
-Per file and for all. Before a single file is touched, what it holds is kept in [E-035](../editor/save-and-file-lifecycle.md)'s
-drafts store as a **discarded change** (reason `git-discard`), shown for 7 days in
-[Document history](./document-history.md) and in the repo view's **Discarded** section:
+Per file and for all. Nothing goes before what it holds is safely kept for **7 days**, in one of two forms:
 
-1. Read every file the discard will remove or replace (a modified file, a new file, a renamed file and the name
-   it goes back to). A file whose staged version differs from both the last commit and the file keeps that staged
-   version too (`git-discard-staged`).
-2. Keep them all — **all or nothing**: if one cannot be kept, the ones written are removed and nothing is
-   discarded.
-3. Re-read each file: anything changed since step 1 (an agent writing) → the kept copies are dropped and nothing is
-   discarded.
-4. Discard: new files are untracked (`git rm --cached`) and deleted, tracked ones restored from the last commit
-   (`git restore --source=HEAD --staged --worktree`), a deleted file comes back, a rename goes back. Never `clean`.
-   An untracked folder is discarded file by file; folders left empty go.
+- a **discarded change** in [E-035](../editor/save-and-file-lifecycle.md)'s drafts store (reason `git-discard`) for a text — valid UTF-8 that round-trips exactly, no NUL byte, at most **2 MB**, not a picture — which [Document history](./document-history.md) shows and restores;
+- a **discarded copy** (`discarded-copies.ts`) for anything else: every raster picture, other binary files, files over 2 MB and text that is not UTF-8. It is the file's exact bytes and permission bits (not Finder tags or dates), in `<user data>/recovery/discarded/` beside the drafts — on this Mac, not in the workspace. Each copy is streamed to a temporary file, flushed, read back and compared by SHA-256 before it is named; its record is written last, so a copy without one is none.
 
-**The bound:** Pomade keeps text — UTF-8 that round-trips exactly, no NUL byte — up to **2 MB** per file (what
-Document history can show and restore), at most **500 files** per discard. A binary, larger or non-UTF-8 file is
-**not discarded**: it stays as it is, and the preview says so line by line (*photo.png — stays: binary files are
-not discarded (Pomade can keep text files up to 2 MB)*). Nothing is ever lost silently.
+A file whose staged version differs from both the last commit and the file keeps that staged version too (`git-discard-staged`), in the same two forms. The steps (`git-discard.ts`):
 
-**Getting it back:** a row in **Discarded** opens the document — even when the file is gone (the editor's
-"no longer exists" notice) — with its Document history showing the *Discarded change · Nov 10 19:32* row: compare it, or
-**Restore** it into the editor as an unsaved edit and save. A row shows only while the file is not back
-([Git panel](./git-panel.md) "Discarded"); **Forget** on it deletes the kept copies.
+1. **Plan.** Read every file the discard will remove or replace (a modified file, a new file, a renamed file and the name it goes back to), say how each is kept, and put each file's state (identity, size, permissions, modified time) in the preview's token — a file written after the preview turns the run down (*The repository changed since the preview*). A file that cannot be kept **stays**, with its reason (below).
+2. **Keep everything, or discard nothing.** All drafts and copies are written and checked; when one fails the ones written are removed and nothing is discarded.
+3. **Read again.** Every file is hashed once more; one that is not what was kept (an agent writing now) drops the kept copies and nothing is discarded (*X changed while Pomade was keeping a copy of it … Nothing was discarded — look at the preview again.*).
+4. **Discard.** Each file is compared with its planned state once more in the call before it goes; one that another program wrote in that moment stays, and the result names it (*X changed meanwhile and was not discarded.*). New files are untracked (`git rm --cached`) and deleted, tracked ones restored from the last commit (`git restore --source=HEAD --staged --worktree`), a deleted file comes back, a rename goes back. Never `clean`. An untracked folder is discarded file by file; folders left empty go.
+
+**The bounds.** At most **500 files** per discard (more: the whole discard is blocked). For copies: **100 MB** a file, **500 MB** a discard, **1 GB** in all for a workspace (`DISCARD_COPY_MAX_BYTES`, `DISCARD_TOTAL_MAX_BYTES`, `DISCARD_SPACE_BYTES`); not settings. When the 1 GB is full, files stay until copies pass their 7 days or are deleted in Settings; no copy younger than that is removed to make room. The dialog says them under the list (*Pomade keeps up to 100 MB a file, 500 MB a discard, 1 GB in all.*) whenever a copy is made or a file stays for size. A file that stays says why, line by line: over 100 MB; *the copies of one discard come to at most 500 MB. Discard it on its own*; no room for its copy (*Settings › Local history › Delete versions now makes room*); a symbolic link; a submodule or another repository; a staged version that is only a Git LFS pointer; a file Pomade may not read. Nothing is ever lost silently.
+
+**Getting it back.** The **Discarded** section lists the files whose kept copies are not back ([Git panel](./git-panel.md) "Discarded"). A row that Document history can show (a text, or a picture up to 32 MB) opens the document — even when the file is gone — with its Document history showing the *Discarded change · Nov 10 19:32* row: compare it, or **Restore** it (a text into the editor as an unsaved edit, a picture [onto the disk at once](./document-history.md#pictures)). Every other copy is *file only*: its row opens nothing and has only **Restore file** and **Forget**.
+
+**Restore file** (`recovery.restoreDiscarded`) writes a copy's exact bytes back to the path it had, recreating its folder, with its permission bits; it checks the hash first and writes nothing for a damaged copy (*The kept copy is damaged. Nothing was written.*). It **never writes over a file**: the copy is linked into place, which fails where anything exists. When a file is there the row asks *photo.png is there now and stays as it is. Restore the discarded one beside it, as photo (discarded).png?* — **Restore** writes `photo (discarded).png` (then `photo (discarded 2).png`), **Cancel** changes nothing. A row with several kept copies opens a menu naming each by its time, `· staged version` and size. A restore to the file's own path hides the row once the file holds it, and a picture's open tab shows it as Pomade's own change.
+
+**Forget** deletes every kept draft and copy of the file, so its History loses the *Discarded change* rows too. The copies leave after 7 days (at launch and before another copy is kept) and by Settings ▸ General ▸ Local history ▸ **Delete versions now** ▸ **Discarded**, which counts and deletes drafts and copies together ([settings](../core/settings.md)).
 
 ### Connect remote
 
@@ -220,4 +215,4 @@ repository → its remote, or *Local only — commits exist only on this Mac*, a
 repository tracks → *Tracked by the <name> repository*. When the first commit cannot be made (no identity), the
 project is still created and the dialog stays open with the reason and what to run.
 
-Tickets: E-039, E-053, T-221, T-225, T-232, T-308, T-309, T-310, T-339, T-353, T-356, T-364.
+Tickets: E-039, E-053, E-055, T-204, T-221, T-225, T-232, T-308, T-309, T-310, T-339, T-353, T-356, T-364.

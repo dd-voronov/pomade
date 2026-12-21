@@ -94,8 +94,8 @@ unavailable.
 
 ### Local history
 
-Pomade keeps a version of a project text file each time it changes, for 7 days
-([git.md](./git.md#local-versions)). Open documents and your own saves always keep every change. Two lists of
+Pomade keeps a version of a project text file or picture each time it changes, for 7 days
+([git.md](./git.md#local-versions)). A picture's versions are kept the same way, apart from the texts'. Open documents and your own saves always keep every change. Two lists of
 file extensions adjust the rest:
 
 - **Always keep every change for** — files with these extensions keep a version for every change, however often
@@ -110,12 +110,17 @@ Both lists work like **Ignored items**: **×** next to an extension (`Stop keepi
 versions of .log again`) removes it; type an extension (`.md` or `md`) and press Enter or **Add**; **Reset to
 default** restores the list's defaults. Changes apply at once.
 
-**Space for local versions** — how much room versions may take: 64 MB, 128 MB, 256 MB (the default), 512 MB,
+**Space for local versions** — how much room versions of texts may take: 64 MB, 128 MB, 256 MB (the default), 512 MB,
 1 GB or 2 GB. Under the menu, `Now:` shows what they take. When they take more, the oldest go first. Picking
-a smaller size than what is kept asks first, showing how much will be deleted; `Lower and delete` confirms.
+a smaller size than what is kept asks first, showing how much will be deleted; `Lower and delete` confirms. An SVG
+counts here, because it is text.
 
-**Delete versions now** — frees space by hand. Pick a **Group** — `Local versions` (files as they changed) or
-`Discarded` (unsaved text you closed, changes you discarded in the Git panel) — and **Older than** an age (`Any age`, or 1 to 6 days). The
+**Space for local versions of pictures** — the same for pictures (PNG, JPEG and the others that are no text), counted
+apart: pictures never push out texts, and texts never push out pictures. A picture over 32 MB gets no versions. 256 MB is
+the default, and the choices and the asking are as above.
+
+**Delete versions now** — frees space by hand. Pick a **Group** — `Local versions` (files as they changed, texts and pictures) or
+`Discarded` (unsaved text you closed, changes you discarded in the Git panel, including the copies of pictures, other binary files and large files) — and **Older than** an age (`Any age`, or 1 to 6 days). The
 line below says how many versions and how much space that frees, for this workspace, or `Nothing to delete`.
 `Delete…` asks to confirm; deleted versions cannot be brought back.
 

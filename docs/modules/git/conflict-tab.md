@@ -10,8 +10,8 @@ kind: reference
 **Module:** `git` · **UI:** a tab with the three-sheets glyph, titled `Conflict · <repo>`; opened by a Pull or
 Rebase that stops on a conflict — or a Merge into main ([branches and worktrees](./branches-and-worktrees.md)) — by **Resolve conflicts…** on the repo view's bar or in `⋯` · **Code:**
 `src/renderer/modules/git/conflict/ConflictPane.tsx`, `src/shared/git-conflict.ts`, `readRebase` /
-`readConflictFile` / the resolve, continue and abort operations in `src/main/git-operator.ts` · **e2e:**
-`git-operator.spec.ts`, `git-branches.spec.ts` · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "Conflicts", "In progress and branches"
+`readConflictFile` / `conflictSide` / the resolve, continue and abort operations in `src/main/git-operator.ts` · **e2e:**
+`git-operator.spec.ts`, `git-branches.spec.ts`, `picture-versions.spec.ts` (a picture in conflict) · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "Conflicts", "In progress and branches"; [contracts/ipc-app](../../contracts/ipc-app.md) "Pictures"
 
 ## What it does
 
@@ -52,6 +52,8 @@ line of the file is never read as one. A file with a deleted side, a binary side
 combined **whole**: two cards, **Take theirs** / **Take yours** (a deleted side reads *Take this — delete the
 file*).
 
+**A picture in conflict** (a path of `PICTURE_EXTS`, [pictures](../editor/pictures.md); an SVG is combined by lines like any text unless a side is deleted or too big) has the same two cards, each with its picture under the sentence — a binary or too-big side reads `A picture (240 KB)`. The pictures are the two index stages (`pictures.version({ kind: 'conflict', … })`, `conflictSide`), 280 px tall, drawn by `PictureView`; they share one zoom and scroll together as in the [comparison tab](./comparison-tab.md#pictures) (`usePicturePair`: double click, pinch, scroll; the menu's zoom keys and Cmd+C are not taken here). A deleted side has no picture; a side over 32 MB says `This picture is larger than 32 MB.`, one that cannot be drawn `This picture can’t be shown`. The picture is only looked at: taking a side writes that side's exact bytes, as for any whole file.
+
 ## Mark resolved & continue
 
 The preview says what happens: *This will save the result as README.md, mark it resolved, then continue the
@@ -85,4 +87,4 @@ start over when a file's versions change. A file whose conflict git already comb
 combined the two. Mark resolved takes the file below.* When nothing can be read the tab says *Could not read what
 stopped: …*.
 
-Tickets: E-040, E-041, T-308.
+Tickets: E-040, E-041, E-055, T-308, T-379.

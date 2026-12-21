@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/git/local-history.md
 audience: engineers, product
-holds: local history — 7-day on-disk snapshots of project text files, which changes are kept (open documents, the always / never lists, streaming files), renames, triggering, the in-workspace store, the space cap and Delete versions now
+holds: local history — 7-day on-disk snapshots of project text files and pictures, which changes are kept (open documents, the always / never lists, streaming files), renames, triggering, the in-workspace stores, pictures (their bound, keeping a picture that is opened or replaced), the space caps and Delete versions now
 kind: reference
 ---
 
@@ -9,16 +9,16 @@ kind: reference
 
 **Module:** `git` (editor) · **UI:** snapshot rows in [Document history](./document-history.md) · **Code:**
 `src/main/local-history.ts` (service), `local-history-scheduler.ts`, `local-history-store.ts`,
-`src/shared/local-history.ts` (pure rules), `isDocOpen` in
+`src/shared/local-history.ts` (pure rules, `versionKind`), `src/main/picture-restore.ts` (what a Restore keeps), `isDocOpen` in
 `src/main/doc-watch.ts`, the **Local history** group in `src/renderer/modules/settings/GeneralSection.tsx` with
 `LocalHistoryLimits.tsx` (space and delete), `src/renderer/modules/git/history/` (rows) · **e2e:**
 `local-history.spec.ts`, `local-history-streaming.spec.ts`, `local-history-in-workspace.spec.ts`,
-`local-history-limits.spec.ts`, `doc-history-rename.spec.ts`, `smoke:scale` [J] · **Contract:** [contracts/documents](../../contracts/documents.md) "Local history"
+`local-history-limits.spec.ts`, `picture-local-versions.spec.ts`, `doc-history-rename.spec.ts`, `smoke:scale` [J] · **Contract:** [contracts/documents](../../contracts/documents.md) "Local history"
 
 ## What it does
 
 An agent rewrote a ticket at 15:00 and the 11:00 wording was better: Document history lists
-`Nov 11 11:00 · changed on disk` and the paragraph comes back. Every time the content of a project text file
+`Nov 11 11:00 · changed on disk` and the paragraph comes back. Every time the content of a project text file or picture
 changes — written by another process (an agent, git, an app, Obsidian, Finder) or saved in Pomade — Pomade
 keeps that content as a **snapshot** (unless the file is a [streaming file](#which-changes-keep-a-version)), for **7 days**, in the workspace's own store (see [Storage](#storage)). A snapshot row shows
 `Nov 11 11:42 · saved in Pomade` or `… · changed on disk` and `local version · 1.2 KB`.
@@ -31,20 +31,20 @@ list refreshes the moment a new snapshot is kept. A file that is not in a reposi
 panel's *Git history appears when this file is in a repository.* line stays).
 
 A file that did not change while Pomade ran has no snapshot: nothing walks the workspace, and Pomade only
-sees what happens while it is open.
+sees what happens while it is open. A picture is the one exception ([Pictures](#pictures)).
 
 ## Limits
 
 | Limit | Value |
 |---|---|
 | How long a version is kept | 7 days |
-| Which files | text files under the workspace, not empty, at most 2 MB, not gitignored, not binary (see "Which files") |
+| Which files | text files under the workspace, not empty, at most 2 MB, not gitignored, not binary; pictures up to 32 MB (see "Which files", [Pictures](#pictures)) |
 | Which changes | every change of an open document or an always-listed extension; any other file until it streams (see "Which changes keep a version") |
-| Store size | 256 MB per workspace by default, a setting (64 MB – 2 GB); above it the oldest versions go first (see "Space and Delete versions now") |
+| Store size | 256 MB per workspace and per kind (texts, pictures) by default, a setting each (64 MB – 2 GB); above it that kind's oldest versions go first (see "Space and Delete versions now") |
 | Seen changes | only while Pomade runs |
 
-The 7 days, the 2 MB per file and the streaming threshold are fixed. Settings ▸ General ▸ **Local history** controls the
-extensions that keep every change and those that keep none (below), the **Space for local versions**, and **Delete versions now**
+The 7 days, the 2 MB per text and 32 MB per picture, and the streaming threshold are fixed. Settings ▸ General ▸ **Local history** controls the
+extensions that keep every change and those that keep none (below), the **Space for local versions** and **Space for local versions of pictures**, and **Delete versions now**
 ([Space and Delete versions now](#space-and-delete-versions-now)).
 
 ## Renames and moves
@@ -66,11 +66,11 @@ name it starts with a plain `changed on disk` version.
 
 ## Which files
 
-A snapshot is kept when the file is a regular text file in the workspace and **all** of these hold:
+A snapshot is kept when the file is a regular text file in the workspace (for a picture: [Pictures](#pictures)) and **all** of these hold:
 
 - the path is not under `node_modules`, `.git`, `.pomade` or a local-history store (`Apps/Pomade/local-history`, `Apps/Pomade/dev/local-history`), not a `.DS_Store`, an editor backup (`name~`) or a
-  temp file, and its extension is not a binary / generated one (images, audio, video, archives, office files,
-  fonts, executables, databases, `.lock`, …; `.log` is not on this list — it is a default of the never-list) — decided by name, before anything is read;
+  temp file, and its extension is not a binary / generated one (audio, video, archives, office files,
+  fonts, executables, databases, `.lock`, …; the pictures Pomade draws are not on the list; `.log` is not on this list — it is a default of the never-list) — decided by name, before anything is read;
 - the file is not empty and is at most **2 MB**;
 - its bytes are valid UTF-8 with no NUL byte in the first 8 KB;
 - the content differs from the path's newest snapshot (same content again is no new version and no
@@ -79,6 +79,19 @@ A snapshot is kept when the file is a regular text file in the workspace and **a
   ignores is not asked again for a minute, so an ignored file written all the time costs one check a minute.
 
 Files outside the workspace (an outside mount, an absolute-path doc) have no snapshots.
+
+## Pictures
+
+A **picture** is a file of a type Pomade draws ([pictures](../editor/pictures.md): `PICTURE_EXTS`) that is no text — PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (`isRasterPath`). Its versions are kept as texts are, by the same rules: 7 days, the version rule of [Which changes keep a version](#which-changes-keep-a-version) (an open file, the always / never lists, bursts, streaming), the quiet window, not gitignored, renames and moves followed. They differ in what the content is and what limits it:
+
+- **A store and a cap of their own** (`VersionKind` `'pictures'`, `versionKind` in `shared/local-history.ts`; [Storage](#storage)): reaching one cap removes only that kind's oldest versions, so pictures never push out a text and the other way round. An SVG is a text: it counts to the texts' space and keeps the texts' 2 MB.
+- **At most 32 MB a picture** (`PICTURE_VERSION_MAX_BYTES`, `MAX_FILE_BYTES.pictures`): every kept version can be drawn, which main does whole. A larger picture gets no versions and Restore refuses to replace one.
+- **No UTF-8 check**: the content is the bytes, named by their SHA-256 and checked again when read. A picture that changed while it was read waits for a new quiet window instead of being kept half-written.
+- **A picture that is opened is kept as it is.** When a picture comes to be open in the Editor (`keepOpened`, from the open set) and has stayed open for a quiet window, its content is kept as a version — unless git holds it as it is, git ignores it, or the pictures' space has no room — because what another writer then writes over has no other copy: a text's old content is in the editor, a picture's is nowhere. A picture that was only passed by is not kept.
+- **A Restore keeps the picture it replaces**, whatever the version rule and git say ([Document history](./document-history.md#pictures)): `keepReplacedPicture` stores the picture on disk, flushed, before anything is written, and refuses (nothing changes) when it cannot — over 32 MB, a space too small for it and the restored picture together, a disk error. The restored picture itself is then recorded as *saved in Pomade*.
+- **Cut back by growth, not only by the hour**: besides the launch and hourly prune, the pictures are pruned each time a quarter of their cap was added, so a picture redrawn again and again cannot take many times the cap first.
+
+A picture that was there before Pomade ran, was never committed and was never open has no version: its first overwrite loses it, as with a text. A Pomade that knows only the texts ignores the pictures' store ([Storage](#storage)).
 
 ## Which changes keep a version
 
@@ -92,7 +105,7 @@ by **another writer** is treated, in this order:
    `.ndjson`). A streaming file by name: its events are dropped before the quiet window, nothing is read.
 3. **Bursts** — any other file. Each quiet window that finds a **change of content** is one *burst*: the
    file is read and its hash differs from the path's newest snapshot. A touch or a rewrite of the same text
-   (new mtime, same content) counts nothing. Content with no snapshot baseline to compare (binary or invalid
+   (new mtime, same content) counts nothing. Text content with no snapshot baseline to compare (binary or invalid
    UTF-8) counts at every new stat. More than **12 bursts within an hour** makes it a **streaming file**: no
    versions until it has been quiet for an hour (`StreamingFiles` in `local-history-scheduler.ts`; the versions
    it already has stay). A file already streaming is **not read**: a new stat alone (mtime + size) is
@@ -135,6 +148,7 @@ never committed: it carries its own `.gitignore` (`*`). Activating a workspace c
 `.gitignore` (`createStoreDirs`), before any watcher runs; the store is opened with the workspace.
 
 - `blobs/<hash>.txt` — one file per distinct content; equal content is stored once, even across paths.
+- `pictures/` — the pictures' store, the same layout (`blobs/<sha256>.bin`, `paths/<key>.json`, its own `.gitignore`) in a folder of its own, so a Pomade that knows only the texts neither lists, counts nor prunes it. `createLocalHistoryDirs` makes both when the workspace is activated.
 - `paths/<key>.json` — per workspace-relative path: its snapshots `{ at, hash, size, origin, from? }`, oldest first. The key
   hashes the relative path alone (never the absolute root), so a workspace opened at another path or on another Mac
   still reads its versions.
@@ -154,20 +168,21 @@ hourly — never in the startup path.
 
 Settings ▸ General ▸ **Local history** (`LocalHistoryLimits.tsx`), after the two extension lists:
 
-- **Space for local versions** — the store's cap: 64 MB, 128 MB, 256 MB (default), 512 MB, 1 GB or 2 GB
+- **Space for local versions** — the texts' cap: 64 MB, 128 MB, 256 MB (default), 512 MB, 1 GB or 2 GB
   (`LOCAL_HISTORY_CAP_CHOICES_MB`; setting `localHistoryCapMb`, a preference in `.pomade/settings.json`). The hint
   reads `When local versions take more, the oldest go first. Now: <size>.` Raising it applies at once. Lowering it
   to a size the store exceeds first asks `Lower the space to <cap>?` with what would go (`3 versions, 1.2 MB`,
   `previewCap`); **Lower and delete** applies it and prunes at once instead of waiting for the hourly prune; cancel
   keeps both the cap and the versions. A value outside the list (a hand edit) is shown as an extra choice.
+- **Space for local versions of pictures** (`setting-lh-pictures-cap`, `lh-pictures-usage`) — the same choices and the same asking for the pictures' store (setting `localHistoryPicturesCapMb`, default 256 MB); the hint reads `Counted apart from the other versions. A picture over 32 MB gets no versions. Now: <size>.` The smallest choice holds two pictures of the largest size, the one a Restore replaces and the restored one. `localHistory.used()` gives each kind's size, `previewCap(kind, mb)` what a lower cap removes.
 - **Delete versions now** — **Group** (`Local versions` or `Discarded`), **Older than** (`Any age`, `1 day` …
   `6 days`) and a live count: `3 versions, 1.2 MB`, or `Nothing to delete` (the **Delete…** button is then
   disabled). The line under it names the scope and says it applies *in this workspace*. **Delete…** confirms with the same
   count (`Delete local versions?` / `Delete discarded versions?`, *This can’t be undone.*). The count refreshes when a
   version is kept or removed or a draft is discarded (at most every 300 ms). Preview and delete take the same
   `before` moment, so the delete removes exactly what was counted. Local versions are removed whatever the cap
-  (`purge` in the store: every snapshot observed before the moment, plus those with an unreadable time);
-  Discarded removes the current workspace's discarded drafts older than the age (`purgeDrafts` in `recovery-store.ts`).
+  (`purge` in both stores, texts and pictures together: every snapshot observed before the moment, plus those with an unreadable time);
+  Discarded removes the current workspace's discarded drafts and the byte copies of discarded files ([operations](./operations-and-safety-rails.md#discard-changes)) older than the age (`purgeDrafts` in `recovery-store.ts`, `purgeCopies` in `discarded-copies.ts`).
   The bytes counted are only what no remaining snapshot shares (`removalSize`). A toast reports `Deleted 3 versions,
   1.2 MB.`
 
@@ -179,4 +194,4 @@ Main: `localHistory.previewPurge`, `purge` and `previewCap` ([contracts/document
 `tunedMs` contract) and `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` (the size cap, over the setting). The store takes its clock, retention
 and cap by constructor (`LocalHistoryStore`), so unit tests pin all three.
 
-Tickets: E-044, T-274, T-297, T-234, T-314.
+Tickets: E-044, E-055, T-274, T-297, T-234, T-314, T-380.

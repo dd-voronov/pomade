@@ -10,7 +10,7 @@ kind: reference
 **Module:** `git` · **UI:** file-tree rows, Projects panel project rows and rail launchers · **Code:**
 `src/main/git-state.ts`, `src/shared/git-state.ts`, `src/renderer/modules/git/` (`tree-marks.tsx`,
 `GitBadge.tsx`, `DeletedFileOverlay.tsx`, `git-state-store.ts`), `filetree/TreeNodes.tsx` ·
-**e2e:** `git-tree.spec.ts`, `git-state-settle.spec.ts` · **unit:** `shared/git-state.unit.test.ts`
+**e2e:** `git-tree.spec.ts`, `git-state-settle.spec.ts`, `picture-versions.spec.ts` (a deleted picture) · **unit:** `shared/git-state.unit.test.ts`
 
 ## What it does
 
@@ -33,7 +33,7 @@ An untracked folder carries `U` itself and everything inside reads as new.
 expands to its ghost children. Clicking a ghost file opens its last committed version read-only,
 titled *"notes.txt · deleted"*, with **Restore file**: it writes the file back from the last commit
 (index and disk) and the row turns normal. Restore refuses when something already exists at the
-path. Binary files show their size instead of content and can still be restored.
+path. Binary files show their size instead of content and can still be restored. A **picture** (a `PICTURE_EXTS` file, [pictures](../editor/pictures.md)) shows as one — its last committed version from `HEAD` (`pictures.version`, `DeletedPicture` in `DeletedFileOverlay.tsx`) on the picture view, with its facts and zoom button in the header, double click, pinch and the menu's zoom keys, Cmd+C to copy; a version over 32 MB or one that cannot be drawn says so in place of the picture. An SVG has a header button naming the view shown, `Rendered` (the picture) or `Raw` (its text, read-only), reset to the picture each time the view opens. **Restore file** is the same.
 
 **"Hide git status" / "Show git status"** in the tree's ⋯ menu, between *Ignored items…* and
 *Show ignored items*, turns every mark and ghost row off or on. On by default; remembered
@@ -100,4 +100,4 @@ call runs git.
 - There is no repo list, staging, committing or pushing here — that is the [Git panel](./git-panel.md) and
   [safe operations](./operations-and-safety-rails.md).
 
-Tickets: E-036, E-030, T-353.
+Tickets: E-036, E-030, E-055, T-353, T-379.

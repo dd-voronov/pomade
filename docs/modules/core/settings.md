@@ -10,7 +10,7 @@ kind: reference
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
 `src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`, `GeneralSection`,
 `FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
+`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `picture-local-versions.spec.ts` (the pictures' space), `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
 
 ## What it does
 
@@ -99,7 +99,7 @@ hooks)
 
 **Local history** (`data-testid="settings-local-history"`; two `NameListEditor`s, then `LocalHistoryLimits`)
 
-A hint states the rule: a version for each change to a project text file, for 7 days; open documents,
+A hint states the rule: a version for each change to a project text file or picture, for 7 days; open documents,
 the user's saves in Pomade and files in the first list keep every change; any other file that changes
 more than 12 times within an hour gets none until it has been quiet for an hour; files in the second
 list never get versions. The 12-per-hour limit is not a setting
@@ -123,15 +123,23 @@ Below the lists (`LocalHistoryLimits.tsx`):
 
 - **Space for local versions** (`setting-lh-cap`) — a select of `64 MB`, `128 MB`, `256 MB` (default),
   `512 MB`, `1 GB`, `2 GB` (`LOCAL_HISTORY_CAP_CHOICES_MB`; `localHistoryCapMb`). The hint "When local
-  versions take more, the oldest go first." shows the store's current size (`Now: …`, `lh-usage`).
+  versions take more, the oldest go first." shows the texts' current size (`Now: …`, `lh-usage`). An SVG
+  counts here, with the texts.
   Lowering the cap below what is kept asks first — "Lower the space to …?" with the size that will be
   deleted, button `Lower and delete`; the oldest versions go until the rest fit.
-- **Delete versions now** — **Group** (`lh-purge-group`: `Local versions` or `Discarded`; Discarded is
-  unsaved text closed and changes discarded in the Git panel), **Older than** (`lh-purge-age`), a live
+- **Space for local versions of pictures** (`setting-lh-pictures-cap`; `localHistoryPicturesCapMb`, default `256 MB`, the same
+  choices) — the same for the versions of pictures that are no text, which have a store of their own, so
+  reaching one cap removes only that kind. The hint "Counted apart from the other versions. A picture over 32 MB
+  gets no versions." shows their size (`Now: …`, `lh-pictures-usage`). Lowering asks first — "Lower the space for
+  pictures to …?". `LocalHistoryLimits.tsx` holds both rows (`CAP_ROWS`) and reads each kind's size from
+  `localHistory.used()`; the stores are described in [local history](../git/local-history.md#pictures).
+- **Delete versions now** — **Group** (`lh-purge-group`: `Local versions`, texts and pictures together, or `Discarded`; Discarded is
+  unsaved text closed and changes discarded in the Git panel, with the copies of pictures, other binary files and large
+  files), **Older than** (`lh-purge-age`), a live
   preview (`lh-purge-preview`: count and size, or `Nothing to delete`) for this workspace, and `Delete…`
   (`lh-purge`, disabled when nothing matches), which confirms ("Delete local versions?" / "Delete discarded
-  versions?") before deleting. Local versions are deleted by `purge` in the store, discarded drafts by
-  `purgeDrafts` in `recovery-store.ts`. A failure toasts "Could not delete the versions: …".
+  versions?") before deleting. Local versions are deleted by `purge` in both stores, discarded drafts and copies by
+  `purgeDrafts` in `recovery-store.ts` (copies: `purgeCopies` in `discarded-copies.ts`). A failure toasts "Could not delete the versions: …".
 
 **Startup**
 
@@ -212,4 +220,4 @@ These live in the same settings files (view state in `state/view.json`) but are 
 - `Esc` closes only the topmost modal: a confirm opened over Settings closes alone, Settings stays
   (`Modal.tsx`, the open-modal stack).
 
-Tickets: T-267, T-274, T-313, T-315, T-234, T-311.
+Tickets: E-055, T-267, T-274, T-313, T-315, T-234, T-311, T-380.
