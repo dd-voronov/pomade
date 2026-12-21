@@ -35,7 +35,7 @@ import type { AppCallResult } from '@shared/types'
 import { callScopeFolders } from './app-scope-folders'
 import { ChangedOnDiskError, createFileAtomic, writeFileAtomic } from './atomic-write'
 import { deletePath, fieldWriteError, hasExtension, isSelfOrInside, parseDataParams, pickStart, revealRepoRoot, type DataMethod } from './host-api-data-core'
-import { absOf, CallError, fsError, requireNotPomadeFolder, requireRealAllowed } from './host-api-fs'
+import { absOf, CallError, fsError, requireAgentFolder, requireNotPomadeFolder, requireRealAllowed } from './host-api-fs'
 import { showDialog, testPickAnswer, type PickRequest } from './windows'
 import { requireRoot, toRel } from './ws-path'
 
@@ -256,8 +256,8 @@ async function deleteFiles(p: MethodParams<'files.delete'>): Promise<MethodResul
 }
 
 /** Stat `rel` and require a file (`dir: false`) or a folder (`dir: true`) that does not really
- *  lie in the workspace's `.pomade` folder. */
-async function requireKind(rel: string, dir: boolean): Promise<void> {
+ *  lie in the workspace's `.pomade` folder (`allowed`: the check of where it really lies). */
+async function requireKind(rel: string, dir: boolean, allowed = requireNotPomadeFolder): Promise<void> {
   const absPath = absOf(rel)
   let st
   try {
@@ -268,7 +268,7 @@ async function requireKind(rel: string, dir: boolean): Promise<void> {
   if (st.isDirectory() !== dir) {
     throw new CallError('io-error', `${JSON.stringify(rel)} is not a ${dir ? 'folder' : 'file'}`)
   }
-  await requireNotPomadeFolder(absPath, rel)
+  await allowed(absPath, rel)
 }
 
 /** T-384 — `pictures.show`'s paths: each is a file outside `.pomade`, or is missing — the popup says so
@@ -626,12 +626,12 @@ export async function callAgentTabs(method: AgentTabsMethod, rawParams: unknown)
       return { delegate: { method, params: p.params as MethodParams<typeof method> } }
     case 'agentTabs.launch': {
       const params = p.params as MethodParams<typeof method>
-      if (params.cwd !== undefined) await requireKind(params.cwd, true)
+      if (params.cwd !== undefined) await requireKind(params.cwd, true, requireAgentFolder)
       return { delegate: { method, params } }
     }
     case 'agentTabs.resume': {
       const params = p.params as MethodParams<typeof method>
-      if (params.cwd !== undefined) await requireKind(params.cwd, true)
+      if (params.cwd !== undefined) await requireKind(params.cwd, true, requireAgentFolder)
       return { delegate: { method, params } }
     }
   }

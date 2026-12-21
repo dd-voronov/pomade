@@ -103,7 +103,9 @@ export function PaneHost(): React.JSX.Element {
   )
   const activeTabId = useTabsStore((s) => s.activeTabByProject[activeProjectId])
   const activeTabCount = useTabsStore((s) => s.tabsByProject[activeProjectId]?.length ?? 0)
-  const hasVisible = activeTabCount > 0
+  // A project can hold tabs with none active: ones opened in the background into an empty strip.
+  const hasTabs = activeTabCount > 0
+  const hasVisible = hasTabs && activeTabId !== undefined
 
   return (
     <div className={styles.host} data-testid="panehost" data-active-project={activeProjectId}>
@@ -129,8 +131,8 @@ export function PaneHost(): React.JSX.Element {
       {!hasVisible && (
         <div className={styles.empty} data-testid="panehost-empty">
           <div className={styles.emptyDiamond} aria-hidden="true" />
-          <p>No tabs open in this project.</p>
-          <p className={styles.emptyHint}>Use the “+” in the tab strip to open one.</p>
+          <p>{hasTabs ? 'No tab selected.' : 'No tabs open in this project.'}</p>
+          <p className={styles.emptyHint}>{hasTabs ? 'Pick one in the tab strip.' : 'Use the “+” in the tab strip to open one.'}</p>
         </div>
       )}
       {/* E-027 — an app shortcut's overlay frame, centred over the active tab. */}

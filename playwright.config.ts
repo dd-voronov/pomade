@@ -79,6 +79,7 @@ const HEAVY_ZSH_NAMES = [
   'app-removal',
   'app-agent-tab-exited',
   'app-agent-tabs',
+  'app-agent-tabs-background',
   'attached-terminals',
   'attention',
   'attention-active-interaction',

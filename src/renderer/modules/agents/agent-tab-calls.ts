@@ -10,6 +10,9 @@
 //   agentTabs.resume   — the session in a new tab; a live tab already bound to it is focused instead
 //                        (two CLIs on one transcript would interleave it) — `resumeAgentSession`,
 //                        which the Git panel's session link (E-043) uses too
+//
+// T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
+// not the tab, not a tab already bound to the session (`background-start.ts`).
 
 import type { ProjectRef } from 'pomade-kit/protocol'
 
@@ -23,8 +26,9 @@ import {
   type TerminalTab
 } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useTerminalsStore } from '../../stores/terminals-store'
+import { reviveSessionTab, useTerminalsStore } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { takeBackgroundPlace } from './background-start'
 import { currentAgentTabs } from './agent-tabs'
 
 type AgentTabsCall = Extract<AppDelegatedCall, { method: `agentTabs.${string}` }>
@@ -66,15 +70,19 @@ function folderOf(cwd: string | undefined, project: Project): string {
 
 /** Resume an agent's session in a new tab of `project` — or focus the live tab already bound to
  *  it. `cwd`: where the session ran (workspace-relative or absolute); default the project's folder.
- *  The agent must be in the roster and the session in its store for that folder. */
+ *  The agent must be in the roster and the session in its store for that folder. `background`: a tab
+ *  opens, or is found, without coming to the front. */
 export async function resumeAgentSession(
   project: Project,
-  { agentId, sessionId, cwd }: { agentId: string; sessionId: string; cwd?: string },
+  { agentId, sessionId, cwd, background }: { agentId: string; sessionId: string; cwd?: string; background?: boolean },
   stayPut = false
 ): Promise<AppCallOutcome> {
+  // Before the first await: a row of background tabs stands in the order its calls arrived.
+  const place = background ? takeBackgroundPlace() : undefined
   const agent = await rosterAgent(agentId)
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
   const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
+  if (bound && background) return { ok: true, value: { tabId: bound.tabId } }
   if (bound) {
     await showProject(bound.projectId)
     useTabsStore.getState().setActive(bound.projectId, bound.tabId)
@@ -85,8 +93,14 @@ export async function resumeAgentSession(
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
-  await showProject(project.id, stayPut)
-  const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, { cwd: folder })
+  const revived = background ? await reviveSessionTab(agentId, sessionId) : null
+  if (revived !== null) return { ok: true, value: { tabId: revived } }
+  await showProject(project.id, stayPut || background)
+  const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
+    cwd: folder,
+    background,
+    ...(place !== undefined ? { place } : {})
+  })
   return { ok: true, value: { tabId } }
 }
 
@@ -132,7 +146,9 @@ export async function serveAgentTabs(
       return { ok: true, value: {} }
     }
     case 'agentTabs.launch': {
-      const { agentId, mode, prompt, cwd } = call.params
+      const { agentId, mode, prompt, cwd, background } = call.params
+      // Before the first await: a row of background tabs stands in the order its calls arrived.
+      const place = background ? takeBackgroundPlace() : undefined
       const project = targetProject(call.params.projectId, home)
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
       const agent = await rosterAgent(agentId)
@@ -141,9 +157,11 @@ export async function serveAgentTabs(
         return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
       }
       if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
-      await showProject(project.id, stayPut)
+      await showProject(project.id, stayPut || background)
       const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
         cwd: folderOf(cwd, project),
+        background,
+        ...(place !== undefined ? { place } : {}),
         ...(mode !== undefined ? { mode } : {}),
         ...(prompt !== undefined ? { prompt } : {})
       })

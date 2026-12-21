@@ -603,7 +603,8 @@ it (the name compared case-insensitively; only the folder at the workspace root)
 the path as given and on its real path, so a symlink into `.pomade` is refused too. Listings leave
 `.pomade` and links into it out, watch events for paths inside it are never delivered, and the
 folder picker refuses a choice inside it like one outside its root. `pomade-kit`'s
-`isPomadeFolderPath` is the rule.
+`isPomadeFolderPath` is the rule. One exception: the `cwd` of `agentTabs.launch` and `agentTabs.resume`
+may be a git worktree under `.pomade/worktrees` (§4 `agentTabs`).
 
 ```ts
 interface ProjectRef {
@@ -997,8 +998,8 @@ The agent tabs Pomade runs: which session each one is bound to, its title, what 
 | `agentTabs.list` | `agentTabs.read` | `{ projectId?: string }` | `{ tabs: AgentTabInfo[] }` |
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
-| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, prompt? }` | `{ tabId }` |
-| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd? }` | `{ tabId }` |
+| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, prompt?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, background?: boolean }` | `{ tabId }` |
 
 ```ts
 interface AgentTabInfo {
@@ -1041,9 +1042,10 @@ interface AgentTabInfo {
   `not-found`.
 - **`focus`** — the tab's project becomes active and the tab its active tab.
 - **`launch`** starts a roster agent (§4 "Platform reads of app APIs") in a new tab, right of the
-  project's active tab, and switches to it. The project of `launch` and `resume` is `projectId`,
+  project's active tab, and switches to it (unless `background`, below). The project of `launch` and `resume` is `projectId`,
   default as for `tabs.open` (the frame's own project, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
-  project's folder) must be a folder. `mode` (default `"normal"`) is one of the agent's modes: its
+  project's folder) must be a folder: a missing one is `not-found`, a file `io-error`, one in the
+  workspace's `.pomade` folder `capability-denied` — except a worktree (below). `mode` (default `"normal"`) is one of the agent's modes: its
   `args` follow the command. `prompt` (non-empty, at most 16384 characters) is submitted as the
   first prompt once the agent is ready — a multi-line prompt as one paste — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
@@ -1052,6 +1054,34 @@ interface AgentTabInfo {
   switches to it. When a live tab is already bound to that session, that tab is focused and its id
   returned instead — two agents on one transcript would interleave it. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.
+- **`background: true`** (`launch`, `resume`; default `false`, anything but a boolean is
+  `invalid-params`) opens the tab without bringing it to the front, whoever calls and whichever project
+  is named: the active project, the active tab, the scroll position and the keyboard focus stay as they
+  are.
+  - The tab goes right of the project's active tab, after the ones opened there in the background just
+    before it. In a project that is not in front and has no active tab, it becomes the active one: that
+    is what opening the project shows. In the project in front, with no tab open, it joins the strip and
+    no tab is active until the user picks one.
+  - The agent runs at once, in a terminal of 80 × 24 until the tab is first shown. Its state, session and
+    title are reported like any tab's.
+  - The answer comes when the tab is open, before the prompt is submitted. The prompt goes in once the
+    agent itself takes input; a folder-trust or permission dialog holds it back (`state: "needs-you"`)
+    until the user answers it. When the agent ends or the tab closes first, the prompt is dropped and
+    the tab leaves the list (`agentTab.changed` `closed`).
+  - `resume` returns a live tab already bound to the session as it is, without focusing it. A tab
+    restored from an earlier run that holds the session and waits for its project to be opened is brought
+    back in place and returned.
+  - **Several at once.** Each tab gets its own prompt. In one folder the prompts go in one after another,
+    each once the tab before has its session (10 s at most), so each tab is bound to its own. Pomade still
+    cannot tell two sessions apart when something else starts one in the same folder at the same moment
+    (the user prompts another agent there, or a launch without `background`), or when the agent writes
+    no transcript within 30 s of its prompt: `sessionId` then stays `null`, with no `session` change,
+    while the agent works on. It is bound at the next prompt the user types in the tab, or by hand.
+- **A worktree as `cwd`** (`launch`, `resume`). A git worktree Pomade made (**Check out to a worktree**)
+  lies in its project's `.pomade/worktrees/<repo>/<branch>`. For the Workspace project that is inside the
+  workspace's own `.pomade` folder, and `cwd` may name it, or a folder inside it. The folder must really
+  be there and in a worktree (a `.git` file at its root), by its real path; everything else under
+  `.pomade` stays `capability-denied`. `pomade-kit`'s `isPomadeWorktreePath` is the path's rule.
 - A `tabId` is a tab's lasting id: it survives restarts, revives and moves between projects, and
   is the `POMADE_TAB_ID` of its terminal (§2 "Commands").
 

@@ -182,7 +182,8 @@ validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boo
 `agentTabs.list · setTitle · focus · launch · resume` (capabilities `agentTabs.read`,
 `agentTabs.write`, `tabs.open`; app-facing contract: `docs/HOST-API.md` §4 `agentTabs`). Main
 (`host-api-data.ts#callAgentTabs`) parses with the kit's `parseAgentTabsParams`, checks a launch or
-resume `cwd` is a folder, and delegates; the renderer (`modules/agents/agent-tab-calls.ts`) serves:
+resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktree under
+`.pomade/worktrees`: `host-api-fs.ts#requireAgentFolder`), and delegates; the renderer (`modules/agents/agent-tab-calls.ts`) serves:
 
 - `list` — every agent tab, the Workspace project first, then Projects panel order (`agentTabInfo`: `exited` for a dead
   tab or a term from an earlier run; `sessionId` null while `unbound`; title source `user` /
@@ -190,10 +191,14 @@ resume `cwd` is a folder, and delegates; the renderer (`modules/agents/agent-tab
 - `setTitle` — `null` = the roster name in italics (`unnamed: true`), a string = `appTitled: true`;
   either clears `renamed`.
 - `focus` — shows the project and activates the tab.
-- `launch` — `startAgent(project, agent, undefined, { cwd, mode, prompt })`; unknown agent or
+- `launch` — `startAgent(project, agent, undefined, { cwd, mode, prompt, background })`; unknown agent or
   unresolved command → `not-found`, unknown mode → `invalid-params`.
 - `resume` — a live tab already bound to that agent and session is focused and returned; else the
   session is validated and resumed in a new tab.
+- `background: true` on either — neither the project nor the tab is activated
+  (`modules/agents/background-start.ts`); the new tabs stand right of the active tab in the order the calls
+  reached the renderer (each takes its place before its first await); a bound tab is returned unfocused, and a restored tab that holds
+  the session and waits for its project's open is revived in place (`reviveSessionTab`).
 
 `agentTab.changed` is published from the renderer (`events.platform`) for every change of the tab
 set, a session, title, state or project ([events-and-notices](./events-and-notices.md)). A

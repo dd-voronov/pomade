@@ -138,12 +138,21 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
 ## `terminals-store`
 
 Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId, { cwd, command?, title? })`,
-`startAgent(project, agent, resumeSessionId?, { cwd?, mode?, prompt? }) → Id`,
+`startAgent(project, agent, resumeSessionId?, { cwd?, mode?, prompt?, background?, place? }) → Id`,
 `startAgentWithContext(project, agent, { instruction?, typeText? })`, `relaunch`, `stopAllTerminals`,
 `exitAllAgents`, `confirmBulkClose`, `cancelBulkClose`, `reconcile`, `reviveProject`, `reopenClosedTab`, and the event handlers
 `handlePtyExit`, `handleAgentExit`, `handleAgentStart`, `handleSessionId`, `handleSessionUnbound`,
 `handleSubmit`, `bindSessionManually`, `silenceUnbound`, `handleCwd`, `handleExec`,
-`handleAttention`. Pure export `isRunTerm(termId)` (a term created this run).
+`handleAttention`. Pure export `isRunTerm(termId)` (a term created this run); export
+`reviveSessionTab(agentId, sessionId) → Id | null` (one restored tab, brought back before its project is opened).
+
+- **Background start.** `startAgent` with `background` opens the tab through `openTabInBackground` at `place`
+  in its row — a number from `takeBackgroundPlace()`, taken where the call arrives, before anything is
+  awaited (default: taken as `startAgent` starts) — so a row of background tabs stands in the order the
+  starts were made, whatever order their PTYs come back in; it hands the
+  prompt to `submitInBackground` (`modules/agents/background-start.ts`): it goes in once the agent — not its
+  shell — takes input and shows no dialog, and prompts in one folder take turns, each until the tab before
+  is bound or unbound (10 s at most).
 
 - **Handing text to a new agent.** `startAgentWithContext` submits `instruction` and types `typeText` without
   submitting it, once the agent has run for 700 ms. Several lines go in as one bracketed paste, or as one line to a

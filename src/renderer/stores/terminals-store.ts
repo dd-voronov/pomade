@@ -31,6 +31,7 @@ import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
 import { buildAgentCommand, matchSessionCommand, parseResumeId } from '../modules/terminal/agent-commands'
 import { takesBracketedPaste, typedText } from '../modules/terminal/typed-text'
+import { openTabInBackground, submitInBackground, takeBackgroundPlace } from '../modules/agents/background-start'
 import {
   bindCause,
   forgetSessionCause,
@@ -434,6 +435,11 @@ async function sendAgentPrompt(termId: string, prompt: string): Promise<void> {
     await delay(150)
   }
   await delay(700)
+  await submitPrompt(termId, prompt)
+}
+
+/** Type a launch prompt into the agent in `termId` and submit it. */
+async function submitPrompt(termId: string, prompt: string): Promise<void> {
   const multiline = /[\r\n]/.test(prompt)
   await window.pomade.pty.write(termId, multiline ? `\x1b[200~${prompt}\x1b[201~` : prompt)
   if (multiline) await delay(100)
@@ -446,6 +452,23 @@ async function sendAgentPrompt(termId: string, prompt: string): Promise<void> {
  *  from the start. A restored tab whose term is from an earlier run has no agent process yet. */
 export function isRunTerm(termId: string): boolean {
   return sessionTermIds.has(termId)
+}
+
+/** T-385 — bring back, where it is, a tab of an earlier run that waits for its project to be opened
+ *  and holds `sessionId`: a second tab on that session would leave two agents on one transcript once
+ *  the project is opened. Its id, or null: no such tab, or it did not come back. */
+export async function reviveSessionTab(agentId: string, sessionId: string): Promise<Id | null> {
+  for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
+    const tab = tabs.find(
+      (t): t is TerminalTab =>
+        t.kind === 'agent' && t.agentId === agentId && t.resumeSessionId === sessionId && t.bindState !== 'unbound' && pendingRevive.has(t.id)
+    )
+    if (!tab) continue
+    pendingRevive.delete(tab.id)
+    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId))
+    return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? tab.id : null
+  }
+  return null
 }
 
 interface TerminalsState {
@@ -462,12 +485,14 @@ interface TerminalsState {
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
    *  normal; a resume runs normal), and a first `prompt` submitted once the agent is ready.
-   *  Resolves with the new tab's id. */
+   *  T-385 — `background`: the tab opens without coming to the front (`background-start.ts`), at
+   *  `place` in its row (`takeBackgroundPlace`, taken where the call arrived; default: taken now,
+   *  before the PTY is awaited). Resolves with the new tab's id. */
   startAgent: (
     project: Project,
     agent: AgentInfo,
     resumeSessionId?: string,
-    opts?: { cwd?: string; mode?: string; prompt?: string }
+    opts?: { cwd?: string; mode?: string; prompt?: string; background?: boolean; place?: number }
   ) => Promise<Id>
   /** E-001 (T-010/T-011) — start an agent, then submit a file-context instruction and,
    *  optionally, type `typeText` into its input WITHOUT submitting it. */
@@ -623,6 +648,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     const mode = agent.modes.find((m) => m.id === (opts.mode ?? DEFAULT_AGENT_MODE))
     const command = buildAgentCommand(agent, resumeSessionId, resumeSessionId ? [] : (mode?.args ?? []))
     const cwd = opts.cwd ?? project.rootPath
+    const place = opts.background ? (opts.place ?? takeBackgroundPlace()) : undefined
     // T-128 — a BUTTON-launched agent tab hands over its `snapshotKey` too (tab id minted first,
     // exactly as `newTerminal` does). It does NOT snapshot while the agent runs — main starts a
     // term spawned with a launch `command` non-snapshotting — but the `/exit` downgrade's
@@ -654,9 +680,12 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       // marker); a fresh launch enters the (re)bind cycle when its exec marker fires.
       ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {})
     }
-    useTabsStore.getState().openTab(tab)
+    if (place !== undefined) openTabInBackground(tab, place)
+    else useTabsStore.getState().openTab(tab)
     // E-033 — a launch prompt is submitted once the agent is ready, as the tab's first prompt.
-    if (opts.prompt) void sendAgentPrompt(termId, opts.prompt)
+    const { prompt } = opts
+    if (prompt && opts.background) void submitInBackground(termId, () => submitPrompt(termId, prompt))
+    else if (prompt) void sendAgentPrompt(termId, prompt)
     return tabId
   },
 

@@ -5,9 +5,9 @@
 // `requireNotPomadeFolder` (reads: not inside `.pomade` by way of a symlink).
 
 import { promises as fs } from 'node:fs'
-import { dirname, isAbsolute, relative } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 
-import { isPomadeFolderPath, pomadeFolderMessage, type ErrorPayload } from 'pomade-kit/protocol'
+import { isPomadeFolderPath, isPomadeWorktreePath, pomadeFolderMessage, type ErrorPayload } from 'pomade-kit/protocol'
 
 import { abs, requireRoot, toRel } from './ws-path'
 
@@ -80,4 +80,17 @@ export async function isRealPomadeFolder(absPath: string): Promise<boolean> {
  *  `.pomade` folder — the read-side check (reads may follow a link outside the workspace). */
 export async function requireNotPomadeFolder(absPath: string, rel: string): Promise<void> {
   if (await isRealPomadeFolder(absPath)) throw new CallError('capability-denied', pomadeFolderMessage(rel))
+}
+
+/** T-385 — `requireNotPomadeFolder` for a folder an agent runs in: a git worktree Pomade made under the
+ *  workspace's `.pomade/worktrees` (`shared/worktree-folders.ts`), or a folder inside one, passes too —
+ *  by its real path, and only when a worktree is really there (its root holds a `.git` file). */
+export async function requireAgentFolder(absPath: string, rel: string): Promise<void> {
+  if (!(await isRealPomadeFolder(absPath))) return
+  const root = await fs.realpath(requireRoot())
+  for (let at = await fs.realpath(absPath); isPomadeWorktreePath(toRel(root, at)); at = dirname(at)) {
+    const git = await fs.lstat(join(at, '.git')).catch(() => null)
+    if (git?.isFile()) return
+  }
+  throw new CallError('capability-denied', pomadeFolderMessage(rel))
 }
