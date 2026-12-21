@@ -8,6 +8,8 @@ interface ConfirmDialogProps {
   title: string
   message: string
   confirmLabel?: string
+  /** Take keyboard focus while open (`Modal`). */
+  takesFocus?: boolean
   onConfirm: () => void
   onClose: () => void
 }
@@ -16,6 +18,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Delete',
+  takesFocus,
   onConfirm,
   onClose
 }: ConfirmDialogProps): React.JSX.Element {
@@ -24,6 +27,7 @@ export function ConfirmDialog({
       title={title}
       onClose={onClose}
       testId="confirm-dialog"
+      takesFocus={takesFocus}
       width={400}
       footer={
         <>

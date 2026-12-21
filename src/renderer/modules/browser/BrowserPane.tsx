@@ -28,6 +28,7 @@ import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-stor
 import { docChannelOf } from '../editor/doc-buffers'
 import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
+import { ClearBrowserData } from './ClearBrowserData'
 import { startAgentChat, useProjectAgents } from '../terminal/agent-chat'
 import { routeProbe } from '../terminal/term-link-open'
 import { htmlAddressOf, openLinkedFile } from './open-browser'
@@ -144,6 +145,7 @@ export function BrowserPane({
   const question = usePageQuestion(pageId)
   useClosePage(t, pageId)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
+  const [clearing, setClearing] = useState(false)
 
   const visibleRef = useRef(visible)
   visibleRef.current = visible
@@ -461,6 +463,7 @@ export function BrowserPane({
           toast('Copied address')
         }}
         onSitePermissions={() => setPermissionsOpen(true)}
+        onClearData={() => setClearing(true)}
         onOpenInDefaultBrowser={openInDefaultBrowser}
         devTools={devTools}
         onDevTools={() => pageRef.current?.toggleDevTools()}
@@ -516,6 +519,14 @@ export function BrowserPane({
           <SitePermissionsDialog pageId={pageId} onClose={() => setPermissionsOpen(false)} />
         )}
       </div>
+      {clearing && (
+        <ClearBrowserData
+          onClose={() => {
+            setClearing(false)
+            settleFocus()
+          }}
+        />
+      )}
       {spot && menuItems && (
         <ContextMenu
           x={spot.x}

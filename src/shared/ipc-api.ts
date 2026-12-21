@@ -41,6 +41,7 @@ import type {
   BrowserPageKey
 } from './types'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
+import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
@@ -356,7 +357,9 @@ export const CH = {
     answer: 'browser.answer',
     mayClose: 'browser.mayClose',
     sitePermissions: 'browser.sitePermissions',
-    setSitePermission: 'browser.setSitePermission'
+    setSitePermission: 'browser.setSitePermission',
+    suggestPages: 'browser.suggestPages',
+    clearData: 'browser.clearData'
   }
 } as const
 
@@ -1161,6 +1164,11 @@ export interface PomadeApi {
     sitePermissions(webContentsId: number): Promise<SitePermissions | null>
     /** Change one of them; null = the site asks again. */
     setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
+    /** The visited pages to suggest for the text typed into an address field, best first (8 at most). */
+    suggestPages(text: string): Promise<VisitedPage[]>
+    /** Clear browser data: sign-ins, cookies, site storage, caches, visited pages and the sites'
+     *  remembered permissions. Rejects when a part of it failed; the rest is gone then. */
+    clearData(): Promise<void>
   }
   /** T-101 (E-021) — synchronous, non-IPC environment values snapshotted at preload time (no
    *  channel; contextIsolation-safe copies exposed on the bridge). */

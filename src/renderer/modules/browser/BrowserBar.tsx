@@ -1,24 +1,21 @@
 // Pomade — E-054: the browser bar, one row at the Editor header's height: Back, Forward, Reload
-// (Stop while the page loads), the address field in all the free space, the page's buttons (Rendered,
-// on a local html file; Open in default browser; Developer tools), ⋯ and Close. The address is always visible; while the field is being edited it shows the typed text, and
-// the page's address again once a page answers or Escape is pressed.
+// (Stop while the page loads), the address field in all the free space (`AddressField`), the page's
+// buttons (Rendered, on a local html file; Open in default browser; Developer tools), ⋯ and Close.
 //
 // Only the address field takes keyboard focus. A button leaves it where it is in Pomade's document; the
 // page loses it to any press outside it, so the pane gives it back (`onPressed`).
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useState } from 'react'
 
 import { addressShown, type ZoomStep } from '@shared/browser'
 import { ContextMenu } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
-import { BackIcon, CrossIcon, DevToolsIcon, ForwardIcon, GlobeIcon, MoreIcon, OpenOutIcon, PageFileIcon, ReloadIcon } from './icons'
+import { AddressField, type AddressFieldHandle } from './AddressField'
+import { BackIcon, CrossIcon, DevToolsIcon, ForwardIcon, MoreIcon, OpenOutIcon, ReloadIcon } from './icons'
 import type { PageHistory } from './PageView'
 import styles from './BrowserPane.module.css'
 
-export interface BrowserBarHandle {
-  /** Focus the address field and select its text. */
-  focusAddress: () => void
-}
+export type BrowserBarHandle = AddressFieldHandle
 
 const keys = (text: string): React.JSX.Element => <span className={styles.menuKeys}>{text}</span>
 
@@ -43,6 +40,7 @@ export const BrowserBar = forwardRef<
     onCopyAddress: () => void
     onOpenInDefaultBrowser: () => void
     onSitePermissions: () => void
+    onClearData: () => void
     /** The page's developer tools are open. */
     devTools: boolean
     onDevTools: () => void
@@ -57,44 +55,11 @@ export const BrowserBar = forwardRef<
 >(function BrowserBar(props, handle): React.JSX.Element {
   const { url, loading, history } = props
   const shown = addressShown(url)
-  const [draft, setDraft] = useState<string | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
   const [zoom, setZoom] = useState(1)
   const stepZoom = (step: ZoomStep): void => {
     props.onZoom(step)
     setZoom(props.readZoom())
-  }
-  const inputRef = useRef<HTMLInputElement | null>(null)
-
-  useImperativeHandle(handle, () => ({
-    focusAddress: () => {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }
-  }))
-
-  // The page moved on: typed text stays only while the field has focus.
-  useEffect(() => {
-    if (document.activeElement !== inputRef.current) setDraft(null)
-  }, [url])
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      const text = draft ?? shown
-      setDraft(null)
-      props.onSubmit(text)
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      if (draft !== null && draft !== shown) {
-        setDraft(null)
-        requestAnimationFrame(() => inputRef.current?.select())
-      } else {
-        setDraft(null)
-        props.onLeaveAddress()
-      }
-    }
   }
 
   return (
@@ -153,33 +118,13 @@ export const BrowserBar = forwardRef<
           </button>
         </Tooltip>
       )}
-      <label className={styles.address}>
-        <span className={styles.addressIcon}>
-          {props.onRaw ? <PageFileIcon /> : <GlobeIcon />}
-        </span>
-        <input
-          ref={inputRef}
-          className={styles.addressInput}
-          data-testid="browser-address"
-          aria-label="Address"
-          placeholder="Search or enter an address"
-          spellCheck={false}
-          autoComplete="off"
-          value={draft ?? shown}
-          onChange={(e) => setDraft(e.target.value)}
-          onFocus={(e) => e.currentTarget.select()}
-          onMouseDown={(e) => {
-            // The first click selects the whole address; the next one places the caret.
-            if (document.activeElement === e.currentTarget) return
-            e.preventDefault()
-            e.currentTarget.focus()
-          }}
-          onBlur={() => {
-            if (draft === shown) setDraft(null)
-          }}
-          onKeyDown={onKeyDown}
-        />
-      </label>
+      <AddressField
+        ref={handle}
+        shown={shown}
+        localFile={!!props.onRaw}
+        onSubmit={props.onSubmit}
+        onLeave={props.onLeaveAddress}
+      />
       <div className={styles.barEnd}>
         {props.onRaw && (
           <button
@@ -285,7 +230,8 @@ export const BrowserBar = forwardRef<
                   testId: 'browser-site-permissions',
                   disabled: !shown,
                   onSelect: props.onSitePermissions
-                }
+                },
+                { label: 'Clear browser data…', testId: 'browser-clear-data', onSelect: props.onClearData }
               ]}
             />
           )}

@@ -135,6 +135,7 @@ build. Pomade works with zero apps installed.
 | `<userData>/zsh-integration/` | the zsh shim of Pomade's terminals | generated at start |
 | `<userData>/Partitions/browser/` | browser data: sign-ins, cookies, site storage and cache of the pages in browser tabs | sign-ins belong to this Mac (cookies are encrypted with its keychain) and are never synced |
 | `<userData>/browser-permissions.json` | which sites may use the camera, microphone, location and notifications | belongs with the sign-ins; the devices are this Mac's |
+| `<userData>/browser-visited.json` | the pages visited in browser tabs, for the address field's suggestions | belongs with the sign-ins and is cleared with them |
 | `<userData>/` other Chromium folders (`Cache`, `GPUCache`, `Local Storage`, …) | Electron's own caches | caches; Pomade keeps nothing in browser storage |
 | `<home>/bin/`, `workspace`, `host.json` | the `pomade` and app commands, the workspace pointer, how to reach the running Pomade | commands on `PATH` and this Mac's running Pomade |
 | `<home>/worktrees/` | git worktrees Pomade creates | working copies; their branches live in their repos |

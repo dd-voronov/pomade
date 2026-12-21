@@ -1,7 +1,7 @@
 // Pomade — modal shell (Wave 2a). A centered dialog over a scrim, used by the
 // project/group config modals, delete confirmations, and the file-tree name prompt.
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import styles from './Modal.module.css'
 
@@ -12,12 +12,15 @@ interface ModalProps {
   footer?: ReactNode
   testId?: string
   width?: number
+  /** Take keyboard focus while open: over a page in the browser, which would get Escape itself. The
+   *  owner gives it back (`onClose`). */
+  takesFocus?: boolean
 }
 
 /** The open modals, the newest last: Esc closes only the topmost one (a confirm over Settings). */
 const openModals: symbol[] = []
 
-export function Modal({ title, onClose, children, footer, testId, width }: ModalProps): React.JSX.Element {
+export function Modal({ title, onClose, children, footer, testId, width, takesFocus = false }: ModalProps): React.JSX.Element {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -33,11 +36,18 @@ export function Modal({ title, onClose, children, footer, testId, width }: Modal
     }
   }, [])
 
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (takesFocus) dialogRef.current?.focus({ preventScroll: true })
+  }, [takesFocus])
+
   return (
     <div className={styles.scrim} onMouseDown={onClose}>
       <div
         className={styles.dialog}
         style={width ? { width } : undefined}
+        ref={dialogRef}
+        tabIndex={takesFocus ? -1 : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={title}

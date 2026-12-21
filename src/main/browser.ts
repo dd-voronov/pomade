@@ -19,7 +19,8 @@
 // - **The session**: the user agent without Electron's and Pomade's tokens (sites treat it as the
 //   Chrome it is); permissions are asked per site (`page-questions.ts`); page icons are
 //   fetched in it for the tab strip (`browser.favicon`); its downloads open the Save window and end in
-//   a notice (`downloads.ts`).
+//   a notice (`downloads.ts`). The visited pages (`visited-pages.ts`) are kept beside it, and Clear
+//   browser data… empties both (`browser-data.ts`).
 
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'
@@ -32,6 +33,7 @@ import { CH, EV } from '@shared/ipc-api'
 import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl } from '@shared/local-pages'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
+import { clearBrowserData } from './browser-data'
 import { configStore, recordTestUrl } from './config-store'
 import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
@@ -39,6 +41,7 @@ import { LocalPages, realPathOf } from './local-pages'
 import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
 import { readSpot, watchSpots } from './page-quote'
 import { allowWindows } from './page-windows'
+import { suggestVisited, watchVisits } from './visited-pages'
 import { isToggleSidePanel } from './window-shortcuts'
 import { safeBroadcast } from './windows'
 
@@ -90,6 +93,8 @@ export function registerBrowser(ipc: IpcMain): void {
   defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
   defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))
   defineHandler(ipc, CH.browser.setSitePermission, (_e, key, permission, answer) => setSitePermission(key, permission, answer))
+  defineHandler(ipc, CH.browser.suggestPages, (_e, text) => suggestVisited(text))
+  defineHandler(ipc, CH.browser.clearData, () => clearBrowserData(s))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
     focusedPage = id
   })
@@ -151,6 +156,7 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
   }
 
   watchQuestions(guest, null)
+  watchVisits(guest)
   allowWindows(win, guest, guest, (url, background) => {
     const local = isLocalPageUrl(url)
     if (isBrowsableUrl(url) && (!local || (isLocalPageUrl(guest.getURL()) && localPages.isIssued(url)))) {

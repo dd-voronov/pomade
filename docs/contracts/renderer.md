@@ -69,6 +69,10 @@ another module silently.
   own read-only view, where nothing of the text runs. Only Pomade loads one (`isLoadableUrl`); a page never
   leads there (`isBrowsableUrl`). `executeJavaScript` never answers in one. A local html file's source is its
   Raw view.
+- The address field is `modules/browser/AddressField.tsx`: the typed text and the list of visited pages under it
+  (`browser.suggestPages`), which draws over the page and closes when the field loses the keyboard.
+- `ClearBrowserData.tsx` is the one confirmation of Clear browser data…, for the ⋯ menu and Settings. A `Modal` or
+  `ConfirmDialog` that opens over a page takes the keyboard (`takesFocus`), or the page would get Escape.
 - A press outside the page takes keyboard focus from it, even on a button that keeps focus; the pane gives it
   back when nothing else took it (`settleFocus`).
 - Focus moving into a page fires no `focusin` in Pomade's document, only the window's `blur`;

@@ -140,6 +140,8 @@ answer(id: number, answer: PageAnswer): Promise<void>
 mayClose(webContentsId: number): Promise<boolean>
 sitePermissions(webContentsId: number): Promise<SitePermissions | null>
 setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | null): Promise<SiteAnswers>
+suggestPages(text: string): Promise<VisitedPage[]>
+clearData(): Promise<void>
 ```
 
 - `favicon` — the page icon at `url`, fetched in the browser's session, as a data URL; null when it is not
@@ -170,6 +172,9 @@ setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | 
   that already waits for an answer, and after a second for one that does not respond.
 - `sitePermissions` / `setSitePermission` — the remembered answers of the site the page shows (null when it
   shows none), and changing one by the site's `key`; `null` = the site asks again.
+- `suggestPages` — the visited pages that fit the text typed so far, best first, 8 at most
+  (`VisitedPage { url, title }`; `url` is a web or a `file://` address, `title` is '' when the page has none).
+- `clearData` — Clear browser data (below). Rejects when a part of it failed; the rest is deleted then.
 
 | Event | Payload | Subscription | Raised by |
 |---|---|---|---|
@@ -240,6 +245,17 @@ setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | 
   is its address, and it closes with the site, its opener and its tab. It is not in
   `BrowserWindow.getAllWindows()`, so nothing sent to Pomade's windows reaches it. Its questions are native alerts;
   `prompt` gets no answer there.
+- **Visited pages** (`src/main/visited-pages.ts`; which address is kept and what is suggested:
+  `src/shared/visited-pages.ts`). Main notes where each browser tab's page goes, in
+  `<userData>/browser-visited.json` (`{ pages: [{ url, title, at, count }] }`, the last 2000 addresses). Kept: web
+  pages and local html files that answered, by the address Pomade shows. Never kept: a `local-page:` address, a user
+  name or password, a fragment that is no route (`#/…`), an address over 2048 characters, `view-source:`,
+  `about:blank`, a page that failed or answered 400 and up, a sign-in window. Loading the page a tab is on again is
+  no visit. Writes are synchronous and atomic, a second after a change and at quit.
+- **Clear browser data** (`src/main/browser-data.ts`) deletes the session's cookies, site storage (session storage
+  of open pages too), caches and HTTP sign-ins, the visited pages and the site permissions. Not touched: open pages
+  and their Back lists, saved tabs, downloads under way, the zoom of sites. New browser data that lives outside the
+  session joins this function.
 - **Zoom.** A page's zoom is Chromium's, kept per host in the browser's session: every tab of a site shares it and
   it survives a restart. The local pages of one area are one site, so all pages in the workspace share theirs.
   Electron hands a zoom of Pomade's window on to every page in it, so `zoomWindow` puts each page's own back; a

@@ -2,15 +2,19 @@
 //   - Markdown default open mode (app-level, T-015 — absorbed here from the editor's ⋯ menu).
 //   - Startup behavior: confirm workspace on launch (T-027, default off).
 //   - Change workspace… (T-027): native picker + clean state flush + reload.
+//   - Browser (E-054): where web links open; Clear browser data….
 //   - Commands in other terminals (E-028): the ~/.zprofile PATH line, on explicit action only.
 //   - Local history (T-274): the two extension lists — every change / never any version; the
 //     store's size cap and Delete versions now (T-234, LocalHistoryLimits).
+
+import { useState } from 'react'
 
 import { normalizeExtension } from '@shared/local-history'
 import { DEFAULT_LOCAL_HISTORY_ALWAYS, DEFAULT_LOCAL_HISTORY_NEVER } from '@shared/types'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { EDITOR_FONTS, TERMINAL_FONTS } from '../../font-catalog'
+import { ClearBrowserData } from '../browser/ClearBrowserData'
 import { CommandsPathRow } from './CommandsPathRow'
 import { LocalHistoryLimits } from './LocalHistoryLimits'
 import { NameListEditor } from './NameListEditor'
@@ -39,6 +43,7 @@ export function GeneralSection(): React.JSX.Element {
   const setLocalHistoryNever = useAppSettingsStore((s) => s.setLocalHistoryNever)
   const webLinksOpenIn = useAppSettingsStore((s) => s.webLinksOpenIn)
   const setWebLinksOpenIn = useAppSettingsStore((s) => s.setWebLinksOpenIn)
+  const [clearingBrowserData, setClearingBrowserData] = useState(false)
   const root = useWorkspaceStore((s) => s.root)
   const changeWorkspace = useWorkspaceStore((s) => s.changeWorkspace)
 
@@ -165,6 +170,24 @@ export function GeneralSection(): React.JSX.Element {
           <option value="default-browser">Default browser</option>
         </select>
       </div>
+      <div className={styles.row}>
+        <span className={styles.rowText}>
+          <span className={styles.rowLabel}>Browser data</span>
+          <span className={styles.hint}>
+            Sign-ins, cookies, visited pages and site permissions, shared by all projects and kept on
+            this Mac only.
+          </span>
+        </span>
+        <button
+          type="button"
+          className={styles.btn}
+          data-testid="setting-clear-browser-data"
+          onClick={() => setClearingBrowserData(true)}
+        >
+          Clear browser data…
+        </button>
+      </div>
+      {clearingBrowserData && <ClearBrowserData onClose={() => setClearingBrowserData(false)} />}
 
       <p className={`${styles.sectionTitle} ${styles.group}`}>Terminal</p>
       {/* T-153 — the xterm font for terminals AND agent panes (monospace options only). Bundled

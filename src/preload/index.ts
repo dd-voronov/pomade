@@ -454,7 +454,9 @@ const api: PomadeApi = {
     answer: invoke(CH.browser.answer),
     mayClose: invoke(CH.browser.mayClose),
     sitePermissions: invoke(CH.browser.sitePermissions),
-    setSitePermission: invoke(CH.browser.setSitePermission)
+    setSitePermission: invoke(CH.browser.setSitePermission),
+    suggestPages: invoke(CH.browser.suggestPages),
+    clearData: invoke(CH.browser.clearData)
   },
   // T-101 (E-021) — synchronous env snapshot (no IPC): the home dir, for `~`-relative header paths.
   env: {

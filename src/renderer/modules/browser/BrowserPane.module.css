@@ -103,6 +103,58 @@
   color: var(--text-faint);
 }
 
+/* The visited pages that fit the typed text, under the field and over the page. */
+.suggestions {
+  position: fixed;
+  z-index: var(--z-popover);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.suggestion:hover {
+  background: var(--hover-bg);
+}
+
+.suggestion[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.suggestionTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggestionAddress {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+}
+
 .barEnd {
   display: flex;
   align-items: center;
