@@ -111,7 +111,8 @@ test.describe('E-052 removing an app leaves nothing running', () => {
   /** Nothing of the app is left: no job, no plist, no process, no keeper socket or state. */
   async function nothingLeft(r: Report): Promise<void> {
     await expect.poll(() => loaded(LABEL), { timeout: 15000 }).toBe(false)
-    expect(await exists(join(agentsDir, `${LABEL}.plist`))).toBe(false)
+    // The plist goes after the job is booted out (`removeLoginItem`).
+    await expect.poll(() => exists(join(agentsDir, `${LABEL}.plist`)), { timeout: 10000 }).toBe(false)
     await expect.poll(() => alive(r.backend), { timeout: 10000 }).toBe(false)
     await expect.poll(() => alive(r.keeper), { timeout: 10000 }).toBe(false)
     for (const pid of Object.values(r.sessions)) await expect.poll(() => groupMembers(pid!), { timeout: 10000 }).toEqual([])
@@ -319,11 +320,13 @@ test.describe('E-052 removing an app leaves nothing running', () => {
     await launch()
     await expect.poll(() => loaded(`${PREFIX}e052-gone`), { timeout: 15000 }).toBe(false)
     await expect.poll(() => loaded(`${PREFIX}e052-unlisted`), { timeout: 15000 }).toBe(false)
-    expect(await exists(orphan)).toBe(false)
+    // The plist goes after the job is booted out, the socket and state after the keeper process
+    // (`removeLoginItem`, `stopKeeper`).
+    await expect.poll(() => exists(orphan), { timeout: 10000 }).toBe(false)
     for (const pid of keeperPids) await expect.poll(() => alive(pid), { timeout: 10000 }).toBe(false)
     await expect.poll(() => groupMembers(session.pid!), { timeout: 10000 }).toEqual([])
-    expect(await exists(keeper.socketPath)).toBe(false)
-    expect(await exists(keeper.stateDir)).toBe(false)
+    await expect.poll(() => exists(keeper.socketPath), { timeout: 10000 }).toBe(false)
+    await expect.poll(() => exists(keeper.stateDir), { timeout: 10000 }).toBe(false)
     // Not this Pomade's prefix: left loaded, its plist where it was.
     expect(loaded(`${FOREIGN}e052-gone`)).toBe(true)
     expect(await exists(foreign)).toBe(true)
