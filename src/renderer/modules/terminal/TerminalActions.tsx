@@ -22,17 +22,13 @@ import { openBrowserTab } from '../browser/web-links'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
+import { visibleAgentsFor } from './agent-chat'
 import { AgentMappingDialog } from './AgentMappingDialog'
 import { SessionHistory } from './SessionHistory'
 import styles from './TerminalActions.module.css'
 
 /** The agents app's route for its Sessions view (the Session history button opens it there). */
 const AGENTS_SESSIONS_ROUTE = 'sessions'
-
-function visibleAgentsFor(project: Project, roster: AgentInfo[]): AgentInfo[] {
-  if (project.visibleAgents.includes('*')) return roster
-  return roster.filter((a) => project.visibleAgents.includes(a.id))
-}
 
 export function TerminalActions({ project }: { project: Project }): React.JSX.Element {
   const [roster, setRoster] = useState<AgentInfo[]>([])

@@ -12,7 +12,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 
 import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
-import { addressField, browserTab, goTo, guestId, newBrowserTab, runInPage } from './fixtures/browser-pages'
+import { addressField, browserTab, closePageMenu, goTo, guestId, newBrowserTab, rightClickInPage, runInPage } from './fixtures/browser-pages'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf, tabsOf } from './fixtures/stores'
 import { WebServer } from './fixtures/web-server'
@@ -67,42 +67,8 @@ test.describe('T-370 page tools', () => {
     await focusTold()
     await expect(page.getByTestId(`project-${alpha}`)).toBeFocused()
   }
-  /** Right-click the middle of the page's element `selector`; the menu's items. */
-  const rightClick = async (selector: string, tabId = tab): Promise<string[]> => {
-    const at = await inPage<{ x: number; y: number }>(
-      `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
-        const z = window.outerWidth && devicePixelRatio / ${await deviceScale()}
-        return { x: Math.round((r.left + Math.min(r.width / 2, 30)) * z), y: Math.round((r.top + r.height / 2) * z) } })()`,
-      tabId
-    )
-    const id = await guestId(page, tabId)
-    // The menu opens at the pointer. A page that has only just come on screen reports the place wrong:
-    // Chromium learns where the page is with its next frame.
-    await expect(async () => {
-      if (await page.getByTestId('page-menu').isVisible()) await closeMenu()
-      await app.evaluate(
-        ({ webContents }, { id, x, y }) => {
-          const wc = webContents.fromId(id)!
-          wc.sendInputEvent({ type: 'mouseDown', button: 'right', x, y, clickCount: 1 })
-          wc.sendInputEvent({ type: 'mouseUp', button: 'right', x, y, clickCount: 1 })
-        },
-        { id, ...at }
-      )
-      await expect(page.getByTestId('page-menu')).toBeVisible({ timeout: 2000 })
-      const menu = present(await page.getByTestId('page-menu').boundingBox(), 'the menu')
-      const box = present(await page.getByTestId(`browser-page-${tabId}`).boundingBox(), 'the page')
-      const zoom = (await windowZoom()) / 100
-      expect(Math.abs(menu.x - (box.x + at.x / zoom))).toBeLessThan(3)
-      expect(Math.abs(menu.y - (box.y + at.y / zoom))).toBeLessThan(3)
-    }).toPass()
-    return page.getByTestId('page-menu').getByRole('menuitem').allInnerTexts()
-  }
-  const deviceScale = (): Promise<number> =>
-    app.evaluate(({ screen, BrowserWindow }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0].getBounds()).scaleFactor)
-  const closeMenu = async (): Promise<void> => {
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('page-menu')).toHaveCount(0)
-  }
+  const rightClick = (selector: string, tabId = tab): Promise<string[]> => rightClickInPage(app, page, tabId, selector)
+  const closeMenu = (): Promise<void> => closePageMenu(page)
   /** Whether the page's developer tools are open, and the element they show as selected. */
   const devTools = async (tabId = tab): Promise<string | null> => {
     const id = await guestId(page, tabId)
@@ -284,11 +250,11 @@ test.describe('T-370 page tools', () => {
       for (const name of ['cut', 'copy', 'paste'] as const) wc[name] = () => void asked.push(name)
     }, id)
     await inPage("getSelection().selectAllChildren(document.getElementById('text'))")
-    expect(await rightClick('#text')).toEqual(['Copy', 'View page source', 'Inspect'])
+    expect(await rightClick('#text')).toEqual(['Copy', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
     await saveShot(SHOTS, page, '03-menu-selection')
     await page.getByTestId('page-menu-copy').click()
     await inPage("document.getElementById('note').focus(); document.getElementById('note').select()")
-    expect(await rightClick('#note')).toEqual(['Cut', 'Copy', 'Paste', 'View page source', 'Inspect'])
+    expect(await rightClick('#note')).toEqual(['Cut', 'Copy', 'Paste', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
     await page.getByTestId('page-menu-cut').click()
     // Chromium offers Paste only when the Mac's clipboard, which the test leaves alone, holds something.
     const canPaste = await app.evaluate(async ({ clipboard }) => (await clipboard.read()).some((item) => item.types.length > 0))

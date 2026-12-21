@@ -52,7 +52,16 @@ another module silently.
   browser tab; no `url` = a blank tab with the address field focused.
 - The page's right-click menu is `modules/browser/page-menu.ts`: PageView reports a `PageSpot` (selection, field,
   link, image, already limited to what this page may lead to) and `pageMenuItems` groups the items. A new item
-  joins its group there and gets its action in `PageMenuActions`.
+  joins its group there and gets its action in `PageMenuActions`. The menu opens once `browser.spot` has answered,
+  300 ms at most.
+- **Page quote** (`src/shared/page-quote.ts`) — `PageQuote { text, heading, source, cut }`, `source` = a file
+  (`path` as `Copy path` gives it, `unsaved`) or a page's `address`. `quotedWords` picks the words of a
+  right-click (the selection made before it, else the block under the pointer), `pageQuote` cleans and caps them,
+  and `pageQuoteText` is the only place that writes the agent's text:
+  `Quote from file|page …`, `Section: …`, then the page's lines, each behind `> `. The words are the page's, so a
+  new use of them goes through `pageQuote`, never around it.
+- `New agent chat ▸` in the page's and the Editor's right-click menus is `modules/terminal/agent-chat.tsx`
+  (`useProjectAgents`, `agentChatItem`, `startAgentChat`).
 - Find on page is `usePageFind.ts` over `PageHandle.find`, drawn with `components/FindPanel.tsx`, the Editor's
   panel for Rendered and CSV too. On `editor:find` the browser answers in a tab that shows a page
   (`showsPage`), the Editor in any other document tab.

@@ -30,6 +30,7 @@ import { useToastStore } from '../hooks/useToast'
 import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
 import { buildAgentCommand, matchSessionCommand, parseResumeId } from '../modules/terminal/agent-commands'
+import { takesBracketedPaste, typedText } from '../modules/terminal/typed-text'
 import {
   bindCause,
   forgetSessionCause,
@@ -373,29 +374,52 @@ async function reviveTab(
   }
 }
 
-// E-001 (T-010/T-011) — after launching an agent pty, wait until it's actually accepting
-// input (the interactive zsh has drawn output and the agent CLI has had a beat to grab
-// stdin), then SUBMIT the file-context instruction. When `typeText` is given, TYPE it into
-// the agent's input WITHOUT a trailing CR so it sits there unsubmitted (the selection the
-// user can then edit and send). Best-effort timing — the marker-based readiness signals are
-// agent-specific; a fixed settle after first output is robust enough for this hand-off.
+// E-001 (T-010/T-011) — after launching an agent pty, wait until the agent runs and has had a beat to grab
+// stdin, then SUBMIT the file-context instruction, if any. When `typeText` is given, TYPE it into
+// the agent's input so it sits there unsubmitted (the selection the user can then edit and send).
+// Best-effort timing — the marker-based readiness signals are agent-specific; a fixed settle is robust
+// enough for this hand-off.
+//
+// Nothing goes into the shell under an agent that did not start: the text may be a website's, and at a
+// prompt it would be one Enter from running as commands.
 async function sendAgentContext(
   termId: string,
-  instruction: string,
+  instruction: string | undefined,
   typeText?: string
 ): Promise<void> {
-  const start = Date.now()
-  while (Date.now() - start < 15000) {
-    const buf = await window.pomade.pty.buffer(termId)
-    if (buf && buf.length > 0) break
-    await delay(150)
+  const running = async (): Promise<boolean> =>
+    !!(await window.pomade.pty.list()).find((t) => t.termId === termId && t.alive && t.busy)
+  /** The agent has run without a break for `ms`: a command that is not found runs for a moment too. */
+  const settled = async (ms: number): Promise<boolean> => {
+    const start = Date.now()
+    let since: number | null = null
+    while (Date.now() - start < 15000) {
+      since = (await running()) ? (since ?? Date.now()) : null
+      if (since !== null && Date.now() - since >= ms) return true
+      await delay(100)
+    }
+    return false
   }
-  await delay(700)
-  await window.pomade.pty.write(termId, `${instruction}\r`)
-  if (typeText) {
+  const refused = (): void =>
+    useToastStore.getState().push('The agent did not start, so nothing was handed over to it.', 'error')
+
+  if (!(await settled(700))) return refused()
+  if (instruction) {
+    await window.pomade.pty.write(termId, `${instruction}\r`)
     await delay(250)
-    await window.pomade.pty.write(termId, typeText) // no trailing CR — unsubmitted
   }
+  if (!typeText) return
+  // An agent turns pastes on as it draws its input; one that has not in 4 s takes none.
+  let bracketed = false
+  if (/[\r\n]/.test(typeText)) {
+    const start = Date.now()
+    while (!(bracketed = takesBracketedPaste(await window.pomade.pty.buffer(termId))) && Date.now() - start < 4000) {
+      await delay(150)
+    }
+  }
+  // Asked last: the shell's own prompt takes pastes as well.
+  if (!(await running())) return refused()
+  await window.pomade.pty.write(termId, typedText(typeText, bracketed))
 }
 
 /** E-033 — submit a launch prompt as the agent's first prompt, once it is accepting input (the
@@ -450,7 +474,7 @@ interface TerminalsState {
   startAgentWithContext: (
     project: Project,
     agent: AgentInfo,
-    opts: { instruction: string; typeText?: string }
+    opts: { instruction?: string; typeText?: string }
   ) => Promise<void>
   /** Re-run a dead tab's shell/agent command in a fresh PTY, in place. */
   relaunch: (projectId: Id, tabId: Id) => Promise<void>

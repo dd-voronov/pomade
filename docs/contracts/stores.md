@@ -139,12 +139,16 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
 
 Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId, { cwd, command?, title? })`,
 `startAgent(project, agent, resumeSessionId?, { cwd?, mode?, prompt? }) → Id`,
-`startAgentWithContext(project, agent, { instruction, typeText? })`, `relaunch`, `stopAllTerminals`,
+`startAgentWithContext(project, agent, { instruction?, typeText? })`, `relaunch`, `stopAllTerminals`,
 `exitAllAgents`, `confirmBulkClose`, `cancelBulkClose`, `reconcile`, `reviveProject`, `reopenClosedTab`, and the event handlers
 `handlePtyExit`, `handleAgentExit`, `handleAgentStart`, `handleSessionId`, `handleSessionUnbound`,
 `handleSubmit`, `bindSessionManually`, `silenceUnbound`, `handleCwd`, `handleExec`,
 `handleAttention`. Pure export `isRunTerm(termId)` (a term created this run).
 
+- **Handing text to a new agent.** `startAgentWithContext` submits `instruction` and types `typeText` without
+  submitting it, once the agent has run for 700 ms. Several lines go in as one bracketed paste, or as one line to a
+  program that takes no pastes (`modules/terminal/typed-text.ts`). When the agent does not start within 15 s, nothing
+  is typed into the shell under it and an error toast says so.
 - **Bulk close confirm.** `stopAllTerminals(projectId)` / `exitAllAgents(projectId)` first look for
   busy targets: a live plain terminal whose pty reports `busy` (`pty.list()`), a live agent whose
   `agent-live-store` state is `working` or `needs-you`. With none they act at once (kill + close /

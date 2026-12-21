@@ -1,0 +1,6 @@
+/* The mark of an agent whose command is not found, in the `New agent chat` submenu. */
+.badge {
+  margin-left: var(--space-2);
+  color: var(--warning);
+  font-weight: var(--fw-semibold);
+}

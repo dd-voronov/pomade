@@ -444,6 +444,7 @@ const api: PomadeApi = {
     localPage: invoke(CH.browser.localPage),
     unsaved: invoke(CH.browser.unsaved),
     historyAddress: invoke(CH.browser.historyAddress),
+    spot: invoke(CH.browser.spot),
     onPageChanged: makeEvent<[webContentsId: number]>(EV.browserPageChanged),
     openFileOutside: invoke(CH.browser.openFileOutside),
     onPageKey: makeEvent<[key: BrowserPageKey]>(EV.browserPageKey),

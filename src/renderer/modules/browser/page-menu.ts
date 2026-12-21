@@ -4,7 +4,10 @@
 
 import { isWebAddress, sourcePage } from '@shared/browser'
 import { isLocalPageUrl, parseFileAddress, shownAddress } from '@shared/local-pages'
+import type { QuotedWords } from '@shared/page-quote'
+import type { AgentInfo } from '@shared/types'
 import type { MenuItem } from '../../components/ContextMenu'
+import { agentChatItem } from '../terminal/agent-chat'
 
 /** The spot of a page that was right-clicked. */
 export interface PageSpot {
@@ -13,8 +16,13 @@ export interface PageSpot {
   y: number
   /** The same spot as Electron reports it and `PageHandle.inspect` takes it. */
   reported: { x: number; y: number }
+  /** The page's address. */
+  address: string
   /** The selected text; '' for none. */
   selection: string
+  /** The page's words to hand to an agent: the selection, else the block of text under the pointer; null
+   *  for neither. */
+  quote: QuotedWords | null
   /** What the field under the pointer can do; null outside a field. */
   field: { cut: boolean; copy: boolean; paste: boolean } | null
   /** Where the link under the pointer leads, as Pomade shows addresses; null when there is none or this
@@ -41,6 +49,8 @@ export function menuImage(url: string, pageUrl: string): string | null {
 
 export interface PageMenuActions {
   edit: (action: 'cut' | 'copy' | 'paste') => void
+  /** Absent when the spot has nothing to quote. */
+  quote?: { copy: () => void; agents: AgentInfo[]; newChat: (agent: AgentInfo) => void }
   openLink: (url: string) => void
   copyLink: (url: string) => void
   saveImage: (url: string) => void
@@ -51,16 +61,28 @@ export interface PageMenuActions {
 
 export function pageMenuItems(spot: PageSpot, act: PageMenuActions): MenuItem[] {
   const { field, link, image } = spot
+  const quoteItems: MenuItem[] = act.quote
+    ? [
+        { label: 'Copy for agent', testId: 'page-menu-copy-for-agent', onSelect: act.quote.copy },
+        agentChatItem({
+          label: 'New agent chat',
+          testId: 'page-menu-new-agent-chat',
+          agents: act.quote.agents,
+          onPick: act.quote.newChat
+        })
+      ]
+    : []
+  const edit: MenuItem[] = field
+    ? [
+        { label: 'Cut', testId: 'page-menu-cut', disabled: !field.cut || !spot.selection, onSelect: () => act.edit('cut') },
+        { label: 'Copy', testId: 'page-menu-copy', disabled: !field.copy || !spot.selection, onSelect: () => act.edit('copy') },
+        { label: 'Paste', testId: 'page-menu-paste', disabled: !field.paste, onSelect: () => act.edit('paste') }
+      ]
+    : spot.selection
+      ? [{ label: 'Copy', testId: 'page-menu-copy', onSelect: () => act.edit('copy') }]
+      : []
   const groups: MenuItem[][] = [
-    field
-      ? [
-          { label: 'Cut', testId: 'page-menu-cut', disabled: !field.cut || !spot.selection, onSelect: () => act.edit('cut') },
-          { label: 'Copy', testId: 'page-menu-copy', disabled: !field.copy || !spot.selection, onSelect: () => act.edit('copy') },
-          { label: 'Paste', testId: 'page-menu-paste', disabled: !field.paste, onSelect: () => act.edit('paste') }
-        ]
-      : spot.selection
-        ? [{ label: 'Copy', testId: 'page-menu-copy', onSelect: () => act.edit('copy') }]
-        : [],
+    [...edit, ...quoteItems],
     link
       ? [
           { label: 'Open link in new tab', testId: 'page-menu-open-link', onSelect: () => act.openLink(link) },

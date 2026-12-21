@@ -135,6 +135,7 @@ pageFocus(webContentsId: number | null): Promise<void>
 windowZoom(): number
 unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
+spot(webContentsId: number): Promise<PageSpotRead | null>
 answer(id: number, answer: PageAnswer): Promise<void>
 mayClose(webContentsId: number): Promise<boolean>
 sitePermissions(webContentsId: number): Promise<SitePermissions | null>
@@ -158,6 +159,10 @@ setSitePermission(key: string, permission: SitePermission, answer: SiteAnswer | 
   load again.
 - `historyAddress` — the address one step Back (-1) or Forward (1), a page address for a local file; null when
   there is none.
+- `spot` — what the page's last right-click points at, for a page quote: the text selected before the press, the
+  block of text under the pointer, and the nearest heading above each. Null when that is not known (no script
+  answered, a frame of another site); never answers in a `view-source:` page. `src/main/page-quote.ts` runs its
+  script in Pomade's isolated world, from the page's `dom-ready` on. The text is the page's: untrusted.
 - `answer` — the Owner's answer to a page's question (`PageAnswer { ok, text?, mute?, access? }`); one that is
   gone is ignored.
 - `mayClose` — whether the page's tab may close. Main has the page run its `beforeunload` without leaving and,

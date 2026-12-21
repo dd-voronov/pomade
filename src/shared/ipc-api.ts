@@ -42,6 +42,7 @@ import type {
 } from './types'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
+import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { DiscardedDraft, DiscardedFile, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
@@ -343,13 +344,14 @@ export const CH = {
     report: 'perf.report'
   },
   // E-054 — the browser (main/browser.ts): a page's icon, the page keyboard focus is on, a local page's
-  // address, its file's unsaved text, and where Back and Forward lead.
+  // address, its file's unsaved text, where Back and Forward lead, and what a right-click points at.
   browser: {
     favicon: 'browser.favicon',
     pageFocus: 'browser.pageFocus',
     localPage: 'browser.localPage',
     unsaved: 'browser.unsaved',
     historyAddress: 'browser.historyAddress',
+    spot: 'browser.spot',
     openFileOutside: 'browser.openFileOutside',
     answer: 'browser.answer',
     mayClose: 'browser.mayClose',
@@ -1134,6 +1136,9 @@ export interface PomadeApi {
     /** The address (a page address for a local file) one step Back (-1) or Forward (1) of the page
      *  `webContentsId`; null when there is none. */
     historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
+    /** What the last right-click in the page `webContentsId` points at, for a page quote; null when that is
+     *  not known. Its text is the page's: untrusted. Never answers in a `view-source:` page. */
+    spot(webContentsId: number): Promise<PageSpotRead | null>
     /** Subscribe to EV.browserPageChanged (a file this local page was made from changed on disk). */
     onPageChanged(cb: (webContentsId: number) => void): () => void
     /** Open the local html file at this `file://` address in the Mac's default browser. Rejects when it

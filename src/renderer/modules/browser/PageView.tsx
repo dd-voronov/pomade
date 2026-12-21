@@ -36,10 +36,12 @@ import {
   loadFailure,
   nextZoom,
   pageSourceAddress,
+  sourcePage,
   type LoadFailure,
   type ZoomStep
 } from '@shared/browser'
 import { parseFileAddress, parseLocalPageUrl, shownAddress } from '@shared/local-pages'
+import { quotedWords, type PageSpotRead } from '@shared/page-quote'
 import { menuImage, menuLink, type PageSpot } from './page-menu'
 import styles from './BrowserPane.module.css'
 
@@ -120,6 +122,18 @@ export interface PageHandle {
 async function loadAddress(url: string): Promise<string> {
   const file = parseFileAddress(url)
   return file ? (await window.pomade.browser.localPage(file.path)) + file.suffix : url
+}
+
+/** How long the menu waits for what it can quote: a page that is busy still gets its menu. */
+const SPOT_WAIT_MS = 300
+
+/** What the page's last right-click points at, for a page quote; null when the page does not say. */
+function spotRead(guestId: number | null): Promise<PageSpotRead | null> {
+  if (guestId === null) return Promise.resolve(null)
+  return Promise.race([
+    window.pomade.browser.spot(guestId).catch(() => null),
+    new Promise<null>((done) => setTimeout(() => done(null), SPOT_WAIT_MS))
+  ])
 }
 
 export const PageView = forwardRef<PageHandle, { initialUrl: string; events: PageEvents; testId?: string }>(
@@ -326,19 +340,30 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const url = el.getURL()
         fail({ headline: 'This page stopped working', hint: 'Its process ended. Retry loads it again.' }, url)
       }
+      /** The latest right-click: only its menu opens. */
+      let menuSeq = 0
       const menu = ({ params }: ContextMenuEvent): void => {
         const { linkURL, srcURL, hasImageContents, isEditable, editFlags, selectionText } = params
         // The place is given in Pomade's window, in pixels its zoom does not change.
         const zoom = window.pomade.browser.windowZoom()
         const page = el.getURL()
-        on().onMenu({
+        const spot: Omit<PageSpot, 'quote'> = {
           x: params.x / zoom,
           y: params.y / zoom,
           reported: { x: params.x, y: params.y },
+          address: addressOf(page),
           selection: selectionText,
           field: isEditable ? { cut: editFlags.canCut, copy: editFlags.canCopy, paste: editFlags.canPaste } : null,
           link: menuLink(linkURL, page),
           image: hasImageContents ? menuImage(srcURL, page) : null
+        }
+        const seq = ++menuSeq
+        // The view of a page's source answers no script, and a field that keeps its text from Copy (a
+        // password) keeps it from a quote.
+        const secret = spot.field?.copy === false
+        void (sourcePage(page) !== null ? Promise.resolve(null) : spotRead(guestIdRef.current)).then((read) => {
+          if (seq !== menuSeq) return
+          on().onMenu({ ...spot, quote: secret ? null : quotedWords(selectionText, isEditable, read) })
         })
       }
       const found = ({ result }: FoundInPageEvent): void => {

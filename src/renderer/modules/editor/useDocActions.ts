@@ -3,17 +3,17 @@
 // act on the right-click selection snapshot, find-&-replace, and start-an-agent-chat. Plus the agent
 // roster (for the context menu) and the Copy-to picker's open state.
 
-import { useEffect, useMemo, useState, type MutableRefObject } from 'react'
+import { useState, type MutableRefObject } from 'react'
 
 import type { LinkGesture } from '@shared/browser'
 import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useTerminalsStore } from '../../stores/terminals-store'
 import { basename } from './doc-kind'
 import { docAbsolutePath, duplicatePath } from './doc-io'
 import { normalizeHref } from './editor-links'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { openWebLink } from '../browser/web-links'
+import { startAgentChat, useProjectAgents } from '../terminal/agent-chat'
 import type { EditorController } from './editor-controller'
 import type { MenuState } from './useEditorContextMenu'
 
@@ -49,26 +49,7 @@ export function useDocActions(params: {
   const { projectId, path, wsRoot, project, menu, controllerRef, openFind, toast } = params
 
   const [copyToOpen, setCopyToOpen] = useState(false)
-  const [roster, setRoster] = useState<AgentInfo[]>([])
-
-  useEffect(() => {
-    let cancelled = false
-    void window.pomade.agents
-      .roster()
-      .then((r) => {
-        if (!cancelled) setRoster(r)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const visibleAgents = useMemo(() => {
-    if (!project) return []
-    if (project.visibleAgents.includes('*')) return roster
-    return roster.filter((a) => project.visibleAgents.includes(a.id))
-  }, [project, roster])
+  const visibleAgents = useProjectAgents(project)
 
   // T-170 — thin wrapper over the shared `openDocByPath` action (dedupe-or-activate, mode,
   // symlink stat, right-of-active positioning). Always a REAL tab (no `usePreviewMode`), matching
@@ -189,13 +170,7 @@ export function useDocActions(params: {
 
   const handleNewAgentChat = (agent: AgentInfo): void => {
     if (!requireSaved() || !project) return
-    const instruction = `Read ${path}`
-    const sel = menu?.hasSelection ? menu.selectionText : undefined
-    void useTerminalsStore.getState().startAgentWithContext(project, agent, {
-      instruction,
-      ...(sel ? { typeText: sel } : {})
-    })
-    toast(`Starting ${agent.name}…`)
+    startAgentChat(project, agent, { path, text: menu?.hasSelection ? menu.selectionText : undefined })
   }
 
   return {

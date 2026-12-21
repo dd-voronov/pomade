@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import type { AgentInfo } from '@shared/types'
 import { menuImage, menuLink, pageMenuItems, type PageSpot } from './page-menu'
 
 const WEB = 'https://example.com/garden'
@@ -35,7 +36,7 @@ describe('menuImage', () => {
 describe('pageMenuItems', () => {
   const act = { edit: vi.fn(), openLink: vi.fn(), copyLink: vi.fn(), saveImage: vi.fn(), viewSource: vi.fn(), inspect: vi.fn() }
   const spot = (over: Partial<PageSpot> = {}): PageSpot => ({
-    x: 0, y: 0, reported: { x: 1, y: 2 }, selection: '', field: null, link: null, image: null, ...over
+    x: 0, y: 0, reported: { x: 1, y: 2 }, address: WEB, quote: null, selection: '', field: null, link: null, image: null, ...over
   })
   const labels = (s: PageSpot, actions = {}): unknown[] =>
     pageMenuItems(s, { ...act, ...actions }).map((i) => (i.separator ? '-' : i.disabled ? `(${String(i.label)})` : i.label))
@@ -46,6 +47,15 @@ describe('pageMenuItems', () => {
     expect(labels(spot({ selection: 'beans', link: WEB, image: WEB }))).toEqual([
       'Copy', '-', 'Open link in new tab', 'Copy link address', '-', 'Save image…', '-', 'View page source', 'Inspect'
     ])
+  })
+  it('hands what is quoted to an agent, next to Copy', () => {
+    const agent = { id: 'claude', name: 'Claude', command: 'claude', kind: 'claude', resolved: true } as unknown as AgentInfo
+    const quote = { copy: vi.fn(), agents: [agent], newChat: vi.fn() }
+    expect(labels(spot({ selection: 'beans', link: WEB }), { quote }).slice(0, 4)).toEqual(['Copy', 'Copy for agent', 'New agent chat', '-'])
+    expect(labels(spot(), { quote }).slice(0, 3)).toEqual(['Copy for agent', 'New agent chat', '-'])
+    const chat = pageMenuItems(spot(), { ...act, quote }).find((i) => i.label === 'New agent chat')
+    chat?.submenu?.[0].onSelect?.()
+    expect(quote.newChat).toHaveBeenCalledWith(agent)
   })
   it('offers in a field only what the field can do', () => {
     const field = { cut: true, copy: true, paste: true }

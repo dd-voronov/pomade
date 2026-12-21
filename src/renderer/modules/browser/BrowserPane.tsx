@@ -15,11 +15,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { BLANK_PAGE, hostOf, isWebAddress, pageTitle, pageSourceAddress, parseAddress, sourcePage, type LoadFailure } from '@shared/browser'
 import { fileAddress, isHtmlPath, parseFileAddress } from '@shared/local-pages'
+import { pageQuote, pageQuoteText, type PageQuote, type QuoteSource } from '@shared/page-quote'
 import { isHtmlTab } from '@shared/page-tab'
-import type { BrowserTab, DocTab, Id, Tab } from '@shared/types'
+import type { BrowserTab, DocTab, Id, Project, Tab } from '@shared/types'
 import { ContextMenu } from '../../components/ContextMenu'
 import { FindPanel } from '../../components/FindPanel'
-import { useToast } from '../../hooks/useToast'
+import { useToast, useToastStore } from '../../hooks/useToast'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -27,9 +28,10 @@ import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-stor
 import { docChannelOf } from '../editor/doc-buffers'
 import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
+import { startAgentChat, useProjectAgents } from '../terminal/agent-chat'
 import { routeProbe } from '../terminal/term-link-open'
 import { htmlAddressOf, openLinkedFile } from './open-browser'
-import { pageMenuItems, type PageSpot } from './page-menu'
+import { pageMenuItems, type PageMenuActions, type PageSpot } from './page-menu'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
 import { SitePermissionsDialog } from './SitePermissionsDialog'
@@ -84,6 +86,8 @@ export function BrowserPane({
   // The address asked for from the field, shown until the page answers.
   const [pending, setPending] = useState<string | null>(null)
   const [spot, setSpot] = useState<PageSpot | null>(null)
+  // What the open menu hands to an agent, as the page was when the menu opened.
+  const [quote, setQuote] = useState<PageQuote | null>(null)
   const [devTools, setDevTools] = useState(false)
 
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
@@ -218,7 +222,15 @@ export function BrowserPane({
     },
     onChanged: filePage.changed,
     onAddressKey: () => barRef.current?.focusAddress(),
-    onMenu: setSpot,
+    onMenu: (at) => {
+      const now = currentTab(tabId)
+      const from = parseFileAddress(at.address)
+      const source: QuoteSource = from
+        ? { kind: 'file', path: tabPath(from.path), unsaved: now?.kind === 'doc' && now.dirty }
+        : { kind: 'page', address: at.address }
+      setQuote(at.quote && pageQuote(at.quote, source))
+      setSpot(at)
+    },
     onFound: find.found,
     onDevTools: setDevTools
   }
@@ -397,10 +409,29 @@ export function BrowserPane({
     if (file !== null) showRaw()
     else openBrowserTab(t.projectId, { url: pageSourceAddress(address), afterTabId: tabId })
   }
+  const project = useWorkspaceStore((s) => s.projectById(t.projectId))
+  const agents = useProjectAgents(project)
+  const quoteActions = (q: PageQuote, project: Project): PageMenuActions['quote'] => ({
+    copy: () => {
+      void window.pomade.app.clipboardWrite(pageQuoteText(q))
+      // A right-clicked spot has no selection to show what was taken.
+      const start = q.text.replace(/\s+/g, ' ')
+      const shownStart = start.length > 60 ? `${start.slice(0, 60).trimEnd()}…` : start
+      useToastStore.getState().push(`Copied for agent: “${shownStart}”`, 'info', { tag: 'page-quote' })
+    },
+    agents,
+    // A blank line after the quote: what the Owner adds is not part of it.
+    newChat: (agent) =>
+      startAgentChat(project, agent, {
+        path: q.source.kind === 'file' ? q.source.path : undefined,
+        text: `${pageQuoteText(q)}\n\n`
+      })
+  })
   const menuItems =
     spot &&
     pageMenuItems(spot, {
       edit: (action) => pageRef.current?.edit(action),
+      quote: quote && project ? quoteActions(quote, project) : undefined,
       openLink: (url) => events.onOpen(url, true),
       copyLink: (url) => {
         void window.pomade.app.clipboardWrite(url)

@@ -664,12 +664,6 @@
 .ctxSpellSuggestion {
   font-weight: var(--fw-medium);
 }
-.ctxBadge {
-  margin-left: var(--space-2);
-  color: var(--warning);
-  font-weight: var(--fw-semibold);
-}
-
 /* ── E-001 (T-010): copy-to folder picker ── */
 .copytoTree {
   max-height: 320px;

@@ -6,6 +6,7 @@
 
 import type { AgentInfo } from '@shared/types'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
+import { agentChatItem } from '../terminal/agent-chat'
 import styles from './EditorPane.module.css'
 
 export interface EditorContextMenuProps {
@@ -36,25 +37,13 @@ export interface EditorContextMenuProps {
 export function EditorContextMenu(props: EditorContextMenuProps): React.JSX.Element {
   const { x, y, hasSelection, agents, spell } = props
 
-  // The agents flyout is anchored to its row; no room on the right → it opens to the LEFT.
-  const agentItem: MenuItem = {
+  const agentItem = agentChatItem({
     label: hasSelection ? 'New agent chat' : 'New agent chat with this file in context',
     testId: 'menu-new-agent-chat',
-    submenuTestId: 'menu-agent-submenu',
-    preserveFocus: true,
-    submenuEmpty: 'No agents available',
-    submenuEmptyTestId: 'menu-agent-empty',
-    submenu: agents.map<MenuItem>((agent) => ({
-      label: agent.name,
-      testId: `menu-agent-${agent.id}`,
-      trailing: !agent.resolved ? (
-        <span className={styles.ctxBadge} title="Command not found — will report in the terminal">
-          !
-        </span>
-      ) : undefined,
-      onSelect: () => props.onNewAgentChat(agent)
-    }))
-  }
+    agents,
+    onPick: props.onNewAgentChat,
+    preserveFocus: true
+  })
 
   const spellSection: MenuItem[] = spell
     ? [

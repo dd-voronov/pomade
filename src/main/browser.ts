@@ -37,6 +37,7 @@ import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
 import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
+import { readSpot, watchSpots } from './page-quote'
 import { allowWindows } from './page-windows'
 import { isToggleSidePanel } from './window-shortcuts'
 import { safeBroadcast } from './windows'
@@ -81,6 +82,10 @@ export function registerBrowser(ipc: IpcMain): void {
   })
   defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
   defineHandler(ipc, CH.browser.openFileOutside, (_e, address) => openFileOutside(address))
+  defineHandler(ipc, CH.browser.spot, (_e, id) => {
+    const page = pages().find((p) => p.id === id)
+    return page ? readSpot(page, POMADE_WORLD) : null
+  })
   defineHandler(ipc, CH.browser.answer, (_e, id, answer) => answerQuestion(id, answer))
   defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
   defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))
@@ -200,6 +205,8 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     guest.once('destroyed', close)
     guest.once('devtools-closed', () => guest.off('destroyed', close))
   })
+  guest.on('dom-ready', () => watchSpots(guest, POMADE_WORLD))
+
   guest.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !input.meta) return
     if (isToggleSidePanel(input, process.platform)) {
