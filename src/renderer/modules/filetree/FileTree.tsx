@@ -457,6 +457,8 @@ export function FileTree(): React.JSX.Element | null {
     isMixedSelection: ops.isMixedSelection,
     filesOf: ops.filesOf,
     requestOpenInEditor: ops.requestOpenInEditor,
+    openInView: (node, view) =>
+      ops.openDoc({ name: node.name, path: node.path, symlink: node.symlink }, { real: true, view }),
     showHistory: (path) => openDocHistory(activeProjectId, path),
     compareFiles: (left, right) => {
       openFileCompare(activeProjectId, left, right).catch((err: unknown) =>

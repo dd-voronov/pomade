@@ -251,7 +251,10 @@ export interface TreeOps {
   setOpenMany: React.Dispatch<React.SetStateAction<SelItem[] | null>>
   deleteConfirm: SelItem[] | null
   setDeleteConfirm: React.Dispatch<React.SetStateAction<SelItem[] | null>>
-  openDoc: (node: { name: string; path: string; symlink?: boolean }, opts?: { real?: boolean }) => void
+  openDoc: (
+    node: { name: string; path: string; symlink?: boolean },
+    opts?: { real?: boolean; view?: 'raw' | 'rich' }
+  ) => void
   targetDirFor: (node: { kind: 'file' | 'dir'; path: string } | null) => string
   copyToClipboard: (text: string, label: string) => void
   dropFromClip: (path: string) => void
@@ -307,10 +310,11 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
   // ever turns on T-063 preview-tab semantics (`usePreviewMode`), and the only one that already
   // knows the symlink flag synchronously (from the tree node, so the action skips its own stat).
   const openDoc = useCallback(
-    (node: { name: string; path: string; symlink?: boolean }, opts?: { real?: boolean }): void => {
+    (node: { name: string; path: string; symlink?: boolean }, opts?: { real?: boolean; view?: 'raw' | 'rich' }): void => {
       useTabsStore.getState().openDocByPath(activeProjectId, node.path, {
         title: node.name,
         symlink: node.symlink === true,
+        ...(opts?.view ? { view: opts.view } : {}),
         usePreviewMode: previewTabMode && !opts?.real
       })
     },

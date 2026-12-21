@@ -73,7 +73,7 @@ Every store that owns a slice of `.pomade/state/<projectId>.json` builds one
 ```
 
 Actions: `hydrateProject`, `openTab(tab, { afterTabId?, preview?, background? })`,
-`openDocByPath(projectId, path, { title?, mode?, symlink?, usePreviewMode?, line?, background?, afterTabId? }) → Id`,
+`openDocByPath(projectId, path, { title?, mode?, view?, symlink?, usePreviewMode?, line?, background?, afterTabId? }) → Id`,
 `closeTab`, `setActive`, `updateTab`, `setDocMeta`, `markDirty`, `markUnread`, `clearTabAttention`,
 `commitPreview`, `replacePreviewTab`, `openAsPreview(tab)`, `closeAllDocs`, `closeSavedDocs`, `reorderTab`,
 `retargetPaths(oldPrefix, newPrefix)`, `moveTabToProject`, `openDocInProject`,
@@ -85,7 +85,8 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   anchor ⇒ append) and activates it, unless `background`. `restoreClosedTab` re-inserts at the
   original index (clamped) — the one exception.
 - **`openDocByPath`** is the one "open or jump to a doc tab by path": an open doc tab for the path
-  (`isDocTabOf`, never a version tab) is activated; else a new tab with `initialDocMode(path)`,
+  (`isDocTabOf`, never a version tab) is activated; else a new tab with `initialDocMode(path)`
+  (`view: 'raw' | 'rich'` names the view instead, and also switches the open tab to it),
   `symlink` (resolved with one stat when not given), through the preview slot only when
   `usePreviewMode` and the setting are on; a `line` goes to `jump-store`.
 - **Close focus.** Closing the **active** tab activates the most recent surviving tab in the MRU

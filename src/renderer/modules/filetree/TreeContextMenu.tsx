@@ -7,6 +7,7 @@ import type { FileNode } from '@shared/types'
 
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
+import { otherViewAction } from '../editor/open-mode'
 import type { SettingsSectionId } from '../settings'
 import {
   isOutside,
@@ -36,6 +37,8 @@ export interface TreeMenuActions {
   isMixedSelection: (items: SelItem[] | null) => boolean
   filesOf: (items: SelItem[]) => SelItem[]
   requestOpenInEditor: (items: SelItem[]) => void
+  /** `Open raw` / `Open rendered` — a real tab of the file in that view; an open tab switches to it. */
+  openInView: (node: FileNode, view: 'raw' | 'rich') => void
   /** E-038 — open the doc with its History panel showing. */
   showHistory: (path: string) => void
   /** E-038 — a comparison tab for two files. */
@@ -215,12 +218,25 @@ export function buildTreeMenu(m: MenuState, a: TreeMenuActions): MenuItem[] {
   const items: MenuItem[] = []
   // E-018 — "Open in editor" also joins the SINGLE-file menu.
   if (target?.kind === 'file') {
+    // The file's other view (Raw, or Rendered when markdown opens raw by default); only for a
+    // file with both views.
+    const other = otherViewAction(target.path)
     items.push(
       {
         label: 'Open in editor',
         testId: 'menu-open-editor',
         onSelect: () => a.requestOpenInEditor([toSel(target)])
       },
+      ...(other
+        ? [
+            {
+              label: other.label,
+              testId: 'menu-open-view',
+              data: { 'data-view': other.view === 'raw' ? 'raw' : 'rendered' },
+              onSelect: () => a.openInView(target, other.view)
+            } satisfies MenuItem
+          ]
+        : []),
       {
         label: 'Show history',
         testId: 'menu-show-history',

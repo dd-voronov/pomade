@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import type { DocTab } from '@shared/types'
 import { parseCsv } from './CsvTable'
 import { splitFrontmatter } from './doc-io'
-import { richViewDefault } from './open-mode'
+import { richViewDefault, takeExplicitRich } from './open-mode'
 import { parsesCleanly } from './md-roundtrip'
 import { traceCaret, traceKey } from './caret-trace'
 import type { CaretAnchor } from './caret-anchor'
@@ -94,15 +94,16 @@ export function useEditorMode(params: {
   // a tab the user left in raw (restored from a previous session) must stay raw when the
   // default is 'rendered'. The parse gate still forces raw afterwards when the BODY can't be
   // parsed — silently, the mode button showing "Raw" is the only indicator.
-  // CSV keeps its own tab mode.
+  // CSV keeps its own tab mode. A tab opened rendered on purpose (the tree's `Open rendered`) is left alone.
   const appliedDefaultRef = useRef(false)
   useEffect(() => {
     if (appliedDefaultRef.current) return
     if (!loaded || !settingsHydrated || richKind !== 'markdown') return
     appliedDefaultRef.current = true
+    const explicitRich = takeExplicitRich(tabId)
     // E-024: the coercion covers BOTH rich modes ('rendered' and 'live') — under the raw
     // default every markdown pane opens raw, whatever rich view the opener chose.
-    if (mdDefaultMode === 'raw' && doc.mode !== 'raw') {
+    if (mdDefaultMode === 'raw' && doc.mode !== 'raw' && !explicitRich) {
       setDocMeta(projectId, tabId, { mode: 'raw' })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot behind appliedDefaultRef; mdDefaultMode and doc.mode are read when load and settings hydration first both hold

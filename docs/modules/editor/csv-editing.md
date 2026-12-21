@@ -17,8 +17,9 @@ kind: reference
 `.csv` files get an editable table view: click a cell to edit, right-click row numbers or
 column headers for Excel-like insert/delete, Cmd+Z to undo. The model is **lossless** —
 untouched fields keep their exact source bytes (quoting, spacing, blank lines, CRLF, trailing
-newline); only the cells you actually edit are re-encoded. A `.csv` opens **raw** by default;
-the header mode button (`Raw` ↔ `Table`) switches, and the tab remembers its mode.
+newline); only the cells you actually edit are re-encoded. A `.csv` opens as the **table** by default
+(**Open raw** in the file tree's menu opens it raw); the header mode button (`Table` ↔ `Raw`) switches,
+and the tab remembers its mode.
 
 ## How it works
 

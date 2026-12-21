@@ -25,6 +25,9 @@ rules listed there.
 Right-click a row. Items, in order:
 
 - **Open in editor** (files) — always a real tab, never the preview slot.
+- **Open raw** (markdown and CSV files) — a real tab of the file in Raw; an open tab of it switches to Raw
+  instead of opening twice. With "New markdown opens as: Raw" a markdown file's item reads **Open
+  rendered** and does that. Other files have no such item.
 - **Show history** (files) — opens the doc with its [Document history](../git/document-history.md)
   panel showing.
 - **New file** / **New folder** — created in the folder the row implies (folder → itself, file → its

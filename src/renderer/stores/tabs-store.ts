@@ -17,7 +17,8 @@ import type { ClosedTabEntry, DocTab, Id, ProjectState, Tab } from '@shared/type
 import { REOPEN_STACK_CAP } from '@shared/types'
 // T-170 — openDocByPath's shared "open default"/jump machinery. `open-mode` is a small pure
 // module (no tabs-store import), so this is not a cycle.
-import { initialDocMode } from '../modules/editor/open-mode'
+import { isMarkdownPath } from '../modules/editor/doc-kind'
+import { initialDocMode, markExplicitRich, modeForView } from '../modules/editor/open-mode'
 import { useJumpStore } from './jump-store'
 import { basename } from '../lib/path-display'
 
@@ -97,6 +98,10 @@ interface TabsState {
     opts?: {
       title?: string
       mode?: 'raw' | 'rendered' | 'live'
+      /** The view the caller asks for: a new tab opens in it, an open tab of the doc switches to it
+       *  (`Open raw` / `Open rendered` in the file tree). `rich` is the CSV's table or markdown's
+       *  rich view. Wins over `mode`. */
+      view?: 'raw' | 'rich'
       symlink?: boolean
       usePreviewMode?: boolean
       line?: number
@@ -528,6 +533,19 @@ export const useTabsStore = create<TabsState>((set, get) => {
       if (existing) {
         if (!opts?.background) get().setActive(projectId, existing.id)
         tabId = existing.id
+        if (opts?.view && existing.kind === 'doc') {
+          const mode = modeForView(path, opts.view, existing.richView)
+          if (opts.view === 'rich') markExplicitRich(existing.id)
+          if (mode !== existing.mode) {
+            // Leaving a markdown rich view records it, like the mode button, so its return leg comes
+            // back to the same view.
+            const leaving = mode === 'raw' && existing.mode !== 'raw' && isMarkdownPath(path)
+            get().setDocMeta(projectId, existing.id, {
+              mode,
+              ...(leaving ? { richView: existing.mode as 'live' | 'rendered' } : {})
+            })
+          }
+        }
       } else {
         const tab: Tab = {
           id: nanoid(),
@@ -535,11 +553,12 @@ export const useTabsStore = create<TabsState>((set, get) => {
           kind: 'doc',
           title: opts?.title ?? basename(path),
           path,
-          mode: opts?.mode ?? initialDocMode(path),
+          mode: opts?.view ? modeForView(path, opts.view) : (opts?.mode ?? initialDocMode(path)),
           dirty: false,
           ...(opts?.symlink ? { symlink: true } : {})
         }
         tabId = tab.id
+        if (opts?.view === 'rich') markExplicitRich(tabId)
         if (opts?.usePreviewMode) {
           get().openAsPreview(tab)
         } else if (opts?.background) {

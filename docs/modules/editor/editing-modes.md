@@ -49,11 +49,21 @@ every toggle**.
 links, symlink popover, go-to-path, New doc, Document history's version tab), through `openDocByPath` in
 `stores/tabs-store.ts`:
 
-- a non-markdown path opens **raw** (a CSV's Table view is a per-tab choice, never an open default);
+- a `.csv` opens in its **Table** view (a malformed one falls back to raw with its notice);
+- any other non-markdown path opens **raw**;
 - a markdown path (`.md` `.markdown` `.mdown` `.mkd` `.mdx`, per `MARKDOWN_EXTS`) opens in the rich view
   the "Editing markdown" setting selects (Live under Keep), or **raw** when "New markdown opens as" is Raw.
 
 The settings are read at open time only; restored tabs keep their persisted mode.
+
+The file tree's **Open raw** / **Open rendered** item goes through the same action with
+`view: 'raw' | 'rich'`: a new tab opens in that view, an open tab of the file switches to it (leaving a
+markdown rich view records `richView`, so the toggle's return leg comes back to it). Which files have
+the item is `hasBothViews` in `open-mode.ts` (markdown and CSV; a new type is one entry in its
+`BOTH_VIEWS` set); `otherViewAction(path)` names the item — **Open raw**, or **Open rendered** for
+markdown while "New markdown opens as" is Raw. A tab opened rendered that way is exempt from the
+raw-default coercion below, once, on its first mount (`markExplicitRich` / `takeExplicitRich`; runtime
+only, a restored tab is coerced as before).
 
 - **"New markdown opens as"** (Settings ▸ General ▸ Editor, testid `setting-md-default-mode`; mirrored in
   the editor ⋯ menu as the checkable item **"New md opens: Rich/Raw"**): `Rich` (default; stored as
