@@ -10,28 +10,16 @@
 // It names the version as the store that keeps it does (`PictureVersionRef`), and main looks it up there
 // again when it serves it (`main/picture-versions.ts`).
 
+import { isPicturePath, PICTURE_EXTS } from 'pomade-kit/protocol'
+
 import type { RevisionInfo } from './compare'
 
 export const PICTURE_SCHEME = 'pomade-picture'
 
-/** The one list of the files Pomade shows as a picture: what Chromium's `<img>` draws. */
-export const PICTURE_EXTS: ReadonlySet<string> = new Set([
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'webp',
-  'svg',
-  'avif',
-  'bmp',
-  'ico'
-])
+/** Which files are pictures: the kit's list, the one an app's `pictures.show` is checked against too. */
+export { isPicturePath, PICTURE_EXTS }
 
 const extOf = (path: string): string => /[^/]\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? ''
-
-export function isPicturePath(path: string): boolean {
-  return PICTURE_EXTS.has(extOf(path))
-}
 
 /** A picture that is text as well: the Editor's Raw shows and edits it. */
 export function isSvgPath(path: string): boolean {

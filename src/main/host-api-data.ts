@@ -271,6 +271,18 @@ async function requireKind(rel: string, dir: boolean): Promise<void> {
   await requireNotPomadeFolder(absPath, rel)
 }
 
+/** T-384 — `pictures.show`'s paths: each is a file outside `.pomade`, or is missing — the popup says so
+ *  in that picture's place. */
+export async function requirePictures(paths: readonly string[]): Promise<void> {
+  await Promise.all(
+    paths.map((path) =>
+      requireKind(path, false).catch((err: unknown) => {
+        if (!(err instanceof CallError && err.code === 'not-found')) throw err
+      })
+    )
+  )
+}
+
 /** Stat `rel` and require a file or a folder that does not really lie in the workspace's `.pomade`
  *  folder. */
 /** `git.reveal`'s path as a workspace-relative root; `not-found` when it does not exist or lies

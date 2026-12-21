@@ -35,6 +35,8 @@
 //   panel.show         — T-325: the calling app's panel for the icon main resolved comes forward in the
 //                        active project's side panel, expanded — a click on that strip icon, minus its
 //                        tab — at `route` when given (`app-panel-routes.ts`); focus is not moved
+//   pictures.show      — T-384: the picture popup over the window — only while the calling frame is shown;
+//                        closing it returns the keyboard to that frame
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
 //   git.reveal         — T-320: the Git panel of the target project (the Workspace project when the
 //                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
@@ -73,6 +75,7 @@ import { GIT_PANEL } from '../git/panel/GitPanel'
 import { useGitPanelStore } from '../git/panel/git-panel-store'
 import { serveGit } from './git-calls'
 import { afterQueuedNotices, useNoticesStore } from '../../stores/notices-store'
+import { showPictures } from '../editor/picture/picture-popup-store'
 import { openAppRoute } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
@@ -375,6 +378,16 @@ export async function serveDelegated(
       useSidePanelStore.getState().select(projectId, key)
       const settings = useAppSettingsStore.getState()
       if (settings.layout.fileTreeCollapsed) await settings.setFileTreeCollapsed(false)
+      return { ok: true, value: {} }
+    }
+    case 'pictures.show': {
+      // A background frame never pops UI over the user.
+      if (!caller?.isShown()) return invalid('pictures.show needs a visible frame: an active tab or the shown panel')
+      const { element } = caller
+      showPictures(
+        call.params.paths.map((path) => ({ path })),
+        { start: call.params.start, returnFocus: () => element.focus({ preventScroll: true }) }
+      )
       return { ok: true, value: {} }
     }
     case 'overlay.resize':

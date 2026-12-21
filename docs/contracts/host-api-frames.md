@@ -225,7 +225,7 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
 
 ## Delegated calls
 
-Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTerminal`: a folder),
+Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTerminal`: a folder; `pictures.show`: no folder),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
 `project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `notices.post` and `notices.withdraw` main puts the **calling**
@@ -250,6 +250,10 @@ app's id on the call, never a param.
   `openFrame` lets `request.route` override the icon's panel route), a mounted one is navigated
   (`FrameBridge.setRoute` → `route.changed` when it differs from the route Pomade last sent). No
   focus moves: nothing is focused, and a hidden element never had it.
+- `pictures.show` — main refuses an overlay session, runs the kit's `checkShowPictures` and stats each path
+  (`host-api-data.ts#requirePictures`: a folder is `io-error`, a missing file passes). The renderer
+  refuses a frame that is not visible (`FrameBridge.isShown()`), then calls `showPictures`
+  ([renderer](./renderer.md)) with a `returnFocus` that focuses the calling `<iframe>`.
 - `git.reveal` — the target project (below; unknown → `not-found`); `root` must be a repo of the
   git-state snapshot (`loadGitState()`), else `not-found`; the Workspace project shows it when the repo
   is not in the target project's `reposInScope` (`gitRevealProject`). The renderer hydrates and

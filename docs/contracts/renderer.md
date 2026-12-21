@@ -108,6 +108,7 @@ another module silently.
   (`picture/PicturePopup.tsx`, one host in `App.tsx`). A picture is `{ path }`, a path as a doc tab has it; the popup
   knows nothing of the opener. One picture has no arrows. It holds the keyboard while open, over a `<webview>` too;
   on closing the keyboard goes to `returnFocus()`, else to the element that had it, else to the active tab.
+  It is opened by the image chip and by an app's `pictures.show` ([host-api-frames](./host-api-frames.md)).
 - `modules/editor/image-chip.ts` has the chip of an image in Live and Rendered (`imageChip`, testid `image-chip`)
   and `openImage`, which finds the file as a link is found: a picture opens in the popup, with Cmd in a tab;
   anything else does what a link does.

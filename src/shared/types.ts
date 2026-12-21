@@ -1120,6 +1120,8 @@ export type AppDelegatedCall =
   | { method: 'agentTabs.resume'; params: MethodParams<'agentTabs.resume'> }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
+  // T-384 — pictures over the window; main checked the paths, `start` is filled in.
+  | { method: 'pictures.show'; params: Required<MethodParams<'pictures.show'>> }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

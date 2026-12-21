@@ -532,7 +532,7 @@ ones above; what differs:
   command's notice belongs to its terminal tab's project when its `hello` named the tab (§4 `notices`).
   `pomade-kit/node`'s `postNotice()` and `withdrawNotice()` use the socket while Pomade runs and fall back to
   the closed-Pomade queue otherwise (§4 `notices`).
-- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
+- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `pictures.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
@@ -1203,6 +1203,33 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   from a tab leaves focus in the tab. The panel only comes into view.
 - Already shown at the same route (or with no route) → `{}`, nothing changes.
 
+### `pictures` (`tabs.open`)
+
+| Method | Params | Result |
+|---|---|---|
+| `pictures.show` | `{ paths: string[], start?: integer }` | `{}` — the picture popup is open over the window, `paths[start]` first (default `0`) |
+
+- Shows pictures in Pomade's **picture popup**, over the whole window: for a picture that belongs to what
+  the frame shows. Left, Right and the popup's buttons step through `paths`, round the ends; one picture
+  has no arrows. The popup has the picture tab's zoom, Copy image and "Open in a new tab".
+- `paths`: 1–1000 workspace-relative paths by the path rule above, the app's own data under `Apps/`
+  included; they need not lie in the frame's project. `start` is an index in `paths`.
+- **A picture** is a file whose name ends in `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `avif`, `bmp` or
+  `ico`, in any case (`pomade-kit`'s `isPicturePath`). One path that is not refuses the call.
+- **A missing file is no error:** the popup says "No file at …" in that picture's place, and says so of a
+  damaged one, and the others still show.
+- **The keyboard** is the popup's while it is open. Esc (or Close, or a click beside the picture's window)
+  closes it and gives the keyboard back to **the frame that called**. As for `overlay.open`, the frame's
+  own focused element is cleared meanwhile; `pomade-kit`'s `host.pictures.show` focuses it again.
+- Only from the app's tab or panel frame while it is shown (the active tab of the active project, the
+  panel shown in an expanded column), so nothing pops over the user from the background. A new call
+  replaces what the popup shows.
+- **Refused**, and nothing opens: params that are not as above, a file that is no picture, a hidden
+  frame's call, an overlay frame's → `invalid-params`; a path that escapes the workspace →
+  `outside-workspace`; one at or inside `.pomade`, by a symlink too → `capability-denied`; a folder →
+  `io-error`; an app without `tabs.open`, or a backend or a command (frame-only, §3 "Socket") →
+  `capability-denied`.
+
 ### `git.read`
 
 | Method | Params | Result |
@@ -1694,7 +1721,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)`, `host.strip.setBadge(…)`,
 `host.state.get(key)` / `.set(key, value)` / `.onChange(…)`, `host.tabs.openApp(…)` /
 `.setRoute(route)` / `.setTitle(title)` / `.close()`,
-`host.onRouteChange(…)`, `host.overlay.close()`, `host.git.getState(…)`,
+`host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
 `host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)`; the

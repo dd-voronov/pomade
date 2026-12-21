@@ -24,6 +24,7 @@ import {
   readFrontmatter,
   resolveFrameTarget,
   checkNotice,
+  checkShowPictures,
   checkWithdrawNotice,
   noticeActionCapability,
   panelShowIcon,
@@ -71,7 +72,7 @@ import { hasIgnoredSegment } from './fs-shared'
 import { diffReadings, readScope, readSignature, type ScopeReading } from './watch-scope'
 import { defineHandler } from './ipc'
 import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder } from './host-api-fs'
-import { callAgentTabs, callData, pickFolder } from './host-api-data'
+import { callAgentTabs, callData, pickFolder, requirePictures } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
@@ -576,6 +577,17 @@ export async function call(
         return {
           delegate: { method: 'panel.show', params: { icon: icon.id, ...(route !== undefined ? { route } : {}) }, appId: session.appId }
         }
+      }
+      case 'pictures.show': {
+        // T-384 — the picture popup over the window, from the app's tab or panel frame; the renderer checks
+        // the frame is shown. A backend or a command never gets here: the method is frame-only.
+        if (session.target.surface === 'overlay') {
+          return { ok: false, error: { code: 'invalid-params', message: 'pictures.show is for a tab or a panel frame' } }
+        }
+        const p = checkShowPictures(rawParams ?? {})
+        if (!p.ok) return p
+        await requirePictures(p.value.paths)
+        return { delegate: { method: 'pictures.show', params: p.value } }
       }
       case 'overlay.resize': {
         if (session.target.surface !== 'overlay') {

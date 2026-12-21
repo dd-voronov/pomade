@@ -313,7 +313,7 @@ pictures.restore(path: string, ref: PictureVersionRef): Promise<'restored' | 'cr
 pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `pictures:restored`
 ```
 
-- `src/shared/pictures.ts` holds `PICTURE_EXTS`, the one list of what Pomade shows as a picture; `src/main/pictures.ts`
+- `PICTURE_EXTS`, the one list of what Pomade shows as a picture, is `pomade-kit/protocol`'s, passed on by `src/shared/pictures.ts`; `src/main/pictures.ts`
   is main's half. The bytes of a picture never cross IPC.
 - `address` gives the address an `<img>` draws the file from: `pomade-picture://<key>/<path>?v=<state on disk>`,
   and the file's size. `path` is workspace-relative or absolute (outside the workspace). It rejects when the file

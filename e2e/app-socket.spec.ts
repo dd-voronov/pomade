@@ -113,6 +113,8 @@ test.describe('E-028 Host API socket', () => {
     expect((picker as HostError).message).toMatch(/needs an app frame/)
     const filePicker = await host.files.pickFile().catch((e: unknown) => e)
     expect((filePicker as HostError).code).toBe('capability-denied')
+    // T-384 — the picture popup is for a frame the user looks at.
+    await expect(host.pictures.show({ paths: ['a.png'] })).rejects.toMatchObject({ code: 'capability-denied', message: expect.stringContaining('needs an app frame') })
     expect((filePicker as HostError).message).toMatch(/needs an app frame/)
     const outside = await host.files.readFolder({ path: '../' }).catch((e: unknown) => e)
     expect((outside as HostError).code).toBe('outside-workspace')
