@@ -67,6 +67,8 @@ import {
   zoomWindow
 } from './browser'
 import { LOCAL_PAGE_SCHEME_PRIVILEGES } from './local-pages'
+// E-055 — pictures: their scheme and the zoom of the one that has the keyboard.
+import { PICTURE_SCHEME_PRIVILEGES, registerPictures, startPictures, zoomPicture } from './pictures'
 
 /** The built renderer, next to the main bundle. */
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html')
@@ -83,8 +85,8 @@ if (noRenderer) {
 }
 
 // E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`, and E-054's
-// local-page:// with them.
-registerAppScheme([LOCAL_PAGE_SCHEME_PRIVILEGES])
+// local-page:// and E-055's pomade-picture:// with them.
+registerAppScheme([LOCAL_PAGE_SCHEME_PRIVILEGES, PICTURE_SCHEME_PRIVILEGES])
 
 // Redirect all app-level storage (incl. app.json) when POMADE_MAIN_USER_DATA names a folder.
 // Must run before app is ready. A test run has only its own user data folder: without one, or
@@ -333,7 +335,7 @@ function zoomItem(id: string, label: string, accelerator: string, step: ZoomStep
     label,
     accelerator,
     click: (_item, win) => {
-      if (zoomFocusedPage(step)) return
+      if (zoomFocusedPage(step) || zoomPicture(step)) return
       const target = windowOf(win)
       if (target) zoomWindow(target, step)
     }
@@ -497,6 +499,7 @@ function registerServices(): void {
   registerPerfLog(ipcMain)
   // E-054 — the browser's session and page icons (browser.*).
   registerBrowser(ipcMain)
+  registerPictures(ipcMain)
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.
@@ -557,6 +560,7 @@ void app.whenReady().then(async () => {
   // E-027 — a packaged Pomade installs the apps its release carries before the registry's first
   // scan, so they come up like any install (commands, backend, launch panel).
   await installBundledApps()
+  startPictures()
   await startAppRegistry()
   // E-047 (T-291) — folders of apps removed while Pomade was closed.
   void sweepRemovedApps()

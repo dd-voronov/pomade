@@ -20,7 +20,7 @@ import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-stor
 import { useRevealStore } from '../../stores/reveal-store'
 import { useMountsStore } from '../../stores/mounts-store'
 import { openWebLink } from '../browser/web-links'
-import { opensInEditor } from '../editor/doc-kind'
+import { opensInTab } from '../editor/doc-kind'
 import type { LinkCandidate } from './term-links'
 
 /** Where a relative token is resolved from, most-specific first. */
@@ -309,7 +309,7 @@ export async function tabPathOf(probe: PathProbe, projectId: string): Promise<{ 
  *   |---------------------------------------------------------|--------------------------------------|
  *   | directory the tree shows                                | reveal in the FILE TREE              |
  *   | any other directory                                     | Reveal in Finder                     |
- *   | in-workspace file the editor can't open (img/bin)       | Reveal in Finder                     |
+ *   | in-workspace binary container (zip, pdf, …)             | Reveal in Finder                     |
  *   | file the tree shows                                     | doc tab here, revealed in the tree   |
  *   | other file inside the workspace                         | doc tab here (workspace-relative)    |
  *   | other file outside the workspace, any type              | doc tab here (absolute path)         |
@@ -317,7 +317,7 @@ export async function tabPathOf(probe: PathProbe, projectId: string): Promise<{ 
  * A doc tab's path is workspace-relative inside the workspace and absolute outside it; the tab strip
  * computes its scope mark. A file under an outside mount opens on the mount's tree path (the form a
  * tree click opens), so the two entry points share one tab. An outside file of any type opens as a
- * tab: the editor shows its refusal panel for an image, binary or oversize file.
+ * tab: the editor shows its refusal panel for a binary or oversize file.
  */
 export async function routeProbe(probe: PathProbe, line?: number): Promise<void> {
   const activeId = useWorkspaceStore.getState().activeProjectId
@@ -331,8 +331,8 @@ export async function routeProbe(probe: PathProbe, line?: number): Promise<void>
     void window.pomade.app.showItemInFolder(probe.abs)
     return
   }
-  // `opensInEditor` inspects the extension only.
-  if (probe.wsRel !== null && !opensInEditor(probe.wsRel)) {
+  // `opensInTab` inspects the extension only.
+  if (probe.wsRel !== null && !opensInTab(probe.wsRel)) {
     void window.pomade.app.showItemInFolder(probe.abs)
     return
   }

@@ -11,6 +11,8 @@ import { useDismissOnInput } from '../../hooks/use-dismiss-on-input'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { languageLabel } from './doc-kind'
 import { SymlinkGlyph } from '../filetree/icons'
+import { PictureFacts, ZoomButton } from './picture/PictureControls'
+import type { PictureTab } from './picture/usePictureTab'
 import styles from './EditorPane.module.css'
 
 export function EditorHeader(props: {
@@ -52,6 +54,8 @@ export function EditorHeader(props: {
   onToggleHistory: (() => void) | null
   // T-226 — a version tab: the chip naming the version, and Save replaces the document.
   version: { label: string; docName: string } | null
+  // E-055 — the pane shows a picture: its facts, its zoom, and its own ⋯ menu in place of the document's.
+  picture: PictureTab | null
 }): React.JSX.Element {
   const {
     path,
@@ -88,8 +92,10 @@ export function EditorHeader(props: {
     onAddProperties,
     historyOpen,
     onToggleHistory,
-    version
+    version,
+    picture
   } = props
+  const actionsLabel = picture ? 'Picture actions' : 'Document actions'
   const modeBtnRef = useRef<HTMLButtonElement | null>(null)
 
   return (
@@ -151,6 +157,16 @@ export function EditorHeader(props: {
         )}
       </div>
       <div className={styles.actions}>
+        {picture && (
+          <>
+            <PictureFacts size={picture.size} bytes={picture.bytes} />
+            <ZoomButton
+              zoom={picture.zoom}
+              disabled={!picture.size}
+              onToggle={() => picture.viewRef.current?.toggleZoom()}
+            />
+          </>
+        )}
         {richKind !== null && (
           <button
             ref={modeBtnRef}
@@ -184,35 +200,38 @@ export function EditorHeader(props: {
             the button is `disabled` in the refusal and "Saved" states, and a disabled control
             fires no hover/focus events, so the JS tooltip would never appear exactly when its
             explanation is needed. Native `title=` is the only tooltip that shows on a disabled
-            button — the T-109 precedent. */}
-        <button
-          type="button"
-          className={`${styles.iconBtn} ${saved ? styles.savedBtn : ''}`}
-          data-testid="doc-save"
-          data-saved={saved ? 'true' : 'false'}
-          disabled={refusal || saved}
-          title={
-            refusal
-              ? 'File is not supported: editing is not available'
-              : version
-                ? saved
-                  ? `${version.docName} holds this version`
-                  : `Replace ${version.docName} with this version (Cmd+S)`
-                : saved
-                  ? 'Saved — no unsaved changes'
-                  : 'Save (Cmd+S)'
-          }
-          onClick={onSave}
-        >
-          {saved ? 'Saved' : 'Save'}
-        </button>
+            button — the T-109 precedent. A picture has the button only while there is something to
+            save (an SVG's unsaved edits). */}
+        {(!picture || dirty) && (
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${saved ? styles.savedBtn : ''}`}
+            data-testid="doc-save"
+            data-saved={saved ? 'true' : 'false'}
+            disabled={refusal || saved}
+            title={
+              refusal
+                ? 'File is not supported: editing is not available'
+                : version
+                  ? saved
+                    ? `${version.docName} holds this version`
+                    : `Replace ${version.docName} with this version (Cmd+S)`
+                  : saved
+                    ? 'Saved — no unsaved changes'
+                    : 'Save (Cmd+S)'
+            }
+            onClick={onSave}
+          >
+            {saved ? 'Saved' : 'Save'}
+          </button>
+        )}
         <div className={styles.menuWrap}>
-          <Tooltip lines={['Document actions']}>
+          <Tooltip lines={[actionsLabel]}>
             <button
               type="button"
               className={styles.iconBtn}
               data-testid="doc-actions"
-              aria-label="Document actions"
+              aria-label={actionsLabel}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 setActionsAnchor(actionsAnchor ? null : { x: r.left, y: r.bottom + 2 })
@@ -227,7 +246,7 @@ export function EditorHeader(props: {
               y={actionsAnchor.y}
               onClose={() => setActionsAnchor(null)}
               testId="doc-actions-menu"
-              items={[
+              items={picture ? picture.moreItems : [
                 {
                   label: 'Close saved docs',
                   testId: 'action-close-saved',

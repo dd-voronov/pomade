@@ -73,7 +73,10 @@ export function useDocFile(
   markDirty: (projectId: string, tabId: string, dirty: boolean) => void,
   /** T-226 — a version tab: the buffer starts from this version, not from the file; the file's
    *  disk state is not this buffer's (no rule-8 checks), and its recovery copy is keyed by the tab. */
-  version?: VersionSource
+  version?: VersionSource,
+  /** E-055 — a picture that is no text: no buffer is loaded, only its state on disk is followed (its
+   *  time alone decides; its bytes are never read here). */
+  picture = false
 ): DocFile {
   const [content, setContentState] = useState('')
   const contentRef = useRef('')
@@ -131,6 +134,19 @@ export function useDocFile(
           setRefusal({ reason: 'version', message: err instanceof Error ? err.message : String(err) })
           return
         }
+      } else if (picture) {
+        setRefusal({ reason: 'picture' })
+        try {
+          const st = await statPath(initialPath)
+          if (cancelled) return
+          setIsSymlink(st.isSymbolicLink)
+          syncRef.current = { mtimeMs: st.mtimeMs, hash: '' }
+        } catch {
+          if (cancelled) return
+          setMissing(true)
+        }
+        finish()
+        return
       } else if (initialPath) {
         try {
           // Byte-accurate size guard BEFORE reading — refuse huge files by real size.
@@ -278,6 +294,18 @@ export function useDocFile(
       savedRef.current = ''
       setContent('')
       settle()
+      return
+    }
+    if (picture) {
+      void statPath(p).then(
+        (st) => {
+          syncRef.current = { mtimeMs: st.mtimeMs, hash: '' }
+          setMissing(false)
+          setChangedOutside(false)
+          setReloadNonce((k) => k + 1)
+        },
+        () => setMissing(true)
+      )
       return
     }
     void (async () => {

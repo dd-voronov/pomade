@@ -1,6 +1,6 @@
 // Pomade — a document's on-disk notices (rule 8), shared by the doc tab and the comparison tab that
 // shares its buffer, so both say the same thing:
-//   missing          the file is gone; saving recreates it
+//   missing          the file is gone; saving recreates it (not a picture that is no text)
 //   changed, clean   another writer changed the file — Reload / Dismiss (never a silent reload of a
 //                    text on screen; behind an html file's page the text follows the disk)
 //   changed, dirty   the amber banner — the file changed under unsaved edits; Compare opens
@@ -15,6 +15,8 @@ export function DocNotices(props: {
   changedOutside: boolean
   dirty: boolean
   refused: boolean
+  /** E-055 — a picture that is no text: Pomade holds nothing that could recreate it. */
+  unsavable?: boolean
   onReload: () => void
   onDismissChange: () => void
   /** Absent where the comparison is already open (the disk ↔ my edits tab itself). */
@@ -29,7 +31,7 @@ export function DocNotices(props: {
     <>
       {missing && !refused && (
         <div className={styles.notice} data-testid="editor-missing">
-          This file no longer exists on disk (moved or deleted). Saving will recreate it.
+          This file no longer exists on disk (moved or deleted).{!props.unsavable && ' Saving will recreate it.'}
         </div>
       )}
       {changedOutside && !missing && !refused && !dirty && (

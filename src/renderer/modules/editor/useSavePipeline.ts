@@ -6,6 +6,7 @@
 import { useRef, useState, type MutableRefObject } from 'react'
 
 import { isHtmlPath } from '@shared/local-pages'
+import { isSvgPath } from '@shared/pictures'
 import type { DocTab } from '@shared/types'
 import { basename } from './doc-kind'
 import { contentHash } from '@shared/recovery'
@@ -151,8 +152,8 @@ export function useSavePipeline(params: {
       setRecoveredAt(null)
       if (assign) {
         pathRef.current = rel
-        // A text just saved as an html file stays in the editor it was typed in.
-        setDocMeta(projectId, tabId, { path: rel, title: basename(rel), ...(isHtmlPath(rel) ? { mode: 'raw' as const } : {}) })
+        // A text just saved as an html file or an SVG stays in the editor it was typed in.
+        setDocMeta(projectId, tabId, { path: rel, title: basename(rel), ...(isHtmlPath(rel) || isSvgPath(rel) ? { mode: 'raw' as const } : {}) })
       }
       // Record our own write's mtime: the sync point is now exactly what we wrote.
       try {
@@ -234,6 +235,8 @@ export function useSavePipeline(params: {
       setSaveAs({ open: true, name: '' })
       return false
     }
+    // A picture has no text to save.
+    if (refusal?.reason === 'picture') return true
     // T-142 — save-conflict guard (data-loss, T-095 class). BEFORE overwriting, probe the disk
     // through the SAME fs door the doc uses (in-workspace vs outside) against the doc's sync point
     // (mtime, then bytes). If another writer changed the file since our last load/save/Keep mine,

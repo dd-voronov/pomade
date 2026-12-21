@@ -157,12 +157,12 @@ export function EditorBody(props: {
         ) : refusal ? (
           <div className={styles.refusal} data-testid="editor-refusal">
             <div className={styles.refusalTitle}>
-              {refusal.reason === 'binary' ? 'Binary file' : 'File too large'}
+              {refusal.reason === 'too-big' ? 'File too large' : 'Binary file'}
             </div>
             <p>
-              {refusal.reason === 'binary'
-                ? 'Pomade’s editor only opens text files. This looks like a binary file.'
-                : 'This file is larger than 2 MB and won’t be opened in the editor.'}
+              {refusal.reason === 'too-big'
+                ? 'This file is larger than 2 MB and won’t be opened in the editor.'
+                : 'Pomade’s editor only opens text files. This looks like a binary file.'}
             </p>
             {/* T-106 — every refusal variant (binary / image / oversize, in- or outside-workspace)
                 offers Reveal in Finder via the same app.showItemInFolder IPC used elsewhere. */}

@@ -110,7 +110,8 @@ flushAck(): void                       // send on 'app.flushed'
 
 View ▸ Reload (`menu-reload`, Cmd+R), Toggle Developer Tools (`menu-toggle-devtools`, Cmd+Alt+I) and the zoom
 items (`menu-zoom-in`, Cmd+Plus or Cmd+=; `menu-zoom-out`, Cmd+-; `menu-zoom-reset`, Cmd+0) are handled in main:
-they act on the page of the browser tab that has keyboard focus (`browser.pageFocus`), else on Pomade's window.
+they act on the page of the browser tab that has keyboard focus (`browser.pageFocus`), else on the picture that
+has it (`pictures.takeZoom`), else on Pomade's window.
 Cmd+W in a page's developer tools closes the tools, not a tab.
 
 View ▸ Capture Performance Profile (`menu-capture-profile`, no accelerator) is handled in main and
@@ -291,6 +292,27 @@ clearData(): Promise<void>
   Cmd+Shift+B, and `PAGE_FORWARDED_CHORDS` with the apps' live shortcuts (`forward`: the page component
   dispatches them as a keydown on its element). A new window-level chord joins `PAGE_FORWARDED_CHORDS`
   (`shared/browser.ts`). The other menu accelerators reach the menu when the page leaves them unhandled.
+
+## Pictures
+
+```ts
+pictures.address(path: string): Promise<{ src: string; bytes: number }>
+pictures.copy(png: ArrayBuffer): Promise<void>
+pictures.takeZoom(on: boolean): Promise<void>
+pictures.onZoom(cb: (step: ZoomStep) => void): () => void   // event `pictures:zoom`
+```
+
+- `src/shared/pictures.ts` holds `PICTURE_EXTS`, the one list of what Pomade shows as a picture; `src/main/pictures.ts`
+  is main's half. The bytes of a picture never cross IPC.
+- `address` gives the address an `<img>` draws the file from: `pomade-picture://<key>/<path>?v=<state on disk>`,
+  and the file's size. `path` is workspace-relative or absolute (outside the workspace). It rejects when the file
+  is gone or has no picture's name. The key is random for each run and only the renderer gets it, so no page or
+  app can load a picture. `v` changes with the file: a caller that wants what is on disk now asks again.
+- The scheme is served in the default session only, by streaming, for picture extensions only, with no caching.
+  The renderer's CSP allows it for images alone. An SVG drawn so runs no script and loads nothing.
+- `copy` puts PNG bytes on the clipboard; anything else is refused.
+- `takeZoom(true)` says that a picture has the keyboard: the zoom menu items then arrive as `onZoom` (1, -1, or 0 for
+  fit). `modules/editor/picture/picture-keys.ts` is its one caller.
 
 ## Quit pipeline
 

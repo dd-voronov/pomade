@@ -33,6 +33,7 @@ import type {
   PtyAgentState
 } from '@shared/types'
 import type { PageQuestion } from '@shared/page-questions'
+import type { ZoomStep } from '@shared/browser'
 
 // ─── Typed IPC helpers (T-164) ────────────────────────────────────────────────
 
@@ -435,6 +436,13 @@ const api: PomadeApi = {
     report: invoke(CH.perf.report),
     onCollect: makeEvent<[seq: number]>(EV.perfCollect),
     onProfile: makeEvent<[status: PerfProfileStatus]>(EV.perfProfile)
+  },
+  // E-055 — pictures.
+  pictures: {
+    address: invoke(CH.pictures.address),
+    copy: invoke(CH.pictures.copy),
+    takeZoom: invoke(CH.pictures.takeZoom),
+    onZoom: makeEvent<[step: ZoomStep]>(EV.pictureZoom)
   },
   // E-054 — the browser.
   browser: {

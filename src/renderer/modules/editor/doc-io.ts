@@ -14,6 +14,8 @@ export const MAX_BYTES = 2 * 1024 * 1024
 
 export type Refusal =
   | { reason: 'binary' | 'too-big' }
+  /** E-055 — a picture that is no text: never read here, so it can never be written either. */
+  | { reason: 'picture' }
   /** T-226 — a version tab whose version cannot be read (gone, binary, over 2 MB): `message` says why. */
   | { reason: 'version'; message: string }
   | null

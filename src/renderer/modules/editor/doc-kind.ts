@@ -10,11 +10,13 @@ import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
 import { isHtmlPath } from '@shared/local-pages'
+import { isPicturePath } from '@shared/pictures'
 import { basename } from '../../lib/path-display'
 
 /** The "rich" rendered mode a file supports, if any. Maps onto DocTab.mode==='rendered'. A `page` is
- *  rendered by the browser, not by an editor (modules/browser/PagePane.tsx). */
-export type RichKind = 'markdown' | 'table' | 'page' | null
+ *  rendered by the browser, not by an editor (modules/browser/PagePane.tsx), a `picture` by the picture
+ *  view (picture/PictureBody.tsx). */
+export type RichKind = 'markdown' | 'table' | 'page' | 'picture' | null
 
 export function extOf(path: string): string {
   // Deliberately NOT `basename(path)`: unlike basename's display fallback (whole path back when
@@ -53,6 +55,7 @@ export function richKindFor(path: string): RichKind {
   if (isMarkdownPath(path)) return 'markdown'
   if (extOf(path) === 'csv') return 'table'
   if (isHtmlPath(path)) return 'page'
+  if (isPicturePath(path)) return 'picture'
   return null
 }
 
@@ -76,19 +79,11 @@ export function isMarkdownPath(path: string): boolean {
 }
 
 /**
- * E-020 (T-086) — extensions the DOCUMENT EDITOR has no business opening: raster images and
- * common binary containers. Loading one into CodeMirror as UTF-8 produces a screenful of
- * replacement characters and, for anything large, a stalled pane — so a Cmd+clicked terminal link
- * pointing at one of these is REVEALED IN FINDER instead (see the E-020 routing matrix).
- *
- * `IMAGE_EXTS` is the single source of truth for "this is an image" across the app: the file
- * tree's icon set imports it (it used to keep a private copy of the same list).
- * `TEXT_IMAGE_EXTS` are the images that are text: they open in the editor as a buffer, from every
- * opener alike, as the file tree always opened them.
+ * E-020 (T-086) — extensions a document tab has no business opening: common binary containers.
+ * Loading one into CodeMirror as UTF-8 produces a screenful of replacement characters and, for
+ * anything large, a stalled pane — so a Cmd+clicked terminal link pointing at one of these is
+ * REVEALED IN FINDER instead (see the E-020 routing matrix). Pictures open in a tab, as pictures.
  */
-export const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'])
-const TEXT_IMAGE_EXTS = new Set(['svg'])
-
 const BINARY_EXTS = new Set([
   // archives / disk images / packages
   'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'dmg', 'pkg', 'iso', 'jar', 'asar',
@@ -96,19 +91,17 @@ const BINARY_EXTS = new Set([
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'key', 'numbers', 'pages', 'epub',
   // databases
   'db', 'sqlite', 'sqlite3', 'realm',
-  // fonts / icons
-  'woff', 'woff2', 'ttf', 'otf', 'eot', 'icns', 'ico',
+  // fonts, and the icon container Chromium does not draw
+  'woff', 'woff2', 'ttf', 'otf', 'eot', 'icns',
   // media
   'mp3', 'wav', 'aiff', 'flac', 'm4a', 'mp4', 'mov', 'avi', 'mkv', 'webm',
   // compiled artifacts
   'so', 'dylib', 'o', 'a', 'node', 'wasm', 'class', 'pyc', 'exe', 'bin'
 ])
 
-/** False when `path` should NOT be opened in the editor (a raster image or binary, by extension). */
-export function opensInEditor(path: string): boolean {
-  const ext = extOf(path)
-  if (TEXT_IMAGE_EXTS.has(ext)) return true
-  return !IMAGE_EXTS.has(ext) && !BINARY_EXTS.has(ext)
+/** False when `path` should NOT be opened in a tab (a binary container, by extension). */
+export function opensInTab(path: string): boolean {
+  return !BINARY_EXTS.has(extOf(path))
 }
 
 /** A human label for the raw-mode syntax, shown in the pane header. */

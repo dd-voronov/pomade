@@ -40,6 +40,7 @@ import type {
   BrowserOpenRequest,
   BrowserPageKey
 } from './types'
+import type { ZoomStep } from './browser'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef } from './local-history'
@@ -344,6 +345,12 @@ export const CH = {
   perf: {
     report: 'perf.report'
   },
+  // E-055 — pictures (main/pictures.ts): the address a picture is drawn from, copying one, the zoom keys.
+  pictures: {
+    address: 'pictures.address',
+    copy: 'pictures.copy',
+    takeZoom: 'pictures.takeZoom'
+  },
   // E-054 — the browser (main/browser.ts): a page's icon, the page keyboard focus is on, a local page's
   // address, its file's unsaved text, where Back and Forward lead, and what a right-click points at.
   browser: {
@@ -438,6 +445,8 @@ export const EV = {
   // keystroke never reaches xterm/terminal panes. Same menu-item → IPC event → renderer
   // pattern as the T-036 Cmd+W/Cmd+T accelerators.
   editorFind: 'editor:find',
+  // E-055 — a zoom item of the application menu, for the picture that has the keyboard (a ZoomStep).
+  pictureZoom: 'pictures:zoom',
   // E-007 (T-030) — Cmd+B app-menu accelerator (main → renderer, no payload). Toggles the
   // Projects panel between full and a collapsed rail. Routed at the menu level (like
   // Cmd+W) so the keystroke never reaches a focused terminal/xterm.
@@ -1119,6 +1128,18 @@ export interface PomadeApi {
     onCollect(cb: (seq: number) => void): () => void
     /** Subscribe to EV.perfProfile (a profile capture's progress). */
     onProfile(cb: (status: PerfProfileStatus) => void): () => void
+  }
+  /** E-055 — pictures (docs/contracts/ipc-app.md "Pictures"). */
+  pictures: {
+    /** The address to draw the picture at `path` (workspace-relative, or absolute) from, as the file is
+     *  on disk now, and its size. Rejects when there is no such file or it is no picture. */
+    address(path: string): Promise<{ src: string; bytes: number }>
+    /** Put a picture, as PNG bytes, on the clipboard. */
+    copy(png: ArrayBuffer): Promise<void>
+    /** Whether a picture has the keyboard: the application menu's zoom items then act on it. */
+    takeZoom(on: boolean): Promise<void>
+    /** Subscribe to those zoom items. Returns unsubscribe. */
+    onZoom(cb: (step: ZoomStep) => void): () => void
   }
   /** E-054 — the browser (docs/contracts/ipc-app.md "Browser"). */
   browser: {

@@ -32,6 +32,8 @@ export interface EditorMode {
   mdRenderedShown: boolean
   tableShown: boolean
   renderedShown: boolean
+  /** E-055 — the pane shows a picture: an SVG in its rendered view, any other picture always. */
+  pictureShown: boolean
   docRichView: 'live' | 'rendered'
   modeLabel: string
   currentView: 'live' | 'rendered' | 'raw'
@@ -47,6 +49,8 @@ export function useEditorMode(params: {
   doc: DocTab
   richKind: RichKind
   richActive: boolean
+  /** The file is a picture that is no text. */
+  onlyPicture: boolean
   liveShown: boolean
   content: string
   loaded: boolean
@@ -64,6 +68,7 @@ export function useEditorMode(params: {
     doc,
     richKind,
     richActive,
+    onlyPicture,
     liveShown,
     content,
     loaded,
@@ -150,6 +155,7 @@ export function useEditorMode(params: {
     richActive && richKind === 'markdown' && (forceRendered || mdGuard === 'ok')
   const tableShown = richActive && richKind === 'table' && !csvMalformed
   const renderedShown = mdRenderedShown || tableShown
+  const pictureShown = richKind === 'picture' && (onlyPicture || richActive)
 
   // E-024 — THIS doc's rich view: the one currently shown, else the persisted per-tab
   // override, else the app-level Keep/Adjust default. Drives the ⋯ menu's "Rich view" line
@@ -190,7 +196,7 @@ export function useEditorMode(params: {
 
   const toggleMode = (): void => {
     snapshotToggle()
-    if (renderedShown || liveShown) {
+    if (renderedShown || pictureShown || liveShown) {
       // E-024 — persist which rich view this doc is leaving (DocTab.richView), so the
       // return leg of the two-state toggle comes back to the SAME view — across relaunch
       // too (richView rides in ProjectState with the rest of the tab).
@@ -244,9 +250,13 @@ export function useEditorMode(params: {
 
   const richLabel = richKind === 'table' ? 'Table' : 'Rendered'
   // T-014 — the toggle shows the CURRENT view: Live/Rendered/Table when rich, else Raw.
-  const modeLabel = liveShown ? 'Live' : renderedShown ? richLabel : 'Raw'
+  const modeLabel = liveShown ? 'Live' : renderedShown || pictureShown ? richLabel : 'Raw'
   // The pane's current view for testing/data attributes: 'live' | 'rendered' | 'raw'.
-  const currentView: 'live' | 'rendered' | 'raw' = liveShown ? 'live' : renderedShown ? 'rendered' : 'raw'
+  const currentView: 'live' | 'rendered' | 'raw' = liveShown
+    ? 'live'
+    : renderedShown || pictureShown
+      ? 'rendered'
+      : 'raw'
 
   return {
     mdGuard,
@@ -259,6 +269,7 @@ export function useEditorMode(params: {
     mdRenderedShown,
     tableShown,
     renderedShown,
+    pictureShown,
     docRichView,
     modeLabel,
     currentView,

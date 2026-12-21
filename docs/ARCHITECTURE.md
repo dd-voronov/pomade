@@ -148,6 +148,7 @@ src/
 │   ├── page-script.ts · page-windows.ts   # Pomade's script in every page; sign-in windows
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: its reload on change, the Editor's unsaved text
+│   ├── pictures.ts          # pictures: the pomade-picture:// scheme, copying one, the zoom of the focused one
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
@@ -169,7 +170,7 @@ src/
         ├── Projects panel/         # groups and projects, icons, rail, project/group modals
         ├── side-panels/     # icon strip + panel slot, strip model, built-in panels
         ├── filetree/        # the tree, mounts, file management, go-to-path, symlink popover
-        ├── editor/          # EditorPane, raw / live / rendered / CSV engines, find, links, recovery, save pipeline
+        ├── editor/          # EditorPane, raw / live / rendered / CSV engines, picture/ (the picture view and tab), find, links, recovery, save pipeline
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
         ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), the page's menu and find, page icons

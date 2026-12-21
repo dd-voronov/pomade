@@ -6,6 +6,7 @@
 
 import { isDocTabOf, retargetVersion, sameDocTab, versionPath, versionTabTitle } from '@shared/doc-version'
 import { isHtmlPath } from '@shared/local-pages'
+import { isSvgPath } from '@shared/pictures'
 import { tabShowing, type PageShown } from '@shared/page-tab'
 import { create } from 'zustand'
 import { nanoid } from 'nanoid'
@@ -98,7 +99,7 @@ interface TabsState {
   //   • new tabs land right of the active tab (openTab's default anchor — unchanged).
   //   • the `:line` jump handoff (`opts.line`): fires `jumpStore.jumpTo` against whichever tab id
   //     the call resolves to (existing or new), same as term-link-open.openDocFromLink did inline.
-  //     An html file opens in Raw for it: a line is a place in its text (E-054).
+  //     An html file and an SVG open in Raw for it: a line is a place in their text.
   // Returns the id of the tab the caller ends up looking at (existing or newly created). Reveal-
   // in-tree stays the CALLER's job (only term-link-open needs it, and only conditionally) — it is
   // not part of this action's surface.
@@ -549,7 +550,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
       // A page's links can bring a second tab to one file (E-054): the active one is looked at first.
       const open = path !== '' ? (get().tabsByProject[projectId] ?? []).filter((t) => isDocTabOf(t, path)) : []
       const existing = open.find((t) => t.id === get().activeTabByProject[projectId]) ?? open[0]
-      const view = opts?.view ?? (opts?.line !== undefined && isHtmlPath(path) ? 'raw' : undefined)
+      const view = opts?.view ?? (opts?.line !== undefined && (isHtmlPath(path) || isSvgPath(path)) ? 'raw' : undefined)
       let tabId: Id
       if (existing) {
         if (!opts?.background) get().setActive(projectId, existing.id)

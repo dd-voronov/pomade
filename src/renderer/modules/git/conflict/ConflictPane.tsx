@@ -34,6 +34,7 @@ import {
 import type { ConflictTab, Tab } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
 import { cleanIpcError } from '../../../lib/ipc-errors'
+import { sizeLabel } from '../../../lib/size-label'
 import { GitTerm } from '../GitTerm'
 import { useGitStateStore } from '../git-state-store'
 import { OpNote, PreviewLine, usePreview } from '../ops/OpParts'
@@ -49,10 +50,6 @@ const FOLD_KEEP = 3
 
 function base(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
-}
-
-function sizeLabel(n: number): string {
-  return n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
 /** How the two sides are called: theirs / yours in a rebase; main / the branch in a merge. */

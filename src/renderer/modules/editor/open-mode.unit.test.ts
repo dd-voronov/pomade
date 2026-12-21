@@ -41,9 +41,19 @@ describe('initialDocMode', () => {
   })
 })
 
+describe('pictures', () => {
+  it('open as pictures; only an SVG has a Raw', () => {
+    expect(['a.png', 'a.SVG', 'x/a.ico'].map(initialDocMode)).toEqual(['rendered', 'rendered', 'rendered'])
+    expect(modeForView('a.svg', 'raw')).toBe('raw')
+    expect(modeForView('a.svg', 'rich')).toBe('rendered')
+    expect(modeForView('a.png', 'raw')).toBe('rendered')
+    expect(otherViewAction('a.svg')).toEqual({ view: 'raw', label: 'Open raw' })
+  })
+})
+
 describe('hasBothViews', () => {
-  it.each(['a.md', 'a.markdown', 'a.csv', 'a.html'])('%s has both views', (p) => expect(hasBothViews(p)).toBe(true))
-  it.each(['a.ts', 'a.json', 'a.tsv', 'Makefile'])('%s has one', (p) => expect(hasBothViews(p)).toBe(false))
+  it.each(['a.md', 'a.markdown', 'a.csv', 'a.html', 'a.svg'])('%s has both views', (p) => expect(hasBothViews(p)).toBe(true))
+  it.each(['a.ts', 'a.json', 'a.tsv', 'a.png', 'Makefile'])('%s has one', (p) => expect(hasBothViews(p)).toBe(false))
 })
 
 describe('otherViewAction', () => {

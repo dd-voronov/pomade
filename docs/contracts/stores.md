@@ -89,7 +89,7 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   (`view: 'raw' | 'rich'` names the view instead, and also switches the open tab to it),
   `symlink` (resolved with one stat when not given), through the preview slot only when
   `usePreviewMode` and the setting are on; a `line` goes to `jump-store`
-  and opens an html file in Raw.
+  and opens an html file or an SVG in Raw.
 - **`showInTab`** makes the tab what its page now shows (`PageShown`): an html file → that file's `DocTab`, the
   web → a `BrowserTab`, id and strip place kept. Leaving a file with unsaved edits (only a page
   that gives itself another path does) keeps them as a `close` draft first and answers `true`. `pageMovesByTab[tabId]` counts these moves, so the Editor of the old file is not

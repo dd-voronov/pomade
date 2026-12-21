@@ -41,7 +41,7 @@ let outsideFile: string
 
 const ALPHA_DOC = 'Projects/alpha/link-target.md'
 const ALPHA_CODE = 'Projects/alpha/lib/resolver.ts'
-const ALPHA_IMAGE = 'Projects/alpha/assets/diagram.png'
+const ALPHA_BINARY = 'Projects/alpha/assets/diagram.zip'
 /** An image that is text: every opener opens it as a doc tab, as the file tree does (T-306). */
 const ALPHA_SVG = 'Projects/alpha/assets/logo.svg'
 const BETA_DOC = 'Projects/beta/beta-only.md'
@@ -121,7 +121,7 @@ async function seedLinkFixture(f: Fixture): Promise<void> {
   // Not a real PNG — routing is by EXTENSION, and probePath only stats. What matters is that a
   // file with this name exists so the link validates and then gets revealed rather than opened.
   await fs.mkdir(join(ws, 'Projects/alpha/assets'), { recursive: true })
-  await fs.writeFile(join(ws, ALPHA_IMAGE), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  await fs.writeFile(join(ws, ALPHA_BINARY), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
 
   await write(
     join(ws, ALPHA_SVG),
@@ -483,15 +483,15 @@ test.describe('terminal file links (T-086)', () => {
     expect(await activeProject()).toBe(fixture.projects.alpha)
   })
 
-  test('an image is revealed in Finder, never opened in the editor', async () => {
+  test('a binary is revealed in Finder, never opened in a tab', async () => {
     const alphaTerm = await alphaTerminal()
     const before = (await tabsOf(fixture.projects.alpha)).length
-    await activateLink(alphaTerm, ALPHA_IMAGE)
+    await activateLink(alphaTerm, ALPHA_BINARY)
 
     // Compared by suffix: the resolved path is CANONICAL, and on macOS realpath rewrites the
     // /var symlink to /private/var, so the fixture's own root string never matches literally.
     await expect
-      .poll(() => revealed().then((paths) => paths.some((p) => p.endsWith(`/${ALPHA_IMAGE}`))), {
+      .poll(() => revealed().then((paths) => paths.some((p) => p.endsWith(`/${ALPHA_BINARY}`))), {
         timeout: 10_000
       })
       .toBe(true)
@@ -501,7 +501,7 @@ test.describe('terminal file links (T-086)', () => {
     }, 300)
   })
 
-  test('an .svg opens as the same raw doc tab from a terminal link and from the file tree (T-306)', async () => {
+  test('an .svg opens as the same picture tab from a terminal link and from the file tree (T-306)', async () => {
     const alphaTerm = await alphaTerminal()
     const editor = page.locator('[data-testid="editor-pane"]:visible')
     const svgTab = async (): Promise<TabSnapshot> =>
@@ -515,8 +515,8 @@ test.describe('terminal file links (T-086)', () => {
       })
       .toBe(true)
     const fromLink = await svgTab()
-    expect(fromLink).toMatchObject({ kind: 'doc', mode: 'raw' })
-    await expect(editor.locator('.cm-content')).toContainText('<circle', { timeout: 10_000 })
+    expect(fromLink).toMatchObject({ kind: 'doc', mode: 'rendered' })
+    await expect(editor.locator('[data-testid="picture"]')).toBeVisible({ timeout: 10_000 })
     await expect(editor.locator('[data-testid="editor-refusal"]')).toHaveCount(0)
     expect(await revealed()).toHaveLength(revealedBefore)
 
@@ -539,7 +539,7 @@ test.describe('terminal file links (T-086)', () => {
       mode: fromLink.mode,
       path: fromLink.path
     })
-    await expect(editor.locator('.cm-content')).toContainText('<circle', { timeout: 10_000 })
+    await expect(editor.locator('[data-testid="picture"]')).toBeVisible({ timeout: 10_000 })
     await expect(editor.locator('[data-testid="editor-refusal"]')).toHaveCount(0)
   })
 

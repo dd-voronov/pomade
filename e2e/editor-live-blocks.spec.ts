@@ -199,12 +199,12 @@ test('image = compact chip with filename; click opens the image tab; bytes stay 
   expect(await read('blocks.md')).toBe(BLOCKS)
 
   await chip.click()
-  // The image path opened as its own tab (the standing image-tab behavior: the doc pane
-  // owns the path; binaries show the refusal panel with Reveal in Finder).
+  // The picture opened in its own tab.
   await expect(vis('[data-testid="editor-pane"]')).toHaveAttribute(
     'data-doc-path',
     'Projects/alpha/assets/shot.png'
   )
+  await expect(vis('[data-testid="picture"]')).toBeVisible()
   // Back to the live doc for later tests.
   await page.getByTestId('tab-doc-blocks').click()
 })

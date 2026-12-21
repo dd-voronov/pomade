@@ -80,6 +80,20 @@ another module silently.
 - The pure rules (address parsing, allowed addresses, failure texts, page chords) are in
   `src/shared/browser.ts`; what a tab becomes when its page moves, in `src/shared/page-tab.ts`.
 
+## Pictures
+
+- A file of `PICTURE_EXTS` opens in a `doc` tab whose `richKindFor` is `picture`. `EditorPane` draws it with
+  `modules/editor/picture/PictureBody.tsx` over the state of `usePictureTab.ts`. An SVG has a Raw too and is drawn
+  from the Editor's text, unsaved edits included; any other picture is never read as text (`Refusal`
+  `{ reason: 'picture' }`), so it can never be saved over.
+- `picture/PictureView.tsx` is the one component that draws a picture: `src`, `alt`, `zoom` (`'fit'` or a scale; the
+  caller holds it), `onZoom`, `onLoad(size)`, `onError`. It fits (never enlarging), scrolls, pinches and switches on
+  a double click. Its `PictureHandle` has `zoomBy`, `toggleZoom`, `png`, `focus`, `scroller`. It knows no tab, file
+  or header. The zoom arithmetic is in `src/shared/pictures.ts`.
+- `picture/PictureControls.tsx` has the parts around it: `PictureFacts`, `ZoomButton`, `zoomItems`, `pictureItems`.
+- `picture/picture-keys.ts#usePictureKeys` gives a picture on screen the zoom items, Left, Right and Cmd+C while focus
+  is inside its root or nowhere and no menu or dialog covers it. Of several the last one mounted has them.
+
 ## Web links
 
 - Every clicked web link opens through `openWebLink(url, gesture?)` (`modules/browser/web-links.ts`), never

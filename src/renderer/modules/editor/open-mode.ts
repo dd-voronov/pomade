@@ -2,12 +2,13 @@
 // Every opener (file tree, symlink popover, terminal links, go-to-path, editor-internal
 // opens) calls initialDocMode, so the two settings compose in exactly one spot:
 //   • "New markdown opens as" (raw ⇄ rich) picks WHETHER markdown opens rich;
-//   • a CSV opens as its table, an html file as its page;
+//   • a CSV opens as its table, an html file as its page, a picture as a picture;
 //   • "Editing markdown: Keep/Adjust formatting" (E-024) picks WHICH rich view —
 //     Keep → 'live' (byte-true CodeMirror), Adjust → 'rendered' (Milkdown, E-023 contract).
 // Read from the store at OPEN time only — a setting change never re-renders open docs,
 // and restored tabs bypass this entirely (they keep their persisted mode).
 
+import { isSvgPath } from '@shared/pictures'
 import type { Id } from '@shared/types'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { richKindFor, type RichKind } from './doc-kind'
@@ -17,11 +18,11 @@ export function richViewDefault(): 'live' | 'rendered' {
   return useAppSettingsStore.getState().markdownFormatting === 'adjust' ? 'rendered' : 'live'
 }
 
-/** The mode a freshly-opened doc at `path` starts in: a CSV opens as its table, an html file as its page, markdown follows
- *  "New markdown opens as", every other file is raw. */
+/** The mode a freshly-opened doc at `path` starts in: a CSV opens as its table, an html file as its page,
+ *  a picture as a picture, markdown follows "New markdown opens as", every other file is raw. */
 export function initialDocMode(path: string): 'raw' | 'rendered' | 'live' {
   const kind = richKindFor(path)
-  if (kind === 'table' || kind === 'page') return 'rendered'
+  if (kind === 'table' || kind === 'page' || kind === 'picture') return 'rendered'
   if (kind !== 'markdown') return 'raw'
   if (useAppSettingsStore.getState().markdownDefaultMode === 'raw') return 'raw'
   return richViewDefault()
@@ -33,7 +34,8 @@ const BOTH_VIEWS: ReadonlySet<NonNullable<RichKind>> = new Set(['markdown', 'tab
 
 export function hasBothViews(path: string): boolean {
   const kind = richKindFor(path)
-  return kind !== null && BOTH_VIEWS.has(kind)
+  // Of the pictures only an SVG is text too.
+  return kind === 'picture' ? isSvgPath(path) : kind !== null && BOTH_VIEWS.has(kind)
 }
 
 /** What the file tree's open-in-the-other-view item offers for `path`, or null when the file has
@@ -46,14 +48,15 @@ export function otherViewAction(path: string): { view: 'raw' | 'rich'; label: 'O
     : { view: 'raw', label: 'Open raw' }
 }
 
-/** The mode of `view` for `path`: Raw, or the rich one — a CSV's table, an html file's page, markdown's `richView` (the
- *  tab's own, when it has one) else the "Keep/Adjust formatting" default. */
+/** The mode of `view` for `path`: Raw, or the rich one — a CSV's table, an html file's page, an SVG's
+ *  picture, markdown's `richView` (the tab's own, when it has one) else the "Keep/Adjust formatting"
+ *  default. A picture that is no text has no Raw. */
 export function modeForView(
   path: string,
   view: 'raw' | 'rich',
   richView?: 'live' | 'rendered'
 ): 'raw' | 'rendered' | 'live' {
-  if (view === 'raw') return 'raw'
+  if (view === 'raw' && (richKindFor(path) !== 'picture' || isSvgPath(path))) return 'raw'
   return richKindFor(path) === 'markdown' ? (richView ?? richViewDefault()) : 'rendered'
 }
 

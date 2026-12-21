@@ -1,21 +1,20 @@
-// T-306 — which extensions the editor opens: text images (svg) open from every opener; raster
-// images and binary containers do not.
+// Which extensions open in a tab: text and pictures do, binary containers do not.
 
 import { describe, expect, it } from 'vitest'
-import { opensInEditor } from './doc-kind'
+import { opensInTab } from './doc-kind'
 
-describe('opensInEditor', () => {
-  it.each(['a/logo.svg', 'a/LOGO.SVG', 'notes.md', 'src/app.ts', 'Makefile', 'data.csv'])(
-    '%s opens in the editor',
+describe('opensInTab', () => {
+  it.each(['a/logo.svg', 'a/LOGO.SVG', 'notes.md', 'src/app.ts', 'Makefile', 'data.csv', 'pic.png', 'pic.JPG', 'pic.avif', 'app.ico'])(
+    '%s opens',
     (path) => {
-      expect(opensInEditor(path)).toBe(true)
+      expect(opensInTab(path)).toBe(true)
     }
   )
 
-  it.each(['pic.png', 'pic.JPG', 'pic.jpeg', 'pic.gif', 'pic.webp', 'pic.bmp', 'a.zip', 'doc.pdf', 'db.sqlite'])(
+  it.each(['a.icns', 'a.zip', 'doc.pdf', 'db.sqlite'])(
     '%s does not',
     (path) => {
-      expect(opensInEditor(path)).toBe(false)
+      expect(opensInTab(path)).toBe(false)
     }
   )
 })

@@ -125,6 +125,7 @@ declare global {
     __changes: string[]
     __unsub?: () => void
     __toggles: number
+    __longestFrame: number
     __keyB: number
     __keyH: number
     __releaseFocusTimer: () => void
@@ -135,6 +136,7 @@ declare global {
   var __pomadeOpenedUrls: string[] | undefined
   var __pomadeOpenedPaths: string[] | undefined
   var __pomadeRevealedPaths: string[] | undefined
+  var __pomadeCopiedPicture: Uint8Array | undefined
   var __pomadePick: { answers: (string | null)[]; requests: PickRequest[] } | undefined
   var __pomadeAlerts: { answers: string[]; shown: { message: string; detail?: string; buttons: string[] }[] } | undefined
   var __pomadeTheme: { set(theme: 'light' | 'dark'): void; get(): 'light' | 'dark' } | undefined

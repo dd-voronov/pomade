@@ -3,9 +3,8 @@
 // follows tokens.css (light now, dark later) automatically. Crisp at 1x/2x since it's
 // vector, not a bitmap/font glyph.
 
-// E-020 — the image-extension set now lives in doc-kind (where the editor's "can I open this?"
-// predicate needs it too); this module used to keep a duplicate copy of the same list.
-import { IMAGE_EXTS, MARKDOWN_EXTS } from '../editor/doc-kind'
+import { PICTURE_EXTS } from '@shared/pictures'
+import { MARKDOWN_EXTS } from '../editor/doc-kind'
 
 type FileKind = 'markdown' | 'code' | 'data' | 'image' | 'generic'
 
@@ -45,7 +44,7 @@ function extOf(name: string): string {
 function kindOf(name: string): FileKind {
   const ext = extOf(name)
   if (MARKDOWN_EXTS.has(ext)) return 'markdown'
-  if (IMAGE_EXTS.has(ext)) return 'image'
+  if (PICTURE_EXTS.has(ext)) return 'image'
   if (DATA_EXT.has(ext)) return 'data'
   if (CODE_EXT.has(ext)) return 'code'
   return 'generic'

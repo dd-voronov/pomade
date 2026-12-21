@@ -1,6 +1,6 @@
 // modules: core, filetree, editor, tabs
 // Pomade E-054 / T-368 e2e — rendered by default: a CSV opens as its table from the file tree; the
-// tree's menu offers `Open raw` for every file with both views (markdown, CSV, html) and, with "New
+// tree's menu offers `Open raw` for every file with both views (markdown, CSV, html, SVG) and, with "New
 // markdown opens as: Raw", `Open rendered` for markdown. An open tab of the file switches view
 // instead of opening twice. Runs against the FIXTURE workspace; seeds its own `ov/` subtree.
 
@@ -15,6 +15,7 @@ import { join } from 'node:path'
 
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchApp } from './fixtures/app'
+import { LOGO_SVG, PICTURES } from './fixtures/pictures'
 
 // The default active project is the Workspace project (WORKSPACE_PROJECT_ID).
 const WS = '__workspace__'
@@ -80,6 +81,8 @@ test.beforeAll(async () => {
   await fs.writeFile(join(root, 'ov/people.csv'), 'name,role\nAda,Engineer\nGrace,Admiral\n')
   await fs.writeFile(join(root, 'ov/broken.csv'), 'a,b\n"oops,c\n')
   await fs.writeFile(join(root, 'ov/plain.txt'), 'just text\n')
+  await fs.writeFile(join(root, 'ov/logo.svg'), LOGO_SVG)
+  await fs.writeFile(join(root, 'ov/dot.png'), PICTURES.png.bytes)
 
   app = await launchApp({ workspaceRoot: root, userDataDir: fixture.userDataDir })
   page = await app.firstWindow()
@@ -192,4 +195,16 @@ test('with markdown opening raw, the item reads Open rendered and opens markdown
   } finally {
     await setMdDefault('rendered')
   }
+})
+
+test('an SVG opens as a picture and Open raw shows its text; a PNG has no Open raw', async () => {
+  await resetTabs()
+  await row('ov/logo.svg').click()
+  await expect(vis('[data-testid="picture"]')).toBeVisible()
+  await pressOpenView('ov/logo.svg')
+  await expect(pane().locator('.cm-content')).toContainText('<svg')
+  expect(await tabsOf()).toHaveLength(1)
+  await openMenuOn('ov/dot.png')
+  await expect(page.getByTestId('menu-open-view')).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })

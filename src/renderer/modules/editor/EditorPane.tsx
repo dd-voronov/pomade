@@ -4,10 +4,10 @@
 //   - Cmd/Ctrl+S saves via fs.write; dirty tracking drives the tab dot.
 //   - Robust to missing / binary / huge files; preserves CRLF + trailing newline.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { isHtmlPath } from '@shared/local-pages'
+import { isPicturePath, isSvgPath } from '@shared/pictures'
 import type { DocTab, Tab } from '@shared/types'
 import { classifyScope, scopeRelativePath } from '@shared/paths'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -56,6 +56,8 @@ import { useEditorMode } from './useEditorMode'
 import { useEditorController } from './useEditorController'
 import { EditorHeader } from './EditorHeader'
 import { EditorBody } from './EditorBody'
+import { PictureBody } from './picture/PictureBody'
+import { usePictureTab } from './picture/usePictureTab'
 import styles from './EditorPane.module.css'
 
 // T-194 — how long after scrolling settles before the reading position is persisted (setDocMeta).
@@ -126,8 +128,14 @@ export function EditorPane({
   // T-226 — a version tab: an earlier version of `path` in its own tab (shared/doc-version.ts).
   const version = doc.version
   const versionTab = !!version
-  // An earlier version of an html file is only text.
-  const richKind = versionTab && isHtmlPath(path) ? null : richKindFor(path)
+  // E-055 — the pane was opened on a picture that is no text: it never holds one. A text saved or renamed
+  // under a picture's name stays text while its pane lives.
+  const [heldPicture] = useState(() => !versionTab && isPicturePath(path) && !isSvgPath(path))
+  const onlyPicture = heldPicture && isPicturePath(path)
+  // An earlier version of an html file or an SVG is only text.
+  const pathKind = richKindFor(path)
+  const onlyText = pathKind === 'picture' ? versionTab || !(onlyPicture || isSvgPath(path)) : versionTab && pathKind === 'page'
+  const richKind = onlyText ? null : pathKind
   // A file only offers "rendered" if it has a rich mode; otherwise force raw.
   const richActive = doc.mode === 'rendered' && richKind !== null
   // E-024 — the byte-true LIVE view (markdown only; a non-markdown tab that somehow says
@@ -179,7 +187,7 @@ export function EditorPane({
   pathRef.current = path
 
   // ── The document buffer + disk lifecycle (load/watch/reload/refusal) ──────────
-  const docFile = useDocFile(projectId, tabId, pathRef, visible, markDirty, version?.source)
+  const docFile = useDocFile(projectId, tabId, pathRef, visible, markDirty, version?.source, heldPicture)
   const {
     content,
     setContent,
@@ -321,6 +329,7 @@ export function EditorPane({
       return
     }
     if (controllerRef.current) controllerRef.current.focus()
+    else if (picture.viewRef.current) picture.viewRef.current.focus()
     else rootRef.current?.focus()
   }
   const discardToDisk = (reason: 'recovery-discard' | 'load-disk'): void => {
@@ -344,7 +353,7 @@ export function EditorPane({
   const channelListeners = useRef(new Set<() => void>())
   const remountOnShowRef = useRef(false)
   const channelStateRef = useRef<DocChannelState>({ loaded: false, dirty: false, changedOutside: false, missing: false, refused: false })
-  channelStateRef.current = { loaded, dirty: content !== savedRef.current, changedOutside, missing, refused: !!refusal }
+  channelStateRef.current = { loaded: loaded && !refusal, dirty: content !== savedRef.current, changedOutside, missing, refused: !!refusal }
   const keepMineNow = async (): Promise<void> => {
     await keepMine()
     await recoveryRef.current.putNow().catch(() => {})
@@ -475,6 +484,7 @@ export function EditorPane({
     mdRenderedShown,
     tableShown,
     renderedShown,
+    pictureShown,
     docRichView,
     modeLabel,
     currentView,
@@ -486,6 +496,7 @@ export function EditorPane({
     doc,
     richKind,
     richActive,
+    onlyPicture,
     liveShown,
     content,
     loaded,
@@ -499,6 +510,23 @@ export function EditorPane({
     frontmatterRef,
     mdBodyRef
   })
+
+  // E-055 — the picture, when the pane shows one. The Raw editor it takes the place of is gone.
+  const picture = usePictureTab({
+    shown: pictureShown,
+    projectId,
+    tabId,
+    path,
+    wsRoot,
+    visible,
+    dirty,
+    doc: docFile,
+    rootRef,
+    toast
+  })
+  useLayoutEffect(() => {
+    if (pictureShown) controllerRef.current = null
+  }, [pictureShown])
 
   // In-document find (T-012): state + Cmd+F routing + close-on-leave, for the custom rendered/CSV
   // find panel (raw/live use CodeMirror's own).
@@ -685,9 +713,10 @@ export function EditorPane({
   // ── E-038: Document history ────────────────────────────────────────────────────
   // Restore puts a whole version into the editor as ONE undoable edit (nothing is saved, git is
   // untouched): raw takes the whole file, live and rendered the body. When the engine on screen
-  // cannot take it as such — the CSV table, a version whose frontmatter differs (the properties
+  // cannot take it as such — the CSV table, an SVG's picture, a version whose frontmatter differs (the properties
   // panel is not part of the editor's undo), a version Milkdown cannot parse — the doc switches to
   // raw first, so Cmd+Z still undoes the restore as a whole.
+  const hasHistory = path !== '' && !versionTab && !onlyPicture
   const historyOpen = useDocHistoryStore((s) => !!s.open[tabId])
   const toggleHistory = useDocHistoryStore((s) => s.toggle)
   const hideHistory = useDocHistoryStore((s) => s.hide)
@@ -705,14 +734,14 @@ export function EditorPane({
     })
   const restoreVersion = async (next: string): Promise<RestoreOutcome> => {
     const ctrl = controllerRef.current
-    if (!loaded || refusal || !ctrl) return 'unavailable'
-    ctrl.flushPendingEdits?.()
+    if (!loaded || refusal || !(ctrl || pictureShown)) return 'unavailable'
+    ctrl?.flushPendingEdits?.()
     if (next === docFile.contentRef.current) return 'same'
-    if (ctrl.kind === 'raw') {
+    if (ctrl?.kind === 'raw') {
       ctrl.replaceDocument?.(next)
       return 'restored'
     }
-    if (ctrl.replaceDocument) {
+    if (ctrl?.replaceDocument) {
       const { frontmatter, body } = splitFrontmatter(next)
       if (frontmatter === frontmatterRef.current && (ctrl.kind === 'live' || (await parsesCleanly(body)))) {
         if (ctrl.replaceDocument(body)) return 'restored'
@@ -749,7 +778,7 @@ export function EditorPane({
           scopeLines={scopeLines}
           isSymlink={isSymlink}
           onSymlinkClick={setSymlinkPop}
-          richKind={richKind}
+          richKind={onlyPicture ? null : richKind}
           currentView={currentView}
           modeLabel={modeLabel}
           toggleMode={() => {
@@ -764,7 +793,7 @@ export function EditorPane({
           onSave={() => void handleSave()}
           actionsAnchor={actionsAnchor}
           setActionsAnchor={setActionsAnchor}
-          onHeaderContextMenu={onHeaderContextMenu}
+          onHeaderContextMenu={pictureShown ? picture.openMenu : onHeaderContextMenu}
           onRequestClose={() => requestClose()}
           closeSavedDocs={() => closeSavedDocs(projectId)}
           requestCloseAll={requestCloseAll}
@@ -775,60 +804,89 @@ export function EditorPane({
           showAddProperties={(mdRenderedShown || liveShown) && mdFrontmatter === '' && !addPropsRequested}
           onAddProperties={() => setAddPropsRequested(true)}
           historyOpen={historyOpen}
-          onToggleHistory={path && !versionTab ? () => toggleHistory(tabId) : null}
+          onToggleHistory={hasHistory ? () => toggleHistory(tabId) : null}
           version={version ? { label: version.label, docName: basename(path) } : null}
+          picture={pictureShown ? picture : null}
         />
       )}
 
       {!behindPage && (
         <div className={styles.main}>
           <div className={styles.editorColumn}>
-            <EditorBody
-              onContextMenu={onContextMenu}
-              onMouseDownCapture={onBodyMouseDownCapture}
-              missing={missing}
-              changedOutside={changedOutside}
-              dirty={dirty}
-              csvMalformed={csvMalformed}
-              onReload={() => reloadFromDiskRef.current()}
-              onDismissChange={() => {
-                setChangedOutside(false)
-                refocusEditor()
-              }}
-              onCompareDisk={compareWithDisk}
-              recoveredAt={recoveredAt}
-              onRecoveredCompare={handleCompare}
-              onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-              onDismissRecovered={dismissRecovered}
-              refusal={refusal}
-              loaded={loaded}
-              liveShown={liveShown}
-              mdRenderedShown={mdRenderedShown}
-              tableShown={tableShown}
-              find={find}
-              renderedShown={renderedShown}
-              showPropertiesPanel={showPropertiesPanel}
-              mdFrontmatter={mdFrontmatter}
-              propertiesPanelExpanded={propertiesPanelExpanded}
-              onTogglePropertiesPanel={() => togglePropertiesPanelExpanded(projectId)}
-              onFrontmatterChange={handleFrontmatterChange}
-              addPropsRequested={addPropsRequested}
-              path={path}
-              content={content}
-              mdBody={mdBody}
-              reloadNonce={reloadNonce}
-              onRenderedChange={handleRenderedChange}
-              onContentChange={handleContentChange}
-              onSave={() => void handleSave()}
-              onController={setController}
-              onOpenTarget={handleOpenTarget}
-              linkNav={linkNav}
-              onRevealInFinder={revealInFinder}
-              visible={visible}
-              getInitialView={getInitialView}
-            />
+            {pictureShown ? (
+              <>
+                <DocNotices
+                  missing={missing}
+                  changedOutside={changedOutside}
+                  dirty={dirty}
+                  refused={false}
+                  unsavable={!!refusal}
+                  onReload={() => reloadFromDiskRef.current()}
+                  onDismissChange={() => {
+                    setChangedOutside(false)
+                    refocusEditor()
+                  }}
+                  onCompareDisk={compareWithDisk}
+                  recoveredAt={recoveredAt}
+                  onRecoveredCompare={handleCompare}
+                  onRecoveredDiscard={() => discardToDisk('recovery-discard')}
+                  onDismissRecovered={dismissRecovered}
+                />
+                <PictureBody
+                  picture={picture}
+                  path={path}
+                  onMouseDown={() => commitPreview(projectId, tabId)}
+                  onReveal={revealInFinder}
+                />
+              </>
+            ) : (
+              <EditorBody
+                onContextMenu={onContextMenu}
+                onMouseDownCapture={onBodyMouseDownCapture}
+                missing={missing}
+                changedOutside={changedOutside}
+                dirty={dirty}
+                csvMalformed={csvMalformed}
+                onReload={() => reloadFromDiskRef.current()}
+                onDismissChange={() => {
+                  setChangedOutside(false)
+                  refocusEditor()
+                }}
+                onCompareDisk={compareWithDisk}
+                recoveredAt={recoveredAt}
+                onRecoveredCompare={handleCompare}
+                onRecoveredDiscard={() => discardToDisk('recovery-discard')}
+                onDismissRecovered={dismissRecovered}
+                refusal={refusal}
+                loaded={loaded}
+                liveShown={liveShown}
+                mdRenderedShown={mdRenderedShown}
+                tableShown={tableShown}
+                find={find}
+                renderedShown={renderedShown}
+                showPropertiesPanel={showPropertiesPanel}
+                mdFrontmatter={mdFrontmatter}
+                propertiesPanelExpanded={propertiesPanelExpanded}
+                onTogglePropertiesPanel={() => togglePropertiesPanelExpanded(projectId)}
+                onFrontmatterChange={handleFrontmatterChange}
+                addPropsRequested={addPropsRequested}
+                path={path}
+                content={content}
+                mdBody={mdBody}
+                reloadNonce={reloadNonce}
+                onRenderedChange={handleRenderedChange}
+                onContentChange={handleContentChange}
+                onSave={() => void handleSave()}
+                onController={setController}
+                onOpenTarget={handleOpenTarget}
+                linkNav={linkNav}
+                onRevealInFinder={revealInFinder}
+                visible={visible}
+                getInitialView={getInitialView}
+              />
+            )}
           </div>
-          {historyOpen && path && !versionTab && (
+          {historyOpen && hasHistory && (
             <DocHistoryPanel
               projectId={projectId}
               path={path}

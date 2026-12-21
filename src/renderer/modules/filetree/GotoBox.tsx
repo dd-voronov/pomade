@@ -84,6 +84,8 @@ export function GotoBox({
       setGoto('')
       setGotoError(null)
       setGotoHint(null)
+      // The field is done: the keyboard is free for what it opened.
+      if (gotoBoxRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
     }
     // Stat a workspace-relative path in the active project; reveal it (and open a file) when it
     // exists. False when nothing is there.
