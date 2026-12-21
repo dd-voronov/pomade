@@ -341,12 +341,14 @@ export const CH = {
   perf: {
     report: 'perf.report'
   },
-  // E-054 — the browser (main/browser.ts): a page's icon, fetched in the browser's session, and
-  // the page keyboard focus is on.
+  // E-054 — the browser (main/browser.ts): a page's icon, the page keyboard focus is on, a local page's
+  // address, its file's unsaved text, and where Back and Forward lead.
   browser: {
     favicon: 'browser.favicon',
     pageFocus: 'browser.pageFocus',
     localPage: 'browser.localPage',
+    unsaved: 'browser.unsaved',
+    historyAddress: 'browser.historyAddress',
     openFileOutside: 'browser.openFileOutside'
   }
 } as const
@@ -489,7 +491,9 @@ export const EV = {
   // E-054 — a key main took from a focused page: BrowserPageKey.
   browserPageKey: 'browser:page-key',
   // E-054 — a page asked for a new window: BrowserOpenRequest.
-  browserOpen: 'browser:open'
+  browserOpen: 'browser:open',
+  // E-054 — a file a local page was made from changed on disk: the page's web contents id.
+  browserPageChanged: 'browser:page-changed'
 } as const
 
 // ─── Diff payload (Wave 3 fills the impl; type pinned here) ────────────────────
@@ -1113,6 +1117,15 @@ export interface PomadeApi {
     /** The address the browser loads the local html file at the absolute `path` from: it carries what
      *  the page may read (main/local-pages.ts), so only main can issue one. Good for this run. */
     localPage(path: string): Promise<string>
+    /** The unsaved text of the file at the absolute `path` (as Save would write it; null: none), which
+     *  the page `webContentsId` is served instead of the file. True when the page shows other content
+     *  and should load again. */
+    unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
+    /** The address (a page address for a local file) one step Back (-1) or Forward (1) of the page
+     *  `webContentsId`; null when there is none. */
+    historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
+    /** Subscribe to EV.browserPageChanged (a file this local page was made from changed on disk). */
+    onPageChanged(cb: (webContentsId: number) => void): () => void
     /** Open the local html file at this `file://` address in the Mac's default browser. Rejects when it
      *  is not an html file, is not there, or no default browser answers. */
     openFileOutside(address: string): Promise<void>

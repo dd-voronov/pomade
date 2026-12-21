@@ -170,20 +170,22 @@ test.describe('T-366 html files in the browser tab', () => {
     await mode().click()
   })
 
-  test('unsaved edits of a file the page leaves are kept in its History', async () => {
+  test('unsaved edits of a file whose page gives itself another path are kept in the file’s History', async () => {
     await mode().click()
     await visible('editor-pane').locator('.cm-content').click()
     await page.keyboard.type('UNSAVED ')
     await expect.poll(async () => (await tabOf())?.dirty).toBe(true)
     await mode().click()
-    await inPage("document.getElementById('web').click()")
-    await expect.poll(async () => (await tabOf())?.kind).toBe('browser')
+    await inPage("history.pushState(null, '', 'other.html')")
+    await expect.poll(async () => (await tabOf())?.path).toBe('reports/other.html')
     await expect(page.getByText('The unsaved edits of spring-yield.html are kept in its History.')).toBeVisible()
     await visible('browser-back').click()
     await expect.poll(async () => (await tabOf())?.path).toBe(REPORT)
     expect((await tabOf())?.dirty).toBe(false)
     const drafts = await page.evaluate((p) => window.pomade.recovery.drafts(p), REPORT)
     expect(drafts).toHaveLength(1)
+    // The page is the file again, without them.
+    await expect.poll(() => inPage('document.documentElement.outerHTML')).not.toContain('UNSAVED')
   })
 
   test('links: html in the same tab, any other file in its own; a new window behind', async () => {

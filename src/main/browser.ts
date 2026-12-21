@@ -7,7 +7,8 @@
 //   web addresses and local pages Pomade issued an address for (`local-pages.ts`). A page never
 //   reaches `window.pomade`, Node or Pomade's own scheme.
 // - **The guest**: a page's new-window request opens a tab (`EV.browserOpen`); a navigation to
-//   anything but a web address or, from a local page, a local file is refused. A local page's link to
+//   anything but a web address or, from a local page, a local file is refused. While a local page's file has
+//   unsaved edits, a link that leaves it opens in a new tab. A local page's link to
 //   an html file stays in the tab, to any other file it opens that file's usual tab; the chords Pomade never leaves to a page are taken
 //   before it (`pageKeyAction`, and Cmd+Shift+B as in the window) — a menu item runs here, the rest
 //   goes to the window (`EV.browserPageKey`). The window reports which page's tab has keyboard focus
@@ -29,8 +30,9 @@ import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
 import { configStore, recordTestUrl } from './config-store'
 import { defineHandler } from './ipc'
-import { LocalPages } from './local-pages'
+import { LocalPages, realPathOf } from './local-pages'
 import { isToggleSidePanel } from './window-shortcuts'
+import { safeBroadcast } from './windows'
 
 /** The largest page icon the tab strip takes. */
 const FAVICON_MAX_BYTES = 256 * 1024
@@ -39,7 +41,10 @@ const FAVICON_TIMEOUT_MS = 10_000
 /** The guest id of the page whose browser tab has keyboard focus, as the window reports it. */
 let focusedPage: number | null = null
 
-const localPages = new LocalPages(() => configStore.getRoot())
+const localPages = new LocalPages(
+  () => configStore.getRoot(),
+  (id) => safeBroadcast(EV.browserPageChanged, id)
+)
 
 /** The browser's one session. */
 export function browserSession(): Session {
@@ -62,6 +67,13 @@ export function registerBrowser(ipc: IpcMain): void {
   s.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
   localPages.register(s)
   defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
+  defineHandler(ipc, CH.browser.unsaved, (_e, id, path, text) =>
+    webContents.fromId(id) ? localPages.page(id).setUnsaved(path, realPathOf(path), text) : false
+  )
+  defineHandler(ipc, CH.browser.historyAddress, (_e, id, step) => {
+    const history = webContents.fromId(id)?.navigationHistory
+    return history?.getEntryAtIndex(history.getActiveIndex() + step)?.url ?? null
+  })
   defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
   defineHandler(ipc, CH.browser.openFileOutside, (_e, address) => openFileOutside(address))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
@@ -109,7 +121,7 @@ export function attachBrowser(win: BrowserWindow): void {
 }
 
 /** The isolated world Pomade's own script runs in, out of the page's sight. */
-const FILE_LINKS_WORLD = 1054
+const POMADE_WORLD = 1054
 
 /** Chromium refuses a `file:` link in any page that is not one itself, before main hears of it. In a
  *  local page the link gets the page's own kind of address as it is clicked, and goes on as a link to
@@ -127,6 +139,17 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
 
+  const { id } = guest
+  /** The page's file has unsaved edits, so its way to `url` opens in a new tab. A page nobody has
+   *  clicked or typed in since it loaded goes there by itself: it stays, and no tab opens, or each
+   *  reload would open one more. */
+  const openBeside = async (url: string): Promise<void> => {
+    const used = (await guest.executeJavaScriptInIsolatedWorld(POMADE_WORLD, [
+      { code: 'navigator.userActivation.hasBeenActive' }
+    ])) as boolean
+    if (used) send(EV.browserOpen, { webContentsId: id, url, background: false })
+  }
+
   guest.setWindowOpenHandler(({ url, disposition }) => {
     const local = isLocalPageUrl(url)
     if (isBrowsableUrl(url) && (!local || (isLocalPageUrl(guest.getURL()) && localPages.isIssued(url)))) {
@@ -138,13 +161,24 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     const { url } = event
     if (!isBrowsableUrl(url)) return event.preventDefault()
     const file = parseLocalPageUrl(url)
-    if (!file) return
+    const leaves = localPages.page(id).leavesUnsaved(url)
+    if (!file) {
+      if (!leaves) return
+      event.preventDefault()
+      void openBeside(url).catch(() => undefined) // the page is gone
+      return
+    }
     // Only a local page leads to a local file, and it keeps the address its own area was issued.
     const from = event.initiator?.origin
     if (from !== `${LOCAL_PAGE_SCHEME}://${file.area}` || !localPages.isIssued(url)) return event.preventDefault()
     if (!isHtmlPath(file.path)) {
       event.preventDefault()
       send(EV.browserOpen, { webContentsId: guest.id, url, background: false })
+      return
+    }
+    if (leaves) {
+      event.preventDefault()
+      void openBeside(url).catch(() => undefined)
       return
     }
     // The page it leads to has its own rights: the address of its own area.
@@ -156,9 +190,15 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
   guest.on('will-redirect', (event) => {
     if (!isBrowsableUrl(event.url) || isLocalPageUrl(event.url)) event.preventDefault()
   })
+  guest.on('did-navigate', (_e, url) => localPages.page(id).shows(url))
+  guest.on('did-navigate-in-page', (_e, url, isMainFrame) => {
+    const at = isMainFrame ? parseLocalPageUrl(url) : null
+    if (at) localPages.page(id).movedTo(at.path, realPathOf(at.path))
+  })
+  guest.once('destroyed', () => localPages.closePage(id))
   guest.on('dom-ready', () => {
     const at = parseLocalPageUrl(guest.getURL())
-    if (at) void guest.executeJavaScriptInIsolatedWorld(FILE_LINKS_WORLD, [{ code: fileLinks(at.key) }]).catch(() => undefined)
+    if (at) void guest.executeJavaScriptInIsolatedWorld(POMADE_WORLD, [{ code: fileLinks(at.key) }]).catch(() => undefined)
   })
 
   guest.on('before-input-event', (event, input) => {
@@ -168,7 +208,7 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
       if (!input.isAutoRepeat && !win.isDestroyed()) win.webContents.send(EV.toggleFileTree)
       return
     }
-    const action = pageKeyAction(input, appChords())
+    const action = pageKeyAction(input, appChords(), isLocalPageUrl(guest.getURL()))
     if (!action) return
     event.preventDefault()
     if (input.isAutoRepeat) return

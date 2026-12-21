@@ -141,6 +141,9 @@ describe('pageKeyAction', () => {
 
   it('leaves everything else to the page', () => {
     expect(pageKeyAction(key('KeyA', { shift: true }), [])).toBeNull()
+    // Save is Pomade's only over a local page.
+    expect(pageKeyAction(key('KeyS'), [], true)).toEqual({ kind: 'forward' })
+    expect(pageKeyAction(key('KeyS'), [])).toBeNull()
     expect(pageKeyAction(key('KeyB'), [])).toBeNull()
     expect(pageKeyAction(key('KeyC'), [])).toBeNull()
     expect(pageKeyAction(key('KeyL', { shift: true }), [])).toBeNull()

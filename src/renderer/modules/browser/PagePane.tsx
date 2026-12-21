@@ -7,7 +7,8 @@
 //   a process of about 100 MB, so in a tab that came back from saved state it waits until the tab is on
 //   screen; in one opened in this run, in the background too, it loads at once;
 // - the Editor is mounted while the tab is a file's, and draws nothing while its page shows. It keeps
-//   the file's text, unsaved state, guards and dialogs. A page that goes to another file gets another
+//   the file's text, unsaved state, guards and dialogs, and its notices about unsaved edits show above
+//   the page. A page that goes to another file gets another
 //   Editor (`pageMovesByTab`); a rename or move of the file keeps it.
 
 import { useEffect, useState } from 'react'
@@ -31,15 +32,16 @@ export function PagePane({ tab }: PaneProps): React.JSX.Element {
   const loads = page && (!restored || (projectActive && tabActive))
   const [hadPage, setHadPage] = useState(loads)
   if (loads && !hadPage) setHadPage(true)
+  const [noticesAt, setNoticesAt] = useState<HTMLElement | null>(null)
   const canShowPage = tab.kind === 'browser' || isHtmlTab(tab)
   useSavedIcon(tab.id, !hadPage && tab.kind === 'browser' ? tab.iconUrl : undefined)
 
   return (
     <>
-      {tab.kind === 'doc' && <EditorPane key={moves} tab={tab} behindPage={page} />}
+      {tab.kind === 'doc' && <EditorPane key={moves} tab={tab} behindPage={page} noticesAt={noticesAt} />}
       {canShowPage && hadPage && (
         <div className={styles.slot} style={{ display: page ? undefined : 'none' }}>
-          <BrowserPane tab={tab} shown={page} />
+          <BrowserPane tab={tab} shown={page} noticesRef={setNoticesAt} />
         </div>
       )}
     </>

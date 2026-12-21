@@ -202,6 +202,9 @@ export const ADDRESS_CHORD = 'Cmd+L'
  *  page. */
 export const PAGE_FORWARDED_CHORDS: readonly string[] = ['Cmd+Shift+G', 'Cmd+Shift+H']
 
+/** Saves the file on a local page. */
+export const SAVE_CHORD = 'Cmd+S'
+
 /** The application menu's chords a page never gets, by menu item id — tabs always open, close and
  *  reopen, as in any browser. The menu's other accelerators (Cmd+B, Cmd+F, Cmd+R, …) reach it once
  *  the page has left them unhandled, so a page's own use of one (bold in a web editor) works. */
@@ -212,11 +215,15 @@ export const PAGE_MENU_CHORDS: Readonly<Record<string, string>> = {
 }
 
 /** What Pomade does with a key a focused page is about to get: focus the address field (Cmd+L),
- *  run a menu item, or run it as Pomade's own chord (Pomade's window-level chords and the apps'
- *  shortcuts); null lets the page have it. */
+ *  run a menu item, or run it as Pomade's own chord (Pomade's window-level chords, the apps'
+ *  shortcuts and, on a local page, Save); null lets the page have it. */
 export type PageKeyAction = { kind: 'address' } | { kind: 'menu'; itemId: string } | { kind: 'forward' }
 
-export function pageKeyAction(input: PageKeyInput, appChords: readonly string[]): PageKeyAction | null {
+export function pageKeyAction(
+  input: PageKeyInput,
+  appChords: readonly string[],
+  localPage = false
+): PageKeyAction | null {
   if (input.type !== 'keyDown' || !input.meta) return null
   const e: ChordEvent = { code: input.code, metaKey: input.meta, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift }
   const is = (key: string): boolean => {
@@ -226,6 +233,7 @@ export function pageKeyAction(input: PageKeyInput, appChords: readonly string[])
   if (is(ADDRESS_CHORD)) return { kind: 'address' }
   const menu = Object.entries(PAGE_MENU_CHORDS).find(([key]) => is(key))
   if (menu) return { kind: 'menu', itemId: menu[1] }
+  if (localPage && is(SAVE_CHORD)) return { kind: 'forward' }
   if (PAGE_FORWARDED_CHORDS.some(is) || appChords.some(is)) return { kind: 'forward' }
   return null
 }

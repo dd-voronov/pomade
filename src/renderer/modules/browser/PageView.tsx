@@ -58,6 +58,8 @@ export interface PageEvents {
   /** The page asked for a new window at `url`, behind its own tab when `background`, or its link leads
    *  to a file that is no page. */
   onOpen: (url: string, background: boolean) => void
+  /** A file the local page was made from changed on disk. */
+  onChanged: () => void
   /** Cmd+L was pressed in the page. */
   onAddressKey: () => void
 }
@@ -72,6 +74,8 @@ export interface PageHandle {
   forward: () => void
   reload: () => void
   stop: () => void
+  /** The address one step Back (-1) or Forward (1); null when there is none. */
+  historyAddress: (step: -1 | 1) => Promise<string | null>
   /** Give the page keyboard focus. */
   focus: () => void
   /** The page's guest id in main; null until it is attached. */
@@ -93,6 +97,8 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     const failedRef = useRef<string | null>(null)
     /** An address asked for before a blank tab's first page is ready; loaded once it is. */
     const queuedRef = useRef<string | null>(null)
+    /** A reload asked for before the first page is ready; done once it is. */
+    const reloadQueuedRef = useRef(false)
     // The first address only: later navigations go through the handle, never through `src`.
     // A local file's waits for main (null: no element yet), so the page does not start on a blank one
     // that Back would return to.
@@ -167,9 +173,15 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const failed = failedRef.current
         if (failed) load(failed)
         else if (readyRef.current) elRef.current?.reload()
+        else reloadQueuedRef.current = true
       },
       stop: () => {
         if (readyRef.current) elRef.current?.stop()
+      },
+      historyAddress: async (step) => {
+        const id = guestIdRef.current
+        const url = id === null ? null : await window.pomade.browser.historyAddress(id, step)
+        return url === null ? null : shownAddress(url)
       },
       focus: () => elRef.current?.focus(),
       guestId: () => guestIdRef.current
@@ -204,7 +216,10 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         history()
         const queued = queuedRef.current
         queuedRef.current = null
+        const again = reloadQueuedRef.current
+        reloadQueuedRef.current = false
         if (queued) void el.loadURL(queued).catch(() => undefined) // reported by `did-fail-load`
+        else if (again) el.reload()
       }
       const started = (e: DidStartNavigationEvent): void => {
         if (!e.isMainFrame || e.isInPlace) return
@@ -262,7 +277,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       }
     }, [mounted])
 
-    // What main took from the focused page: this page's keys and its new-window requests.
+    // What main says of this page: the keys it took from it, its new-window requests, a change of its files.
     useEffect(() => {
       const offKey = window.pomade.browser.onPageKey((k) => {
         const el = elRef.current
@@ -288,9 +303,13 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       const offOpen = window.pomade.browser.onOpen((r) => {
         if (r.webContentsId === guestIdRef.current) eventsRef.current.onOpen(shownAddress(r.url), r.background)
       })
+      const offChanged = window.pomade.browser.onPageChanged((id) => {
+        if (id === guestIdRef.current) eventsRef.current.onChanged()
+      })
       return () => {
         offKey()
         offOpen()
+        offChanged()
       }
     }, [])
 

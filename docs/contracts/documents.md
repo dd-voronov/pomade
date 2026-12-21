@@ -19,7 +19,7 @@ fs.onDocChanged(cb: (path: string) => void): () => void   // EV 'fs:doc-changed'
 ```
 
 - Main `doc-watch.ts`, separate from the tree watchers: one **non-recursive** `fs.watch` per distinct
-  parent folder, debounced per doc (120 ms). Stopped on workspace teardown.
+  parent folder (`file-watch.ts`), debounced per doc (120 ms). Stopped on workspace teardown.
 - It reports every writer, Pomade included. The renderer filters Pomade's own writes by the doc's
   sync point: `writeTo` sets the sync hash to the bytes it is about to write **before** the write
   (restored on failure).
@@ -207,11 +207,12 @@ copy under `''` + its tab id, and registers no doc channel.
 ## Doc channels and the editor controller (renderer)
 
 - **`DocChannel`** (`modules/editor/doc-buffers.ts`): each mounted `EditorPane` of a document
-  registers `{ tabId, projectId, path(), read(), state(): { loaded, dirty, changedOutside, missing,
-  refused }, write(next), save(), reload(), dismissChange(), keepMine(), loadDisk(), subscribe(fn) }`.
-  `findDocChannel(projectId, path)`, `findDocChannelsFor(path)`, `onDocChannels(fn)`,
-  `readDocBuffer(tabId)`. The quick peek and the comparison tab read and edit a live buffer only
-  through it.
+  registers `{ tabId, projectId, path(), read(), unsaved(), state(): { loaded, dirty, changedOutside,
+  missing, refused }, write(next), save(), reload(), dismissChange(), keepMine(), loadDisk(),
+  subscribe(fn) }`; `unsaved()` is the text as Save would write it, null when nothing is unsaved.
+  `docChannelOf(tabId)`, `findDocChannel(projectId, path)`, `findDocChannelsFor(path)`,
+  `onDocChannels(fn)`, `readDocBuffer(tabId)`. The quick peek, the comparison tab and an html file's page
+  reach a live buffer only through it.
 - **`EditorController`** (`modules/editor/editor-controller.ts`): each engine (raw, live, rendered,
   table) registers one with `EditorPane`. Common: `kind`, `getSelection()`,
   `replaceRange(from, to, text)`, `focus()`. Optional: `replaceDocument(text): boolean` (one

@@ -5,6 +5,7 @@
 //   - Robust to missing / binary / huge files; preserves CRLF + trailing newline.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { isHtmlPath } from '@shared/local-pages'
 import type { DocTab, Tab } from '@shared/types'
@@ -34,7 +35,8 @@ import { openQuickPeek } from '../git/quick-peek'
 import { openComparison } from '../git/open-compare'
 import { DocHistoryPanel, type RestoreOutcome } from '../git/history/DocHistoryPanel'
 import { useDocHistoryStore } from '../git/history/doc-history-store'
-import { docAbsolutePath, splitFrontmatter } from './doc-io'
+import { docAbsolutePath, reconstruct, splitFrontmatter } from './doc-io'
+import { DocNotices } from './DocNotices'
 import { parsesCleanly } from './md-roundtrip'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { CopyToModal } from './CopyToModal'
@@ -61,8 +63,17 @@ import styles from './EditorPane.module.css'
 const VIEWPORT_PERSIST_DEBOUNCE_MS = 500
 
 /** `behindPage` (E-054) — the tab shows the file's page (an html file in Rendered): the pane keeps its
- *  text, unsaved state, guards and dialogs, and draws no header and no editor. */
-export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?: boolean }): React.JSX.Element {
+ *  text, unsaved state, guards and dialogs, and draws no header and no editor; its notices about unsaved
+ *  edits go into `noticesAt`, above the page. */
+export function EditorPane({
+  tab,
+  behindPage = false,
+  noticesAt = null
+}: {
+  tab: Tab
+  behindPage?: boolean
+  noticesAt?: HTMLElement | null
+}): React.JSX.Element {
   const doc = tab as DocTab
   const projectId = doc.projectId
   const tabId = doc.id
@@ -305,6 +316,10 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
   // as a discarded draft first (its content is captured synchronously). The clicked button unmounts
   // with its banner, so focus returns to the editor — Cmd+S, captured at the pane root, keeps working.
   const refocusEditor = (): void => {
+    if (behindPage) {
+      useJumpStore.getState().focusTab(tabId, 'focus')
+      return
+    }
     if (controllerRef.current) controllerRef.current.focus()
     else rootRef.current?.focus()
   }
@@ -312,6 +327,13 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
     void keepDraft(reason)
     reloadFromDiskRef.current()
     refocusEditor()
+  }
+  const dismissRecovered = (): void => {
+    setRecoveredAt(null)
+    refocusEditor()
+  }
+  const compareWithDisk = (): void => {
+    if (path) void openComparison(projectId, { kind: 'disk', path }, { kind: 'file', path }, { preview: false })
   }
   const handleCompare = (): void => {
     openQuickPeek(doc).catch((err: unknown) => toast(`Could not open diff: ${cleanIpcError(err)}`, 'error'))
@@ -341,6 +363,10 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
       projectId,
       path: () => pathRef.current,
       read,
+      unsaved: () => {
+        const text = read()
+        return text === savedRef.current ? null : reconstruct(text, docFile.normRef.current)
+      },
       state: () => channelStateRef.current,
       write: (next) => {
         if (next === read()) return
@@ -379,6 +405,11 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fires per show; docFile is a fresh object every render and remountRich only bumps a nonce
   }, [visible])
+
+  // The page shows the file as it is on disk; so does the text behind it, unless it has unsaved edits.
+  useEffect(() => {
+    if (behindPage && loaded && !dirty && changedOutside && !missing) reloadFromDiskRef.current()
+  }, [behindPage, loaded, dirty, changedOutside, missing, reloadFromDiskRef])
 
   // The shared close guard (registers the tab-strip ×/Cmd+W/batch guard, holds the batch callback,
   // owns the T-118 focus-only-on-prompt rule). A dirty doc prompts; a clean one closes silently.
@@ -764,16 +795,11 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
                 setChangedOutside(false)
                 refocusEditor()
               }}
-              onCompareDisk={() => {
-                if (path) void openComparison(projectId, { kind: 'disk', path }, { kind: 'file', path }, { preview: false })
-              }}
+              onCompareDisk={compareWithDisk}
               recoveredAt={recoveredAt}
               onRecoveredCompare={handleCompare}
               onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-              onDismissRecovered={() => {
-                setRecoveredAt(null)
-                refocusEditor()
-              }}
+              onDismissRecovered={dismissRecovered}
               refusal={refusal}
               loaded={loaded}
               liveShown={liveShown}
@@ -818,6 +844,25 @@ export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?:
           )}
         </div>
       )}
+
+      {behindPage &&
+        noticesAt &&
+        createPortal(
+          <DocNotices
+            missing={missing}
+            changedOutside={changedOutside && dirty}
+            dirty={dirty}
+            refused={!!refusal}
+            onReload={() => reloadFromDiskRef.current()}
+            onDismissChange={() => setChangedOutside(false)}
+            onCompareDisk={compareWithDisk}
+            recoveredAt={recoveredAt}
+            onRecoveredCompare={handleCompare}
+            onRecoveredDiscard={() => discardToDisk('recovery-discard')}
+            onDismissRecovered={dismissRecovered}
+          />,
+          noticesAt
+        )}
 
       {/* T-184 — the link ambiguity picker, the link popover and the missing-target note (all
           modes share these). Keyed so a new click starts a fresh popover. */}

@@ -6,6 +6,10 @@
 //
 // Under Raw (`shown` false) the tab stays the file's whatever the hidden page does; a page that went
 // elsewhere meanwhile is brought back to the file when it shows again.
+//
+// The page shows its file as it is now: the Editor's unsaved text, or the file on disk, loaded again
+// when either changes (`useFilePage`). While there are unsaved edits the tab stays on the file: whatever
+// leads elsewhere (a link, the address field, Back and Forward) opens in a new tab.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -18,12 +22,14 @@ import { cleanIpcError } from '../../lib/ipc-errors'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { docChannelOf } from '../editor/doc-buffers'
 import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
 import { routeProbe } from '../terminal/term-link-open'
 import { htmlAddressOf, openLinkedFile } from './open-browser'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
+import { useFilePage } from './useFilePage'
 import { openBrowserTab } from './web-links'
 import styles from './BrowserPane.module.css'
 
@@ -48,7 +54,16 @@ function tabPath(path: string): string {
   return root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path
 }
 
-export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React.JSX.Element {
+export function BrowserPane({
+  tab,
+  shown,
+  noticesRef
+}: {
+  tab: Tab
+  shown: boolean
+  /** The place between the bar and the page for the Editor's notices. */
+  noticesRef: (el: HTMLElement | null) => void
+}): React.JSX.Element {
   const t = tab as DocTab | BrowserTab
   const tabId = t.id
   const address = addressOf(t)
@@ -99,6 +114,15 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
     keepIcon(null)
   }, [keepIcon])
   useEffect(() => forgetIcon, [forgetIcon])
+
+  const [attached, setAttached] = useState(false)
+  const filePage = useFilePage({
+    tabId,
+    path: file === null ? null : docAbsolutePath(file, useWorkspaceStore.getState().root),
+    visible,
+    attached,
+    page: pageRef
+  })
 
   const shownRef = useRef(shown)
   shownRef.current = shown
@@ -169,6 +193,7 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
       if (parseFileAddress(url)) void openFile(url, background)
       else if (now) openBrowserTab(now.projectId, { url, afterTabId: tabId, background })
     },
+    onChanged: filePage.changed,
     onAddressKey: () => barRef.current?.focusAddress()
   }
 
@@ -179,6 +204,7 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
     if (!shown || file === null || at === null) return
     if (strayed.current) {
       strayed.current = false
+      filePage.loadsAnew()
       pageRef.current?.load(address)
     } else if (parseFileAddress(at)?.path !== parseFileAddress(address)?.path) {
       pageRef.current?.moved(address)
@@ -186,7 +212,24 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `address` changes with `file`; its suffix follows the page
   }, [shown, file])
 
+  /** Open `url` in a new tab when going there would take the tab from unsaved edits. */
+  const keptBesides = (url: string): boolean => {
+    const now = currentTab(tabId)
+    if (now?.kind !== 'doc' || !now.dirty || parseFileAddress(url)?.path === parseFileAddress(addressOf(now))?.path) return false
+    events.onOpen(url === BLANK_PAGE ? '' : url, false)
+    toast(`${now.title} has unsaved edits, so this opens in a new tab.`, 'info')
+    return true
+  }
+  /** Back (-1) or Forward (1). */
+  const step = async (by: -1 | 1): Promise<void> => {
+    const now = currentTab(tabId)
+    const to = now?.kind === 'doc' && now.dirty ? await pageRef.current?.historyAddress(by) : null
+    if (to && keptBesides(to)) return
+    if (by < 0) pageRef.current?.back()
+    else pageRef.current?.forward()
+  }
   const load = (url: string): void => {
+    if (keptBesides(url)) return
     setPending(url)
     pageRef.current?.load(url)
     pageRef.current?.focus()
@@ -258,7 +301,6 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
   // menu's Reload. Focus moving into the page fires no `focusin` in Pomade's document, only the
   // window's `blur`; `document.activeElement` names the page's element in every case.
   const paneRef = useRef<HTMLDivElement | null>(null)
-  const [attached, setAttached] = useState(false)
   const jump = useJumpStore((s) => s.request)
   useEffect(() => {
     if (!visible || !attached || jump?.tabId !== tabId || typeof jump.target === 'number') return
@@ -288,18 +330,27 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
     }
   }, [visible, attached, t.projectId, tabId])
 
+  /** Cmd+S in the page or its bar saves the file as its Editor does. */
+  const onSaveKey = (e: React.KeyboardEvent): void => {
+    if (file === null || e.code !== 'KeyS' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    e.preventDefault()
+    e.stopPropagation()
+    const channel = docChannelOf(tabId)
+    if (channel?.state().dirty) void channel.save()
+  }
+
   const shownUrl = pending ?? address
   const blank = !shownUrl && !failure
 
   return (
-    <div ref={paneRef} className={styles.pane} data-testid={`browser-pane-${tabId}`}>
+    <div ref={paneRef} className={styles.pane} data-testid={`browser-pane-${tabId}`} onKeyDownCapture={onSaveKey}>
       <BrowserBar
         ref={barRef}
         url={shownUrl}
         loading={loading && !!shownUrl}
         history={history}
-        onBack={() => pageRef.current?.back()}
-        onForward={() => pageRef.current?.forward()}
+        onBack={() => void step(-1)}
+        onForward={() => void step(1)}
         onReload={() => pageRef.current?.reload()}
         onStop={() => pageRef.current?.stop()}
         onSubmit={(text) => void submit(text)}
@@ -322,6 +373,7 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
         }
         onClose={() => useTabsStore.getState().requestClose(t.projectId, tabId)}
       />
+      <div ref={noticesRef} hidden={!!failure} />
       <div className={styles.body}>
         <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
         {blank && (

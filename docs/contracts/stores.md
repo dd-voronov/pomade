@@ -91,8 +91,8 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   `usePreviewMode` and the setting are on; a `line` goes to `jump-store`
   and opens an html file in Raw.
 - **`showInTab`** makes the tab what its page now shows (`PageShown`): an html file → that file's `DocTab`, the
-  web → a `BrowserTab`, id and strip place kept. Leaving a file with unsaved edits keeps them as a `close` draft
-  first and answers `true`. `pageMovesByTab[tabId]` counts these moves, so the Editor of the old file is not
+  web → a `BrowserTab`, id and strip place kept. Leaving a file with unsaved edits (only a page
+  that gives itself another path does) keeps them as a `close` draft first and answers `true`. `pageMovesByTab[tabId]` counts these moves, so the Editor of the old file is not
   reused for the new one.
 - **`restoredTabs[tabId]`** (runtime only) — the tab came back from saved state: its page waits until the tab is
   first on screen ([renderer](./renderer.md) "Browser page").

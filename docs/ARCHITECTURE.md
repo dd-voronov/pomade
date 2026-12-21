@@ -116,7 +116,7 @@ src/
 │   ├── fs-service.ts        # fs.* IPC registration over the fs subsystem
 │   ├── fs-shared.ts · fs-tree.ts · fs-ops.ts · fs-watch.ts · watch-scope.ts
 │   │                        # path guards + bounded walk; tree walk; copy/move/trash + outside doors; watchers; a watch's scope reading
-│   ├── doc-watch.ts         # the open-doc watcher (rule 8)
+│   ├── doc-watch.ts · file-watch.ts   # the open-doc watcher (rule 8); watching single files by their folders
 │   ├── name-index.ts · name-index-rank.ts · path-probe.ts · fm-index.ts
 │   │                        # basename/stem index and its ranking; path probe; frontmatter index
 │   ├── recovery-store.ts    # recovery copies and discarded drafts (user data)
@@ -144,6 +144,7 @@ src/
 │   ├── event-bus.ts · notice-queue.ts · notice-queue-core.ts   # the bus; the closed-Pomade notice queue
 │   ├── browser.ts          # the browser: each <webview> locked, its keys and new windows, the session, page icons
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
+│   ├── page-files.ts        # what a local page was made from: its reload on change, the Editor's unsaved text
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),

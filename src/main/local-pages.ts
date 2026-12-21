@@ -20,16 +20,22 @@
 // - the *asking frame* (`allowRequest`): only a frame of the same area loads an image, a script, data
 //   or a frame from it, so a website cannot, even one that somehow got the key.
 // Navigations are checked in `browser.ts`.
+//
+// **Whose page asks.** Each request of a browser tab's page carries that tab's mark, a random one that
+// main puts on it (`onBeforeSendHeaders`) and no page sees. By it a tab's page, and no other, gets the
+// unsaved text of the tab's Editor for that one file, and the files it loads are remembered for its
+// reload (`page-files.ts`). A worker's requests, which Electron reports to nobody, have none.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream, promises as fs, realpathSync } from 'node:fs'
 import { basename, dirname, extname, join, normalize, relative, sep } from 'node:path'
 import { Readable } from 'node:stream'
 
-import type { CustomScheme, OnBeforeRequestListenerDetails, Session } from 'electron'
+import type { CustomScheme, OnBeforeRequestListenerDetails, OnBeforeSendHeadersListenerDetails, Session } from 'electron'
 
 import { isHtmlPath, LOCAL_PAGE_SCHEME, localPageUrl, parseLocalPageUrl } from '@shared/local-pages'
 import { MIME } from './mime'
+import { PageFiles, readsWhole, signatureOfBytes, signatureOfStat, type Signature } from './page-files'
 
 /** A real origin for `localStorage`, modules and `fetch`; not `corsEnabled`, so a page of any other
  *  origin cannot `fetch` from it at all. */
@@ -38,8 +44,8 @@ export const LOCAL_PAGE_SCHEME_PRIVILEGES: CustomScheme = {
   privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
 }
 
-/** A page this large is served as it is, without looking at its encoding. */
-const HTML_CHECK_MAX_BYTES = 64 * 1024 * 1024
+/** The header that carries a tab's mark. */
+const MARK = 'x-pomade-page'
 
 /** What a page may read, in real paths. */
 export interface PageRights {
@@ -97,8 +103,52 @@ export class LocalPages {
   private areas = new Map<string, Area>()
   private areasRoot: string | null = null
 
-  /** `getRoot` — the open workspace's folder. */
-  constructor(private getRoot: () => string | null) {}
+  /** The browser tabs' pages by the id of their web contents, and by their mark. */
+  private pages = new Map<number, { mark: string; files: PageFiles }>()
+  private byMark = new Map<string, PageFiles>()
+
+  /** `getRoot` — the open workspace's folder; `pageChanged` — a file that the page of these web
+   *  contents was made from changed on disk. */
+  constructor(
+    private getRoot: () => string | null,
+    private pageChanged: (webContentsId: number) => void = () => {}
+  ) {}
+
+  /** The files of the page in the web contents `id`, from its first use to `closePage`. */
+  page(id: number): PageFiles {
+    return this.known(id).files
+  }
+
+  private known(id: number): { mark: string; files: PageFiles } {
+    let page = this.pages.get(id)
+    if (!page) {
+      page = { mark: randomBytes(24).toString('hex'), files: new PageFiles(() => this.pageChanged(id)) }
+      this.pages.set(id, page)
+      this.byMark.set(page.mark, page.files)
+    }
+    return page
+  }
+
+  /** The page's tab is gone. */
+  closePage(id: number): void {
+    const page = this.pages.get(id)
+    if (!page) return
+    page.files.close()
+    this.pages.delete(id)
+    this.byMark.delete(page.mark)
+  }
+
+  /** The headers of a page's request, with its tab's mark. */
+  markRequest(
+    details: Pick<OnBeforeSendHeadersListenerDetails, 'url' | 'resourceType' | 'webContentsId' | 'requestHeaders'>
+  ): Record<string, string> {
+    const { [MARK]: _, ...headers } = details.requestHeaders
+    if (details.webContentsId === undefined) return headers
+    const { mark, files } = this.known(details.webContentsId)
+    const path = details.resourceType === 'mainFrame' ? parseLocalPageUrl(details.url)?.path : undefined
+    if (path !== undefined) files.loads(path, realPathOf(path))
+    return { ...headers, [MARK]: mark }
+  }
 
   /** The areas issued for the open workspace: another workspace starts with none. */
   private current(): { areas: Map<string, Area>; root: string | null } {
@@ -146,11 +196,19 @@ export class LocalPages {
 
     const real = realPathOf(page.path)
     if (!mayRead(real, area.rights)) return refused()
+    const files = this.byMark.get(request.headers.get(MARK) ?? '')
+    const unsaved = files?.unsavedAt(real) ?? null
+    if (unsaved !== null) {
+      files?.served(real, signatureOfBytes(unsaved))
+      return new Response(unsaved, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } })
+    }
+    files?.reads(real)
     try {
       const st = await fs.stat(real)
-      if (!st.isFile()) return missing()
-      return await fileResponse(real, st.size, request)
+      if (!st.isFile()) throw new Error('not a file')
+      return await fileResponse(real, st, request, (signature) => files?.served(real, signature))
     } catch {
+      files?.served(real, null)
       return missing()
     }
   }
@@ -176,6 +234,9 @@ export class LocalPages {
     session.webRequest.onBeforeRequest({ urls: [`${LOCAL_PAGE_SCHEME}://*/*`] }, (details, callback) =>
       callback({ cancel: !this.allowRequest(details) })
     )
+    session.webRequest.onBeforeSendHeaders({ urls: [`${LOCAL_PAGE_SCHEME}://*/*`] }, (details, callback) =>
+      callback({ requestHeaders: this.markRequest(details) })
+    )
   }
 }
 
@@ -184,17 +245,24 @@ const plain = (status: number, text: string): Response =>
 const refused = (): Response => plain(403, 'Pomade does not let this page read this file.')
 const missing = (): Response => plain(404, 'There is no such file.')
 
-async function fileResponse(real: string, size: number, request: Request): Promise<Response> {
+async function fileResponse(
+  real: string,
+  st: { size: number; mtimeMs: number },
+  request: Request,
+  served: (signature: Signature) => void
+): Promise<Response> {
   const headers: Record<string, string> = {
     'content-type': MIME[extname(real).toLowerCase()] ?? 'application/octet-stream',
     'cache-control': 'no-cache',
     'accept-ranges': 'bytes'
   }
-  if (isHtmlPath(real) && size <= HTML_CHECK_MAX_BYTES) {
-    const bytes = await fs.readFile(real)
+  const bytes = readsWhole(real, st.size) ? new Uint8Array(await fs.readFile(real)) : null
+  served(bytes ? signatureOfBytes(bytes) : signatureOfStat(st))
+  if (bytes && isHtmlPath(real)) {
     headers['content-type'] = htmlType(bytes)
-    return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), { headers })
+    return new Response(request.method === 'HEAD' ? null : bytes, { headers })
   }
+  const size = bytes?.length ?? st.size
   const range = byteRange(request.headers.get('range'), size)
   if (range === 'invalid') return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
   const { start, end } = range ?? { start: 0, end: size - 1 }
@@ -202,7 +270,9 @@ async function fileResponse(real: string, size: number, request: Request): Promi
   if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`
   const status = range ? 206 : 200
   if (request.method === 'HEAD' || size === 0) return new Response(null, { status, headers })
-  const body = Readable.toWeb(createReadStream(real, { start, end })) as unknown as ReadableStream
+  const body = bytes
+    ? bytes.subarray(start, end + 1)
+    : (Readable.toWeb(createReadStream(real, { start, end })) as unknown as ReadableStream)
   return new Response(body, { status, headers })
 }
 

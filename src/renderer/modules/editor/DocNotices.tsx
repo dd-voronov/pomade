@@ -1,7 +1,8 @@
 // Pomade — a document's on-disk notices (rule 8), shared by the doc tab and the comparison tab that
 // shares its buffer, so both say the same thing:
 //   missing          the file is gone; saving recreates it
-//   changed, clean   another writer changed the file — Reload / Dismiss (never a silent reload)
+//   changed, clean   another writer changed the file — Reload / Dismiss (never a silent reload of a
+//                    text on screen; behind an html file's page the text follows the disk)
 //   changed, dirty   the amber banner — the file changed under unsaved edits; Compare opens
 //                    disk ↔ my edits in a comparison tab, where the edits are resolved
 //   recovered        unsaved edits restored after a crash — Compare / Discard / Dismiss

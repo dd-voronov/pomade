@@ -29,13 +29,19 @@ another module silently.
 
 - `modules/browser/PageView.tsx` is the only code that touches the `<webview>` tag. Callers give it a
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
-  request, Cmd+L) and drive it through its `PageHandle` (`load`, `back`, `forward`, `reload`, `stop`,
-  `focus`, `guestId`). A feature that needs the page adds to these two.
+  request, a changed file, Cmd+L) and drive it through its `PageHandle` (`load`, `moved`, `back`, `forward`,
+  `reload`, `stop`, `historyAddress`, `focus`, `guestId`). A feature that needs the page adds to these two.
 - `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
   file and the web keeps its page. In a tab restored from saved state (`tabs-store.restoredTabs`) the page is
   mounted when the tab is first on screen, since each page is a process; in one opened in this run, at once. For an html file it holds both views: the Editor (mounted behind the page
   too, with its buffer, guards and recovery) and the page, made at the first Rendered and then only hidden,
   never moved or mounted again.
+- `modules/browser/useFilePage.ts` keeps a local page in step with its file: it gives main the Editor's unsaved
+  text (`DocChannel.unsaved()`) and reloads the page when that or a file on disk changes; a page out of sight
+  reloads when it shows. Behind the page the Editor's clean text follows the disk, and its notices
+  (`DocNotices`) are drawn between the bar and the page.
+- While the file has unsaved edits its tab stays on it: links, the address field, Back and Forward open what
+  they lead to in a new tab.
 - A caller of PageView gives and gets `file://` addresses for local pages, never `local-page://` ones.
 - `openLinkedFile` (`open-browser.ts`) opens a `file://` address: html as its page, any other file in its usual tab.
 - `openBrowserTab(projectId, { url, afterTabId, background })` (`modules/browser/web-links.ts`) opens a

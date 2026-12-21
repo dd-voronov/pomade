@@ -21,6 +21,8 @@ export interface DocChannel {
   path(): string
   /** The live buffer (pending editor edits flushed first). */
   read(): string
+  /** The unsaved buffer as Save would write it; null when there are no unsaved edits. */
+  unsaved(): string | null
   state(): DocChannelState
   /** An edit made in another view: replaces the buffer as an unsaved edit; the doc's own editor
    *  follows. */
@@ -56,6 +58,11 @@ export function registerDocChannel(channel: DocChannel): () => void {
       announce()
     }
   }
+}
+
+/** The mounted doc tab `tabId`, if any. */
+export function docChannelOf(tabId: string): DocChannel | null {
+  return channels.get(tabId) ?? null
 }
 
 /** The tab's current buffer, or null when no pane is mounted for it. */
