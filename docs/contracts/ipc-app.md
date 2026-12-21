@@ -165,7 +165,7 @@ clearData(): Promise<void>
 - `spot` — what the page's last right-click points at, for a page quote: the text selected before the press, the
   block of text under the pointer, and the nearest heading above each. Null when that is not known (no script
   answered, a frame of another site); never answers in a `view-source:` page. `src/main/page-quote.ts` runs its
-  script in Pomade's isolated world, from the page's `dom-ready` on. The text is the page's: untrusted.
+  script in Pomade's isolated world once the page has loaded completely. The text is the page's: untrusted.
 - `answer` — the Owner's answer to a page's question (`PageAnswer { ok, text?, mute?, access? }`); one that is
   gone is ignored.
 - `mayClose` — whether the page's tab may close. Main has the page run its `beforeunload` without leaving and,
@@ -263,8 +263,7 @@ clearData(): Promise<void>
   name or password, a fragment that is no route (`#/…`), an address over 2048 characters, `view-source:`,
   `about:blank`, a page that failed or answered 400 and up, a sign-in window. Loading the page a tab is on again is
   no visit. Writes are synchronous and atomic, a second after a change and at quit.
-- **Clear browser data** (`src/main/browser-data.ts`) deletes the session's cookies, site storage (session storage
-  of open pages too), caches and HTTP sign-ins, the visited pages and the site permissions. Not touched: open pages
+- **Clear browser data** (`src/main/browser-data.ts`) deletes the session's cookies, site storage, caches and HTTP sign-ins, the visited pages and the site permissions. Not touched: open pages
   and their Back lists, saved tabs, downloads under way, the zoom of sites. New browser data that lives outside the
   session joins this function.
 - **Zoom.** A page's zoom is Chromium's, kept per host in the browser's session: every tab of a site shares it and

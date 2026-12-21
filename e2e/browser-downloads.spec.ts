@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-373 e2e — downloads from a page: the standard Save window opens with the file's name in the
 // Downloads folder, the file lands where the window says and a notice reveals it in Finder. Cancel
 // saves nothing and says nothing; a download cut off says so and leaves no file; a download goes on

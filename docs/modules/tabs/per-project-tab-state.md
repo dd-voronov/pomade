@@ -32,9 +32,9 @@ another:
 | `side-panel-store` | `sidePanel` — the strip icon whose panel the side panel shows (absent = Files) |
 
 Per tab (every kind: doc, terminal, agent, app, commit, comparison, attached terminal, conflict,
-branch): title, kind, color, the user-renamed flag, the red unread dot. For docs also the path,
+branch, browser): title, kind, color, the user-renamed flag, the red unread dot. For docs also the path,
 mode (raw / rendered / live), the doc's rich-view choice, dirty flag, symlink flag and the reading
-position (`viewport`). For terminals and agents also the agent id, working directory, status, last
+position (`viewport`); for an html file shown as its page also what follows its path in the address (`pageSuffix`: `?query#fragment`). For a browser tab the page's address (`url`, `''` for a blank tab) and the address of its icon (`iconUrl`); its title is the page's last. For terminals and agents also the agent id, working directory, status, last
 command, `lastExec` (the last command the shell ran) and the resume session id. Terminal scrollback
 snapshots are separate files under `.pomade/state/scrollback/`, owned by the terminal module.
 
@@ -60,6 +60,14 @@ overwrite a state file.
   [unsaved recovery](../editor/unsaved-recovery.md)). An outside-workspace doc whose
   absolute path no longer resolves is dropped at restore; if it was the active tab, the active
   tab falls to its right neighbour (else left).
+- **Browser tabs and html pages** come back at the address they were saved with; the page's back / forward list
+  does not survive. Its icon and title show from the saved state, and the page itself loads **when the tab is
+  first shown** — the active tab of the active project at once, a restored tab in the background or in another
+  project when it is first selected (`restoredTabs` in `tabs-store`, read by `PagePane`; a page is a process of
+  about 100 MB). A tab opened in this run loads at once, in the background too. Once loaded, a page stays loaded
+  while its tab is hidden. A restored html file in Rendered is a doc tab like any other: its file is read when
+  its pane opens. Sign-ins and cookies are not tab state: they live in the browser's own session
+  ([security and permissions](../browser/security-and-permissions.md)).
 - **Terminal and agent tabs** are revived when their project is opened: a terminal reopens where it
   was, an agent resumes its session through `resumeSessionId`; only tabs that were already dead, and
   agents whose session cannot be backed, show the dead pane — see
@@ -87,4 +95,4 @@ overwrite a state file.
   machine-local and does not travel with the repository. `workspace.json` (groups, projects, ignore
   list, identity) does.
 
-Tickets: E-004, E-026, T-149, T-156, T-157, T-290.
+Tickets: E-004, E-026, T-149, T-156, T-157, T-290, T-365, T-369.

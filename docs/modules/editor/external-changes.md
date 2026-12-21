@@ -12,9 +12,9 @@ amber "File changed since your edits.", "This file no longer exists on disk …"
 resolution bar, the "File changed on disk" confirm · **Code:** `src/renderer/modules/editor/useDocFile.ts`
 (sync point, `checkDiskRef`, reload, Keep mine), `doc-io.ts` (`probeDisk`), `DocNotices.tsx`,
 `open-doc-watch.ts` (renderer fan-out), `doc-buffers.ts` (the doc channel), `useSavePipeline.ts` (conflict
-guard), `src/main/doc-watch.ts` (the watcher), `src/shared/recovery.ts` (`SyncPoint`, `syncVerdict`),
+guard), `src/main/doc-watch.ts` (the watcher), `src/main/file-watch.ts` (watching single files by their folders), `src/shared/recovery.ts` (`SyncPoint`, `syncVerdict`),
 `src/renderer/modules/git/compare/ComparePane.tsx` (resolution bar) · **e2e:** `rule8-recovery.spec.ts`,
-`editor-save-state.spec.ts`
+`editor-save-state.spec.ts`, `browser-edit-reload.spec.ts` (the text behind a page)
 
 ## What it does
 
@@ -28,8 +28,9 @@ versions are reconciled; a file that disappeared says so.
 
 **The open-doc watcher** (`src/main/doc-watch.ts`). The renderer declares the set of every open doc path in
 every project (outside-workspace docs and the disk and live sides of comparison tabs included) through
-`fs.watchDocs` (`startOpenDocWatch`, replace semantics). Main keeps **one non-recursive `fs.watch` per distinct
-parent directory** of those docs, bounded by the number of open docs and never a recursive walk. Watching the
+`fs.watchDocs` (`startOpenDocWatch`, replace semantics). Main hands them to a `FileWatch` (`src/main/file-watch.ts`), which keeps **one non-recursive `fs.watch` per distinct
+parent directory** of those docs, bounded by the number of open docs and never a recursive walk. The same class watches
+the files a local page has loaded ([local html files](../browser/local-html-files.md)). Watching the
 directory rather than the inode survives writers that replace a file by rename (atomic saves, `git checkout`,
 most editors). A change to a doc's entry broadcasts `fs:doc-changed` after a 120 ms debounce, so a write is
 caught when it lands, also in a background project. One IPC listener fans the events out to the panes.
@@ -73,6 +74,14 @@ dirty flag and one save path through the **doc channel** (`doc-buffers.ts`), whi
 quick peek. An edit made there replaces the buffer here as an unsaved edit, and the Rendered or CSV view
 remounts the next time the pane is shown.
 
+**Behind a page.** An html file in Rendered is shown by the browser, and its Editor stays mounted behind it with the
+file's text ([browser tabs](../browser/browser-tabs.md)). The text there follows the disk: a change by another writer
+is reloaded at once when the doc has no unsaved edits (`EditorPane` reloads behind a page whenever the doc is clean, changed
+and not missing), with no Reload / Dismiss notice, so Raw always opens on what the page showed. With unsaved
+edits the page and the notices differ from a doc in Raw: the page shows the unsaved text, and the amber banner
+(**Compare**), the missing-file notice and the recovered-edits notice (`DocNotices`) are drawn above the page
+instead of under the editor header. The page itself reloads when a file it loaded changes on disk.
+
 **File missing.** **"This file no longer exists on disk (moved or deleted). Saving will recreate it."**
 
 **Save-time guard.** The watchers only raise a passive hint; the authority is the probe a save runs before
@@ -87,4 +96,4 @@ diverged file as blocked instead of asking.
 - Version tabs have no rule-8 checks.
 - Test hook: `globalThis.__pomadeDocWatch.dirs` (main process) is the number of directory watches held.
 
-Tickets: E-016, E-030, E-035, E-037, T-142.
+Tickets: E-016, E-030, E-035, E-037, T-142, T-367.

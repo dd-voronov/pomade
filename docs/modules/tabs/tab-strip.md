@@ -10,13 +10,14 @@ kind: reference
 **Module:** `tabs` · **UI:** the strip above the pane area (testid `tabstrip`) · **Code:**
 `src/renderer/layout/TabStrip.tsx`, `TabContextMenu.tsx`, `StripContextMenu.tsx`,
 `src/renderer/modules/terminal/TerminalActions.tsx` (the action cluster),
-`src/renderer/stores/tabs-store.ts`, `src/renderer/stores/marks-store.ts` (project-row counts) ·
+`src/renderer/stores/tabs-store.ts`, `src/renderer/stores/marks-store.ts` (project-row counts),
+`src/renderer/modules/browser/PageIcon.tsx` (a browser tab's icon) ·
 **e2e:** `tabs.spec.ts`, `tab-hotkeys.spec.ts`, `tab-cross-project.spec.ts`,
 `tab-cross-project-order.spec.ts`, `tab-cross-project-v2.spec.ts`, `tab-drag-to-projects-panel.spec.ts`,
 `tab-drop-indicator.spec.ts`, `tab-drag-autoscroll.spec.ts`, `move-dedupe.spec.ts`,
 `scope-marks.spec.ts`, `tab-title-tooltip.spec.ts`, `tab-details.spec.ts`,
 `tabs-rename-collision.spec.ts`, `tabstrip-render-scope.spec.ts`, `version-tab-rename.spec.ts`,
-`app-same-title.spec.ts`, `project-scope.spec.ts`, `bulk-close-confirm.spec.ts`
+`app-same-title.spec.ts`, `project-scope.spec.ts`, `bulk-close-confirm.spec.ts`, `browser-tab.spec.ts`
 
 ## What it does
 
@@ -56,6 +57,13 @@ Each kind (`TabKind`) has its own left icon:
   three sheets.
 - **branch** — a branch or worktree from the Git panel's In progress ([branches and worktrees](../git/branches-and-worktrees.md));
   a branch glyph.
+- **browser** — a web page ([browser tabs](../browser/browser-tabs.md)); the page's own icon (a globe
+  until it has one; the icon the tab was saved with after a restart, before the page loads). The page
+  titles the tab: its title, else its host, else `New tab` for a blank one, so the tab has no rename. One
+  tab moves between the web and a local html file under the same id (`tabShowing`, `src/shared/page-tab.ts`):
+  on a local html file it is that file's **doc** tab (file-type glyph, file name), with every doc rule —
+  path lookups, scope mark, rename, move, the preview slot; back on the web it is a browser tab again,
+  which no file lookup finds. A doc tab whose html file shows Rendered is drawn by the browser, in Raw by the editor.
 
 New tabs insert **immediately right of the active tab** (Chrome-like) on every open path: Cmd+T,
 the "+" menu, docs opened from the file tree, agent launches. The exceptions: a tab **copied or
@@ -72,8 +80,10 @@ The right side of the strip carries the action cluster (`TerminalActions`):
   `Close saved docs`.
   `Stop all terminals` and `Exit all agents` ask once when a tab they would close is busy
   ([closing-tabs](./closing-tabs.md) "Stop all terminals and Exit all agents").
-- **New tab** (+; tooltip `New tab (Cmd+T)`) — `New doc` (an `Untitled` doc), `New terminal`, one item
+- **New tab** (+; tooltip `New tab (Cmd+T)`) — `New doc` (an `Untitled` doc), `New terminal`, `New browser tab`, one item
   per agent visible in the project, one per hosted app (a disabled item shows the reason on hover).
+  `New browser tab` (`tab-add-browser`) sits between `New terminal` and the agents: a blank browser tab to the
+  right of the active tab with its address field focused, in the project in front.
   An agent whose command is not found shows a `!` badge and opens the mapping dialog.
 
 ## The dots and the scope mark
@@ -145,7 +155,7 @@ pointer-transparent and portalled to `<body>` — never interferes with drag-reo
 ## Rename (double-click)
 
 Double-click a tab title to rename it inline (the same flow as the menu's **Rename document** /
-**Rename tab**). Enter or leaving the field commits, Esc cancels; an empty or unchanged name cancels.
+**Rename tab**). A **browser tab** has no rename (double-click does nothing, the menu has no rename item): its page titles it. Enter or leaving the field commits, Esc cancels; an empty or unchanged name cancels.
 A **version tab** has no rename: double-click does nothing (`startRename` returns for a doc tab with
 `version`), because the tab holds an old text of the document at the document's path and renaming it
 would rename the file. What a commit does depends on the kind:
@@ -179,7 +189,7 @@ it unread, without clearing its dot). Items:
 - **Mark unread** — sets the red dot on any kind, even the active tab.
 - **Reload** (app tabs) — loads that tab's frame again: a fresh welcome; tab, route, key and project
   stay. Disabled with `The app is not available.` when the app is missing.
-- **Rename document** (doc) / **Rename tab** (every other kind) — same inline rename as
+- **Rename document** (doc) / **Rename tab** (every other kind but browser, which has none) — same inline rename as
   double-click. On a version tab **Rename document** is disabled, with the tooltip `A version can't
   be renamed — rename the document from its own tab.` (`menu-tab-rename-doc-tooltip`).
 - **Change color** — the six-swatch submenu plus **None**; the current choice is checked.
@@ -187,7 +197,7 @@ it unread, without clearing its dot). Items:
   cross-project submenus, below. Offered only when the workspace has another project.
 - **Reveal in Finder** (doc, terminal, agent) — reveals the doc's file, or a terminal/agent's cwd, in
   the OS file manager (`app.showItemInFolder`); works for in- and out-of-workspace paths. App,
-  commit, comparison, attached, conflict and branch tabs have no path of their own and no item.
+  commit, comparison, attached, conflict, branch and browser tabs have no path of their own and no item.
 - **Copy path** / **Copy full path** — doc tabs only; workspace-relative vs absolute.
 - **Show tab details** (all kinds) — a separated bottom section: opens the raw-persisted-JSON
   admin/debug popup for this tab (edit + Save state-only). See [tab-details](./tab-details.md).
@@ -305,5 +315,5 @@ Pomade defines no tab-switching shortcut (no Cmd+1..9, no Ctrl+Tab).
 - An untitled (never-saved) doc can't be renamed from the tab — save it first (toast
   `Save the document first.`).
 
-Tickets: T-036, T-048, T-062, T-087, T-097, T-103, T-104, T-111, T-117, T-119, T-123, T-148, T-149,
+Tickets: E-054, T-365, T-036, T-048, T-062, T-087, T-097, T-103, T-104, T-111, T-117, T-119, T-123, T-148, T-149,
 T-150, T-151, T-181, T-226, T-244, T-290, T-295, T-298, T-299, E-004, E-025, E-034.

@@ -69,12 +69,13 @@ plain token that is anchored (`/`, `~/`, `./`, `../`) or slashed and ending in a
 (`isPathShaped`). A bare name (`notes.md`), a stem, or a slashed word (`and/or`) that finds nothing stays
 plain text.
 
-Resolved links route exactly like terminal links (`routeProbe` in `term-link-open.ts`):
+Resolved links route exactly like terminal links (`routeProbe` in `term-link-open.ts`; a web link goes
+through `openWebLink`, which reads the click's Cmd and Shift keys — `activateResolved(resolved, gesture)`):
 
 | Target | Action |
 |---|---|
-| URL | default browser |
-| file in the active project | doc tab, revealed in the file tree |
+| URL (`http(s)`) | where web links open — a browser tab of the active project, or the default browser, by the *Web links open in* setting; Cmd+Shift+click opens it in the other one ([browser tabs](../browser/browser-tabs.md), [settings](../core/settings.md) "Browser") |
+| file in the active project | doc tab, revealed in the file tree; an `.html` / `.htm` file opens as its page ([local html files](../browser/local-html-files.md)), or as text when the link has a `:line` |
 | file elsewhere in the workspace | doc tab here with the orange "Outside this project" mark |
 | file outside the workspace | doc tab keyed on the absolute path, red "Outside the workspace" mark |
 | image or binary inside the workspace (an `.svg` is text: a doc tab) | Reveal in Finder |
@@ -116,7 +117,8 @@ a click elsewhere, the wheel or Esc closes it too. A double click or a range sel
 
 ## Live view: image chip
 
-A clicked `🖼 filename` image chip routes through `handleOpenTarget`: `http(s)` to the browser; a local path
+A clicked `🖼 filename` image chip routes through `handleOpenTarget`: `http(s)` to where web links open (a plain click
+follows the setting; Cmd+Shift+click goes to the other place); a local path
 (resolved against the doc's folder, `file://` accepted, an absolute path inside the workspace made
 workspace-relative) as its own doc tab, which for an image shows the type refusal panel.
 
@@ -125,4 +127,4 @@ workspace-relative) as its own doc tab, which for an image shows the type refusa
 `window.__pomadeEditorLinkResolve[tabId](text)` answers whether a line of text holds a link that resolves in
 that doc's context (a missing target counts as not resolving).
 
-Tickets: T-184, T-198, T-335, T-336, E-020.
+Tickets: T-184, T-198, T-335, T-336, T-366, T-369, E-020.

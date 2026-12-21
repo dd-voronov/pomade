@@ -40,6 +40,7 @@ const SOURCE_MAP = [
   { dir: 'src/renderer/layout/PaneHost', module: 'tabs' }, // PaneHost.tsx + PaneHost.module.css
   { file: 'src/renderer/stores/tabs-store.ts', module: 'tabs' },
   { dir: 'src/renderer/modules/editor/', module: 'editor' },
+  { dir: 'src/renderer/modules/browser/', module: 'browser' },
   { dir: 'src/renderer/modules/terminal/', module: 'terminal' },
   { file: 'src/main/pty-manager.ts', module: 'terminal' },
   { file: 'src/main/agent-service.ts', module: 'agents' },

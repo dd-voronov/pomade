@@ -1,4 +1,4 @@
-// modules: tabs, editor, core
+// modules: browser, tabs, editor, core
 // T-369 e2e — pages after a restart: only the tab on screen has a page process; the others keep their
 // title, icon and address and load when they are first shown, after a move to another project and after
 // Reopen closed tab too. A tab opened in this run, behind the active one, loads at once.

@@ -14,7 +14,7 @@ kind: reference
 `src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/main/host-api.ts` (`notices.post`),
 `src/main/host-socket.ts`,
 `src/main/notice-queue.ts`, `src/main/notice-queue-core.ts` · **unit:** `notice-model.unit.test.ts`,
-`marks-store.unit.test.ts`, `repo-holders.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts`, `git-failure-marks.spec.ts`, `attached-terminals.spec.ts` (the `openAttached` action) ·
+`marks-store.unit.test.ts`, `repo-holders.unit.test.ts`, `notice-queue-core.unit.test.ts` · **e2e:** `app-notices.spec.ts`, `notice-queue.spec.ts`, `notice-posting-project.spec.ts`, `notice-command-project.spec.ts`, `notice-project-label.spec.ts`, `notice-long-title.spec.ts`, `no-project-workspace.spec.ts`, `git-failure-marks.spec.ts`, `attached-terminals.spec.ts` (the `openAttached` action), `browser-downloads.spec.ts` (the Reveal in Finder notice) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 `notices` · internal surface:
 [contracts/events-and-notices](../../contracts/events-and-notices.md)
 
@@ -39,10 +39,16 @@ action, runs the action; clicking a notice's row in the Notices panel always run
   may open tabs (`tabs.open`); main refuses a notice whose action needs a capability the app lacks
   (`capability-denied`). The attached tab opens in front and nothing else changes — the posting app's
   own tab stays as it is.
+- **Reveal in Finder** — only a notice Pomade itself posts carries it (a browser download's notice,
+  [downloads](../browser/downloads-and-saving.md)); an app's or command's never does. It shows the file in Finder
+  (`app.showItemInFolder`), and the toast and the panel row print the words **Reveal in Finder**
+  (`noticeActionLabel`; the other actions open a tab and print none). It opens nothing in a project, so
+  a toast click runs it from any project (`toastRunsAction`), and the notice keeps the project it was posted from
+  (`RevealNoticeAction` in `src/shared/types.ts`, outside the Host API).
 - **Nothing** — a notice can be just news.
 
 **A click on a notice toast never leaves the project in front** (`toastRunsAction`). The toast runs
-the notice's action only when the notice belongs to the project in front and has an action. Any other
+the notice's action only when the notice belongs to the project in front and has an action (Reveal in Finder runs from any project). Any other
 click — a notice with no action, one that belongs to another project, the Workspace project's included —
 shows the Notices panel in the project in front (the side panel expanded, Notices selected; showing it
 reads every notice) and selects or scrolls to no row. A click on the notice's row in the panel runs the action in the notice's own project,
@@ -147,4 +153,4 @@ queued while Pomade was closed, from a tab since dragged to another project, bel
 tab was opened in when that project's tabs are not loaded yet at launch. Pomade posts no macOS system
 notifications — Runner shows its own when the user is away.
 
-Tickets: T-286, T-313, T-332, T-337, T-356.
+Tickets: T-286, T-313, T-332, T-337, T-356, T-373.

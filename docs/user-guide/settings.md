@@ -20,7 +20,7 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 
 | Section | Kept | Meaning |
 |---|---|---|
-| General | on this Mac, in Pomade's own app data | applies to every workspace; not shared |
+| General | in the workspace, in `.pomade/settings.json` | applies to all projects of this workspace |
 | File tree | in the workspace, in `.pomade/workspace.json` | shared with the workspace (and git, if you commit `.pomade/`) |
 
 ## General
@@ -60,6 +60,18 @@ in the Git panel, opens it in one shared **preview tab** (its title in *italics*
 replaces it. The tab becomes a normal tab as soon as you use it — click into it, edit it, or switch to
 another tab. In the Git panel, right-click a row ▸ `Open in a new tab` to open one that stays. Off: every
 click opens its own tab.
+
+### Browser
+
+**Web links open in** — `Pomade` (default) or `Default browser`. Where a web link opens when you Cmd+click it in a
+terminal or in a document, or click it in a commit message or on a branch's pull-request link: in a new
+browser tab in the current project, or in your Mac's default browser. **Cmd+Shift+click** opens the link in
+the other one. See the [browser guide](./browser.md).
+
+**Clear browser data…** — signs you out of every website in Pomade's browser and deletes cookies, the data
+sites keep, visited pages and site permissions, in all projects. It asks first (`Clear browser data?` ▸
+`Clear data`), cannot be undone, leaves open tabs open and ends with the message `Browser data cleared`.
+The browser bar's ⋯ menu has the same item.
 
 ### Terminal
 

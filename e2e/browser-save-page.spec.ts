@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-375 e2e — `Save page as…` in the browser bar's ⋯ menu: the standard Save window with a safe name from the
 // page's title, then the page as a complete html (the file and a folder of its resources beside it), saved
 // from a website and from a local page. What counts is the copy: opened from disk in a browser tab, in and

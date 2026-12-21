@@ -38,7 +38,10 @@ progress, History), a commit tab's files, a branch tab's commits and files:
 
 - you **edit** the document (a dirty doc is never replaced);
 - you **click into the pane** (editor, terminal, a commit, branch or comparison pane — a right-click
-  there too);
+  there too) or put the keyboard in a **page** (an html file shown as its page: focus moving into the page,
+  `BrowserPane`);
+- the **page moves on** — a link or the address field takes a preview html page to another file or to the web: the tab
+  becomes another file's doc tab or a browser tab under the same id, and is no preview any more (`showInTab`);
 - you **activate another tab**;
 - you **open any tab outside the preview slot** (a terminal, an agent, Open in a new tab, a bulk
   open).
@@ -66,6 +69,8 @@ tree's Rename, a tab's rename, the same Git panel row) is untouched.
 
 ## Boundaries worth knowing
 
+- A browser tab is never opened as a preview (`openBrowserTab` opens a real tab); an html file is: a single click
+  on it in the tree opens its page in the preview tab, which the next single click replaces.
 - The preview slot is **runtime-only** — it is never persisted. After a restart every restored
   tab is a tab that stays.
 - Replacement swaps in a **fresh tab** (new id) at the same strip position, so the pane remounts
@@ -77,4 +82,4 @@ tree's Rename, a tab's rename, the same Git panel row) is untouched.
 - The tab element carries `data-preview="true"` while it is the preview.
 - Turning the setting **off** makes every single click open its own tab.
 
-Tickets: T-063, T-228.
+Tickets: T-063, T-228, T-366, T-371.

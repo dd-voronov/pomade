@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `editor` · **UI:** right-click in the doc body, or on the header's name field · **Code:**
 `src/renderer/modules/editor/EditorContextMenu.tsx` (menu), `useEditorContextMenu.ts` (open flow, selection
-snapshot), `useDocActions.ts` (action handlers, agent roster), `CopyToModal.tsx` (folder picker),
+snapshot), `useDocActions.ts` (action handlers), `src/renderer/modules/terminal/agent-chat.tsx` (the `New agent chat` row, the agent roster and the hand-off, shared with the page's menu), `terminals-store.ts` (`startAgentWithContext`), `terminal/typed-text.ts`, `CopyToModal.tsx` (folder picker),
 `EditorPane.tsx` (wiring), `src/main/index.ts` (spell-context push) · **e2e:** `editor-context-find.spec.ts`,
 `app-version-spellcheck.spec.ts`
 
@@ -26,7 +26,9 @@ Esc closes). Which variant depends on whether text is selected at the click.
 - **New agent chat ▸**: a submenu of the agents the project shows (all, or the project's visible set); an agent
   whose command is not found carries a `!` badge ("Command not found — will report in the terminal"); an empty
   roster reads "No agents available". Picking one starts that agent with the instruction `Read <path>` submitted
-  and the selection typed in unsubmitted. Toast: "Starting <agent>…".
+  and the selection typed in unsubmitted. Toast: "Starting <agent>…". The row, its submenu and the hand-off
+  (`agentChatItem`, `startAgentChat` in `agent-chat.tsx`) are shared with a page's right-click menu
+  ([page quotes](../browser/page-quotes.md)); see "Handing text to the agent" below.
 
 **Without a selection** (and the header's name field):
 
@@ -45,6 +47,21 @@ toast "Save the document first."
 **Spelling section.** When the click is on a misspelled word, the menu starts with up to 5 suggestions (a click
 replaces the word) and **Add “word” to dictionary**, then a separator; with no suggestions it shows "No
 spelling suggestions" above the add item ([spellcheck.md](./spellcheck.md)).
+
+## Handing text to the agent
+
+`startAgentWithContext` opens the agent's tab and `sendAgentContext` hands over once the agent runs. Nothing
+is written to the terminal until the agent has run without a break for 700 ms (`pty.list`: alive and busy; a
+command that is not found runs for a moment only); 15 s without that, a toast says "The agent did not start,
+so nothing was handed over to it." and nothing is typed, because the text may come from a website and at a
+shell prompt it would be one Enter from running as commands. Then:
+
+1. the instruction `Read <path>` (when there is a file) is typed and submitted;
+2. the selection is typed **unsubmitted** (`typedText`): control characters except a line break and Tab are
+   dropped; a single line goes in as typed; several lines go in as one bracketed paste when the agent has
+   turned bracketed paste on within 4 s (`takesBracketedPaste` reads the terminal's output), otherwise they
+   are joined into one line with spaces, so a line break never submits. Immediately before, the agent is asked
+   again whether it still runs; if not, the same toast appears.
 
 The CSV table's row-number and column-header right-clicks open their own menus
 ([csv-editing.md](./csv-editing.md)) and stop the event before it reaches this one.
@@ -69,4 +86,4 @@ captured range through `EditorController.replaceRange`. The same handler commits
 `preventDefault`: nothing there has spelling data to lose, so no spelling section can appear
 ([editor-header.md](./editor-header.md)).
 
-Tickets: E-001, T-010, T-011, T-043, T-083, T-090.
+Tickets: E-001, T-010, T-011, T-043, T-083, T-090, T-371.

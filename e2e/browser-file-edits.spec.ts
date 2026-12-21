@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-372 e2e — a page and the Owner's files: an ordinary file input gives a page the picked file alone; a
 // page changes a file only after it was handed over and Pomade's question was answered; an answer covers
 // that file, that page and nothing after it; a folder is never opened.

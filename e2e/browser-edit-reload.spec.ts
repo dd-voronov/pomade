@@ -1,4 +1,4 @@
-// modules: editor, tabs, core
+// modules: browser, editor, tabs, core
 // T-367 e2e — an html file edited and seen: the Editor's unsaved text in Rendered, the dot and Cmd+S
 // there, whatever leaves the file opening in a new tab while it has unsaved edits, and the page loading
 // again by itself, where it was scrolled to, when its file or a file it loaded changes on disk.

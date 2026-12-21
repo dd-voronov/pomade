@@ -17,14 +17,14 @@ wrapped-path join), `useXtermSession.ts` (`attachLinkProvider`, click-time fallb
 `terminal-link-dir-suffix.spec.ts`, `terminal-link-file-suffix.spec.ts`,
 `terminal-link-folders.spec.ts`, `terminal-link-hidden-pane.spec.ts`, `terminal-link-jump.spec.ts`,
 `terminal-link-line-range.spec.ts`, `terminal-link-picker-line.spec.ts`,
-`terminal-link-picker-scroll.spec.ts`, `terminal-link-wrap-join.spec.ts`,
+`terminal-link-picker-scroll.spec.ts`, `web-links.spec.ts`, `terminal-link-wrap-join.spec.ts`,
 `terminal-link-wrap-join-r2.spec.ts`, `terminal-outside-workspace.spec.ts`
 
 ## What it does
 
 File paths and URLs in terminal output are live links. Hold **Cmd** and hover — anything that
 resolves to a real file, folder or URL underlines with a pointer cursor; **Cmd+click** opens it (doc
-tab, file-tree reveal, Finder, or browser, per the routing matrix below). A **plain click never
+tab, a page for an html file, file-tree reveal, Finder, or a web link's place, per the routing matrix below). A **plain click never
 navigates** — it stays a selection/focus gesture, so copying a path is never blocked. Links that do
 not resolve are never underlined: **no dead links**. The same links work in an attached tab, resolved
 against the session's folder ([attached-terminals](./attached-terminals.md)).
@@ -63,6 +63,8 @@ tool headers like `Read(docs/CONTRACTS.md)`, so the path inside is found. Traili
 punctuation ``)]}>"'`»,;.!?:`` are trimmed. A candidate is:
 
 - an **http/https URL** (only those two schemes — terminal output is untrusted text);
+- a **`file://` link**, which names the path it decodes to (`file:///Users/me/a%20b.html`, so a path with
+  spaces can be printed as a link; a remote host is not a file link) and routes as that path, `:line` suffix included;
 - an **absolute** path (`/…`), **home-relative** (`~/…`), or **relative** path (contains `/`);
 - a **bare filename** with a letter-initial extension of up to 8 characters (`me.md`, `index.tsx` —
   never `1.5`/`v2.10`);
@@ -120,11 +122,11 @@ work (no probe runs).
 
 | Target | Cmd+click does |
 |---|---|
-| URL | default browser |
+| web URL (`http(s)`) | where web links open: a browser tab of the active project or the default browser, by Settings ▸ General ▸ Browser ▸ **Web links open in**; Cmd+Shift+click opens it in the other one (see "Web links" below) |
 | directory the tree shows — under the active project's root or under one of its visible mounts | reveal + focus in the file tree (a mount's folder in the mount's section) |
 | any other directory (incl. outside the workspace) | Reveal in Finder |
 | **in-workspace** file the editor cannot open (image/binary; an `.svg` is text and opens as a doc tab) | Reveal in Finder |
-| file the tree shows | doc tab here, revealed in the tree (a file under a mount, in the mount's section) |
+| file the tree shows | doc tab here, revealed in the tree (a file under a mount, in the mount's section); an `.html` / `.htm` file opens as its page ([local html files](../browser/local-html-files.md)), or as text at the line when the link has a `:line` |
 | other file in the workspace, outside this project | doc tab **here** + orange "outside this project" tab badge |
 | other file **outside the workspace root**, any type | doc tab **here**, keyed on the ABSOLUTE path (image/binary/oversize → the refusal panel) |
 
@@ -155,6 +157,24 @@ path no longer resolves is dropped silently. An outside image/binary/oversize fi
 refusal/unsupported panel (with a Reveal-in-Finder button); only an outside **folder** goes to
 Finder. Full detail: [save-and-file-lifecycle](../editor/save-and-file-lifecycle.md) and [contracts/ipc-workspace-and-files](../../contracts/ipc-workspace-and-files.md) "fs — outside-workspace doors".
 
+## Web links
+
+A web link is any `http(s)` address the pane lets Cmd+click open: a token the scanner found, or a link the
+program itself marked with the OSC 8 escape sequence (any text printed over an address; xterm admits web
+addresses only). Both go through `openWebLink` (`modules/browser/web-links.ts`), which reads the
+`webLinksOpenIn` setting (`pomade` — the default — or `default-browser`) and the click's keys
+(`webLinkPlace` in `src/shared/browser.ts`):
+
+| Click | Opens |
+|---|---|
+| Cmd+click | where the setting says: a new browser tab to the right of the active tab ([browser tabs](../browser/browser-tabs.md)), or the Mac's default browser |
+| Cmd+Shift+click | the other place |
+| plain click | nothing — for a scanned address and for an OSC 8 link alike (`xterm.options.linkHandler` returns unless Cmd is held) |
+
+Cmd+Shift+click is the link's gesture, not xterm's Shift+click that extends the selection: the pane clears
+the selection on a Cmd+Shift mousedown, as Cmd+click does, so Copy on select never copies a stray range. An
+address that is not `http(s)` goes to `app.openExternal`, whatever the setting.
+
 ## The always-warm name index
 
 Bare-name, stem and suffix lookups hit an in-memory index that is **built eagerly** when the
@@ -184,4 +204,4 @@ token containing a `/` that resolves by direct probing still works.
   shell carries `max-height: calc(100vh - 16px)` and `overflow-y: auto`, so a list taller than the
   window stays reachable by scroll (`terminal-link-picker-scroll.spec.ts`).
 
-Tickets: T-086, T-091, T-092, T-099, T-102, T-105, T-106, T-188, T-193, T-197, T-292.
+Tickets: T-086, T-091, T-092, T-099, T-102, T-105, T-106, T-188, T-193, T-197, T-292, T-366, T-369.

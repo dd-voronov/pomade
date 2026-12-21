@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-365 e2e — a web page in a browser tab: New browser tab and the address field, a site that forbids
 // framing, the page's title and icon on the tab, Back / Forward / Reload / Stop, a page that wants a
 // new window, a stopped server and Retry, Pomade's shortcuts and menus over the page, the application

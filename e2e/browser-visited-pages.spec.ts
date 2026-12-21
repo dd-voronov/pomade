@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-374 e2e — visited pages: the address field suggests them by address and title, with the keyboard and
 // the mouse, across projects and a restart; what is not kept (pages that failed, sources, passwords, a
 // local page's own address). Clear browser data…, from the ⋯ menu and from Settings: signed out, nothing

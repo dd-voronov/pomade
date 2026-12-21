@@ -11,10 +11,10 @@ kind: reference
 Bulk actions menu, the strip's empty-space menu · **Code:** `stores/tabs-store.ts` (`closeTab`, the
 close-guard registry, `requestClose*`, the reopen stack, the MRU activation stack),
 `hooks/useCloseGuard.ts` (the shared guard), `modules/editor/EditorPane.tsx` and
-`modules/terminal/TerminalPane.tsx` (the two guards), `modules/terminal/BulkCloseConfirm.tsx` (the bulk
+`modules/terminal/TerminalPane.tsx` and `modules/browser/PageQuestions.tsx` (`useClosePage`) (the three guards), `modules/terminal/BulkCloseConfirm.tsx` (the bulk
 confirm), `stores/terminals-store.ts` (`stopAllTerminals`, `exitAllAgents`, `bulkClose`, `reopenClosedTab`) ·
 **e2e:** `tabs.spec.ts`, `tab-hotkeys.spec.ts`, `close-focus.spec.ts`, `reopen-closed-tab.spec.ts`,
-`reopen-nonclose-paths.spec.ts`, `bulk-close-confirm.spec.ts`
+`reopen-nonclose-paths.spec.ts`, `bulk-close-confirm.spec.ts`, `browser-page-questions.spec.ts` (a page that asks before its tab closes)
 
 ## What it does
 
@@ -32,6 +32,17 @@ the tab's **close guard**; the pane decides whether to ask first:
   command is running; an idle shell closes silently). Pomade knows busy-vs-idle from its shell
   integration markers, not guesswork.
 - **Dead terminal** — closes silently.
+- **Browser tab** (a web page) — the page is asked first (`useClosePage`, registered while the tab's page
+  exists; `browser.mayClose` → `mayClose` in `src/main/page-questions.ts`). A page the Owner never used
+  (no click or key since it loaded), one that does not answer within a second, and one already waiting on a
+  question close at once. Otherwise main sets out to an address that never answers, which makes
+  Chromium run the page's `beforeunload`; a page that minds raises the leave question and the tab is
+  made active to show it: **`Leave <site>?`** — "Changes you made may not be saved." — **Stay** /
+  **Close tab** (`page-dialog-cancel` / `page-dialog-ok`). **Close tab** closes; **Stay** cancels the
+  close (and, in a batch, the rest). The same question with **Leave** instead of **Close tab** guards a
+  page's own navigation away from a page that minds ([browser tabs](../browser/browser-tabs.md)).
+- **Html file tab** (Rendered) — is the file's doc tab: its Editor, kept behind the page, holds the guard, so
+  unsaved edits ask as for any dirty doc.
 - **App, commit, comparison, conflict, branch and attached tabs** — have no guard and close
   silently. Closing an attached tab only detaches; nothing ends
   ([attached terminals](../terminal/attached-terminals.md)).

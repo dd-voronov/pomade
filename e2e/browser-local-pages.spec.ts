@@ -1,4 +1,4 @@
-// modules: tabs, editor, filetree, core
+// modules: browser, tabs, editor, filetree, core
 // T-366 e2e — html files in the browser tab: a report opens rendered with its styles, scripts, data and
 // a library from the web; Rendered and Raw swap without loading the page again; one tab goes to a
 // website and back; links lead to other files; the address field takes files; the reading rules hold

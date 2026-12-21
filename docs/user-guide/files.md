@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/files.md
 audience: users
-holds: how to work with the file tree — roots and mounted folders, opening, creating, renaming, moving, deleting, multi-select, drag and drop, go to path, reveal in Finder, symlinks, ignored items, unwatched folders, git marks
+holds: how to work with the file tree — roots and mounted folders, opening (and the other view of a CSV, html or markdown file), creating, renaming, moving, deleting, multi-select, drag and drop, go to path, reveal in Finder, symlinks, ignored items, unwatched folders, git marks
 kind: reference
 ---
 
@@ -19,6 +19,11 @@ Folders load as you open them. Under the header you can have more sections: **mo
 
 - Click a file to open it in a tab. With *Single click opens a preview tab* on (Settings ▸ General ▸
   Tabs) it opens an italic preview tab that the next click replaces; edit it or click into it to keep it. See the [editor guide](./editor.md).
+- A `.csv` file opens as its table, and an `.html` / `.htm` file as its page in Pomade's browser (see the
+  [browser guide](./browser.md)); every other file opens as text, markdown in the view Settings ▸ General picks.
+  Right-click ▸ **Open raw** opens a CSV, an html file or a markdown file as text; with *New markdown opens
+  as* set to Raw, a markdown file's item reads **Open rendered**. A tab that already shows the file switches
+  to that view instead of opening a second one.
 - Click a folder to open or close it.
 - A chain-link badge on a row marks a symbolic link (see Symlinks).
 - A small struck bell on a folder marks it as not watched (see Unwatched folders).

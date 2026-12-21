@@ -1,24 +1,24 @@
 ---
 doc: docs/user-guide/editor.md
 audience: users
-holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views, markdown, CSV tables, the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, shortcuts
+holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views (and an html file's page), markdown, CSV tables, the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, shortcuts
 kind: reference
 ---
 
 # The editor
 
 A document tab edits one file. Markdown opens in a formatted view that still keeps your text exactly as you
-typed it; every other text file opens as plain, highlighted source; CSV can show as a table. Pomade never
+typed it; every other text file opens as plain, highlighted source; a CSV opens as a table, and an html file as its page (see the [browser guide](./browser.md)). Pomade never
 saves for you: you press **Cmd+S** (below), and until then your edits are held safely, even through a crash.
 
 ## Open a document
 
-- **File tree**: click a file. With *Single click opens a preview tab* on (Settings ▸ General ▸ Tabs) a
+- **File tree**: click a file. A `.csv` opens as its table and an `.html` / `.htm` file as its page; right-click ▸ **Open raw** / **Open rendered** opens a file in its other view (see [Files](./files.md)). With *Single click opens a preview tab* on (Settings ▸ General ▸ Tabs) a
   single click opens an italic preview tab that the next click replaces; it stays once you click into it or
   edit it.
 - **New document**: the **+** in the tab strip ▸ **New doc**. It starts empty as **Untitled**, behaves as
   markdown, and asks for a name when you save.
-- **From a terminal**: Cmd+click a file path in terminal output. A trailing `:12` opens the file at that line.
+- **From a terminal**: Cmd+click a file path in terminal output. A trailing `:12` opens the file at that line (an html file then opens as text, since a line is a place in its text).
 - **Go to path…**: the box in the file tree accepts a path, including one outside your workspace.
 - **From a link in a document**: Cmd+click (see [Links](#links)).
 - **From an app**: an app can open a file for you (a note it just created, for example). The tab comes
@@ -37,7 +37,8 @@ appears already scrolled to the same place.
 
 The header button on the right shows the view you are in: **Live**, **Rendered**, **Table** or **Raw**.
 Click it to switch between **Raw** and the document's formatted view. Code and plain-text files have only Raw
-and no button.
+and no button. An html file's page has no editor header: its **Rendered** button, at the right of the browser
+bar, switches to Raw; in Raw the header's **Raw** button switches back to the page.
 
 | View | What you get | Best for |
 |---|---|---|
@@ -45,6 +46,7 @@ and no button.
 | **Rendered** (markdown) | a fully formatted editor; saving an edited document rewrites its text in Pomade's standard style (tables re-padded, `_em_` becomes `*em*`, blank lines normalized) | people who prefer a word-processor feel and do not mind reformatting |
 | **Raw** (every file) | the plain text with line numbers and syntax colors | code, YAML, anything you want to see character by character |
 | **Table** (`.csv`) | an editable grid | spreadsheets of text |
+| **Rendered** (`.html`, `.htm`) | the file as a web page, in Pomade's browser with its own bar (the header button is then the bar's **Rendered** button); see the [browser guide](./browser.md) | previewing a page you are writing |
 
 Switching views never edits the file and never marks it unsaved. Your caret stays on the same paragraph and
 the part of the page you were reading stays in view.
@@ -110,7 +112,7 @@ Only the key you touch is rewritten. Comments, order and spacing elsewhere in th
 
 ## CSV tables
 
-A `.csv` file opens as Raw. Click **Raw** to switch to **Table**.
+A `.csv` file opens as its **Table**. Click **Table** to switch to **Raw**, and **Raw** to come back.
 
 - Click a cell to edit it. **Enter** saves, **Tab** / **Shift+Tab** saves and moves to the next or previous
   cell, **Esc** cancels. The header row is edited in Raw.
@@ -142,7 +144,10 @@ paths written as plain text or in backticks.
   underline.
 - A plain web address (`https://…`, `www.…`) or e-mail address is a link in Rendered too, and saving leaves it
   exactly as you typed it.
-- `http` and `https` links open in your browser; `mailto:` and other kinds of address do nothing.
+- `http` and `https` links open where Settings ▸ General ▸ Browser ▸ **Web links open in** says: a new browser tab
+  in Pomade (the default) or your Mac's default browser. **Cmd+Shift+click** opens the link in the other one.
+  `mailto:` and other kinds of address do nothing.
+- A link to an `.html` / `.htm` file opens it as its page; with a `:line` it opens as text at that line.
 - If a `[[wikilink]]` name matches several files, a menu lists them ("3 files named “notes”"); pick one.
 - A file outside the current project opens with an orange triangle on its tab and header; a file outside your
   workspace with a red one. Hover it for the reason. Folders added to the project scope (**Add to project

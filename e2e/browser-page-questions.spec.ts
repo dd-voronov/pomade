@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-372 e2e — what a page asks: the camera, microphone and notifications once per site, remembered over
 // a restart and taken back in Site permissions; a page's messages (alert, confirm, prompt) in its own
 // tab, also from a tab out of sight and in a loop; the leave question on a link, a reload, Back, a form

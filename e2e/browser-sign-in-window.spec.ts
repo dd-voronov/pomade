@@ -1,4 +1,4 @@
-// modules: tabs, core
+// modules: browser, tabs, core
 // T-372 e2e — a window of its own for a page that needs its opener: a sign-in completes and the page
 // that opened it is signed in; the window has every page's lock, shows its address in its title, loads
 // no local page, needs a click and closes with the site, with Cmd+W and with its tab. Ordinary

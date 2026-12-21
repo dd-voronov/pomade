@@ -67,13 +67,23 @@ focused (else first) window; the renderer acts on it.
 
 - **File:** `Settings…` Cmd+, · `Change Workspace…` · `New Terminal Tab` Cmd+T (inserted right of the
   active tab, focused) · `Close Tab` Cmd+W (the renderer's close flow: dirty-doc guard, PTY reaper; no
-  active tab = no-op, the window stays) · `Reopen Closed Tab` Cmd+Shift+T (the active project's
+  active tab = no-op, the window stays; when a page's developer tools have the focus it closes them instead) · `Reopen Closed Tab` Cmd+Shift+T (the active project's
   most recently closed tab; no-op when its reopen stack is empty) · `Find in Document…` Cmd+F (the
-  focused editor pane; a no-op when the active tab is not a doc) · `Close Window` Cmd+Shift+W.
-- **View:** `Toggle Projects Panel` Cmd+B · `Toggle Side Panel` Cmd+Shift+B, `Capture Performance Profile` ([performance-log](./performance-log.md)), plus the standard reload,
-  developer-tools, zoom and full-screen roles.
+  focused editor pane, or the find panel of a page when the active tab shows one; a no-op for any other tab) · `Close Window` Cmd+Shift+W.
+- **View:** `Toggle Projects Panel` Cmd+B · `Toggle Side Panel` Cmd+Shift+B, `Capture Performance Profile` ([performance-log](./performance-log.md)), `Reload` Cmd+R, `Toggle Developer Tools` Cmd+Alt+I, `Actual Size` Cmd+0, `Zoom In` Cmd+Plus, `Zoom Out` Cmd+- and the
+  full-screen role. Reload, Toggle Developer Tools and the three zoom items act on the page of a browser tab (or of an html file shown as its
+  page) while that page has keyboard focus, and on Pomade's own window otherwise (`reloadFocusedPage`,
+  `toggleFocusedPageDevTools`, `zoomFocusedPage` and `zoomWindow` in `src/main/browser.ts`); the renderer reports which
+  page has focus (`browser.pageFocus`). A page's zoom is its own: zooming Pomade's window puts each page's factor
+  back. See [browser tabs](../browser/browser-tabs.md).
 - The macOS app menu, Edit and Window submenus are Electron's role menus (Quit Cmd+Q, Copy/Paste,
   Minimize …).
+
+**Keys a focused page does not get first.** A page's own use of a menu accelerator (Cmd+B for bold in a web
+editor, Cmd+F) comes first; the menu item runs once the page has left the key unhandled. A few chords never reach the
+page: Cmd+L focuses the address field, Cmd+T / Cmd+W / Cmd+Shift+T run their menu items (new terminal, close, reopen
+a tab), Cmd+Shift+G and Cmd+Shift+H run as Pomade's own chords, as do the apps' shortcuts, and on an html file's page
+Cmd+S saves the file (`pageKeyAction` in `src/shared/browser.ts`).
 
 **Chords main takes before the page** (`window-shortcuts.ts`, wired to `before-input-event`): Cmd+Shift+B
 (Ctrl+Shift+B off macOS), matched on the physical `KeyB`, so it holds under any keyboard layout —
@@ -206,4 +216,4 @@ rail stays gear-only. The version is `pomadeVersion()` in `config-store.ts`: it 
 - One light theme; the token structure allows another, no setting selects it.
 - Window close and quit are one action: there is no "keep running without a window" state in real use.
 
-Tickets: T-312, T-313, T-341.
+Tickets: T-312, T-313, T-341, T-370.

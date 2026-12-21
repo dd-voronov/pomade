@@ -1,13 +1,13 @@
 ---
 doc: docs/user-guide/tabs.md
 audience: users
-holds: how to work with tabs in Pomade — opening them, preview tabs, reordering, moving to another project, renaming and coloring, closing and reopening, the dots and marks on a tab, tab details, what comes back after a restart, shortcuts
+holds: how to work with tabs in Pomade — opening them (documents, terminals, agents, apps, web pages), preview tabs, reordering, moving to another project, renaming and coloring, closing and reopening, the dots and marks on a tab, tab details, what comes back after a restart, shortcuts
 kind: reference
 ---
 
 # Tabs
 
-Everything you open in Pomade is a tab: a document, a terminal, a coding agent, an app, a commit, a comparison.
+Everything you open in Pomade is a tab: a document, a terminal, a coding agent, an app, a web page, a commit, a comparison.
 Each project has its own tab strip, so switching projects swaps the whole set. Switching tabs or projects
 never restarts anything: a terminal you are not looking at keeps running.
 
@@ -19,6 +19,7 @@ A new tab opens **right of the tab you are on** and becomes the active one.
 |---|---|
 | A document | Click a file in the file tree. **+** ▸ **New doc** opens an empty `Untitled` document. Cmd+click a file path in terminal output opens that file. |
 | A terminal | **+** ▸ **New terminal**, or Cmd+T. |
+| A web page | **+** ▸ **New browser tab**: an empty tab with the address field ready to type in. Cmd+click a web link in a terminal or a document opens one too (Settings ▸ General ▸ Browser). An `.html` file from the file tree opens as its page. See [browser.md](./browser.md). |
 | A coding agent | **+** ▸ the agent's name. Typing an agent's command (`claude`, `codex`, …) into a terminal also turns that terminal tab into an agent tab. |
 | An app | **+** ▸ the app's name, or its icon in the icon strip when it has a tab view. An app has one tab per project (per icon): opening it again goes to the open tab, which stays on the view it is on. |
 | A commit, a comparison, a branch | Click a row in the Git panel (History, Changes, In progress). A conflict tab opens when a pull, rebase or merge hits conflicts. See [git.md](./git.md). |
@@ -38,7 +39,7 @@ one tab, not ten.
 A preview tab **stays** — the title turns upright and the next click opens a new preview — as soon as you:
 
 - edit the document,
-- click into the tab's content (a right-click too),
+- click into the tab's content (a right-click too) or work in its page,
 - switch to another tab, or
 - open any other tab: a terminal, an agent, **Open in a new tab**.
 
@@ -46,6 +47,9 @@ To open a tab that stays at once: right-click a Git row ▸ **Open in a new tab*
 branch-tab row and press Enter, or right-click a file in the tree ▸ **Open in editor**. A double click is not
 a way to keep a tab (in the tree it renames the file). A file that is already open in the project jumps to its
 existing tab instead of replacing the preview. With the setting off, every click opens its own tab.
+
+A page you open this way (an `.html` file) stops being the preview once it goes to another file or to the web.
+A browser tab you open with **New browser tab** is never a preview.
 
 Preview is only for the current session: after a restart every tab is a tab that stays.
 
@@ -70,7 +74,7 @@ The Workspace project counts too, and every project is offered in the menu, in P
 
 ## Rename and color a tab
 
-- **Rename:** double-click the tab, or right-click ▸ **Rename tab** (**Rename document** on a document). Enter
+- **Rename:** double-click the tab, or right-click ▸ **Rename tab** (**Rename document** on a document). A browser tab cannot be renamed: its page gives it its title. Enter
   saves, Esc cancels. A terminal or agent keeps the name you give it: the automatic title Pomade gives when an
   agent starts or exits never replaces it.
 - **A document's rename renames the file on disk**, in the project folder, and every tab on that file, in every
@@ -97,6 +101,8 @@ first only when closing would lose something:
 | A document with unsaved changes | **Unsaved changes**: `Cancel`, `Discard`, `Save`. Discard keeps your text for 7 days as a discarded draft in the document's Document history. |
 | A running agent | **Close agent tab?**: `Cancel` or `Close`. Closing ends the session. |
 | A terminal with a command running | **Close running terminal?**: `Cancel` or `Close`. Closing stops the process. |
+| A browser tab whose page asks | The page may ask not to be left (a form being filled in, an editor with changes). The tab comes to the front with **Leave `<site>`?** — `Changes you made may not be saved.` — and `Stay` or `Close tab`. A page you have not used closes at once. |
+| An `.html` file shown as its page, with unsaved edits | Asks like any document: **Unsaved changes**. |
 | A terminal with an idle prompt, a finished tab, a clean document, a commit, comparison, branch, app tab | Closes at once. |
 
 Closing an attached terminal only disconnects; nothing stops.
@@ -131,6 +137,7 @@ project, also across restarts.
 - A terminal comes back as a new shell in its old folder, with its earlier output above a restore line and the
   last command typed but not run.
 - An agent resumes its conversation; if the session cannot be found, the tab opens as an ended agent.
+- A browser tab comes back at the address it had; its back and forward history is not kept.
 - A document outside the workspace whose file is gone is skipped.
 
 Moving a tab to another project, and a preview being replaced, are not closes, and are not remembered.
@@ -175,7 +182,7 @@ open with an error. `Cancel` or Esc closes it. This is mainly for repairing a wr
 
 ## Other items in the tab menu
 
-- **Reveal in Finder** (documents, terminals, agents): shows the file, or the terminal's folder, in Finder.
+- **Reveal in Finder** (documents, terminals, agents; not browser tabs): shows the file, or the terminal's folder, in Finder.
 - **Copy path** and **Copy full path** (documents): the workspace-relative and the absolute path.
 
 ## What comes back after a restart
@@ -183,7 +190,7 @@ open with an error. `Cancel` or Esc closes it. This is mainly for repairing a wr
 Each project's tabs, their order, the active tab, colors, names and red dots come back as you left them.
 Documents reopen scrolled to where you were; unsaved edits come back from the recovery copy under a banner.
 Terminals and agents come back when you open the project; see [terminals-and-agents.md](./terminals-and-agents.md).
-The preview tab does not: every restored tab is a tab that stays. The tab strip is a separate set for each
+A browser tab returns at its address with its title and icon, but its page is loaded only when you first look at the tab, so a project with many web tabs opens light. The preview tab does not come back: every restored tab is a tab that stays. The tab strip is a separate set for each
 project, the Workspace project included.
 
 ## Shortcuts

@@ -120,13 +120,20 @@ right-click menu puts the dot back by hand.
 Paths and web addresses in terminal output are clickable:
 
 1. Hold **Cmd** and hover — links that point at something real are underlined.
-2. **Cmd+click** opens it.
+2. **Cmd+click** opens it. On a web address, **Cmd+Shift+click** opens it in the other place (below).
 
 A plain click never opens anything, so you can still select and copy a path.
 
 What opens where:
 
-- A web address opens in your browser.
+- A web address (`http` / `https`) opens in a new browser tab in Pomade, or in your Mac's default browser — Settings ▸
+  General ▸ Browser ▸ **Web links open in** decides. **Cmd+Shift+click** opens it in the other one. See the
+  [browser guide](./browser.md).
+- A link a program marks itself (a command that prints text over a web address) opens the same way, with
+  Cmd+click; a plain click on it does nothing.
+- A `file://` link opens the file it names (`file:///Users/me/report.html`), so a path with spaces can be a link.
+- An `.html` / `.htm` file opens as its page in Pomade's browser; with a line (`report.html:12`) it opens as text
+  at that line.
 - A file opens as a document tab in the **current** project (Pomade never switches project for you);
   a file from another project carries an orange "outside this project" mark. Files outside the
   workspace open too, and ask before the first save.

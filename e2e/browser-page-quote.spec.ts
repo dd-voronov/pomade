@@ -1,4 +1,4 @@
-// modules: tabs, core, editor, terminal, agents
+// modules: browser, tabs, core, editor, terminal, agents
 // T-371 e2e — the page quote: what `Copy for agent` and `New agent chat` in a page's right-click menu take
 // from a selection or from the spot under the pointer, on a local report and on a website, and how the
 // quote reaches an agent. The clipboard is the test build's own; the agent is a script (fixtures/fake-agent.ts).

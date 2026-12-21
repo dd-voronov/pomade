@@ -17,7 +17,7 @@ Renders the panes of **every project's every tab** — all at once — and shows
 active tab of the active project. Everything else stays mounted in the DOM with `display:none`.
 Switching tabs or projects is purely a **visibility flip**, never a mount/unmount.
 
-A pane renderer is looked up by tab kind (`getPane(tab.kind)`): `EditorPane` (doc), `TerminalPane`
+A pane renderer is looked up by tab kind (`getPane(tab.kind)`): `PagePane` (doc and browser: the Editor and the page of one tab), `TerminalPane`
 (terminal, agent), `AppPane` (app), `CommitPane`, `ComparePane`, `ConflictPane`, `BranchPane`,
 `AttachedTerminalPane` (attached). A kind with no renderer shows `No renderer registered for “<kind>”.`
 
@@ -32,6 +32,8 @@ moment you glanced at another project. Because panes only hide:
 - **Editor state survives** — scroll position, caret, an in-flight dirty buffer — without any
   save/restore machinery.
 - Column resizes and tab reorders are equally non-destructive (pure CSS / array moves).
+- Panes are mounted in the order of their tab ids, not of the strip: a `<webview>` moved in the DOM loads its page
+  again.
 
 A pane is visible iff `project === activeProject && tab === project.activeTab`; there is no
 other visibility rule.

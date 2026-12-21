@@ -1,4 +1,4 @@
-// modules: terminal, editor, git, tabs, core
+// modules: browser, terminal, editor, git, tabs, core
 // T-369 e2e — web links open in Pomade: Cmd+click in a terminal, a document (Raw, Live, Rendered) and a
 // commit message opens a browser tab in the current project, Cmd+Shift+click the default browser, a
 // plain click where one opens links follows the setting, and "Web links open in" swaps the two; the

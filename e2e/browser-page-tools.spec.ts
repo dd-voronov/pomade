@@ -1,4 +1,4 @@
-// modules: tabs, core, editor
+// modules: browser, tabs, core, editor
 // T-370 e2e — a page's tools: find on page, zoom (the page's, never the window's), the developer tools,
 // the right-click menu on a selection, a link, an image and a field, and a website's source. The website
 // is a local one (fixtures/web-server.ts). The developer tools open in a window of Chromium's own, which

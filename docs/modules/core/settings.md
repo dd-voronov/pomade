@@ -9,8 +9,8 @@ kind: reference
 
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
 `src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`, `GeneralSection`,
-`FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
+`FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
+`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
 
 ## What it does
 
@@ -59,6 +59,25 @@ Everything here is **app-level**: persisted in the active workspace's `.pomade/s
   in the Git panel / a commit tab / a branch tab, reuses one preview tab (title in italics), replaced
   by the next single click until the tab is used (clicked into, edited, another tab selected). Off:
   every click opens its own tab. (`previewTabMode`; [preview tabs](../tabs/preview-tabs.md))
+
+**Browser** (`GeneralSection`; the web browser itself: [browser tabs](../browser/browser-tabs.md))
+
+- **Web links open in** (`setting-web-links-open-in`) — `Pomade` (default) / `Default browser`; the stored
+  value is `pomade` / `default-browser`. Where a web link (`http` / `https`) opens: a new browser tab of
+  the active project, or the Mac's default browser. It applies to Cmd+click in a terminal and in a
+  document (and the link popover's `Open`), and to a plain click on a Live view image chip with a web
+  address, on a link in a commit message and on the Branches pane's pull-request link. Cmd+Shift+click always opens
+  the link in the other place. Every opener calls `openWebLink` (`modules/browser/web-links.ts`);
+  `webLinkPlace` (`src/shared/browser.ts`) picks the place; an address that is not `http` / `https` goes
+  to the system's door. (`webLinksOpenIn`; [links in terminals](../terminal/file-and-url-links.md),
+  [links in documents](../editor/editor-links.md))
+- **Clear browser data…** (`setting-clear-browser-data`; row label `Browser data`) — opens the
+  `Clear browser data?` confirmation (`ClearBrowserData.tsx`, the same one the browser bar's ⋯ menu
+  opens): cookies, sign-ins, the data sites keep, visited pages and site permissions go, in every
+  project; open tabs stay open; running downloads are not ended. Done toasts `Browser data cleared`;
+  a failure toasts `Could not clear all browser data: …`. The data lives in the browser's one session
+  (`persist:browser`) and belongs to no workspace
+  ([security and permissions](../browser/security-and-permissions.md)).
 
 **Terminal**
 

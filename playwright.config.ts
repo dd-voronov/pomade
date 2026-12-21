@@ -211,6 +211,7 @@ const CANONICAL_MODULES = new Set([
   'filetree',
   'tabs',
   'editor',
+  'browser',
   'terminal',
   'agents',
   'git'

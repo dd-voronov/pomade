@@ -24,8 +24,8 @@ dialog.
 | Cmd+Shift+G | Quick peek: the active document's changes in an overlay |
 | Cmd+Shift+W | Close the window (asks before quitting) |
 | Cmd+Q | Quit (asks when sessions are running or documents are unsaved) |
-| Cmd+R · Opt+Cmd+I | Reload the window · developer tools |
-| Cmd+0 · Cmd+= · Cmd+- | Reset zoom · zoom in · zoom out |
+| Cmd+R · Opt+Cmd+I | Reload the window · developer tools (of the browser page that has the keyboard, else of the window) |
+| Cmd+0 · Cmd+= · Cmd+- | Reset zoom · zoom in · zoom out (the browser page that has the keyboard, else the window) |
 | Ctrl+Cmd+F · Cmd+M · Cmd+H | Full screen · minimize · hide |
 | ← / → on a focused column divider | Resize the column by 16 px |
 
@@ -48,7 +48,7 @@ There are no shortcuts for switching between tabs.
 | Tab · Shift+Tab | Indent · outdent (a list item in Rendered; the line in Raw) |
 | Shift+Enter | Line break inside a paragraph (Rendered) |
 | Cmd+Z · Cmd+Shift+Z | Undo · redo |
-| Cmd+click | Open a link, path or `[[wikilink]]` |
+| Cmd+click · Cmd+Shift+click | Open a link, path or `[[wikilink]]` · on a web address, open it in the other place than **Web links open in** says |
 | Enter · Tab · Shift+Tab · Esc | In a CSV cell: commit · next cell · previous cell · cancel |
 | Cmd+Enter | Save a value in the Properties panel's complex-value editor |
 
@@ -64,6 +64,26 @@ blockquote.
 | Cmd+V | Paste |
 | Option+click | Move the shell's cursor to the clicked spot |
 | Cmd+hover · Cmd+click | Underline · open a file or URL in the output (a picker when several files match) |
+| Cmd+Shift+click | On a web address: open it in the other place than **Web links open in** says |
+
+## Browser
+
+In a browser tab. A page that has the keyboard gets its own keys first; Pomade takes only the ones below before it, and the other menu shortcuts reach Pomade once the page leaves them alone.
+
+| Keys | What it does |
+|---|---|
+| Cmd+L | Focus the address field (also from inside a page) |
+| Enter · Up / Down · Esc | In the address field: go · pick a visited page · close the list, then undo the typing, then back to the page |
+| Cmd+R | Reload the page |
+| Cmd+F | Find on page — Enter / Shift+Enter next / previous, Esc closes |
+| Cmd+= · Cmd+- · Cmd+0 | Zoom in · zoom out · back to 100% |
+| Opt+Cmd+I | Open or close the page's developer tools |
+| Cmd+S | On a local html file: save it |
+| Cmd+click | On a link in a page: open it in a new tab behind |
+| Cmd+T · Cmd+W · Cmd+Shift+T | New terminal · close the tab · reopen the closed tab, as anywhere |
+| Cmd+Shift+B · Cmd+Shift+G · Cmd+Shift+H | Side panel · quick peek · Document history, as anywhere |
+| Esc | In a page's dialog (message, file or leave question): answer no — Cancel, Don’t allow, Stay |
+| Cmd+W · Cmd+R | In a sign-in window: close it · reload it |
 
 ## Git
 

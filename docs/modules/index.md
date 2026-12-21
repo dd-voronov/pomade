@@ -23,6 +23,7 @@ feature: what it does and its product rules, how it is built, invariants, tests,
 | `terminal` | PTY terminals: panes, lifecycle, links, copy and paste, rendering, attached terminals | `src/renderer/modules/terminal/`, `src/main/{pty-manager,attached-terminals,name-index,path-probe}.ts` |
 | `agents` | agent providers, roster, agent tabs, session history and attribution | `src/renderer/modules/agents/`, `src/main/{agent-*,agents-live,session-watcher,codex-rollout}.ts` |
 | `git` | git in the tree, Git panel, history, comparison, operations, branches and worktrees, `pomade-git` | `src/git-core/`, `src/main/{git-*,local-history*}.ts`, `src/shared/git-*.ts`, `src/renderer/modules/git/` |
+| `browser` | web pages and local html files in a tab: the browser bar and address field, local html files, the lock and permissions, downloads and Save page as…, page quotes | `src/renderer/modules/browser/`, `src/shared/{browser,page-tab,local-pages,page-questions,page-quote,visited-pages}.ts`, `src/main/{browser,browser-data,local-pages,page-files,file-watch,downloads,download-core,page-questions,page-script,page-windows,site-permissions,file-grants,page-quote,page-save,page-save-core,visited-pages}.ts` |
 
 A new area gets its row here first; when one grows its own code folder, the row follows.
 
@@ -124,3 +125,13 @@ rails on every operation.
 - [conflict-tab](git/conflict-tab.md), [comparison-tab](git/comparison-tab.md), [commit-details](git/commit-details.md), [diff-view](git/diff-view.md).
 - [document-history](git/document-history.md), [local-history](git/local-history.md) — a document's versions.
 - [pomade-git](git/pomade-git.md) — the command, its run log, scheduled jobs.
+
+### browser
+
+Pomade's own browser: a tab shows a web page, or a local html file as its page, in a sandboxed session shared by every project; whatever a page asks for is asked in its own tab.
+
+- [browser-tabs](browser/browser-tabs.md) — the tab as what its page shows, the browser bar, the address field and visited pages, navigation and load failures, the keys a page gets first, restore, zoom, find on page, developer tools, the right-click menu, page source.
+- [local-html-files](browser/local-html-files.md) — an html file as a page: Rendered and Raw, one tab between a file and the web, unsaved edits shown in the page, reload when files change, the reading rules.
+- [security-and-permissions](browser/security-and-permissions.md) — the lock on every page, the private scheme and its key, the session, site permissions, page questions, file access, sign-in windows, visited pages, Clear browser data.
+- [downloads-and-saving](browser/downloads-and-saving.md) — downloads and the Save window, `Save page as…` as a complete html.
+- [page-quotes](browser/page-quotes.md) — Copy for agent and New agent chat from a page: what is quoted, how it is cleaned, how an agent gets it.
