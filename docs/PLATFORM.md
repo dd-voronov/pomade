@@ -224,7 +224,7 @@ user).
 | `schedule-format` | one agent-writable recurrence format and next-occurrence engine: fixed dates, intervals within hours, weekday filters, once-at, "N after completion", lead time | `pomade-kit` | Planner, Runner | pomade-kit:E-003 | built |
 | `date-phrases` | `fri`, `tomorrow`, `+3d`, `nov 20`, `tonight 23:00` → a date | `pomade-kit` | Planner, editor, Runner | pomade-kit:E-004 | built |
 | `agent-scanners` | detecting busy, waiting-for-you, attention and exit in agent terminal output | `pomade-kit` | platform terminals, Runner | pomade-kit:E-005 | built |
-| `cards` | the card format and its checks, the risk chart | `pomade-kit` | Crew, every agent | pomade-kit:E-007 | not built |
+| `cards` | the card format and its checks, the risk chart | `pomade-kit` | Crew, every agent | pomade-kit:E-007 | built |
 | `agent-provider-contract` | the contract between the roster and an agent provider: its agents in the roster, their sessions and costs in session data | `pomade-kit` | Agents, Crew | pomade-kit:E-008 | not built |
 | `job-runner` | run a job on a time or event trigger, capture output, report the result | `pomade-runner` | Git jobs, agent jobs, hooks | pomade-runner backlog | not built |
 | `roster` | agent profiles, modes, launch specs | `pomade-agents` (platform folder scan as fallback) | "+" menu, Runner | pomade-agents backlog | minimal (platform scan) |
