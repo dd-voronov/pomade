@@ -5,6 +5,8 @@
 // existing exports.
 
 import { isDocTabOf, retargetVersion, sameDocTab, versionPath, versionTabTitle } from '@shared/doc-version'
+import { isHtmlPath } from '@shared/local-pages'
+import { tabShowing, type PageShown } from '@shared/page-tab'
 import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 
@@ -51,6 +53,10 @@ interface TabsState {
   // another project. Bounded at MRU_CAP so it can never grow unbounded.
   activationHistoryByProject: Record<Id, Id[]>
   hydratedProjects: Record<Id, boolean>
+  // E-054 — how often a tab's page has gone to another file or to the web (RUNTIME-only, absent = 0).
+  // Each time the tab gets an Editor of its own; a rename or move of the file does not count, so its
+  // Editor keeps the text.
+  pageMovesByTab: Record<Id, number | undefined>
 
   // lifecycle
   hydrateProject: (projectId: Id) => Promise<void>
@@ -89,6 +95,7 @@ interface TabsState {
   //   • new tabs land right of the active tab (openTab's default anchor — unchanged).
   //   • the `:line` jump handoff (`opts.line`): fires `jumpStore.jumpTo` against whichever tab id
   //     the call resolves to (existing or new), same as term-link-open.openDocFromLink did inline.
+  //     An html file opens in Raw for it: a line is a place in its text (E-054).
   // Returns the id of the tab the caller ends up looking at (existing or newly created). Reveal-
   // in-tree stays the CALLER's job (only term-link-open needs it, and only conditionally) — it is
   // not part of this action's surface.
@@ -180,6 +187,11 @@ interface TabsState {
   // T-185 appended `viewport` — the persisted reading position, written by the visible pane's
   // capturer at the save points below.
   setDocMeta: (projectId: Id, tabId: Id, patch: Partial<Pick<DocTab, 'path' | 'title' | 'mode' | 'symlink' | 'richView' | 'viewport'>>) => void
+
+  // E-054 — the page of tab `tabId` shows `shown` now: the tab becomes that file's doc tab or a browser
+  // tab, under the same id (`shared/page-tab.ts`). Unsaved edits of a file the page leaves are kept as
+  // a discarded draft (true when there were any). A page that moved on is no preview any more.
+  showInTab: (projectId: Id, tabId: Id, shown: PageShown) => boolean
 
   // E-016 — retarget every open DocTab whose path was affected by an in-app file operation
   // (move / rename), in EVERY project. `oldPrefix` is the moved item's old path, `newPrefix`
@@ -274,11 +286,12 @@ interface TabsState {
   unregisterSaveGuard: (tabId: Id) => void
   dirtyDocs: () => { projectId: Id; tabId: Id; title: string }[]
   saveAllDirtyDocs: () => Promise<{ title: string }[]>
-  // E-035 — discard-guard registry (quit's "Discard all changes"). A doc pane registers a callback
+  // E-035 — discard-guard registry (quit's "Discard all changes"; a page that leaves its file, E-054,
+  // with reason `close`). A doc pane registers a callback
   // that keeps its unsaved state as a discarded draft (user data, 7 days). `discardAllDirtyDocs`
   // runs it for EVERY project's dirty docs and resolves once every draft is on disk, so the quit
   // continues only after nothing unsaved is lost for good.
-  registerDiscardGuard: (tabId: Id, guard: () => Promise<void>) => void
+  registerDiscardGuard: (tabId: Id, guard: (reason: 'quit' | 'close') => Promise<void>) => void
   unregisterDiscardGuard: (tabId: Id) => void
   discardAllDirtyDocs: () => Promise<void>
 
@@ -365,7 +378,7 @@ const closeGuards = new Map<Id, (done?: (outcome?: CloseOutcome) => void) => voi
 const saveGuards = new Map<Id, () => Promise<'ok' | 'blocked'>>()
 
 // E-035 — runtime-only: tabId → keep-as-discarded-draft callback (see registerDiscardGuard).
-const discardGuards = new Map<Id, () => Promise<void>>()
+const discardGuards = new Map<Id, (reason: 'quit' | 'close') => Promise<void>>()
 
 function projectStateOf(get: () => TabsState, projectId: Id): ProjectState {
   return {
@@ -471,7 +484,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
         // T-189 — the MRU stacks are session-local; a workspace switch drops them with everything
         // else (the old workspace's tab ids are meaningless in the new one).
         activationHistoryByProject: {},
-        hydratedProjects: {}
+        hydratedProjects: {},
+        pageMovesByTab: {}
       })
   })
 
@@ -485,6 +499,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
     reopenStackByProject: {},
     activationHistoryByProject: {},
     hydratedProjects: {},
+    pageMovesByTab: {},
 
     // T-097 — concurrent calls for one project share ONE in-flight load (see the helper).
     hydrateProject: (projectId) => persistence.hydrateProject(projectId),
@@ -525,17 +540,17 @@ export const useTabsStore = create<TabsState>((set, get) => {
     openDocByPath: (projectId, path, opts) => {
       // Read fresh so a rapid back-to-back call (preview chaining, a doubled key handler) never
       // acts on a stale snapshot — the same reason FileTree's old copy re-read the store directly.
-      const existing =
-        path !== ''
-          ? (get().tabsByProject[projectId] ?? []).find((t) => isDocTabOf(t, path))
-          : undefined
+      // A page's links can bring a second tab to one file (E-054): the active one is looked at first.
+      const open = path !== '' ? (get().tabsByProject[projectId] ?? []).filter((t) => isDocTabOf(t, path)) : []
+      const existing = open.find((t) => t.id === get().activeTabByProject[projectId]) ?? open[0]
+      const view = opts?.view ?? (opts?.line !== undefined && isHtmlPath(path) ? 'raw' : undefined)
       let tabId: Id
       if (existing) {
         if (!opts?.background) get().setActive(projectId, existing.id)
         tabId = existing.id
-        if (opts?.view && existing.kind === 'doc') {
-          const mode = modeForView(path, opts.view, existing.richView)
-          if (opts.view === 'rich') markExplicitRich(existing.id)
+        if (view && existing.kind === 'doc') {
+          const mode = modeForView(path, view, existing.richView)
+          if (view === 'rich') markExplicitRich(existing.id)
           if (mode !== existing.mode) {
             // Leaving a markdown rich view records it, like the mode button, so its return leg comes
             // back to the same view.
@@ -553,12 +568,12 @@ export const useTabsStore = create<TabsState>((set, get) => {
           kind: 'doc',
           title: opts?.title ?? basename(path),
           path,
-          mode: opts?.view ? modeForView(path, opts.view) : (opts?.mode ?? initialDocMode(path)),
+          mode: view ? modeForView(path, view) : (opts?.mode ?? initialDocMode(path)),
           dirty: false,
           ...(opts?.symlink ? { symlink: true } : {})
         }
         tabId = tab.id
-        if (opts?.view === 'rich') markExplicitRich(tabId)
+        if (view === 'rich') markExplicitRich(tabId)
         if (opts?.usePreviewMode) {
           get().openAsPreview(tab)
         } else if (opts?.background) {
@@ -953,6 +968,34 @@ export const useTabsStore = create<TabsState>((set, get) => {
       afterMutation(projectId)
     },
 
+    // E-054 — see the interface note.
+    showInTab: (projectId, tabId, shown) => {
+      const tab = (get().tabsByProject[projectId] ?? []).find((t) => t.id === tabId)
+      if (tab?.kind !== 'doc' && tab?.kind !== 'browser') return false
+      const next = tabShowing(tab, shown)
+      if (next === tab) return false
+      const moved = next.kind !== tab.kind || (next.kind === 'doc' && tab.kind === 'doc' && next.path !== tab.path)
+      const unsaved = moved && tab.kind === 'doc' && tab.dirty
+      // Before the tab's Editor goes: the guard reads its text at once.
+      if (unsaved) void discardGuards.get(tabId)?.('close').catch(() => {})
+      set((s) => ({
+        tabsByProject: {
+          ...s.tabsByProject,
+          [projectId]: (s.tabsByProject[projectId] ?? []).map((t) => (t.id === tabId ? next : t))
+        },
+        ...(moved
+          ? {
+              pageMovesByTab: { ...s.pageMovesByTab, [tabId]: (s.pageMovesByTab[tabId] ?? 0) + 1 },
+              ...(s.previewTabByProject[projectId] === tabId
+                ? { previewTabByProject: { ...s.previewTabByProject, [projectId]: undefined } }
+                : {})
+            }
+          : {})
+      }))
+      afterMutation(projectId)
+      return unsaved
+    },
+
     // E-016 — retarget open doc tabs after an in-app move/rename (see interface note).
     retargetPaths: (oldPrefix, newPrefix) => {
       const affected: Id[] = []
@@ -1282,7 +1325,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
       await Promise.all(
         get()
           .dirtyDocs()
-          .map((d) => discardGuards.get(d.tabId)?.().catch(() => {}))
+          .map((d) => discardGuards.get(d.tabId)?.('quit').catch(() => {}))
       )
     },
 

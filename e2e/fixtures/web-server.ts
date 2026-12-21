@@ -29,6 +29,8 @@ export class WebServer {
   port = 0
   /** Loads per path. */
   readonly loads: Record<string, number> = {}
+  /** What else it serves, by path: a spec's own pages and scripts, or a redirect (`location`). */
+  readonly extra: Record<string, { type?: string; body?: string; location?: string }> = {}
   /** The `Cookie` header of each path's last request. */
   readonly cookies: Record<string, string> = {}
   private server: Server | null = null
@@ -72,6 +74,15 @@ export class WebServer {
     // Answers its head and never ends: a page that keeps loading.
     if (path === '/slow') {
       res.writeHead(200, { 'content-type': 'text/html' }).write('<title>Slow page</title><h1>Slow</h1>')
+      return
+    }
+    const extra = this.extra[path]
+    if (extra?.location !== undefined) {
+      res.writeHead(302, { location: extra.location }).end()
+      return
+    }
+    if (extra) {
+      res.writeHead(200, { 'content-type': extra.type ?? 'text/html; charset=utf-8' }).end(extra.body)
       return
     }
     const body = PAGES[path]

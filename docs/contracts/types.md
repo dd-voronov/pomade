@@ -131,7 +131,7 @@ that is gone restores to a notice.
 
 | Kind | Fields beyond `TabBase` |
 |---|---|
-| `DocTab` (`doc`) | `path` (workspace-relative, or **absolute = outside the workspace**); `mode: 'raw' \| 'rendered' \| 'live'`; `richView?: 'live' \| 'rendered'` (this doc's rich-view target; absent = the app setting); `dirty`; `symlink?`; `viewport?: DocViewport` (reading position); `version?: DocVersion` (a version tab — see [documents](./documents.md)) |
+| `DocTab` (`doc`) | `path` (workspace-relative, or **absolute = outside the workspace**); `mode: 'raw' \| 'rendered' \| 'live'`; `richView?: 'live' \| 'rendered'` (this doc's rich-view target; absent = the app setting); `dirty`; `symlink?`; `pageSuffix?` (an html file's `?query#fragment`, where its page stands); `viewport?: DocViewport` (reading position); `version?: DocVersion` (a version tab — see [documents](./documents.md)) |
 | `TerminalTab` (`terminal` \| `agent`) | `termId`; `agentId?`; `cwd` (live last-known directory); `status: 'live' \| 'dead'`; `lastCommand?` (re-run on Relaunch); `resumeSessionId?`; `lastExec?` (last command the shell ran; pre-typed, never run, on revive); `renamed?`; `cwdAtLaunch?` (the agent CLI's launch directory, realpath); `bindState?: 'bound' \| 'unbound'`; `launchedAt?` (ISO); `appTitled?`; `unnamed?` |
 | `AppTab` (`app`) | `appId`; `icon?` (strip icon id it was opened for); `route?` (the route the tab renders: set by Pomade's navigation or the app's `tabs.setRoute`; absent = `""` for the icon-less tab, the icon's route for an icon tab); `renamed?`; T-268: `key?` (a keyed tab: one per app, key, project), `tabKind?` (its app tab kind, kept when the manifest drops it), `appTitled?` (the title came from the app: `title`, `tabs.setTitle`) |
 | `CommitTab` (`commit`) | `repo` (ws-relative root); `hash` (full) |
@@ -139,7 +139,7 @@ that is gone restores to a notice.
 | `AttachedTab` (`attached`) | `session: SessionRef`; `renamed?` |
 | `ConflictTab` (`conflict`) | `repo` |
 | `BranchTab` (`branch`) | `repo`; `branch` (`feature` or `origin/feature`) |
-| `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. Its icon is runtime state (`modules/browser/page-icons-store.ts`), never persisted |
+| `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. On a local html file the tab is that file's `DocTab` instead, under the same id (`tabShowing`, `src/shared/page-tab.ts`). Its icon is runtime state (`modules/browser/page-icons-store.ts`), never persisted |
 
 ```ts
 interface DocViewport { key: string; offset: number; fraction: number }  // = the renderer's CaretAnchor

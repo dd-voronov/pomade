@@ -31,12 +31,18 @@ another module silently.
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
   request, Cmd+L) and drive it through its `PageHandle` (`load`, `back`, `forward`, `reload`, `stop`,
   `focus`, `guestId`). A feature that needs the page adds to these two.
+- `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
+  file and the web keeps its page. For an html file it holds both views: the Editor (mounted behind the page
+  too, with its buffer, guards and recovery) and the page, made at the first Rendered and then only hidden,
+  never moved or mounted again.
+- A caller of PageView gives and gets `file://` addresses for local pages, never `local-page://` ones.
+- `openLinkedFile` (`open-browser.ts`) opens a `file://` address: html as its page, any other file in its usual tab.
 - `openBrowserTab(projectId, { url, afterTabId, background })` (`modules/browser/open-browser.ts`) opens a
   browser tab; no `url` = a blank tab with the address field focused.
 - Focus moving into a page fires no `focusin` in Pomade's document, only the window's `blur`;
   `document.activeElement` is then the page's element.
 - The pure rules (address parsing, allowed addresses, failure texts, page chords) are in
-  `src/shared/browser.ts`.
+  `src/shared/browser.ts`; what a tab becomes when its page moves, in `src/shared/page-tab.ts`.
 
 ## Tab drag
 

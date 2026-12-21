@@ -143,6 +143,7 @@ src/
 │   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
 │   ├── event-bus.ts · notice-queue.ts · notice-queue-core.ts   # the bus; the closed-Pomade notice queue
 │   ├── browser.ts          # the browser: each <webview> locked, its keys and new windows, the session, page icons
+│   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   └── attached-terminals.ts   # attached tabs following keeper sessions
 ├── git-core/                # git logic with no Electron, shared by main and the pomade-git command:
 │                            #   repo-state, rails, lock, commit, sync, agent-processes, run-log, command, pomade-git (entry),
@@ -167,7 +168,7 @@ src/
         ├── editor/          # EditorPane, raw / live / rendered / CSV engines, find, links, recovery, save pipeline
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
-        ├── browser/         # BrowserPane: the browser bar, PageView (the one <webview> component), page icons
+        ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), page icons
         ├── apps/            # AppPane, frame bridge, delegated calls, overlays, shortcuts, platform events, socket bridge
         ├── agents/          # agent-tab info and Host API calls
         ├── notices/         # notices panel, notice toasts, actions
@@ -257,7 +258,7 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 - **Tab** — per project: `doc` (path — absolute when outside the workspace —, mode raw | rendered |
   live, dirty; a version tab holds an earlier version) · `terminal` / `agent` (termId, cwd, status,
   agent and session facts) · `app` (app id, strip icon or route) · `commit` · `compare` · `conflict` ·
-  `branch` · `attached` (a session reference) · `browser` (a page's address). Full shapes: `docs/contracts/types.md`.
+  `branch` · `attached` (a session reference) · `browser` (a web page's address; on a local html file the tab is that file's `doc`). Full shapes: `docs/contracts/types.md`.
 
 ### Persistence layout
 

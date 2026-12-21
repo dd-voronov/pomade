@@ -20,6 +20,12 @@ describe('initialDocMode', () => {
     expect(initialDocMode('data/people.csv')).toBe('rendered')
   })
 
+  it('opens an html file as its page, whatever the markdown setting says', () => {
+    expect(initialDocMode('reports/may.html')).toBe('rendered')
+    setSettings('raw')
+    expect(initialDocMode('INDEX.HTM')).toBe('rendered')
+  })
+
   it('follows the markdown settings for markdown', () => {
     expect(initialDocMode('a.md')).toBe('live')
     setSettings('rendered', 'adjust')
@@ -36,7 +42,7 @@ describe('initialDocMode', () => {
 })
 
 describe('hasBothViews', () => {
-  it.each(['a.md', 'a.markdown', 'a.csv'])('%s has both views', (p) => expect(hasBothViews(p)).toBe(true))
+  it.each(['a.md', 'a.markdown', 'a.csv', 'a.html'])('%s has both views', (p) => expect(hasBothViews(p)).toBe(true))
   it.each(['a.ts', 'a.json', 'a.tsv', 'Makefile'])('%s has one', (p) => expect(hasBothViews(p)).toBe(false))
 })
 

@@ -5,6 +5,7 @@
 
 import { useRef, useState, type MutableRefObject } from 'react'
 
+import { isHtmlPath } from '@shared/local-pages'
 import type { DocTab } from '@shared/types'
 import { basename } from './doc-kind'
 import { contentHash } from '@shared/recovery'
@@ -150,7 +151,8 @@ export function useSavePipeline(params: {
       setRecoveredAt(null)
       if (assign) {
         pathRef.current = rel
-        setDocMeta(projectId, tabId, { path: rel, title: basename(rel) })
+        // A text just saved as an html file stays in the editor it was typed in.
+        setDocMeta(projectId, tabId, { path: rel, title: basename(rel), ...(isHtmlPath(rel) ? { mode: 'raw' as const } : {}) })
       }
       // Record our own write's mtime: the sync point is now exactly what we wrote.
       try {

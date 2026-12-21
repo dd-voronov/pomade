@@ -25,13 +25,12 @@ import { registerPane } from './panes/registry'
 import { PlaceholderPane } from './panes/PlaceholderPane'
 import { TerminalPane } from './modules/terminal/TerminalPane'
 import { AttachedTerminalPane } from './modules/terminal/AttachedTerminalPane'
-import { EditorPane } from './modules/editor'
 import { AppPane } from './modules/apps/AppPane'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
 import { BranchPane } from './modules/git/branches/BranchPane'
-import { BrowserPane } from './modules/browser/BrowserPane'
+import { PagePane } from './modules/browser/PagePane'
 import { useAppsStore } from './stores/apps-store'
 import { useAppShortcuts } from './modules/apps/app-shortcuts'
 import { useSocketBridge } from './modules/apps/socket-bridge'
@@ -53,7 +52,9 @@ import styles from './App.module.css'
 
 // Wave 1: one placeholder renderer for all three kinds. Later waves override these:
 //   registerPane('doc', EditorPane) · registerPane('terminal', TerminalPane) · registerPane('agent', AgentPane)
-registerPane('doc', EditorPane) // WAVE2C: real document editor
+// E-054: one pane for a file and a web page — a tab moves between them and keeps its page.
+registerPane('doc', PagePane)
+registerPane('browser', PagePane)
 registerPane('terminal', PlaceholderPane)
 registerPane('agent', PlaceholderPane)
 // WAVE2B: real terminal/agent renderer (last registration wins over the placeholder).
@@ -68,8 +69,6 @@ registerPane('compare', ComparePane)
 registerPane('conflict', ConflictPane)
 // E-041: the branch tab (In progress rows).
 registerPane('branch', BranchPane)
-// E-054: the browser tab.
-registerPane('browser', BrowserPane)
 // E-034 — a terminal tab attached to a session an app's keeper holds.
 registerPane('attached', AttachedTerminalPane)
 

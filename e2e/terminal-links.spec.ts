@@ -23,6 +23,7 @@ import {
 } from '@playwright/test'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { present } from './fixtures/assert'
@@ -70,6 +71,8 @@ const BETA_DIR = 'Projects/beta'
  *  symlink flag on a terminal-link open, so this is the case that fails pre-fix. */
 const SYMLINK_TARGET = 'Projects/alpha/glyph-target.md'
 const SYMLINK_DOC = 'Projects/alpha/glyph-link.md'
+/** A report that opens as its page (T-366); the space takes a `file://` link to print it. */
+const ALPHA_REPORT = 'Projects/alpha/spring yield.html'
 
 async function write(path: string, content: string): Promise<void> {
   await fs.mkdir(join(path, '..'), { recursive: true })
@@ -145,6 +148,8 @@ async function seedLinkFixture(f: Fixture): Promise<void> {
   await write(join(ws, CWD_WORD_BETA), 'beta runbook\n')
   await write(join(ws, STEM_AMBIGUOUS_ALPHA), '# Changelog (alpha)\n')
   await write(join(ws, STEM_AMBIGUOUS_BETA), '# Changelog (beta)\n')
+
+  await write(join(ws, ALPHA_REPORT), '<!doctype html>\n<title>Spring yield</title>\n<h1>Spring yield</h1>\n')
 
   // T-170 — a symlinked doc, relative link (mirrors filetree-manage.spec.ts's alias.txt fixture).
   await write(join(ws, SYMLINK_TARGET), '# Glyph target\n\nOpened via a symlink, over a terminal link.\n')
@@ -429,6 +434,20 @@ test.describe('terminal file links (T-086)', () => {
       timeout: 10_000
     })
     await expect(editor.locator('.cm-activeLine')).toContainText('const abs = join(base, rel)')
+  })
+
+  test('an html file opens rendered from a `file://` link, and in raw at the line of a `path:line` link (T-366)', async () => {
+    const alphaTerm = await alphaTerminal()
+    const url = pathToFileURL(join(fixture.workspaceRoot, ALPHA_REPORT)).href
+    await activateLink(alphaTerm, url)
+    const mode = (): Promise<string | undefined> =>
+      tabsOf(fixture.projects.alpha).then((t) => t.find((x) => x.path === ALPHA_REPORT)?.mode)
+    await expect.poll(mode, { timeout: 10_000 }).toBe('rendered')
+    await expect(page.locator('[data-testid="browser-address"]:visible')).toHaveValue(url)
+    await activateLink(alphaTerm, `${url}:3`)
+    await expect.poll(mode).toBe('raw')
+    await expect(page.locator('[data-testid="editor-pane"]:visible .cm-activeLine')).toHaveText('<h1>Spring yield</h1>')
+    expect((await tabsOf(fixture.projects.alpha)).filter((t) => t.path === ALPHA_REPORT)).toHaveLength(1)
   })
 
   test('a file inside the workspace but outside the active project opens HERE with a badge', async () => {

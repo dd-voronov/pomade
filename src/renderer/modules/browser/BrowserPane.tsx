@@ -1,49 +1,60 @@
-// Pomade — E-054: a browser tab — the browser bar over the page. The tab is whatever the page shows
-// now: its address and title follow the page into the tab's state (saved with the project, loaded
-// again after a restart), its icon into the page-icons store; the tab's id never changes. The page
-// itself is `PageView`, hidden and never unmounted like every pane, so switching tabs and projects
-// never reloads it.
+// Pomade — E-054: the browser of a tab — the browser bar over the page. The tab is whatever the page
+// shows now: on a local html file it is that file's tab, on the web a browser tab whose address and
+// title follow the page (`tabs-store.showInTab`), and its icon goes into the page-icons store; the
+// tab's id never changes. The page itself is `PageView`, hidden and never unmounted like every pane, so
+// switching tabs, projects and between Rendered and Raw never reloads it.
+//
+// Under Raw (`shown` false) the tab stays the file's whatever the hidden page does; a page that went
+// elsewhere meanwhile is brought back to the file when it shows again.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { BLANK_PAGE, hostOf, pageTitle, parseAddress, type LoadFailure } from '@shared/browser'
-import type { BrowserTab, Id } from '@shared/types'
-import type { PaneProps } from '../../panes/registry'
+import { fileAddress, isHtmlPath, parseFileAddress } from '@shared/local-pages'
+import { isHtmlTab } from '@shared/page-tab'
+import type { BrowserTab, DocTab, Id, Tab } from '@shared/types'
 import { useToast } from '../../hooks/useToast'
+import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useWorkspaceStore } from '../../stores/workspace-store'
+import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
-import { openBrowserTab } from './open-browser'
+import { routeProbe } from '../terminal/term-link-open'
+import { htmlAddressOf, openBrowserTab, openLinkedFile } from './open-browser'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
 import styles from './BrowserPane.module.css'
 
-/** The browser tab `tabId` as the store holds it now, wherever its project is. */
-function currentTab(tabId: Id): BrowserTab | undefined {
+/** The tab `tabId` as the store holds it now, wherever its project is. */
+function currentTab(tabId: Id): DocTab | BrowserTab | undefined {
   for (const tabs of Object.values(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find((t) => t.id === tabId)
-    if (tab?.kind === 'browser') return tab
+    if (tab && (tab.kind === 'browser' || isHtmlTab(tab))) return tab
   }
   return undefined
 }
 
-/** Write what changed of the page's address and title into the tab. */
-function patchTab(tabId: Id, patch: { url?: string; title?: string }): void {
-  const tab = currentTab(tabId)
-  if (!tab) return
-  const changed: { url?: string; title?: string } = {}
-  if (patch.url !== undefined && patch.url !== tab.url) changed.url = patch.url
-  if (patch.title !== undefined && patch.title !== tab.title) changed.title = patch.title
-  if (Object.keys(changed).length > 0) useTabsStore.getState().updateTab(tab.projectId, tabId, changed)
+/** The address the browser shows for the tab. */
+function addressOf(tab: DocTab | BrowserTab): string {
+  if (tab.kind === 'browser') return tab.url
+  return fileAddress(docAbsolutePath(tab.path, useWorkspaceStore.getState().root), tab.pageSuffix)
 }
 
-export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
-  const t = tab as BrowserTab
+/** The tab path of the file at the absolute `path`: workspace-relative inside the workspace. */
+function tabPath(path: string): string {
+  const root = useWorkspaceStore.getState().root
+  return root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path
+}
+
+export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React.JSX.Element {
+  const t = tab as DocTab | BrowserTab
   const tabId = t.id
+  const address = addressOf(t)
+  const file = t.kind === 'doc' ? t.path : null
   const toast = useToast()
   const pageRef = useRef<PageHandle | null>(null)
   const barRef = useRef<BrowserBarHandle | null>(null)
-  const [initialUrl] = useState(t.url)
+  const [initialUrl] = useState(address)
   const [loading, setLoading] = useState(false)
   const [history, setHistory] = useState<PageHistory>({ canGoBack: false, canGoForward: false })
   const [failure, setFailure] = useState<(LoadFailure & { url: string }) | null>(null)
@@ -52,11 +63,11 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
 
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const activeTabId = useTabsStore((s) => s.activeTabByProject[t.projectId])
-  const visible = activeProjectId === t.projectId && activeTabId === tabId
+  const visible = shown && activeProjectId === t.projectId && activeTabId === tabId
 
   // The page's icon, fetched by main in the browser's session. Chromium names it after the page has
   // loaded, and not again for a reload, so the last one stays until another is named or the site
-  // changes; a page that cannot load hides it.
+  // changes; a page that cannot load hides it. A local file's tab has its file icon.
   const iconSeq = useRef(0)
   const lastIcon = useRef<string | null>(null)
   const setIcon = usePageIconsStore((s) => s.set)
@@ -68,6 +79,7 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
     [setIcon, tabId]
   )
   const fetchIcon = (url: string): void => {
+    if (currentTab(tabId)?.kind !== 'browser') return
     const seq = ++iconSeq.current
     void window.pomade.browser
       .favicon(url)
@@ -82,20 +94,56 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
   }, [keepIcon])
   useEffect(() => forgetIcon, [forgetIcon])
 
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  /** The address the page is on; null until it answers first. */
+  const pageAt = useRef<string | null>(null)
+  /** The page went to another address while Raw was shown. */
+  const strayed = useRef(false)
+
+  /** The page is at `url`: the tab becomes what it shows. */
+  const follow = (url: string): void => {
+    const before = currentTab(tabId)
+    if (!before) return
+    const at = parseFileAddress(url)
+    const next = url === BLANK_PAGE ? '' : url
+    if (at || before.kind !== 'browser' || hostOf(before.url) !== hostOf(next)) forgetIcon()
+    const unsaved = useTabsStore
+      .getState()
+      .showInTab(
+        before.projectId,
+        tabId,
+        at ? { kind: 'file', path: tabPath(at.path), suffix: at.suffix } : { kind: 'web', url }
+      )
+    if (unsaved) toast(`The unsaved edits of ${before.title} are kept in its History.`)
+  }
+
+  const setTitle = (title: string): void => {
+    const now = currentTab(tabId)
+    if (now?.kind === 'browser' && now.title !== title) useTabsStore.getState().updateTab(now.projectId, tabId, { title })
+  }
+
+  /** Open the file a link leads to; says so when there is none. */
+  const openFile = async (url: string, background: boolean): Promise<void> => {
+    const now = currentTab(tabId)
+    const to = parseFileAddress(url)
+    if (!now || !to) return
+    if (!(await openLinkedFile(now.projectId, to, { afterTabId: tabId, background }))) {
+      toast(`There is no file at ${to.path}`, 'info')
+    }
+  }
+
   const events: PageEvents = {
     onAttached: () => setAttached(true),
     onAddress: (url) => {
-      const next = url === BLANK_PAGE ? '' : url
       setPending(null)
-      const before = currentTab(tabId)
-      // Another site's title and icon are never shown for this one while its page loads.
-      const newSite = !!before && hostOf(before.url) !== hostOf(next)
-      if (newSite) forgetIcon()
-      patchTab(tabId, { url: next, ...(newSite ? { title: pageTitle('', next) } : {}) })
+      pageAt.current = url
+      if (shownRef.current) follow(url)
+      else strayed.current = parseFileAddress(url)?.path !== parseFileAddress(address)?.path
     },
     onTitle: (title) => {
       const now = currentTab(tabId)
-      if (now) patchTab(tabId, { title: pageTitle(title, now.url) })
+      if (now?.kind === 'browser') setTitle(pageTitle(title, now.url))
     },
     onIcon: fetchIcon,
     onLoading: (on) => {
@@ -108,35 +156,79 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
       setIcon(tabId, f ? null : lastIcon.current)
       if (!f) return
       setPending(null)
-      patchTab(tabId, { title: pageTitle('', f.url) })
+      setTitle(pageTitle('', f.url))
     },
     onOpen: (url, background) => {
       const now = currentTab(tabId)
-      if (now) openBrowserTab(now.projectId, { url, afterTabId: tabId, background })
+      if (parseFileAddress(url)) void openFile(url, background)
+      else if (now) openBrowserTab(now.projectId, { url, afterTabId: tabId, background })
     },
     onAddressKey: () => barRef.current?.focusAddress()
   }
+
+  // The page keeps to its file: renamed or moved, it goes on at the new address; gone elsewhere under
+  // Raw, it is loaded again.
+  useEffect(() => {
+    const at = pageAt.current
+    if (!shown || file === null || at === null) return
+    if (strayed.current) {
+      strayed.current = false
+      pageRef.current?.load(address)
+    } else if (parseFileAddress(at)?.path !== parseFileAddress(address)?.path) {
+      pageRef.current?.moved(address)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `address` changes with `file`; its suffix follows the page
+  }, [shown, file])
 
   const load = (url: string): void => {
     setPending(url)
     pageRef.current?.load(url)
     pageRef.current?.focus()
   }
-  const submit = (text: string): void => {
+  /** Show the file at `path` (`null` base: absolute or from the home folder): an html file here, any
+   *  other where Pomade's links open it. False when there is none. */
+  const showFile = async (path: string, suffix: string, base?: string): Promise<boolean> => {
+    const probe = await window.pomade.fs.probePath(path, base)
+    if (!probe) return false
+    const page = await htmlAddressOf(probe, suffix, t.projectId)
+    if (page) load(page)
+    else await routeProbe(probe)
+    return true
+  }
+  const submit = async (text: string): Promise<void> => {
     const input = parseAddress(text)
     if (!input) return
     if (input.kind === 'unsupported') {
-      toast(`The browser opens web addresses (http and https), not ${input.scheme}: addresses.`, 'info')
+      toast(`The browser opens web addresses and files, not ${input.scheme}: addresses.`, 'info')
       return
+    }
+    if (input.kind === 'file') {
+      if (await showFile(input.path, input.suffix)) return
+      const path = input.path.startsWith('~/') ? window.pomade.env.home + input.path.slice(1) : input.path
+      // The page says that the file is not there, with Retry.
+      if (isHtmlPath(path)) load(fileAddress(path, input.suffix))
+      else toast(`There is no file at ${input.path}`, 'info')
+      return
+    }
+    if (input.kind === 'search' && input.path) {
+      // A path as Pomade copies it: from the workspace, or from the project.
+      const { root, projects } = useWorkspaceStore.getState()
+      const project = buildAllProjects(projects).find((p) => p.id === t.projectId)?.rootPath
+      for (const base of root ? [...(project ? [`${root}/${project}`] : []), root] : []) {
+        if (await showFile(input.path, '', base)) return
+      }
     }
     load(input.url)
   }
 
-  // The visible tab takes the keyboard: its page, or the address field of a blank tab.
+  // The visible browser tab takes the keyboard: its page, or the address field of a blank tab. A file's
+  // page takes it as its Editor does, only when asked: the Rendered / Raw button, an app's open.
   useEffect(() => {
     if (!visible) return
     const raf = requestAnimationFrame(() => {
-      if (currentTab(tabId)?.url) pageRef.current?.focus()
+      const now = currentTab(tabId)
+      if (now?.kind !== 'browser') return
+      if (now.url) pageRef.current?.focus()
       else barRef.current?.focusAddress()
     })
     return () => cancelAnimationFrame(raf)
@@ -161,6 +253,12 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
   // window's `blur`; `document.activeElement` names the page's element in every case.
   const paneRef = useRef<HTMLDivElement | null>(null)
   const [attached, setAttached] = useState(false)
+  const jump = useJumpStore((s) => s.request)
+  useEffect(() => {
+    if (!visible || !attached || jump?.tabId !== tabId || typeof jump.target === 'number') return
+    useJumpStore.getState().take(tabId)
+    pageRef.current?.focus()
+  }, [visible, attached, jump, tabId])
   useEffect(() => {
     if (!visible || !attached) return
     let reported = false
@@ -168,6 +266,8 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
       const focused = !!paneRef.current?.contains(document.activeElement)
       if (focused === reported) return
       reported = focused
+      // Working in the page makes a preview tab a real one, like a click into an editor.
+      if (focused) useTabsStore.getState().commitPreview(t.projectId, tabId)
       void window.pomade.browser.pageFocus(focused ? (pageRef.current?.guestId() ?? null) : null)
     }
     // After the event: the focus change it announces is complete then.
@@ -180,9 +280,9 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
       window.removeEventListener('blur', later)
       if (reported) void window.pomade.browser.pageFocus(null)
     }
-  }, [visible, attached])
+  }, [visible, attached, t.projectId, tabId])
 
-  const shownUrl = pending ?? t.url
+  const shownUrl = pending ?? address
   const blank = !shownUrl && !failure
 
   return (
@@ -196,19 +296,27 @@ export function BrowserPane({ tab }: PaneProps): React.JSX.Element {
         onForward={() => pageRef.current?.forward()}
         onReload={() => pageRef.current?.reload()}
         onStop={() => pageRef.current?.stop()}
-        onSubmit={submit}
+        onSubmit={(text) => void submit(text)}
         onLeaveAddress={() => pageRef.current?.focus()}
         onCopyAddress={() => {
-          void window.pomade.app.clipboardWrite(t.url)
+          void window.pomade.app.clipboardWrite(address)
           toast('Copied address')
         }}
+        onRaw={
+          file === null
+            ? null
+            : () => {
+                useTabsStore.getState().setDocMeta(t.projectId, tabId, { mode: 'raw' })
+                useJumpStore.getState().focusTab(tabId, 'focus')
+              }
+        }
         onClose={() => useTabsStore.getState().requestClose(t.projectId, tabId)}
       />
       <div className={styles.body}>
         <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
         {blank && (
           <div className={styles.message} data-testid="browser-blank">
-            <span>Type an address or words to search.</span>
+            <span>Type an address, search words or a file path.</span>
           </div>
         )}
         {failure && (

@@ -23,7 +23,8 @@ follows, and the registry of shared building blocks. It is binding for this repo
 - workspace, groups and projects — the project-management shell
 - file tree, tabs and the pane host
 - the editor — raw / live / rendered markdown, CSV
-- the browser — web pages in browser tabs, with one session (sign-ins, cookies) for all projects
+- the browser — web pages and local html files in browser tabs, with one session (sign-ins, cookies) for all
+  projects; the reading rules of local pages
 - terminals and PTYs; launching agents; agent tabs (which session runs in which tab, tab titles,
   live state); terminal tabs attached to sessions an app owns
 - the icon strip and side panels (Files, Git, and panels apps contribute)

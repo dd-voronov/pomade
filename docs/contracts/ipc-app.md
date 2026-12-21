@@ -126,23 +126,41 @@ A browser tab's page is a `<webview>` guest that only `modules/browser/PageView.
 
 ```ts
 favicon(url: string): Promise<string | null>
+localPage(path: string): Promise<string>
 pageFocus(webContentsId: number | null): Promise<void>
 ```
 
 - `favicon` — the page icon at `url`, fetched in the browser's session, as a data URL; null when it is not
   an image, over 256 KB or unreachable. Pomade's window itself never loads anything from a website.
+- `localPage` — the page address of the local html file at `path` (absolute): what PageView loads. Main
+  settles the page's reading rights here, on the real path.
 - `pageFocus` — the page whose browser tab has keyboard focus (in the page or its browser bar), null when
   none has.
 
 | Event | Payload | Subscription | Raised by |
 |---|---|---|---|
 | `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
-| `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`); the window opens a browser tab right of the page's |
+| `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`), or a local page's link to a file that is no page. `url` is a web address or a `file://` one; the window opens it right of the page's tab |
 
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
-  sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)` or
-  `about:blank` does not attach. Navigations and redirects to any other address are refused, and every
+  sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)`,
+  `about:blank` or an issued page address does not attach. Navigations and redirects to any other address are refused, and every
   new window is denied (it becomes `browser:open`).
+- **Local pages** (`src/main/local-pages.ts`; addresses in `src/shared/local-pages.ts`). An html file has two
+  addresses: `file://…` is shown, stored and passed around; `local-page://<area>/<key>/<path>` is what the
+  page loads, known only to PageView and main. The scheme is served on the browser's session only.
+  - *Rights* come from the page's real path. A page in the workspace reads any file in it; a page outside
+    reads its own folder and the folders below; hidden files and folders are refused, except the folder of a
+    page that itself lies in a hidden folder — and what is hidden inside that folder stays refused. A
+    requested path is checked after links are resolved, and one that is missing is told from one that is
+    refused only where the page may read.
+  - *Areas.* Pages with the same rights share an area, one web origin; any others are strangers to each other.
+    Each area has a random key per run. A request needs the area's key and a frame of the same area asking
+    (`onBeforeRequest` on `local-page:` addresses, the session's one listener); a worker's requests are not
+    reported there and are held by the key alone. Only GET and HEAD.
+  - *Navigation.* Only a page of the same area leads to a local file, never a website or a redirect. A
+    link to a page with other rights loads under that page's own address; `file:` links in a local
+    page are followed the same way; a link to a file that is no page becomes `browser:open`.
 - **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
   agent leaves out Electron's and Pomade's tokens. Every permission request is refused except writing
   text to the clipboard.

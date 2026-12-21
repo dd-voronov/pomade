@@ -284,6 +284,19 @@ export async function mountTreePath(canonAbs: string, projectId: string): Promis
   return null
 }
 
+/** The path a tab for the file `probe` names has in project `projectId`: its tree path where the tree
+ *  shows it (under the project's root or a visible mount), else workspace-relative, else absolute. */
+export async function tabPathOf(probe: PathProbe, projectId: string): Promise<{ path: string; inTree: boolean }> {
+  const rootPath = buildAllProjects(useWorkspaceStore.getState().projects).find((p) => p.id === projectId)?.rootPath ?? ''
+  // The Workspace project (rootPath '') is rooted at the workspace, so nothing inside the
+  // workspace is ever "outside" it.
+  const inside =
+    probe.wsRel !== null &&
+    (rootPath === '' || probe.wsRel === rootPath || probe.wsRel.startsWith(rootPath + '/'))
+  const treePath = inside ? probe.wsRel : await mountTreePath(probe.abs, projectId)
+  return treePath !== null ? { path: treePath, inTree: true } : { path: probe.wsRel ?? probe.abs, inTree: false }
+}
+
 /**
  * The routing matrix for a resolved on-disk target — shared by terminal Cmd+click, editor links and
  * the file tree's go-to-path row. It never switches the active project. A path the tree shows is
@@ -305,20 +318,12 @@ export async function mountTreePath(canonAbs: string, projectId: string): Promis
  * tab: the editor shows its refusal panel for an image, binary or oversize file.
  */
 export async function routeProbe(probe: PathProbe, line?: number): Promise<void> {
-  const ws = useWorkspaceStore.getState()
-  const activeId = ws.activeProjectId
-  const active = buildAllProjects(ws.projects).find((p) => p.id === activeId)
-  const rootPath = active?.rootPath ?? ''
-  // The Workspace project (rootPath '') is rooted at the workspace, so nothing inside the
-  // workspace is ever "outside" it.
-  const insideActive =
-    probe.wsRel !== null &&
-    (rootPath === '' || probe.wsRel === rootPath || probe.wsRel.startsWith(rootPath + '/'))
-  const treePath = insideActive ? probe.wsRel : await mountTreePath(probe.abs, activeId)
+  const activeId = useWorkspaceStore.getState().activeProjectId
+  const { path, inTree } = await tabPathOf(probe, activeId)
 
   if (!probe.isFile) {
-    if (treePath !== null) {
-      useRevealStore.getState().reveal(treePath, activeId)
+    if (inTree) {
+      useRevealStore.getState().reveal(path, activeId)
       return
     }
     void window.pomade.app.showItemInFolder(probe.abs)
@@ -329,8 +334,7 @@ export async function routeProbe(probe: PathProbe, line?: number): Promise<void>
     void window.pomade.app.showItemInFolder(probe.abs)
     return
   }
-  const tabPath = treePath ?? probe.wsRel ?? probe.abs
-  openDocFromLink(activeId, tabPath, line, treePath !== null, probe.isSymbolicLink)
+  openDocFromLink(activeId, path, line, inTree, probe.isSymbolicLink)
 }
 
 /** Act on a resolved link. `ambiguous` is the caller's business (it owns the picker UI). */

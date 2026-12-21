@@ -345,7 +345,8 @@ export const CH = {
   // the page keyboard focus is on.
   browser: {
     favicon: 'browser.favicon',
-    pageFocus: 'browser.pageFocus'
+    pageFocus: 'browser.pageFocus',
+    localPage: 'browser.localPage'
   }
 } as const
 
@@ -1108,9 +1109,12 @@ export interface PomadeApi {
     /** The browser tab of the page `webContentsId` has keyboard focus, in the page or its browser bar
      *  (null: no browser tab has it) — the application menu's Reload reloads that page. */
     pageFocus(webContentsId: number | null): Promise<void>
+    /** The address the browser loads the local html file at the absolute `path` from: it carries what
+     *  the page may read (main/local-pages.ts), so only main can issue one. Good for this run. */
+    localPage(path: string): Promise<string>
     /** Subscribe to EV.browserPageKey (a key main took from a focused page). */
     onPageKey(cb: (key: BrowserPageKey) => void): () => void
-    /** Subscribe to EV.browserOpen (a page asked for a new window). */
+    /** Subscribe to EV.browserOpen (a page asked for a new window, or for a file it cannot show). */
     onOpen(cb: (request: BrowserOpenRequest) => void): () => void
   }
   /** T-101 (E-021) — synchronous, non-IPC environment values snapshotted at preload time (no

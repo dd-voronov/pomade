@@ -3,6 +3,10 @@
 // (`PageEvents`), and drives it through its handle (`PageHandle`), so the embedding can be replaced
 // behind this file.
 //
+// Addresses here are the ones Pomade shows: a local html file is its `file://` address. The address it
+// is loaded from (`local-page:`, shared/local-pages.ts) is asked of main for each load and turned back
+// in everything the page reports, so nothing outside this file sees it.
+//
 // The page lives in its own sandboxed process with the browser's own session; main locks the tag as
 // it attaches (`main/browser.ts`). The element is mounted once and only ever hidden
 // (`display: none` on an ancestor), so switching tabs and projects never reloads the page.
@@ -22,7 +26,15 @@ import type {
   WebviewTag
 } from 'electron'
 
-import { BLANK_PAGE, BROWSER_PARTITION, isBrowsableUrl, loadFailure, type LoadFailure } from '@shared/browser'
+import {
+  BLANK_PAGE,
+  BROWSER_PARTITION,
+  fileFailure,
+  isBrowsableUrl,
+  loadFailure,
+  type LoadFailure
+} from '@shared/browser'
+import { parseFileAddress, parseLocalPageUrl, shownAddress } from '@shared/local-pages'
 import styles from './BrowserPane.module.css'
 
 /** What the page can do next in its history. */
@@ -43,15 +55,19 @@ export interface PageEvents {
   onHistory: (history: PageHistory) => void
   /** The page cannot load (at `url`), or it can again (null). */
   onFailure: (failure: (LoadFailure & { url: string }) | null) => void
-  /** The page asked for a new window at `url`, behind its own tab when `background`. */
+  /** The page asked for a new window at `url`, behind its own tab when `background`, or its link leads
+   *  to a file that is no page. */
   onOpen: (url: string, background: boolean) => void
   /** Cmd+L was pressed in the page. */
   onAddressKey: () => void
 }
 
 export interface PageHandle {
-  /** Load an address (web addresses only; anything else is ignored). */
+  /** Load a web address or a local html file's `file://` address (anything else is ignored). */
   load: (url: string) => void
+  /** The local file on the page is now at `address`: the page goes on under its new address, or loads
+   *  from there when what it may read changes with it. */
+  moved: (address: string) => void
   back: () => void
   forward: () => void
   reload: () => void
@@ -60,6 +76,12 @@ export interface PageHandle {
   focus: () => void
   /** The page's guest id in main; null until it is attached. */
   guestId: () => number | null
+}
+
+/** The address to load `url` from: a local html file's is issued by main, any other is its own. */
+async function loadAddress(url: string): Promise<string> {
+  const file = parseFileAddress(url)
+  return file ? (await window.pomade.browser.localPage(file.path)) + file.suffix : url
 }
 
 export const PageView = forwardRef<PageHandle, { initialUrl: string; events: PageEvents; testId?: string }>(
@@ -72,23 +94,69 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     /** An address asked for before a blank tab's first page is ready; loaded once it is. */
     const queuedRef = useRef<string | null>(null)
     // The first address only: later navigations go through the handle, never through `src`.
-    const [src] = useState(() => (isBrowsableUrl(initialUrl) ? initialUrl : BLANK_PAGE))
+    // A local file's waits for main (null: no element yet), so the page does not start on a blank one
+    // that Back would return to.
+    const [src, setSrc] = useState(() =>
+      parseFileAddress(initialUrl) ? null : isBrowsableUrl(initialUrl) ? initialUrl : BLANK_PAGE
+    )
+    const mounted = src !== null
     const eventsRef = useRef(events)
     useLayoutEffect(() => {
       eventsRef.current = events
     })
 
+    /** The latest load asked for: an earlier one still waiting for its address is dropped. */
+    const loadSeq = useRef(0)
     const load = (url: string): void => {
+      const seq = ++loadSeq.current
+      if (!parseFileAddress(url)) {
+        go(url)
+        return
+      }
+      void loadAddress(url)
+        .catch(() => BLANK_PAGE)
+        .then((address) => {
+          if (seq === loadSeq.current) go(address)
+        })
+    }
+    const go = (url: string): void => {
+      if (!isBrowsableUrl(url)) return
       const el = elRef.current
-      if (!el || !isBrowsableUrl(url)) return
+      if (!el) {
+        setSrc(url)
+        return
+      }
       if (readyRef.current) void el.loadURL(url).catch(() => undefined) // reported by `did-fail-load`
       // A new `src` now would replace the blank page in the history, and Back could not return to it.
       else if (src === BLANK_PAGE) queuedRef.current = url
       else el.src = url
     }
 
+    const loadRef = useRef(load)
+    loadRef.current = load
+    useEffect(() => {
+      if (!mounted) loadRef.current(initialUrl)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the first address only, once
+    }, [])
+
+    const moved = async (address: string): Promise<void> => {
+      const next = await loadAddress(address)
+      const el = elRef.current
+      const from = el && readyRef.current && failedRef.current === null ? parseLocalPageUrl(el.getURL()) : null
+      const to = parseLocalPageUrl(next)
+      if (!el || !from || !to || from.area !== to.area) {
+        load(address)
+        return
+      }
+      const u = new URL(next)
+      await el.executeJavaScript(
+        `history.replaceState(history.state, '', ${JSON.stringify(u.pathname + u.search + u.hash)})`
+      )
+    }
+
     useImperativeHandle(handle, () => ({
       load,
+      moved: (address) => void moved(address).catch(() => load(address)),
       back: () => {
         if (readyRef.current) elRef.current?.goBack()
       },
@@ -115,7 +183,8 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         if (!readyRef.current) return
         on().onHistory({ canGoBack: el.canGoBack(), canGoForward: el.canGoForward() })
       }
-      const fail = (failure: LoadFailure, url: string): void => {
+      const fail = (failure: LoadFailure, address: string): void => {
+        const url = shownAddress(address)
         failedRef.current = url
         on().onFailure({ ...failure, url })
       }
@@ -142,20 +211,27 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         clearFailure()
       }
       const navigated = (e: DidNavigateEvent): void => {
-        on().onAddress(e.url)
+        on().onAddress(shownAddress(e.url))
         history()
+        // Main answers a local page it cannot serve with a status, and Chromium shows its text.
+        const file = parseLocalPageUrl(e.url)
+        // Electron leaves the status out of the tag's types.
+        const status = (e as unknown as { httpResponseCode: number }).httpResponseCode
+        const failure = file && fileFailure(status, file.path)
+        if (failure) fail(failure, e.url)
       }
       const navigatedInPage = (e: DidNavigateInPageEvent): void => {
         if (!e.isMainFrame) return
-        on().onAddress(e.url)
+        on().onAddress(shownAddress(e.url))
         history()
       }
       const failed = (e: DidFailLoadEvent): void => {
         if (!e.isMainFrame) return
-        const failure = loadFailure(e.errorCode, e.validatedURL)
+        const url = shownAddress(e.validatedURL)
+        const failure = loadFailure(e.errorCode, url)
         if (!failure) return
-        on().onAddress(e.validatedURL)
-        fail(failure, e.validatedURL)
+        on().onAddress(url)
+        fail(failure, url)
         history()
       }
       const gone = (): void => {
@@ -184,7 +260,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       return () => {
         for (const [name, listener] of listeners) el.removeEventListener(name, listener as EventListener)
       }
-    }, [])
+    }, [mounted])
 
     // What main took from the focused page: this page's keys and its new-window requests.
     useEffect(() => {
@@ -210,7 +286,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         )
       })
       const offOpen = window.pomade.browser.onOpen((r) => {
-        if (r.webContentsId === guestIdRef.current) eventsRef.current.onOpen(r.url, r.background)
+        if (r.webContentsId === guestIdRef.current) eventsRef.current.onOpen(shownAddress(r.url), r.background)
       })
       return () => {
         offKey()
@@ -218,6 +294,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       }
     }, [])
 
+    if (src === null) return <div className={styles.page} />
     return (
       <webview
         ref={elRef as unknown as React.Ref<HTMLWebViewElement>}

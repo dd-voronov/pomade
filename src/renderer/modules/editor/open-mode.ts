@@ -2,7 +2,7 @@
 // Every opener (file tree, symlink popover, terminal links, go-to-path, editor-internal
 // opens) calls initialDocMode, so the two settings compose in exactly one spot:
 //   • "New markdown opens as" (raw ⇄ rich) picks WHETHER markdown opens rich;
-//   • a CSV opens as its table;
+//   • a CSV opens as its table, an html file as its page;
 //   • "Editing markdown: Keep/Adjust formatting" (E-024) picks WHICH rich view —
 //     Keep → 'live' (byte-true CodeMirror), Adjust → 'rendered' (Milkdown, E-023 contract).
 // Read from the store at OPEN time only — a setting change never re-renders open docs,
@@ -17,11 +17,11 @@ export function richViewDefault(): 'live' | 'rendered' {
   return useAppSettingsStore.getState().markdownFormatting === 'adjust' ? 'rendered' : 'live'
 }
 
-/** The mode a freshly-opened doc at `path` starts in: a CSV opens as its table, markdown follows
+/** The mode a freshly-opened doc at `path` starts in: a CSV opens as its table, an html file as its page, markdown follows
  *  "New markdown opens as", every other file is raw. */
 export function initialDocMode(path: string): 'raw' | 'rendered' | 'live' {
   const kind = richKindFor(path)
-  if (kind === 'table') return 'rendered'
+  if (kind === 'table' || kind === 'page') return 'rendered'
   if (kind !== 'markdown') return 'raw'
   if (useAppSettingsStore.getState().markdownDefaultMode === 'raw') return 'raw'
   return richViewDefault()
@@ -29,7 +29,7 @@ export function initialDocMode(path: string): 'raw' | 'rendered' | 'live' {
 
 /** The file types that have both a raw and a rendered view — the ones the file tree's `Open raw` /
  *  `Open rendered` item applies to. A new type joins by adding its kind here. */
-const BOTH_VIEWS: ReadonlySet<NonNullable<RichKind>> = new Set(['markdown', 'table'])
+const BOTH_VIEWS: ReadonlySet<NonNullable<RichKind>> = new Set(['markdown', 'table', 'page'])
 
 export function hasBothViews(path: string): boolean {
   const kind = richKindFor(path)
@@ -46,7 +46,7 @@ export function otherViewAction(path: string): { view: 'raw' | 'rich'; label: 'O
     : { view: 'raw', label: 'Open raw' }
 }
 
-/** The mode of `view` for `path`: Raw, or the rich one — a CSV's table, markdown's `richView` (the
+/** The mode of `view` for `path`: Raw, or the rich one — a CSV's table, an html file's page, markdown's `richView` (the
  *  tab's own, when it has one) else the "Keep/Adjust formatting" default. */
 export function modeForView(
   path: string,

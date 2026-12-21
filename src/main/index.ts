@@ -57,6 +57,7 @@ import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
 // E-054 — the browser: each <webview> locked as it attaches, its session, the focused page.
 import { attachBrowser, registerBrowser, reloadFocusedPage } from './browser'
+import { LOCAL_PAGE_SCHEME_PRIVILEGES } from './local-pages'
 
 /** The built renderer, next to the main bundle. */
 const RENDERER_INDEX = join(__dirname, '../renderer/index.html')
@@ -72,8 +73,9 @@ if (noRenderer) {
   process.exit(1)
 }
 
-// E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`.
-registerAppScheme()
+// E-027 — the pomade-app:// scheme's privileges can only be declared before app `ready`, and E-054's
+// local-page:// with them.
+registerAppScheme([LOCAL_PAGE_SCHEME_PRIVILEGES])
 
 // Redirect all app-level storage (incl. app.json) when POMADE_MAIN_USER_DATA names a folder.
 // Must run before app is ready. A test run has only its own user data folder: without one, or

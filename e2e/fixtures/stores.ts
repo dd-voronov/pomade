@@ -87,6 +87,7 @@ export interface TabSnap {
   richView?: string
   dirty?: boolean
   symlink?: boolean
+  pageSuffix?: string
   version?: { label: string; source: { kind: string } }
   // terminal/agent fields
   termId?: string

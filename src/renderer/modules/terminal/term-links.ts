@@ -1,4 +1,4 @@
-// Pomade E-020 (T-086) — terminal link SCANNING: pure, synchronous, dependency-free.
+// Pomade E-020 (T-086) — terminal link SCANNING: pure and synchronous.
 //
 // Turns one line of terminal text into the candidate tokens that MIGHT be links. Nothing here
 // touches the filesystem or the stores: validation (which is what actually decides whether a
@@ -9,6 +9,8 @@
 // No dependency was added for URL matching (deliberately: @xterm/addon-web-links would have
 // pulled a second linkifier with its own hover/activation model into a pane that already has
 // one). The matcher below is intentionally conservative — it only claims http/https.
+
+import { parseFileAddress } from '@shared/local-pages'
 
 /** A token that could be a link, with its position in the source line. */
 export interface LinkCandidate {
@@ -95,6 +97,12 @@ function classify(text: string): Omit<LinkCandidate, 'start' | 'end'> | null {
     // covers the whole token) but deliberately dropped — we open at the START of the range, line N.
   }
   if (!path) return null
+  // A `file://` link names a path on this Mac.
+  if (/^file:/i.test(path)) {
+    const file = parseFileAddress(path)
+    if (!file) return null
+    path = file.path
+  }
   // `~` alone, or a lone `/`, are directories nobody means to click.
   if (path === '~' || path === '/' || path === '.' || path === '..') return null
 

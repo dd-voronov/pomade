@@ -4,9 +4,11 @@
 // - **The lock** (`will-attach-webview`): no preload of the page's choosing, Node off, context
 //   isolation and the sandbox on, web security on, only the browser's own session
 //   (`BROWSER_PARTITION`, kept in `<userData>/Partitions/browser`, shared by every project), and only
-//   web addresses. A page never reaches `window.pomade`, Node or Pomade's own scheme.
-// - **The guest**: a page's new-window request opens a browser tab (`EV.browserOpen`); a navigation
-//   to anything but a web address is refused; the chords Pomade never leaves to a page are taken
+//   web addresses and local pages Pomade issued an address for (`local-pages.ts`). A page never
+//   reaches `window.pomade`, Node or Pomade's own scheme.
+// - **The guest**: a page's new-window request opens a tab (`EV.browserOpen`); a navigation to
+//   anything but a web address or, from a local page, a local file is refused. A local page's link to
+//   an html file stays in the tab, to any other file it opens that file's usual tab; the chords Pomade never leaves to a page are taken
 //   before it (`pageKeyAction`, and Cmd+Shift+B as in the window) — a menu item runs here, the rest
 //   goes to the window (`EV.browserPageKey`). The window reports which page's tab has keyboard focus
 //   (`browser.pageFocus`), so the application menu's Reload reloads that page.
@@ -18,9 +20,12 @@ import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type
 
 import { BROWSER_PARTITION, isBrowsableUrl, pageKeyAction } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
+import { isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseLocalPageUrl } from '@shared/local-pages'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
+import { configStore } from './config-store'
 import { defineHandler } from './ipc'
+import { LocalPages } from './local-pages'
 import { isToggleSidePanel } from './window-shortcuts'
 
 /** The largest page icon the tab strip takes. */
@@ -29,6 +34,8 @@ const FAVICON_TIMEOUT_MS = 10_000
 
 /** The guest id of the page whose browser tab has keyboard focus, as the window reports it. */
 let focusedPage: number | null = null
+
+const localPages = new LocalPages(() => configStore.getRoot())
 
 /** The browser's one session. */
 export function browserSession(): Session {
@@ -49,6 +56,8 @@ export function registerBrowser(ipc: IpcMain): void {
   // until a page can ask the Owner per site.
   s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
   s.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write')
+  localPages.register(s)
+  defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
   defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
     focusedPage = id
@@ -74,9 +83,24 @@ export function attachBrowser(win: BrowserWindow): void {
     // answers every one. (A preference Electron sets on a guest and leaves out of its types.)
     Object.assign(prefs, { disablePopups: false })
     params['partition'] = BROWSER_PARTITION
-    if (!isBrowsableUrl(params['src'] ?? '')) event.preventDefault()
+    const src = params['src'] ?? ''
+    if (!isBrowsableUrl(src) || (isLocalPageUrl(src) && !localPages.isIssued(src))) event.preventDefault()
   })
   win.webContents.on('did-attach-webview', (_e, guest) => watchPage(win, guest))
+}
+
+/** The isolated world Pomade's own script runs in, out of the page's sight. */
+const FILE_LINKS_WORLD = 1054
+
+/** Chromium refuses a `file:` link in any page that is not one itself, before main hears of it. In a
+ *  local page the link gets the page's own kind of address as it is clicked, and goes on as a link to
+ *  that file: main judges it like any other. */
+function fileLinks(key: string): string {
+  return `for (const type of ['click', 'auxclick']) addEventListener(type, (e) => {
+    const link = e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement)
+    if (link && link.protocol === 'file:' && (!link.host || link.host === 'localhost'))
+      link.href = location.origin + '/' + ${JSON.stringify(key)} + link.pathname + link.search + link.hash
+  }, true)`
 }
 
 function watchPage(win: BrowserWindow, guest: WebContents): void {
@@ -85,14 +109,37 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
   }
 
   guest.setWindowOpenHandler(({ url, disposition }) => {
-    if (isBrowsableUrl(url)) send(EV.browserOpen, { webContentsId: guest.id, url, background: disposition === 'background-tab' })
+    const local = isLocalPageUrl(url)
+    if (isBrowsableUrl(url) && (!local || (isLocalPageUrl(guest.getURL()) && localPages.isIssued(url)))) {
+      send(EV.browserOpen, { webContentsId: guest.id, url, background: disposition === 'background-tab' })
+    }
     return { action: 'deny' }
   })
-  guest.on('will-navigate', (event, url) => {
-    if (!isBrowsableUrl(url)) event.preventDefault()
+  guest.on('will-navigate', (event) => {
+    const { url } = event
+    if (!isBrowsableUrl(url)) return event.preventDefault()
+    const file = parseLocalPageUrl(url)
+    if (!file) return
+    // Only a local page leads to a local file, and it keeps the address its own area was issued.
+    const from = event.initiator?.origin
+    if (from !== `${LOCAL_PAGE_SCHEME}://${file.area}` || !localPages.isIssued(url)) return event.preventDefault()
+    if (!isHtmlPath(file.path)) {
+      event.preventDefault()
+      send(EV.browserOpen, { webContentsId: guest.id, url, background: false })
+      return
+    }
+    // The page it leads to has its own rights: the address of its own area.
+    const own = localPages.addressOf(file.path, file.suffix)
+    if (parseLocalPageUrl(own)?.area === file.area) return
+    event.preventDefault()
+    void guest.loadURL(own).catch(() => undefined) // the page's own failure
   })
-  guest.on('will-redirect', (event, url) => {
-    if (!isBrowsableUrl(url)) event.preventDefault()
+  guest.on('will-redirect', (event) => {
+    if (!isBrowsableUrl(event.url) || isLocalPageUrl(event.url)) event.preventDefault()
+  })
+  guest.on('dom-ready', () => {
+    const at = parseLocalPageUrl(guest.getURL())
+    if (at) void guest.executeJavaScriptInIsolatedWorld(FILE_LINKS_WORLD, [{ code: fileLinks(at.key) }]).catch(() => undefined)
   })
 
   guest.on('before-input-event', (event, input) => {

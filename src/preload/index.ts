@@ -439,6 +439,7 @@ const api: PomadeApi = {
   browser: {
     favicon: invoke(CH.browser.favicon),
     pageFocus: invoke(CH.browser.pageFocus),
+    localPage: invoke(CH.browser.localPage),
     onPageKey: makeEvent<[key: BrowserPageKey]>(EV.browserPageKey),
     onOpen: makeEvent<[request: BrowserOpenRequest]>(EV.browserOpen)
   },

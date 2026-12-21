@@ -14,7 +14,7 @@ import { promises as fs, watch as fsWatch, type FSWatcher } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { app, net, protocol } from 'electron'
+import { app, net, protocol, type CustomScheme } from 'electron'
 
 import {
   APP_LINKS_FILE,
@@ -30,6 +30,7 @@ import {
 import { EV } from '@shared/ipc-api'
 import { isTintableIcon } from './app-icon-tint'
 import { installedIds, readOrAbsent } from './app-install-core'
+import { MIME } from './mime'
 import type { AppBackendStatus, HostedApp } from '@shared/types'
 import { safeBroadcast } from './windows'
 
@@ -57,28 +58,6 @@ interface Loaded {
   error: string | null
   text: string
   tints: Record<string, boolean>
-}
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.wasm': 'application/wasm',
-  '.txt': 'text/plain; charset=utf-8'
 }
 
 function userData(): string {
@@ -428,13 +407,15 @@ export function appRevision(id: string): number {
 /** Must run BEFORE app `ready`: scheme privileges can only be declared pre-ready. `standard`
  *  gives each app a real origin (`pomade-app://<id>`) — cross-origin to the Pomade renderer, so
  *  an app can never reach `window.pomade` or the host DOM; `secure` + `supportFetchAPI` let it
- *  fetch its own files. */
-export function registerAppScheme(): void {
+ *  fetch its own files. Electron takes one list of schemes for the whole app: `others` are declared
+ *  with it. */
+export function registerAppScheme(others: CustomScheme[] = []): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: APP_SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
-    }
+    },
+    ...others
   ])
 }
 

@@ -3,6 +3,7 @@
 
 import { create } from 'zustand'
 
+import { isHtmlPath } from '@shared/local-pages'
 import type { Id } from '@shared/types'
 import { useTabsStore } from '../../../stores/tabs-store'
 
@@ -33,8 +34,9 @@ export const useDocHistoryStore = create<DocHistoryState>((set) => ({
     })
 }))
 
-/** Open the doc for `path` (a tab for it is focused or created) with its History panel showing. */
+/** Open the doc for `path` (a tab for it is focused or created) with its History panel showing — an
+ *  html file in Raw, where the panel is. */
 export function openDocHistory(projectId: Id, path: string): void {
-  const tabId = useTabsStore.getState().openDocByPath(projectId, path)
+  const tabId = useTabsStore.getState().openDocByPath(projectId, path, isHtmlPath(path) ? { view: 'raw' } : {})
   useDocHistoryStore.getState().show(tabId)
 }

@@ -9,10 +9,12 @@ import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
+import { isHtmlPath } from '@shared/local-pages'
 import { basename } from '../../lib/path-display'
 
-/** The "rich" rendered mode a file supports, if any. Maps onto DocTab.mode==='rendered'. */
-export type RichKind = 'markdown' | 'table' | null
+/** The "rich" rendered mode a file supports, if any. Maps onto DocTab.mode==='rendered'. A `page` is
+ *  rendered by the browser, not by an editor (modules/browser/PagePane.tsx). */
+export type RichKind = 'markdown' | 'table' | 'page' | null
 
 export function extOf(path: string): string {
   // Deliberately NOT `basename(path)`: unlike basename's display fallback (whole path back when
@@ -50,6 +52,7 @@ export function hasTagCompletion(path: string): boolean {
 export function richKindFor(path: string): RichKind {
   if (isMarkdownPath(path)) return 'markdown'
   if (extOf(path) === 'csv') return 'table'
+  if (isHtmlPath(path)) return 'page'
   return null
 }
 

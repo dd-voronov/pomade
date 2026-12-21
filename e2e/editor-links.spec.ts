@@ -85,6 +85,7 @@ const MIXED_GUESS_RENDERED = 'Projects/alpha/mixed-guess-rendered.md'
 const ABS_LIVE = 'Projects/alpha/abs live.md' // a space ⇒ `%20` in the file:// URL
 const ABS_RENDERED = 'Projects/alpha/abs-rendered.md'
 const ABS_POPOVER = 'Projects/alpha/abs-popover.md'
+const REPORT = `${NOTES}/yield.html` // opens as its page (T-366)
 
 async function write(path: string, content: string): Promise<void> {
   await fs.mkdir(join(path, '..'), { recursive: true })
@@ -220,7 +221,7 @@ test.beforeAll(async () => {
   const fileUrl = (rel: string): string => pathToFileURL(join(ws, rel)).href
   const hub =
     HUB +
-    `Abs: [abs live](${fileUrl(ABS_LIVE)}) and [abs rendered](${fileUrl(ABS_RENDERED)}) and [abs popover](${fileUrl(ABS_POPOVER)}).\n`
+    `Abs: [abs live](${fileUrl(ABS_LIVE)}) and [abs rendered](${fileUrl(ABS_RENDERED)}) and [abs popover](${fileUrl(ABS_POPOVER)}), [yield report](yield.html).\n`
   await write(join(ws, HUB_RAW), hub)
   await write(join(ws, HUB_LIVE), hub)
   await write(join(ws, HUB_RENDERED), hub)
@@ -230,6 +231,7 @@ test.beforeAll(async () => {
   ]) {
     await write(join(ws, rel), `# ${rel}\n\nA markdown-link target.\n`)
   }
+  await write(join(ws, REPORT), '<!doctype html><title>Yield</title><h1>Yield</h1>')
   await write(join(ws, GUIDE), '# Guide\n\nThe guide doc.\n')
   await write(join(ws, SIBLING_NOTES), '# Sibling (in notes)\n\nThe doc-dir sibling.\n')
   await write(join(ws, SIBLING_ROOT), '# Sibling (project root DECOY)\n\nMust NOT win.\n')
@@ -449,6 +451,15 @@ test.describe('editor Cmd+click links (T-184)', () => {
     await openHub('hub-rendered')
     await cmdClick('rendered-editor', 'abs rendered', 2)
     await expect.poll(() => hasTab(ABS_RENDERED), { timeout: 10_000 }).toBe(true)
+  })
+
+  test('rendered: a link to an html file opens its page', async () => {
+    await openHub('hub-rendered')
+    await cmdClick('rendered-editor', 'yield report', 2)
+    await expect
+      .poll(() => tabsOf(fixture.projects.alpha).then((t) => t.find((x) => x.path === REPORT)?.mode), { timeout: 10_000 })
+      .toBe('rendered')
+    await expect(page.locator('[data-testid="browser-address"]:visible')).toHaveValue(/\/notes\/yield\.html$/)
   })
 
   test('rendered: a markdown link and a guessed path on the same line both work', async () => {

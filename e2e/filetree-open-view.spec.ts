@@ -1,6 +1,6 @@
 // modules: core, filetree, editor, tabs
 // Pomade E-054 / T-368 e2e — rendered by default: a CSV opens as its table from the file tree; the
-// tree's menu offers `Open raw` for every file with both views (markdown, CSV) and, with "New
+// tree's menu offers `Open raw` for every file with both views (markdown, CSV, html) and, with "New
 // markdown opens as: Raw", `Open rendered` for markdown. An open tab of the file switches view
 // instead of opening twice. Runs against the FIXTURE workspace; seeds its own `ov/` subtree.
 

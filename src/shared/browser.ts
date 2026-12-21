@@ -4,6 +4,8 @@
 
 import { chordMatches, parseChord, type ChordEvent } from 'pomade-kit/protocol'
 
+import { isLocalPageUrl, parseFileAddress, type FileAddress } from './local-pages'
+
 /** The browser's one session: lasting sign-ins and cookies, shared by every project, kept in
  *  `<userData>/Partitions/browser`. Every page runs in it; main forces it on each `<webview>`. */
 export const BROWSER_PARTITION = 'persist:browser'
@@ -20,20 +22,29 @@ export const SEARCH_URL = 'https://www.google.com/search?q='
 /** What the address field does with the text typed into it. */
 export type AddressInput =
   | { kind: 'url'; url: string }
-  | { kind: 'search'; url: string }
-  /** An address with a scheme the browser does not open (`file:`, `mailto:`, …). */
+  /** Words to search with Google; `path` is the text when it could also be a file's relative path. */
+  | { kind: 'search'; url: string; path?: string }
+  /** A file on this Mac: a `file://` link, an absolute path or one from the home folder (`~/…`). */
+  | ({ kind: 'file' } & FileAddress)
+  /** An address with a scheme the browser does not open (`mailto:`, `javascript:`, …). */
   | { kind: 'unsupported'; scheme: string }
 
 const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(:\d{1,5})?(?:[/?#].*)?$/i
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i
 const HOST_PORT = /^[a-z0-9.-]+:\d{1,5}(?:[/?#].*)?$/i
 
-/** Turn the address field's text into what to load; null for empty text. Loopback addresses and
- *  host:port open over http, other bare host names over https, and anything that is not an
+/** Turn the address field's text into what to load; null for empty text. `file://` links and paths
+ *  name files; loopback addresses and host:port open over http, other bare host names over https, and anything that is not an
  *  address is searched with Google. */
 export function parseAddress(text: string): AddressInput | null {
   const t = text.trim()
   if (!t) return null
+  const file = parseFileAddress(t)
+  if (file) return { kind: 'file', ...file }
+  if (t.startsWith('/') || t.startsWith('~/')) {
+    const [, path, suffix] = /^(.+?\.html?)([?#].*)$/i.exec(t) ?? [t, t, '']
+    return { kind: 'file', path, suffix }
+  }
   if (LOOPBACK.test(t) || HOST_PORT.test(t)) return asUrl(`http://${t}`) ?? search(t)
   const scheme = SCHEME.exec(t)?.[1]?.toLowerCase()
   if (scheme === 'http' || scheme === 'https') return asUrl(t) ?? search(t)
@@ -56,7 +67,7 @@ function asUrl(text: string): { kind: 'url'; url: string } | null {
 }
 
 function search(words: string): AddressInput {
-  return { kind: 'search', url: SEARCH_URL + encodeURIComponent(words) }
+  return { kind: 'search', url: SEARCH_URL + encodeURIComponent(words), ...(words.includes('/') ? { path: words } : {}) }
 }
 
 /** A host worth trying as an address: an IPv4 address written in full (`typed` — the URL parser
@@ -67,9 +78,10 @@ function looksLikeHost(typed: string, host: string): boolean {
   return labels.length > 1 && labels.every((l) => l.length > 0) && /^([a-z]{2,63}|xn--[a-z0-9-]+)$/i.test(labels[labels.length - 1])
 }
 
-/** The addresses a page may load in the browser: web pages and the blank page. */
+/** The addresses a page may load in the browser: web pages, the blank page and local pages, whose
+ *  address main also checks. */
 export function isBrowsableUrl(url: string): boolean {
-  if (url === BLANK_PAGE) return true
+  if (url === BLANK_PAGE || isLocalPageUrl(url)) return true
   try {
     const p = new URL(url).protocol
     return p === 'http:' || p === 'https:'
@@ -113,6 +125,8 @@ export interface LoadFailure {
 export function loadFailure(code: number, url: string): LoadFailure | null {
   const host = hostOf(url)
   if (code === -3) return null // ERR_ABORTED
+  const file = parseFileAddress(url)
+  if (file) return fileFailure(500, file.path)
   if (code === -102 || code === -15) {
     return { headline: `Nothing is running at ${host}`, hint: 'Start the server, then try again.' }
   }
@@ -134,6 +148,16 @@ export function loadFailure(code: number, url: string): LoadFailure | null {
     return { headline: "Pomade's browser can't open this address", hint: 'It opens web pages (http and https).' }
   }
   return { headline: `Couldn't load ${host}`, hint: 'Something went wrong while loading the page. Try again.' }
+}
+
+/** What a local page that cannot be shown says, by the status main served it with; null when it was
+ *  served. */
+export function fileFailure(status: number, path: string): LoadFailure | null {
+  if (status < 400) return null
+  const name = path.slice(path.lastIndexOf('/') + 1) || path
+  if (status === 404) return { headline: `Can't find ${name}`, hint: 'The file may have been moved, renamed or deleted.' }
+  if (status === 403) return { headline: `Can't open ${name}`, hint: "Its name or folder is hidden, so Pomade's browser does not read it." }
+  return { headline: `Can't open ${name}`, hint: 'Something went wrong while reading the file. Try again.' }
 }
 
 // ─── Chords taken from a focused page ─────────────────────────────────────────

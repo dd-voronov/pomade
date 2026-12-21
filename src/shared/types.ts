@@ -135,6 +135,9 @@ export interface DocTab extends TabBase {
   // visually REPLACES the blue dirty dot while set (dirty state itself untouched). Persists in
   // ProjectState.openTabs like `dirty`/`color`; absent (not false) when there's nothing pending.
   attention?: boolean
+  // E-054 — an html file's page: what follows the path in its address (`?query#fragment`), as the
+  // page moves within itself. Absent = nothing.
+  pageSuffix?: string
   // T-185 — the persisted READING POSITION (the first visible line / viewport top, NOT the caret:
   // "cursor can be placed randomly while reading a completely different part"). A block-text anchor
   // (see renderer caret-anchor.ts — the same cross-engine representation the T-004 caret bridge
@@ -306,9 +309,11 @@ export interface BranchTab extends TabBase {
   attention?: boolean
 }
 
-// E-054 — a browser tab: Pomade's browser on a web page (docs/contracts/types.md "Tab"). The tab is
-// whatever it shows now: `url` and `title` follow the page, the id never changes. Persists the
-// address; the page loads it again after a restart (its back/forward list does not survive).
+// E-054 — a browser tab on a web page (docs/contracts/types.md "Tab"). The tab is whatever it shows
+// now: `url` and `title` follow the page, the id never changes. Once the page is a local html file the
+// tab is that file's `DocTab`, and a `BrowserTab` again back on the web (`shared/page-tab.ts`).
+// Persists the address; the page loads it again after a restart (its back/forward list does not
+// survive).
 export interface BrowserTab extends TabBase {
   kind: 'browser'
   /** The page's address ('' for a blank tab that has shown nothing yet). */
@@ -812,6 +817,7 @@ const DOC_TAB_FIELDS = {
   color: 'string',
   symlink: 'boolean',
   attention: 'boolean',
+  pageSuffix: 'string',
   // T-185 — the reading-position anchor object.
   viewport: 'object',
   // T-226 — the version a version tab holds.
@@ -1247,8 +1253,9 @@ export interface BrowserPageKey {
   shift: boolean
 }
 
-/** A page asked for a new window (a `target=_blank` link, `window.open`): Pomade opens the address
- *  in a new browser tab beside the page's own, behind it when `background`. */
+/** A page asked for a new window (a `target=_blank` link, `window.open`, Cmd+click), or a local page's
+ *  link leads to a file that is no page: Pomade opens the address in a tab beside the page's own,
+ *  behind it when `background`. */
 export interface BrowserOpenRequest {
   webContentsId: number
   url: string

@@ -1,6 +1,6 @@
 // Pomade — E-054: the browser bar, one row at the Editor header's height: Back, Forward, Reload
-// (Stop while the page loads), the address field in all the free space, the page's buttons, ⋯ and
-// Close. The address is always visible; while the field is being edited it shows the typed text, and
+// (Stop while the page loads), the address field in all the free space, the page's buttons (Rendered,
+// on a local html file), ⋯ and Close. The address is always visible; while the field is being edited it shows the typed text, and
 // the page's address again once a page answers or Escape is pressed.
 //
 // Pressing a button leaves keyboard focus where it is (the page keeps its keys): only the address
@@ -11,7 +11,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { addressShown } from '@shared/browser'
 import { ContextMenu } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
-import { BackIcon, CrossIcon, ForwardIcon, GlobeIcon, MoreIcon, ReloadIcon } from './icons'
+import { BackIcon, CrossIcon, ForwardIcon, GlobeIcon, MoreIcon, PageFileIcon, ReloadIcon } from './icons'
 import type { PageHistory } from './PageView'
 import styles from './BrowserPane.module.css'
 
@@ -37,6 +37,8 @@ export const BrowserBar = forwardRef<
     /** Escape in an unedited address field: focus goes back to the page. */
     onLeaveAddress: () => void
     onCopyAddress: () => void
+    /** The page is a local html file: Rendered swaps to its Raw view. */
+    onRaw: (() => void) | null
     onClose: () => void
   }
 >(function BrowserBar(props, handle): React.JSX.Element {
@@ -135,7 +137,7 @@ export const BrowserBar = forwardRef<
       )}
       <label className={styles.address}>
         <span className={styles.addressIcon}>
-          <GlobeIcon />
+          {props.onRaw ? <PageFileIcon /> : <GlobeIcon />}
         </span>
         <input
           ref={inputRef}
@@ -161,6 +163,18 @@ export const BrowserBar = forwardRef<
         />
       </label>
       <div className={styles.barEnd}>
+        {props.onRaw && (
+          <button
+            type="button"
+            className={styles.mode}
+            data-testid="mode-toggle"
+            data-mode="rendered"
+            onMouseDown={keepFocus}
+            onClick={props.onRaw}
+          >
+            Rendered
+          </button>
+        )}
         <div className={styles.menuWrap}>
           <Tooltip lines={['More']}>
             <button

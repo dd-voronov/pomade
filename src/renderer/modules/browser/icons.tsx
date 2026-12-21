@@ -18,6 +18,14 @@ function Glyph({ children }: { children: React.ReactNode }): React.JSX.Element {
   )
 }
 
+export function PageFileIcon(): React.JSX.Element {
+  return (
+    <Glyph>
+      <path d="M4 2.5h5L12 5.5v8H4zM9 2.5v3h3" />
+    </Glyph>
+  )
+}
+
 export function BackIcon(): React.JSX.Element {
   return (
     <Glyph>

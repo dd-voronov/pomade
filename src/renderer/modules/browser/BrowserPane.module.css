@@ -1,5 +1,10 @@
 /* E-054 — a browser tab: the browser bar over the page. */
 
+/* The browser's place in the pane; hidden, never unmounted, while the Editor shows the file. */
+.slot {
+  display: contents;
+}
+
 .pane {
   position: absolute;
   inset: 0;
@@ -104,6 +109,31 @@
   position: relative;
   display: flex;
   align-items: center;
+}
+
+/* The Rendered button: the Editor header's Raw button, at the same end of the row. */
+.mode {
+  flex: none;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.mode:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.mode:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 /* ── The page ── */

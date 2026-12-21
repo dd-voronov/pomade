@@ -76,7 +76,7 @@ Actions: `hydrateProject`, `openTab(tab, { afterTabId?, preview?, background? })
 `openDocByPath(projectId, path, { title?, mode?, view?, symlink?, usePreviewMode?, line?, background?, afterTabId? }) → Id`,
 `closeTab`, `setActive`, `updateTab`, `setDocMeta`, `markDirty`, `markUnread`, `clearTabAttention`,
 `commitPreview`, `replacePreviewTab`, `openAsPreview(tab)`, `closeAllDocs`, `closeSavedDocs`, `reorderTab`,
-`retargetPaths(oldPrefix, newPrefix)`, `moveTabToProject`, `openDocInProject`,
+`retargetPaths(oldPrefix, newPrefix)`, `showInTab(projectId, tabId, shown) → boolean`, `moveTabToProject`, `openDocInProject`,
 `restoreClosedTab`, `dropReopenEntry`, `dropProject`, `togglePropertiesPanelExpanded`, the guard
 registries and request-close family (below), `flush`; selectors `tabsFor`, `activeTabFor`,
 `reopenStackFor`, `propertiesPanelExpandedFor`, `dirtyDocs`.
@@ -85,10 +85,15 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   anchor ⇒ append) and activates it, unless `background`. `restoreClosedTab` re-inserts at the
   original index (clamped) — the one exception.
 - **`openDocByPath`** is the one "open or jump to a doc tab by path": an open doc tab for the path
-  (`isDocTabOf`, never a version tab) is activated; else a new tab with `initialDocMode(path)`
+  (`isDocTabOf`, never a version tab; the active one first) is activated; else a new tab with `initialDocMode(path)`
   (`view: 'raw' | 'rich'` names the view instead, and also switches the open tab to it),
   `symlink` (resolved with one stat when not given), through the preview slot only when
-  `usePreviewMode` and the setting are on; a `line` goes to `jump-store`.
+  `usePreviewMode` and the setting are on; a `line` goes to `jump-store`
+  and opens an html file in Raw.
+- **`showInTab`** makes the tab what its page now shows (`PageShown`): an html file → that file's `DocTab`, the
+  web → a `BrowserTab`, id and strip place kept. Leaving a file with unsaved edits keeps them as a `close` draft
+  first and answers `true`. `pageMovesByTab[tabId]` counts these moves, so the Editor of the old file is not
+  reused for the new one.
 - **Close focus.** Closing the **active** tab activates the most recent surviving tab in the MRU
   stack, else its right neighbour (left when it was last). Closing an inactive tab never moves
   focus. `closeAllDocs` / `closeSavedDocs` focus the first survivor at or right of the old slot.
@@ -101,8 +106,8 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   `requestCloseAllDocs` route each target through its guard **sequentially**, and a `cancel` aborts
   the rest of the batch. No guard ⇒ close at once. A guard focuses its tab only when it is going to
   prompt. `registerSaveGuard(tabId, () => Promise<'ok' | 'blocked'>)` → `saveAllDirtyDocs()` (quit's
-  Save all: non-interactive, `blocked` instead of any dialog). `registerDiscardGuard(tabId, () =>
-  Promise<void>)` → `discardAllDirtyDocs()` (keeps each dirty doc as a `quit` draft).
+  Save all: non-interactive, `blocked` instead of any dialog). `registerDiscardGuard(tabId,
+  (reason: 'quit' | 'close') => Promise<void>)` → `discardAllDirtyDocs()` (keeps each dirty doc as a `quit` draft).
 - **Preview tabs** (`AppSettings.previewTabMode`): `openTab(tab, { preview: true })` records the
   project's preview slot; any non-preview open, an edit (`markDirty(true)`), a click into the pane or
   activating another tab commits it (`commitPreview`). `replacePreviewTab` swaps it in place with a

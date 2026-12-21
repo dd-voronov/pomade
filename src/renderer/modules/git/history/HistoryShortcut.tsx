@@ -6,6 +6,7 @@
 
 import { useEffect } from 'react'
 
+import { showsPage } from '@shared/page-tab'
 import { useToast } from '../../../hooks/useToast'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
@@ -24,7 +25,8 @@ export function HistoryShortcut(): null {
       const tabs = useTabsStore.getState()
       const tab = (tabs.tabsByProject[pid] ?? []).find((t) => t.id === tabs.activeTabByProject[pid])
       // A version tab (T-226) opens its document's History.
-      if (tab?.kind === 'doc' && tab.path && tab.version) openDocHistory(pid, tab.path)
+      // An html file's page has no History panel: its Raw view shows it.
+      if (tab?.kind === 'doc' && tab.path && (tab.version || showsPage(tab))) openDocHistory(pid, tab.path)
       else if (tab?.kind === 'doc' && tab.path) useDocHistoryStore.getState().toggle(tab.id)
       else if (tab?.kind === 'compare') useVersionChipStore.getState().show(tab.id, 'left')
       else toast('Open a saved document to see its history (Cmd+Shift+H).', 'info')

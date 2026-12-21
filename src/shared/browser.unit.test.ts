@@ -47,9 +47,26 @@ describe('parseAddress', () => {
   })
 
   it('names a scheme the browser does not open', () => {
-    expect(parseAddress('file:///Users/me/report.html')).toEqual({ kind: 'unsupported', scheme: 'file' })
     expect(parseAddress('mailto:user@example.com')).toEqual({ kind: 'unsupported', scheme: 'mailto' })
     expect(parseAddress('javascript:alert(1)')).toEqual({ kind: 'unsupported', scheme: 'javascript' })
+  })
+
+  it.each([
+    ['file:///Users/me/my%20report.html?a=1#costs', '/Users/me/my report.html', '?a=1#costs'],
+    ['FILE://localhost/tmp/a.md', '/tmp/a.md', ''],
+    ['/Users/me/report.html', '/Users/me/report.html', ''],
+    ['/Users/me/report.html#costs', '/Users/me/report.html', '#costs'],
+    ['~/notes/what is #1.md', '~/notes/what is #1.md', '']
+  ])('%s is a file', (text, path, suffix) => {
+    expect(parseAddress(text)).toEqual({ kind: 'file', path, suffix })
+  })
+
+  it('searches a relative path, and says it may be one', () => {
+    expect(parseAddress('reports/may.html')).toEqual({
+      kind: 'search',
+      url: 'https://www.google.com/search?q=reports%2Fmay.html',
+      path: 'reports/may.html'
+    })
   })
 
   it('is null for nothing typed', () => {
@@ -59,7 +76,7 @@ describe('parseAddress', () => {
 })
 
 describe('isBrowsableUrl', () => {
-  it.each(['http://localhost:3000/', 'https://example.com', 'about:blank'])('%s', (u) => expect(isBrowsableUrl(u)).toBe(true))
+  it.each(['http://localhost:3000/', 'https://example.com', 'about:blank', 'local-page://workspace/k/a.html'])('%s', (u) => expect(isBrowsableUrl(u)).toBe(true))
   it.each(['file:///etc/hosts', 'pomade-app://planner/', 'chrome://settings', 'javascript:1', 'about:srcdoc', '', 'nonsense'])(
     'not %s',
     (u) => expect(isBrowsableUrl(u)).toBe(false)

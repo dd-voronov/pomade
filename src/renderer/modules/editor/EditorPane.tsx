@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { isHtmlPath } from '@shared/local-pages'
 import type { DocTab, Tab } from '@shared/types'
 import { classifyScope, scopeRelativePath } from '@shared/paths'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -59,7 +60,9 @@ import styles from './EditorPane.module.css'
 // A plain debounce: only the last scroll in a burst pays the anchor read + store write.
 const VIEWPORT_PERSIST_DEBOUNCE_MS = 500
 
-export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
+/** `behindPage` (E-054) — the tab shows the file's page (an html file in Rendered): the pane keeps its
+ *  text, unsaved state, guards and dialogs, and draws no header and no editor. */
+export function EditorPane({ tab, behindPage = false }: { tab: Tab; behindPage?: boolean }): React.JSX.Element {
   const doc = tab as DocTab
   const projectId = doc.projectId
   const tabId = doc.id
@@ -112,7 +115,8 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
   // T-226 — a version tab: an earlier version of `path` in its own tab (shared/doc-version.ts).
   const version = doc.version
   const versionTab = !!version
-  const richKind = richKindFor(path)
+  // An earlier version of an html file is only text.
+  const richKind = versionTab && isHtmlPath(path) ? null : richKindFor(path)
   // A file only offers "rendered" if it has a rich mode; otherwise force raw.
   const richActive = doc.mode === 'rendered' && richKind !== null
   // E-024 — the byte-true LIVE view (markdown only; a non-markdown tab that somehow says
@@ -290,9 +294,9 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
       })
   }
   useEffect(() => {
-    registerDiscardGuard(tabId, () => {
+    registerDiscardGuard(tabId, (reason) => {
       controllerRef.current?.flushPendingEdits?.()
-      return recoveryRef.current.keepDraft('quit')
+      return recoveryRef.current.keepDraft(reason)
     })
     return () => unregisterDiscardGuard(tabId)
   }, [tabId, registerDiscardGuard, unregisterDiscardGuard])
@@ -693,7 +697,7 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
   return (
     <div
       ref={rootRef}
-      className={styles.pane}
+      className={behindPage ? styles.behindPage : styles.pane}
       data-testid="editor-pane"
       data-doc-path={path}
       data-version={version?.label}
@@ -701,111 +705,119 @@ export function EditorPane({ tab }: { tab: Tab }): React.JSX.Element {
       tabIndex={-1}
       onKeyDownCapture={onKeyDownCapture}
     >
-      <EditorHeader
-        path={path}
-        title={versionTab ? basename(path) : title}
-        headerPath={headerPath}
-        showPath={showPath}
-        setShowPath={(v) => void setShowPath(v)}
-        dirty={dirty}
-        showScopeMark={showScopeMark}
-        scope={scope}
-        scopeLines={scopeLines}
-        isSymlink={isSymlink}
-        onSymlinkClick={setSymlinkPop}
-        richKind={richKind}
-        currentView={currentView}
-        modeLabel={modeLabel}
-        toggleMode={toggleMode}
-        renderRefused={renderRefused}
-        dismissRenderRefused={dismissRenderRefused}
-        saved={saved}
-        refusal={!!refusal}
-        onSave={() => void handleSave()}
-        actionsAnchor={actionsAnchor}
-        setActionsAnchor={setActionsAnchor}
-        onHeaderContextMenu={onHeaderContextMenu}
-        onRequestClose={() => requestClose()}
-        closeSavedDocs={() => closeSavedDocs(projectId)}
-        requestCloseAll={requestCloseAll}
-        mdDefaultMode={mdDefaultMode}
-        setMarkdownDefaultMode={(m) => void setMarkdownDefaultMode(m)}
-        docRichView={docRichView}
-        switchRichView={switchRichView}
-        showAddProperties={(mdRenderedShown || liveShown) && mdFrontmatter === '' && !addPropsRequested}
-        onAddProperties={() => setAddPropsRequested(true)}
-        historyOpen={historyOpen}
-        onToggleHistory={path && !versionTab ? () => toggleHistory(tabId) : null}
-        version={version ? { label: version.label, docName: basename(path) } : null}
-      />
+      {!behindPage && (
+        <EditorHeader
+          path={path}
+          title={versionTab ? basename(path) : title}
+          headerPath={headerPath}
+          showPath={showPath}
+          setShowPath={(v) => void setShowPath(v)}
+          dirty={dirty}
+          showScopeMark={showScopeMark}
+          scope={scope}
+          scopeLines={scopeLines}
+          isSymlink={isSymlink}
+          onSymlinkClick={setSymlinkPop}
+          richKind={richKind}
+          currentView={currentView}
+          modeLabel={modeLabel}
+          toggleMode={() => {
+            toggleMode()
+            // The page that takes the Editor's place takes its keys too.
+            if (richKind === 'page') useJumpStore.getState().focusTab(tabId, 'focus')
+          }}
+          renderRefused={renderRefused}
+          dismissRenderRefused={dismissRenderRefused}
+          saved={saved}
+          refusal={!!refusal}
+          onSave={() => void handleSave()}
+          actionsAnchor={actionsAnchor}
+          setActionsAnchor={setActionsAnchor}
+          onHeaderContextMenu={onHeaderContextMenu}
+          onRequestClose={() => requestClose()}
+          closeSavedDocs={() => closeSavedDocs(projectId)}
+          requestCloseAll={requestCloseAll}
+          mdDefaultMode={mdDefaultMode}
+          setMarkdownDefaultMode={(m) => void setMarkdownDefaultMode(m)}
+          docRichView={docRichView}
+          switchRichView={switchRichView}
+          showAddProperties={(mdRenderedShown || liveShown) && mdFrontmatter === '' && !addPropsRequested}
+          onAddProperties={() => setAddPropsRequested(true)}
+          historyOpen={historyOpen}
+          onToggleHistory={path && !versionTab ? () => toggleHistory(tabId) : null}
+          version={version ? { label: version.label, docName: basename(path) } : null}
+        />
+      )}
 
-      <div className={styles.main}>
-        <div className={styles.editorColumn}>
-          <EditorBody
-            onContextMenu={onContextMenu}
-            onMouseDownCapture={onBodyMouseDownCapture}
-            missing={missing}
-            changedOutside={changedOutside}
-            dirty={dirty}
-            csvMalformed={csvMalformed}
-            onReload={() => reloadFromDiskRef.current()}
-            onDismissChange={() => {
-              setChangedOutside(false)
-              refocusEditor()
-            }}
-            onCompareDisk={() => {
-              if (path) void openComparison(projectId, { kind: 'disk', path }, { kind: 'file', path }, { preview: false })
-            }}
-            recoveredAt={recoveredAt}
-            onRecoveredCompare={handleCompare}
-            onRecoveredDiscard={() => discardToDisk('recovery-discard')}
-            onDismissRecovered={() => {
-              setRecoveredAt(null)
-              refocusEditor()
-            }}
-            refusal={refusal}
-            loaded={loaded}
-            liveShown={liveShown}
-            mdRenderedShown={mdRenderedShown}
-            tableShown={tableShown}
-            find={find}
-            renderedShown={renderedShown}
-            showPropertiesPanel={showPropertiesPanel}
-            mdFrontmatter={mdFrontmatter}
-            propertiesPanelExpanded={propertiesPanelExpanded}
-            onTogglePropertiesPanel={() => togglePropertiesPanelExpanded(projectId)}
-            onFrontmatterChange={handleFrontmatterChange}
-            addPropsRequested={addPropsRequested}
-            path={path}
-            content={content}
-            mdBody={mdBody}
-            reloadNonce={reloadNonce}
-            onRenderedChange={handleRenderedChange}
-            onContentChange={handleContentChange}
-            onSave={() => void handleSave()}
-            onController={setController}
-            onOpenTarget={handleOpenTarget}
-            linkNav={linkNav}
-            onRevealInFinder={revealInFinder}
-            visible={visible}
-            getInitialView={getInitialView}
-          />
+      {!behindPage && (
+        <div className={styles.main}>
+          <div className={styles.editorColumn}>
+            <EditorBody
+              onContextMenu={onContextMenu}
+              onMouseDownCapture={onBodyMouseDownCapture}
+              missing={missing}
+              changedOutside={changedOutside}
+              dirty={dirty}
+              csvMalformed={csvMalformed}
+              onReload={() => reloadFromDiskRef.current()}
+              onDismissChange={() => {
+                setChangedOutside(false)
+                refocusEditor()
+              }}
+              onCompareDisk={() => {
+                if (path) void openComparison(projectId, { kind: 'disk', path }, { kind: 'file', path }, { preview: false })
+              }}
+              recoveredAt={recoveredAt}
+              onRecoveredCompare={handleCompare}
+              onRecoveredDiscard={() => discardToDisk('recovery-discard')}
+              onDismissRecovered={() => {
+                setRecoveredAt(null)
+                refocusEditor()
+              }}
+              refusal={refusal}
+              loaded={loaded}
+              liveShown={liveShown}
+              mdRenderedShown={mdRenderedShown}
+              tableShown={tableShown}
+              find={find}
+              renderedShown={renderedShown}
+              showPropertiesPanel={showPropertiesPanel}
+              mdFrontmatter={mdFrontmatter}
+              propertiesPanelExpanded={propertiesPanelExpanded}
+              onTogglePropertiesPanel={() => togglePropertiesPanelExpanded(projectId)}
+              onFrontmatterChange={handleFrontmatterChange}
+              addPropsRequested={addPropsRequested}
+              path={path}
+              content={content}
+              mdBody={mdBody}
+              reloadNonce={reloadNonce}
+              onRenderedChange={handleRenderedChange}
+              onContentChange={handleContentChange}
+              onSave={() => void handleSave()}
+              onController={setController}
+              onOpenTarget={handleOpenTarget}
+              linkNav={linkNav}
+              onRevealInFinder={revealInFinder}
+              visible={visible}
+              getInitialView={getInitialView}
+            />
+          </div>
+          {historyOpen && path && !versionTab && (
+            <DocHistoryPanel
+              projectId={projectId}
+              path={path}
+              dirty={dirty}
+              draftsNonce={draftsNonce}
+              onRestore={restoreVersion}
+              onConfirmRestoreUnder={confirmRestoreUnder}
+              onClose={() => {
+                hideHistory(tabId)
+                refocusEditor()
+              }}
+            />
+          )}
         </div>
-        {historyOpen && path && !versionTab && (
-          <DocHistoryPanel
-            projectId={projectId}
-            path={path}
-            dirty={dirty}
-            draftsNonce={draftsNonce}
-            onRestore={restoreVersion}
-            onConfirmRestoreUnder={confirmRestoreUnder}
-            onClose={() => {
-              hideHistory(tabId)
-              refocusEditor()
-            }}
-          />
-        )}
-      </div>
+      )}
 
       {/* T-184 — the link ambiguity picker, the link popover and the missing-target note (all
           modes share these). Keyed so a new click starts a fresh popover. */}

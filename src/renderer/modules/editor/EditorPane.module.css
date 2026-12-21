@@ -6,6 +6,11 @@
   outline: none;
 }
 
+/* E-054 — an html file's page is shown instead: only the pane's dialogs draw. */
+.behindPage {
+  display: contents;
+}
+
 /* ── Header ── */
 .header {
   display: flex;
