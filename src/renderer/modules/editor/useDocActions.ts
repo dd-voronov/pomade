@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState, type MutableRefObject } from 'react'
 
+import type { LinkGesture } from '@shared/browser'
 import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
@@ -12,6 +13,7 @@ import { basename } from './doc-kind'
 import { docAbsolutePath, duplicatePath } from './doc-io'
 import { normalizeHref } from './editor-links'
 import { cleanIpcError } from '../../lib/ipc-errors'
+import { openWebLink } from '../browser/web-links'
 import type { EditorController } from './editor-controller'
 import type { MenuState } from './useEditorContextMenu'
 
@@ -20,7 +22,7 @@ export interface DocActions {
   copyToOpen: boolean
   setCopyToOpen: (v: boolean) => void
   openDocTab: (rel: string) => void
-  handleOpenTarget: (target: string) => void
+  handleOpenTarget: (target: string, gesture: LinkGesture) => void
   handleDuplicate: () => void
   handleCopyTo: () => void
   confirmCopyTo: (destDir: string) => void
@@ -78,15 +80,15 @@ export function useDocActions(params: {
 
   // E-024 — a live-view image chip was clicked. `target` is the image's markdown destination as
   // written, normalized by the SAME `normalizeHref` the link layer uses (`<…>`, `file://`,
-  // `?query`/`#fragment`, percent-escapes): http(s) opens in the default browser; a local path resolves against THIS doc's folder (or stands alone when
+  // `?query`/`#fragment`, percent-escapes): http(s) opens where web links open; a local path resolves against THIS doc's folder (or stands alone when
   // absolute — an absolute path inside the workspace becomes workspace-relative, so it is a normal
   // tab, not the outside-workspace class) and opens as its own tab — the app's standing behavior
   // for a non-editor path (an image tab shows the type refusal panel with Reveal in Finder).
-  const handleOpenTarget = (target: string): void => {
+  const handleOpenTarget = (target: string, gesture: LinkGesture): void => {
     const href = normalizeHref(target)
     if (!href) return
     if (href.kind === 'url') {
-      void window.pomade.app.openExternal(href.url)
+      openWebLink(href.url, gesture)
       return
     }
     let resolved: string

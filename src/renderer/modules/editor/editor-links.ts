@@ -27,6 +27,7 @@
 // muted dashed underline while Cmd is held), or nothing (prose that merely looked like a file). A
 // path holding `*` is a glob: it names the folder up to its first `*` (`a/b/*/c.md` → `a/b/`).
 
+import type { LinkGesture } from '@shared/browser'
 import { scanCandidates, type LinkCandidate } from '../terminal/term-links'
 import {
   activateResolved,
@@ -334,13 +335,14 @@ export function regionFromTarget(kind: LinkRegionKind, text: string): LineLinkRe
  * picker there; everything else ⇒ the terminal router VERBATIM (`activateResolved` → `routeProbe`:
  * doc tab + tree reveal inside the active project, orange outside-badge elsewhere in the workspace,
  * Finder for dirs / non-editor files, absolute outside-workspace paths as T-106 doc tabs, URLs to
- * the browser). No fifth open-tab copy is hand-rolled here (T-170).
+ * where web links open, by `gesture`). No fifth open-tab copy is hand-rolled here (T-170).
  */
 export function activateEditorLink(
   resolved: ResolvedLink,
   x: number,
   y: number,
-  onAmbiguous: (picker: EditorLinkPickerState) => void
+  onAmbiguous: (picker: EditorLinkPickerState) => void,
+  gesture?: LinkGesture
 ): void {
   if (resolved.kind === 'ambiguous') {
     onAmbiguous({
@@ -352,7 +354,7 @@ export function activateEditorLink(
     })
     return
   }
-  activateResolved(resolved)
+  activateResolved(resolved, gesture)
 }
 
 /** A click point on a link: the pointer (`x`, `y`) and the clicked line's box (`top`, `bottom`),
@@ -409,10 +411,11 @@ export interface EditorLinkNav {
 export async function openEditorLinkRegion(
   region: LineLinkRegion,
   nav: EditorLinkNav,
-  at: LinkPoint
+  at: LinkPoint,
+  gesture?: LinkGesture
 ): Promise<void> {
   const outcome = await resolveRegionOutcome(region, nav.getContext(), { bypassCache: true })
   if (!outcome) return
-  if ('found' in outcome) activateEditorLink(outcome.found, at.x, at.y, nav.onAmbiguous)
+  if ('found' in outcome) activateEditorLink(outcome.found, at.x, at.y, nav.onAmbiguous, gesture)
   else nav.onMissing({ at, text: missingLinkText(outcome.missing) })
 }

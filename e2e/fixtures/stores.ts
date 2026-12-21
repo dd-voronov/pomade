@@ -109,6 +109,7 @@ export interface TabSnap {
   appTitled?: boolean
   // browser fields
   url?: string
+  iconUrl?: string
   // shared
   color?: string
   attention?: boolean

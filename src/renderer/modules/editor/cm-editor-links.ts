@@ -227,13 +227,13 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
         const hit = this.active.find((a) => pos >= a.from && pos <= a.to)
         if (hit && 'found' in hit.outcome) {
           e.preventDefault()
-          activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous)
+          activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous, e)
           return true
         }
         const region = hit?.region ?? regionAt(this.view, pos)?.region
         if (!region) return false // Cmd+click on non-link text ⇒ leave the caret to CodeMirror
         e.preventDefault()
-        void openEditorLinkRegion(region, nav, at)
+        void openEditorLinkRegion(region, nav, at, e)
         return true
       }
 

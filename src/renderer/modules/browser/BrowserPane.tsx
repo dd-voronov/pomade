@@ -9,20 +9,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { BLANK_PAGE, hostOf, pageTitle, parseAddress, type LoadFailure } from '@shared/browser'
+import { BLANK_PAGE, hostOf, isWebAddress, pageTitle, parseAddress, type LoadFailure } from '@shared/browser'
 import { fileAddress, isHtmlPath, parseFileAddress } from '@shared/local-pages'
 import { isHtmlTab } from '@shared/page-tab'
 import type { BrowserTab, DocTab, Id, Tab } from '@shared/types'
 import { useToast } from '../../hooks/useToast'
+import { cleanIpcError } from '../../lib/ipc-errors'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
 import { routeProbe } from '../terminal/term-link-open'
-import { htmlAddressOf, openBrowserTab, openLinkedFile } from './open-browser'
+import { htmlAddressOf, openLinkedFile } from './open-browser'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
+import { openBrowserTab } from './web-links'
 import styles from './BrowserPane.module.css'
 
 /** The tab `tabId` as the store holds it now, wherever its project is. */
@@ -79,7 +81,11 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
     [setIcon, tabId]
   )
   const fetchIcon = (url: string): void => {
-    if (currentTab(tabId)?.kind !== 'browser') return
+    const now = currentTab(tabId)
+    if (now?.kind !== 'browser') return
+    // An icon written into the page itself (`data:`) is no address to keep.
+    const iconUrl = isWebAddress(url) ? url : undefined
+    if (now.iconUrl !== iconUrl) useTabsStore.getState().updateTab(now.projectId, tabId, { iconUrl })
     const seq = ++iconSeq.current
     void window.pomade.browser
       .favicon(url)
@@ -301,6 +307,10 @@ export function BrowserPane({ tab, shown }: { tab: Tab; shown: boolean }): React
         onCopyAddress={() => {
           void window.pomade.app.clipboardWrite(address)
           toast('Copied address')
+        }}
+        onOpenInDefaultBrowser={() => {
+          const opened = file === null ? window.pomade.app.openExternal(address) : window.pomade.browser.openFileOutside(address)
+          opened.catch((err: unknown) => toast(cleanIpcError(err), 'error'))
         }}
         onRaw={
           file === null

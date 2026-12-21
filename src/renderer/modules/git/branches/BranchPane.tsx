@@ -24,6 +24,7 @@ import { useSidePanelStore } from '../../../stores/side-panel-store'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { useTerminalsStore } from '../../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../../stores/workspace-store'
+import { openWebLink } from '../../browser/web-links'
 import { FileIcon } from '../../filetree/icons'
 import { FILES_PANEL } from '../../side-panels/strip-model'
 import { GitTerm } from '../GitTerm'
@@ -193,8 +194,8 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
       .catch((err: unknown) => toast(`Could not open a terminal there: ${cleanIpcError(err)}`, 'error'))
   }
 
-  const openPr = (): void => {
-    if (row?.pr?.url) void window.pomade.app.openExternal(row.pr.url)
+  const openPr = (e: React.MouseEvent): void => {
+    if (row?.pr?.url) openWebLink(row.pr.url, e)
   }
 
   const openFile = (f: CommitFile, preview: boolean): void => {
@@ -352,7 +353,7 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
               <Tooltip
                 lines={
                   row.pr.url
-                    ? [`Open the page that starts a ${row.pr.host === 'GitHub' ? 'pull' : 'merge'} request for it, in the browser`]
+                    ? [`Open the page that starts a ${row.pr.host === 'GitHub' ? 'pull' : 'merge'} request for it`]
                     : [`It is not on ${row.pr.host} yet — publish it first (switch to it, then ⋯ › Publish branch…)`]
                 }
               >

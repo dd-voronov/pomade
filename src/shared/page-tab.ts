@@ -48,8 +48,10 @@ export function tabShowing(tab: DocTab | BrowserTab, shown: PageShown): DocTab |
   const url = shown.url === BLANK_PAGE ? '' : shown.url
   if (tab.kind === 'browser') {
     if (tab.url === url) return tab
-    // Another site's title is never shown for this one while its page loads.
-    return { ...tab, url, ...(hostOf(tab.url) !== hostOf(url) ? { title: pageTitle('', url) } : {}) }
+    // Another site's title and icon are never shown for this one while its page loads.
+    if (hostOf(tab.url) === hostOf(url)) return { ...tab, url }
+    const { iconUrl: _, ...rest } = tab
+    return { ...rest, url, title: pageTitle('', url) }
   }
   return { ...kept, kind: 'browser', url, title: pageTitle('', url) }
 }

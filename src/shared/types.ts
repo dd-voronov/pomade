@@ -318,6 +318,8 @@ export interface BrowserTab extends TabBase {
   kind: 'browser'
   /** The page's address ('' for a blank tab that has shown nothing yet). */
   url: string
+  /** Its page's icon, by address: what the tab strip shows after a restart, before the page loads. */
+  iconUrl?: string
   color?: TabColor
   attention?: boolean
 }
@@ -713,6 +715,9 @@ export interface AppSettings {
   // LOCAL_HISTORY_CAP_CHOICES_MB): above it the oldest local versions go first. A preference; main
   // applies it at once, and a lower cap prunes right away.
   localHistoryCapMb: number
+  // E-054 — where a web link opens on Cmd+click, and on a plain click where one opens links;
+  // Cmd+Shift+click opens it in the other place (shared/browser.ts `webLinkPlace`). A preference.
+  webLinksOpenIn: 'pomade' | 'default-browser'
 }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
@@ -742,7 +747,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // untouched install looks identical to before this feature.
   terminalFont: 'sf-mono',
   editorRawFont: 'sf-mono',
-  localHistoryCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB
+  localHistoryCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
+  webLinksOpenIn: 'pomade'
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now
@@ -921,6 +927,7 @@ const BROWSER_TAB_FIELDS = {
   kind: 'string',
   title: 'string',
   url: 'string',
+  iconUrl: 'string',
   color: 'string',
   attention: 'boolean'
 } satisfies Record<keyof BrowserTab, TabFieldType>

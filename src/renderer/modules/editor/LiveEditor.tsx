@@ -5,6 +5,7 @@
 // (EditorPane re-attaches the verbatim frontmatter on every change, exactly like the
 // rendered view) and reports edits upward as plain text.
 
+import type { LinkGesture } from '@shared/browser'
 import { minimalChange } from '@shared/text-change'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { EditorState, type Extension } from '@codemirror/state'
@@ -60,7 +61,7 @@ interface LiveEditorProps {
   onController?: (controller: EditorController | null) => void
   /** E-024 — an image chip was clicked; `target` is the image's markdown URL as written (http(s)
    *  or a doc-relative/absolute path). */
-  onOpenTarget?: (target: string) => void
+  onOpenTarget?: (target: string, gesture: LinkGesture) => void
   /** T-184 — link navigation: doc resolution bases, the ambiguity picker, the link popover a plain
    *  click opens, and the missing-target note. */
   linkNav?: EditorLinkNav
@@ -133,7 +134,7 @@ export function LiveEditor({
       emDashReplace({ isEnabled: () => emDashEnabledRef.current }),
       // The decoration layer FIRST (its Backspace/Delete keymap is Prec.highest anyway).
       livePreview(),
-      openImageTarget.of((target) => onOpenTargetRef.current?.(target)),
+      openImageTarget.of((target, gesture) => onOpenTargetRef.current?.(target, gesture)),
       // `[[wikilink]]` runs read as links (visual-only MatchDecorator — T-054 parity with
       // both other views).
       wikilinkHighlighter,

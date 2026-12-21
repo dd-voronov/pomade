@@ -51,6 +51,7 @@ interface AppSettingsState extends AppSettings {
   setLocalHistoryAlways: (value: string[]) => Promise<void>
   setLocalHistoryNever: (value: string[]) => Promise<void>
   setLocalHistoryCapMb: (value: number) => Promise<void>
+  setWebLinksOpenIn: (value: AppSettings['webLinksOpenIn']) => Promise<void>
   // T-153 — per-surface font selections (font ids; see font-catalog.ts).
   setTerminalFont: (value: string) => Promise<void>
   setEditorRawFont: (value: string) => Promise<void>
@@ -127,6 +128,8 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     setLocalHistoryNever: (value) => persistSetting({ localHistoryNever: value }),
     // T-234 — the local-history store's size cap (MB).
     setLocalHistoryCapMb: (value) => persistSetting({ localHistoryCapMb: value }),
+    // E-054 — where web links open.
+    setWebLinksOpenIn: (value) => persistSetting({ webLinksOpenIn: value }),
     // T-153 — per-surface font selections (font ids; see font-catalog.ts).
     setTerminalFont: (value) => persistSetting({ terminalFont: value }),
     setEditorRawFont: (value) => persistSetting({ editorRawFont: value }),

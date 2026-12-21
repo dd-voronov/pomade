@@ -289,10 +289,17 @@ test('Open on GitHub opens the compare page of a github.com remote (the browser 
   await expect(view()).toHaveAttribute('data-repo', 'Apps/gamma')
   await openBranch('feature-x')
   await expect(branchPane().getByTestId('branch-open-pr')).toHaveText('Open on GitHub')
+  const compare = 'https://github.com/pomade-test/gamma/compare/main...feature-x?expand=1'
+  // Cmd+Shift+click while web links open in Pomade, and a plain click while they open in the browser.
+  await branchPane().getByTestId('branch-open-pr').click({ modifiers: ['Meta', 'Shift'] })
+  await expect
+    .poll(() => app.evaluate(() => globalThis.__pomadeOpenedUrls ?? []))
+    .toEqual([compare])
+  await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setWebLinksOpenIn('default-browser'))
   await branchPane().getByTestId('branch-open-pr').click()
   await expect
     .poll(() => app.evaluate(() => globalThis.__pomadeOpenedUrls ?? []))
-    .toContain('https://github.com/pomade-test/gamma/compare/main...feature-x?expand=1')
+    .toEqual([compare, compare])
   // A local-only repository offers no hand-off.
   await selectProject(fx.projects.beta)
   await expect(view().getByTestId('git-progress-empty')).toBeVisible()

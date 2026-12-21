@@ -5,6 +5,7 @@
 import { chordMatches, parseChord, type ChordEvent } from 'pomade-kit/protocol'
 
 import { isLocalPageUrl, parseFileAddress, type FileAddress } from './local-pages'
+import type { AppSettings } from './types'
 
 /** The browser's one session: lasting sign-ins and cookies, shared by every project, kept in
  *  `<userData>/Partitions/browser`. Every page runs in it; main forces it on each `<webview>`. */
@@ -88,6 +89,27 @@ export function isBrowsableUrl(url: string): boolean {
   } catch {
     return false
   }
+}
+
+/** An address of the web, http or https: the links the "Web links open in" setting is about. */
+export function isWebAddress(url: string): boolean {
+  return /^https?:\/\//i.test(url)
+}
+
+/** Where web links open (`AppSettings.webLinksOpenIn`): a browser tab, or the Mac's default browser. */
+export type WebLinkPlace = AppSettings['webLinksOpenIn']
+
+/** The keys held while a link was clicked; a mouse event is one. */
+export interface LinkGesture {
+  metaKey: boolean
+  shiftKey: boolean
+}
+
+/** Where a clicked web link opens: Cmd+click, and a plain click where one opens links, go where the
+ *  setting says; Cmd+Shift+click goes to the other place. */
+export function webLinkPlace(setting: WebLinkPlace, gesture?: LinkGesture): WebLinkPlace {
+  if (!gesture?.metaKey || !gesture.shiftKey) return setting
+  return setting === 'pomade' ? 'default-browser' : 'pomade'
 }
 
 /** What the address field shows for the page's address: nothing on the blank page. */

@@ -11,6 +11,7 @@
 // that resolves against no probe base falls back to the workspace suffix indexes: FILES by full
 // segment-aligned suffix (`findFilesBySuffix`, Fix A) then DIRECTORIES (`findDirsBySuffix`, r4).
 
+import type { LinkGesture } from '@shared/browser'
 import type { PathProbe } from '@shared/types'
 import { treePathUnderRoot } from '@shared/paths'
 
@@ -18,6 +19,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { useRevealStore } from '../../stores/reveal-store'
 import { useMountsStore } from '../../stores/mounts-store'
+import { openWebLink } from '../browser/web-links'
 import { opensInEditor } from '../editor/doc-kind'
 import type { LinkCandidate } from './term-links'
 
@@ -337,10 +339,11 @@ export async function routeProbe(probe: PathProbe, line?: number): Promise<void>
   openDocFromLink(activeId, path, line, inTree, probe.isSymbolicLink)
 }
 
-/** Act on a resolved link. `ambiguous` is the caller's business (it owns the picker UI). */
-export function activateResolved(resolved: ResolvedLink): void {
+/** Act on a resolved link, clicked with `gesture` (none = a plain click); only a web link tells gestures
+ *  apart. `ambiguous` is the caller's business (it owns the picker UI). */
+export function activateResolved(resolved: ResolvedLink, gesture?: LinkGesture): void {
   if (resolved.kind === 'url') {
-    void window.pomade.app.openExternal(resolved.url)
+    openWebLink(resolved.url, gesture)
     return
   }
   if (resolved.kind === 'path') {

@@ -57,6 +57,9 @@ interface TabsState {
   // Each time the tab gets an Editor of its own; a rename or move of the file does not count, so its
   // Editor keeps the text.
   pageMovesByTab: Record<Id, number | undefined>
+  // E-054 — the tabs that came back from saved state (RUNTIME-only): the page of one loads when the tab
+  // is first shown, any other tab's at once (modules/browser/PagePane.tsx).
+  restoredTabs: Record<Id, true | undefined>
 
   // lifecycle
   hydrateProject: (projectId: Id) => Promise<void>
@@ -465,7 +468,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
           ...s.reopenStackByProject,
           [projectId]: loaded?.reopenStack ?? []
         },
-        hydratedProjects: { ...s.hydratedProjects, [projectId]: true }
+        hydratedProjects: { ...s.hydratedProjects, [projectId]: true },
+        restoredTabs: { ...s.restoredTabs, ...Object.fromEntries(openTabs.map((t) => [t.id, true as const])) }
       }))
     },
 
@@ -485,7 +489,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
         // else (the old workspace's tab ids are meaningless in the new one).
         activationHistoryByProject: {},
         hydratedProjects: {},
-        pageMovesByTab: {}
+        pageMovesByTab: {},
+        restoredTabs: {}
       })
   })
 
@@ -500,6 +505,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
     activationHistoryByProject: {},
     hydratedProjects: {},
     pageMovesByTab: {},
+    restoredTabs: {},
 
     // T-097 — concurrent calls for one project share ONE in-flight load (see the helper).
     hydrateProject: (projectId) => persistence.hydrateProject(projectId),

@@ -57,6 +57,7 @@ import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
+import type { LinkGesture } from '@shared/browser'
 import { focusView } from './cm-focus'
 
 // ─── ==highlight== (Obsidian mark syntax) as a lezer inline extension ──────────
@@ -205,9 +206,9 @@ class CheckboxWidget extends WidgetType {
 }
 
 // ── Image chip: `![alt](target)` renders as a compact atomic 🖼 chip with the filename;
-// a click opens the image via the pane-provided callback (EditorPane routes it: http(s) →
-// default browser, local → the image's own doc tab). Real embeds are a later slice. ──
-export const openImageTarget = Facet.define<(target: string) => void>()
+// a click opens the image via the pane-provided callback (EditorPane routes it: http(s) → where
+// web links open, local → the image's own doc tab). Real embeds are a later slice. ──
+export const openImageTarget = Facet.define<(target: string, gesture: LinkGesture) => void>()
 
 function imageLabel(target: string, alt: string): string {
   const clean = target.split(/[?#]/)[0]
@@ -238,7 +239,7 @@ class ImageChipWidget extends WidgetType {
     chip.addEventListener('mousedown', (e) => e.preventDefault())
     chip.addEventListener('click', (e) => {
       e.preventDefault()
-      view.state.facet(openImageTarget)[0]?.(this.target)
+      view.state.facet(openImageTarget)[0]?.(this.target, e)
     })
     return chip
   }

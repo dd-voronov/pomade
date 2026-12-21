@@ -1,6 +1,7 @@
 // Pomade — E-037: a commit message rendered as markdown (GFM: lists, task boxes, tables, code,
 // strikethrough, autolinks). Read-only and safe by construction: the mdast tree is mapped to React
-// elements — raw HTML in a message shows as text, never as markup. Links open in the browser.
+// elements — raw HTML in a message shows as text, never as markup. Web links open where
+// web links open; any other address does nothing.
 
 import { Fragment, useMemo, type ReactNode } from 'react'
 import type { Nodes, Parents, RootContent } from 'mdast'
@@ -8,11 +9,9 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfm } from 'micromark-extension-gfm'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 
+import { isWebAddress } from '@shared/browser'
+import { openWebLink } from '../../browser/web-links'
 import styles from './CommitPane.module.css'
-
-function openLink(url: string): void {
-  if (/^https?:\/\//i.test(url)) void window.pomade.app.openExternal(url)
-}
 
 function children(node: Parents, keyPrefix: string): ReactNode[] {
   return node.children.map((c, i) => render(c as Nodes, `${keyPrefix}.${i}`))
@@ -82,7 +81,7 @@ function render(node: Nodes, key: string): ReactNode {
           title={node.url}
           onClick={(e) => {
             e.preventDefault()
-            openLink(node.url)
+            if (isWebAddress(node.url)) openWebLink(node.url, e)
           }}
         >
           {children(node, key)}

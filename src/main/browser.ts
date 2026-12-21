@@ -16,14 +16,18 @@
 //   Chrome it is); permission requests are refused until a page can ask the Owner; page icons are
 //   fetched in it for the tab strip (`browser.favicon`).
 
+import { execFile } from 'node:child_process'
+import { stat } from 'node:fs/promises'
+import { promisify } from 'node:util'
+
 import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type Session, type WebContents } from 'electron'
 
 import { BROWSER_PARTITION, isBrowsableUrl, pageKeyAction } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
-import { isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseLocalPageUrl } from '@shared/local-pages'
+import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl } from '@shared/local-pages'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
-import { configStore } from './config-store'
+import { configStore, recordTestUrl } from './config-store'
 import { defineHandler } from './ipc'
 import { LocalPages } from './local-pages'
 import { isToggleSidePanel } from './window-shortcuts'
@@ -59,13 +63,28 @@ export function registerBrowser(ipc: IpcMain): void {
   localPages.register(s)
   defineHandler(ipc, CH.browser.localPage, (_e, path) => localPages.addressOf(path))
   defineHandler(ipc, CH.browser.favicon, (_e, url) => fetchFavicon(url))
+  defineHandler(ipc, CH.browser.openFileOutside, (_e, address) => openFileOutside(address))
   defineHandler(ipc, CH.browser.pageFocus, (_e, id) => {
     focusedPage = id
   })
 }
 
-/** Lock every `<webview>` the window attaches and watch its guest. */
+/** Open a local html file in the Mac's default browser: the application that opens web addresses, which
+ *  need not be the one html files open in. */
+async function openFileOutside(address: string): Promise<void> {
+  const file = parseFileAddress(address)
+  if (!file || !isHtmlPath(file.path)) throw new Error('Only html files open in the default browser.')
+  if (!(await stat(file.path).catch(() => null))?.isFile()) throw new Error(`There is no file at ${file.path}`)
+  const url = fileAddress(file.path, file.suffix)
+  if (recordTestUrl(url)) return
+  const { path } = await app.getApplicationInfoForProtocol('https://')
+  await promisify(execFile)('/usr/bin/open', ['-a', path, url])
+}
+
+/** Lock every `<webview>` the window attaches and watch its guest. The window itself opens no other
+ *  window: one would carry Pomade's preload to whatever page it shows. */
 export function attachBrowser(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-attach-webview', (event, prefs, params) => {
     delete prefs.preload
     prefs.nodeIntegration = false

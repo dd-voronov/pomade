@@ -3,35 +3,62 @@
 // One tab moves between a local html file and the web, and a local html file between its page
 // (Rendered: the browser with its bar) and its text (Raw: the Editor with its header). Both live here,
 // under the one component PaneHost keeps mounted for the tab, so its page is never mounted again:
-// - the browser is mounted the first time the tab shows a page and from then on only hidden;
+// - the browser is mounted the first time the tab shows a page and from then on only hidden. A page is
+//   a process of about 100 MB, so in a tab that came back from saved state it waits until the tab is on
+//   screen; in one opened in this run, in the background too, it loads at once;
 // - the Editor is mounted while the tab is a file's, and draws nothing while its page shows. It keeps
 //   the file's text, unsaved state, guards and dialogs. A page that goes to another file gets another
 //   Editor (`pageMovesByTab`); a rename or move of the file keeps it.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { isHtmlTab, showsPage } from '@shared/page-tab'
+import type { Id } from '@shared/types'
 import type { PaneProps } from '../../panes/registry'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useWorkspaceStore } from '../../stores/workspace-store'
 import { EditorPane } from '../editor'
 import { BrowserPane } from './BrowserPane'
+import { usePageIconsStore } from './page-icons-store'
 import styles from './BrowserPane.module.css'
 
 export function PagePane({ tab }: PaneProps): React.JSX.Element {
   const moves = useTabsStore((s) => s.pageMovesByTab[tab.id] ?? 0)
   const page = showsPage(tab)
-  const [hadPage, setHadPage] = useState(page)
-  if (page && !hadPage) setHadPage(true)
+  const [restored] = useState(() => !!useTabsStore.getState().restoredTabs[tab.id])
+  const projectActive = useWorkspaceStore((s) => s.activeProjectId === tab.projectId)
+  const tabActive = useTabsStore((s) => s.activeTabByProject[tab.projectId] === tab.id)
+  const loads = page && (!restored || (projectActive && tabActive))
+  const [hadPage, setHadPage] = useState(loads)
+  if (loads && !hadPage) setHadPage(true)
   const canShowPage = tab.kind === 'browser' || isHtmlTab(tab)
+  useSavedIcon(tab.id, !hadPage && tab.kind === 'browser' ? tab.iconUrl : undefined)
 
   return (
     <>
       {tab.kind === 'doc' && <EditorPane key={moves} tab={tab} behindPage={page} />}
-      {canShowPage && (page || hadPage) && (
+      {canShowPage && hadPage && (
         <div className={styles.slot} style={{ display: page ? undefined : 'none' }}>
           <BrowserPane tab={tab} shown={page} />
         </div>
       )}
     </>
   )
+}
+
+/** The tab's icon while its page has not loaded: the one at the address it was saved with. */
+function useSavedIcon(tabId: Id, iconUrl: string | undefined): void {
+  useEffect(() => {
+    if (!iconUrl) return
+    let waiting = true
+    void window.pomade.browser
+      .favicon(iconUrl)
+      .catch(() => null)
+      .then((icon) => {
+        if (waiting && icon) usePageIconsStore.getState().set(tabId, icon)
+      })
+    return () => {
+      waiting = false
+    }
+  }, [tabId, iconUrl])
 }

@@ -32,6 +32,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { computeRowLinks, type CellPos } from './term-link-rows'
 import { optionArrowSequence } from './option-arrows'
+import { openWebLink } from '../browser/web-links'
 import { activateResolved, type LinkContext } from './term-link-open'
 import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
 import { attachWheelReportScaling } from './wheel-reports'
@@ -187,7 +188,7 @@ export function attachLinkProvider(
               })
               return
             }
-            activateResolved(resolved)
+            activateResolved(resolved, event)
           }
         }))
         activeLinks = links
@@ -195,6 +196,23 @@ export function attachLinkProvider(
       })()
     }
   })
+
+  // A link the program itself marked (OSC 8: any text over an address, web addresses only) follows the
+  // same gestures; a plain click does nothing.
+  xterm.options.linkHandler = {
+    activate: (event, url) => {
+      if (!event.metaKey) return
+      linkifierActivated = true
+      openWebLink(url, event)
+    }
+  }
+
+  // Cmd+Shift+click is a link's gesture, not xterm's Shift+click, which extends the selection up to the
+  // click (and Copy on select would copy that): it drops the selection first, as Cmd+click does.
+  const onLinkMouseDown = (e: MouseEvent): void => {
+    if (e.button === 0 && e.metaKey && e.shiftKey) xterm.clearSelection()
+  }
+  container.addEventListener('mousedown', onLinkMouseDown, true)
 
   // T-092 — Meta (Cmd) tracking. A modifier change can NOT make xterm re-query the provider
   // (one cached reply per active line; `_handleMouseMove` early-returns on same-cell moves, so
@@ -286,7 +304,7 @@ export function attachLinkProvider(
         })
         return
       }
-      activateResolved(hit.resolved)
+      activateResolved(hit.resolved, event)
     })()
   }
   // Window-level so the fallback fires after the Linkifier's screen-element handler (bubbling) — the
@@ -296,6 +314,7 @@ export function attachLinkProvider(
 
   return () => {
     linkProvider.dispose()
+    container.removeEventListener('mousedown', onLinkMouseDown, true)
     window.removeEventListener('keydown', onKeyChange)
     window.removeEventListener('keyup', onKeyChange)
     window.removeEventListener('blur', onWindowBlur)

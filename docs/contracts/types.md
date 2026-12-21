@@ -139,7 +139,7 @@ that is gone restores to a notice.
 | `AttachedTab` (`attached`) | `session: SessionRef`; `renamed?` |
 | `ConflictTab` (`conflict`) | `repo` |
 | `BranchTab` (`branch`) | `repo`; `branch` (`feature` or `origin/feature`) |
-| `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. On a local html file the tab is that file's `DocTab` instead, under the same id (`tabShowing`, `src/shared/page-tab.ts`). Its icon is runtime state (`modules/browser/page-icons-store.ts`), never persisted |
+| `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. On a local html file the tab is that file's `DocTab` instead, under the same id (`tabShowing`, `src/shared/page-tab.ts`). `iconUrl?` is the address of its page's icon (`http(s)` only, dropped when the site changes), fetched for the tab strip after a restart until the page loads; the icon itself is runtime state (`modules/browser/page-icons-store.ts`) |
 
 ```ts
 interface DocViewport { key: string; offset: number; fraction: number }  // = the renderer's CaretAnchor
@@ -229,6 +229,7 @@ interface AppSettings {
   localHistoryAlways: string[]              // ['.md', '.txt'] — Always keep every change for (DEFAULT_LOCAL_HISTORY_ALWAYS)
   localHistoryNever: string[]               // ['.log', '.jsonl', '.ndjson'] — Never keep versions of (DEFAULT_LOCAL_HISTORY_NEVER)
   localHistoryCapMb: number                 // 256 — Space for local versions (DEFAULT_LOCAL_HISTORY_CAP_MB; choices LOCAL_HISTORY_CAP_CHOICES_MB)
+  webLinksOpenIn: 'pomade' | 'default-browser'   // 'pomade' — where a web link opens; Cmd+Shift+click opens it in the other place
 }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }
 // DEFAULT_LAYOUT_SETTINGS = 240 / 240 / false / false

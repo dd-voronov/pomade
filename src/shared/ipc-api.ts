@@ -346,7 +346,8 @@ export const CH = {
   browser: {
     favicon: 'browser.favicon',
     pageFocus: 'browser.pageFocus',
-    localPage: 'browser.localPage'
+    localPage: 'browser.localPage',
+    openFileOutside: 'browser.openFileOutside'
   }
 } as const
 
@@ -1112,6 +1113,9 @@ export interface PomadeApi {
     /** The address the browser loads the local html file at the absolute `path` from: it carries what
      *  the page may read (main/local-pages.ts), so only main can issue one. Good for this run. */
     localPage(path: string): Promise<string>
+    /** Open the local html file at this `file://` address in the Mac's default browser. Rejects when it
+     *  is not an html file, is not there, or no default browser answers. */
+    openFileOutside(address: string): Promise<void>
     /** Subscribe to EV.browserPageKey (a key main took from a focused page). */
     onPageKey(cb: (key: BrowserPageKey) => void): () => void
     /** Subscribe to EV.browserOpen (a page asked for a new window, or for a file it cannot show). */

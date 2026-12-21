@@ -358,6 +358,8 @@ test.describe('editor link feedback (T-335)', () => {
       await page.keyboard.press('Shift')
       await expect(note()).toHaveCount(0)
 
+      // Web links go to the (stubbed) default browser here: no page from the internet.
+      await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setWebLinksOpenIn('default-browser'))
       await plainClick(m, `example.com/${m}`, 2)
       await page.getByTestId('link-popover-open').click()
       await expect.poll(openedUrls, { timeout: 10_000 }).toContain(`https://example.com/${m}`)

@@ -434,6 +434,8 @@ test.describe('editor Cmd+click links (T-184)', () => {
   test('rendered: a markdown link goes to its HREF, never to a stem guessed from its text', async () => {
     await openHub('hub-rendered')
     const before = await activeTabId(fixture.projects.alpha)
+    // Web links go to the (stubbed) default browser here: no browser tab, no page from the internet.
+    await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setWebLinksOpenIn('default-browser'))
     // "guide docs" is the link's TEXT; its word `guide` would resolve as a stem (→ guide.md), but
     // the link mark owns that run, so the click goes to the href (the browser), not guide.md.
     await cmdClick('rendered-editor', 'guide docs', 0)

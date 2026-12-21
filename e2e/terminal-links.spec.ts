@@ -565,7 +565,8 @@ test.describe('terminal file links (T-086)', () => {
     await expect(page.locator('[data-testid="editor-pane"]:visible')).toBeVisible()
   })
 
-  test('a URL opens in the default browser', async () => {
+  test('a URL opens in the default browser when web links open there', async () => {
+    await page.evaluate(() => window.__pomadeStores.useAppSettingsStore.getState().setWebLinksOpenIn('default-browser'))
     const alphaTerm = await alphaTerminal()
     await activateLink(alphaTerm, 'https://example.com/docs/pomade?q=1')
     await expect

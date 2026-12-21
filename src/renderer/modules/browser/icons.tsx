@@ -59,6 +59,15 @@ export function CrossIcon(): React.JSX.Element {
   )
 }
 
+/** Open in default browser. */
+export function OpenOutIcon(): React.JSX.Element {
+  return (
+    <Glyph>
+      <path d="M6.5 4H4v8h8V9.5M9 3.5h3.5V7M12.3 3.7 7.5 8.5" />
+    </Glyph>
+  )
+}
+
 export function MoreIcon(): React.JSX.Element {
   return (
     <Glyph>

@@ -94,6 +94,8 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   web → a `BrowserTab`, id and strip place kept. Leaving a file with unsaved edits keeps them as a `close` draft
   first and answers `true`. `pageMovesByTab[tabId]` counts these moves, so the Editor of the old file is not
   reused for the new one.
+- **`restoredTabs[tabId]`** (runtime only) — the tab came back from saved state: its page waits until the tab is
+  first on screen ([renderer](./renderer.md) "Browser page").
 - **Close focus.** Closing the **active** tab activates the most recent surviving tab in the MRU
   stack, else its right neighbour (left when it was last). Closing an inactive tab never moves
   focus. `closeAllDocs` / `closeSavedDocs` focus the first survivor at or right of the old slot.

@@ -38,6 +38,13 @@ describe('tabShowing', () => {
     expect(tabShowing(web, { kind: 'web', url: 'about:blank' })).toMatchObject({ url: '', title: 'New tab' })
     expect(tabShowing(web, { kind: 'web', url: web.url })).toBe(web)
   })
+
+  it('the icon’s address stays within a site and is dropped for another', () => {
+    const iconed = { ...web, iconUrl: 'https://example.com/i.png' }
+    expect(tabShowing(iconed, { kind: 'web', url: 'https://example.com/b' })).toMatchObject({ iconUrl: iconed.iconUrl })
+    expect(tabShowing(iconed, { kind: 'web', url: 'https://other.example/' })).not.toHaveProperty('iconUrl')
+    expect(tabShowing(iconed, { kind: 'file', path: 'r/may.html', suffix: '' })).not.toHaveProperty('iconUrl')
+  })
 })
 
 describe('what shows a page', () => {

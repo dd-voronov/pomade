@@ -4,6 +4,7 @@
 // markdown, rendered markdown, CSV table, or raw CodeMirror) with its optional properties panel and
 // the rendered-mode find panel. Presentational — EditorPane owns state, controller wiring, saves.
 
+import type { LinkGesture } from '@shared/browser'
 import type { EditorController, EditorKind } from './editor-controller'
 import type { InitialView } from './initial-view'
 import type { EditorLinkNav } from './editor-links'
@@ -56,7 +57,7 @@ export function EditorBody(props: {
   onContentChange: (next: string) => void
   onSave: () => void
   onController: (c: EditorController | null) => void
-  onOpenTarget: (target: string) => void
+  onOpenTarget: (target: string, gesture: LinkGesture) => void
   linkNav: EditorLinkNav
   onRevealInFinder: () => void
   // T-185 — first-paint reading-position wiring, threaded to whichever editor mounts.

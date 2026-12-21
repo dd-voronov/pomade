@@ -37,6 +37,8 @@ export function GeneralSection(): React.JSX.Element {
   const setLocalHistoryAlways = useAppSettingsStore((s) => s.setLocalHistoryAlways)
   const localHistoryNever = useAppSettingsStore((s) => s.localHistoryNever)
   const setLocalHistoryNever = useAppSettingsStore((s) => s.setLocalHistoryNever)
+  const webLinksOpenIn = useAppSettingsStore((s) => s.webLinksOpenIn)
+  const setWebLinksOpenIn = useAppSettingsStore((s) => s.setWebLinksOpenIn)
   const root = useWorkspaceStore((s) => s.root)
   const changeWorkspace = useWorkspaceStore((s) => s.changeWorkspace)
 
@@ -140,6 +142,29 @@ export function GeneralSection(): React.JSX.Element {
         stays once you use it: click into it, edit, or switch to another tab. Right-click a Git row ▸
         Open in a new tab to open one that stays. Off: every click opens its own tab.
       </p>
+
+      <p className={`${styles.sectionTitle} ${styles.group}`}>Browser</p>
+      <div className={styles.row}>
+        <span className={styles.rowText}>
+          <span className={styles.rowLabel}>Web links open in</span>
+          <span className={styles.hint}>
+            Where Cmd+click opens a web link in a terminal, a document or a commit message: a new
+            browser tab in Pomade, or your Mac’s default browser. Cmd+Shift+click opens it in the
+            other one.
+          </span>
+        </span>
+        <select
+          className={styles.select}
+          data-testid="setting-web-links-open-in"
+          value={webLinksOpenIn}
+          onChange={(e) =>
+            void setWebLinksOpenIn(e.target.value === 'default-browser' ? 'default-browser' : 'pomade')
+          }
+        >
+          <option value="pomade">Pomade</option>
+          <option value="default-browser">Default browser</option>
+        </select>
+      </div>
 
       <p className={`${styles.sectionTitle} ${styles.group}`}>Terminal</p>
       {/* T-153 — the xterm font for terminals AND agent panes (monospace options only). Bundled

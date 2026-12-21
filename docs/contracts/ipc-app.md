@@ -74,7 +74,8 @@ flushAck(): void                       // send on 'app.flushed'
 - `openPath(rel)` — opens a workspace-relative item with the OS (`shell.openPath`).
   `showItemInFolder(abs)` — reveals an **absolute** path in Finder (in- or outside the workspace).
   `openExternal(url)` — the default browser, **http/https only** (anything else is ignored: terminal
-  output is untrusted text). Under `NODE_ENV=test` these three record to main globals instead of
+  output is untrusted text). A clicked link never calls it directly: `openWebLink`
+  ([renderer](./renderer.md) "Web links") decides where the link opens. Under `NODE_ENV=test` these three record to main globals instead of
   acting — see [test-hooks](./test-hooks.md).
 - `getSettings` / `setSettings` — the active workspace's `.pomade/settings.json` (preferences) and
   `.pomade/state/view.json` (view state), read fresh on every call; `setSettings` merge-patches,
@@ -127,6 +128,7 @@ A browser tab's page is a `<webview>` guest that only `modules/browser/PageView.
 ```ts
 favicon(url: string): Promise<string | null>
 localPage(path: string): Promise<string>
+openFileOutside(address: string): Promise<void>
 pageFocus(webContentsId: number | null): Promise<void>
 ```
 
@@ -134,6 +136,10 @@ pageFocus(webContentsId: number | null): Promise<void>
   an image, over 256 KB or unreachable. Pomade's window itself never loads anything from a website.
 - `localPage` — the page address of the local html file at `path` (absolute): what PageView loads. Main
   settles the page's reading rights here, on the real path.
+- `openFileOutside` — opens the local html file at this `file://` address in the Mac's default browser (the
+  application registered for `https:`, not the one for html files). Rejects anything but an existing html
+  file. Under `NODE_ENV=test` it records the address like `app.openExternal`. A web address goes through
+  `app.openExternal`.
 - `pageFocus` — the page whose browser tab has keyboard focus (in the page or its browser bar), null when
   none has.
 
@@ -145,7 +151,7 @@ pageFocus(webContentsId: number | null): Promise<void>
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
   sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)`,
   `about:blank` or an issued page address does not attach. Navigations and redirects to any other address are refused, and every
-  new window is denied (it becomes `browser:open`).
+  new window is denied (it becomes `browser:open`). Pomade's own window opens no window either.
 - **Local pages** (`src/main/local-pages.ts`; addresses in `src/shared/local-pages.ts`). An html file has two
   addresses: `file://…` is shown, stored and passed around; `local-page://<area>/<key>/<path>` is what the
   page loads, known only to PageView and main. The scheme is served on the browser's session only.

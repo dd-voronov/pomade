@@ -593,6 +593,15 @@ export function pomadeVersion(): string {
   return appVersion
 }
 
+/** Under `NODE_ENV=test` nothing opens in the default browser: the address goes to the main-process
+ *  global `__pomadeOpenedUrls`, and this says so. */
+export function recordTestUrl(url: string): boolean {
+  if (process.env.NODE_ENV !== 'test') return false
+  const g = globalThis as { __pomadeOpenedUrls?: string[] }
+  ;(g.__pomadeOpenedUrls ??= []).push(url)
+  return true
+}
+
 // ─── IPC registration ─────────────────────────────────────────────────────────
 export function registerConfigStore(ipc: typeof ipcMain): void {
   // Test mode changes three handlers below (clipboard, openPath/showItemInFolder, openExternal)
@@ -665,7 +674,7 @@ export function registerConfigStore(ipc: typeof ipcMain): void {
     }
     shell.showItemInFolder(abs)
   })
-  // E-020 (T-086) — open a URL Cmd+clicked in a terminal in the DEFAULT BROWSER. Scheme-gated
+  // E-020 (T-086) — open a web address in the DEFAULT BROWSER. Scheme-gated
   // to http/https: terminal output is untrusted text, and shell.openExternal would happily
   // hand `file:`/`mailto:`/custom-scheme URIs to whatever handler the OS has registered.
   // Under NODE_ENV=test nothing is launched — the URLs are recorded on the main-process global
@@ -673,11 +682,7 @@ export function registerConfigStore(ipc: typeof ipcMain): void {
   // (same test-mode reasoning as the in-memory clipboard below).
   defineHandler(ipc, CH.app.openExternal, async (_e, url) => {
     if (!/^https?:\/\//i.test(url)) return
-    if (process.env.NODE_ENV === 'test') {
-      const g = globalThis as { __pomadeOpenedUrls?: string[] }
-      ;(g.__pomadeOpenedUrls ??= []).push(url)
-      return
-    }
+    if (recordTestUrl(url)) return
     await shell.openExternal(url)
   })
 

@@ -203,14 +203,14 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     const hit = st?.active.find((a) => info.pos >= a.from && info.pos <= a.to)
     if (hit && 'found' in hit.outcome) {
       e.preventDefault()
-      activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous)
+      activateEditorLink(hit.outcome.found, at.x, at.y, nav.onAmbiguous, e)
       return true
     }
     const built = hit ? null : textblockAt(view, info.pos)
     const region = hit?.region ?? (built ? regionAtPos(built, info.pos) : undefined)
     if (!region) return false
     e.preventDefault()
-    void openEditorLinkRegion(region, nav, at)
+    void openEditorLinkRegion(region, nav, at, e)
     return true
   }
 

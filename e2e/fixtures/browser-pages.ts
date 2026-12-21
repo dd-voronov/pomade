@@ -52,11 +52,13 @@ export async function newBrowserTab(page: Page, projectId: string): Promise<stri
   return (await activeIdOf(page, projectId))!
 }
 
-/** Type `address` into the visible browser tab's address field and press Enter. */
+/** Type `address` into the visible browser tab's address field and press Enter. The key is dispatched in
+ *  the document: Enter gives the page keyboard focus at once, and an input-pipeline key whose focus goes
+ *  to another process midway is sometimes never answered, which leaves `press` waiting. */
 export async function goTo(page: Page, address: string): Promise<void> {
   const field = addressField(page)
   await field.fill(address)
-  await field.press('Enter')
+  await field.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
 }
 
 /** The visible browser tab's address field. */

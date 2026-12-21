@@ -4,10 +4,12 @@ import {
   addressShown,
   hostOf,
   isBrowsableUrl,
+  isWebAddress,
   loadFailure,
   pageKeyAction,
   pageTitle,
   parseAddress,
+  webLinkPlace,
   type PageKeyInput
 } from './browser'
 
@@ -144,5 +146,26 @@ describe('pageKeyAction', () => {
     expect(pageKeyAction(key('KeyL', { shift: true }), [])).toBeNull()
     expect(pageKeyAction(key('KeyL', { meta: false }), [])).toBeNull()
     expect(pageKeyAction(key('KeyL', { type: 'keyUp' }), [])).toBeNull()
+  })
+})
+
+describe('where a web link opens', () => {
+  const [none, cmd, cmdShift, shift] = [
+    { metaKey: false, shiftKey: false },
+    { metaKey: true, shiftKey: false },
+    { metaKey: true, shiftKey: true },
+    { metaKey: false, shiftKey: true }
+  ]
+  it('a click and Cmd+click follow the setting, Cmd+Shift+click goes to the other place', () => {
+    for (const place of ['pomade', 'default-browser'] as const) {
+      expect([undefined, none, cmd, shift].map((g) => webLinkPlace(place, g))).toEqual([place, place, place, place])
+    }
+    expect(webLinkPlace('pomade', cmdShift)).toBe('default-browser')
+    expect(webLinkPlace('default-browser', cmdShift)).toBe('pomade')
+  })
+
+  it('only http and https are web addresses', () => {
+    expect(['https://example.com', 'HTTP://localhost:5173/'].map(isWebAddress)).toEqual([true, true])
+    expect(['mailto:user@example.com', 'file:///a.html', 'javascript:alert(1)', 'about:blank', ''].some(isWebAddress)).toBe(false)
   })
 })

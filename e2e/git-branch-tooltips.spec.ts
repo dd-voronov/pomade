@@ -119,7 +119,7 @@ test('Open on GitHub: the tip when it is available, the reason when the branch i
   await page.getByTestId('git-repo-row-Apps/gamma').click()
   await expect(view()).toHaveAttribute('data-repo', 'Apps/gamma')
   await openBranch('feature-x')
-  expect(await hoverTip('branch-open-pr', true)).toEqual(['Open the page that starts a pull request for it, in the browser'])
+  expect(await hoverTip('branch-open-pr', true)).toEqual(['Open the page that starts a pull request for it'])
   await leave()
   await openBranch('feature-y')
   expect(await hoverTip('branch-open-pr', false)).toEqual([

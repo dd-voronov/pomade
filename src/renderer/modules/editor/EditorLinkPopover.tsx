@@ -13,6 +13,7 @@
 
 import { useMemo, useState } from 'react'
 
+import type { LinkGesture } from '@shared/browser'
 import { useClampedPosition } from '../../hooks/use-clamped-position'
 import { useDismissOnInput } from '../../hooks/use-dismiss-on-input'
 import { Tooltip, TooltipBubble } from '../../components/Tooltip'
@@ -42,11 +43,11 @@ export function EditorLinkPopover({
     state.focusEditor()
   }
   useDismissOnInput(onClose, ref, closeToEditor)
-  const open = (): void => {
+  const open = (gesture?: LinkGesture): void => {
     state.apply?.(target)
     onClose()
     const region = regionFromTarget(state.kind, target)
-    if (region) void openEditorLinkRegion(region, nav, state.at)
+    if (region) void openEditorLinkRegion(region, nav, state.at, gesture)
   }
 
   return (
@@ -81,7 +82,7 @@ export function EditorLinkPopover({
         }}
       />
       <Tooltip lines={['Open link']}>
-        <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-open" onClick={open}>
+        <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-open" onClick={(e) => open(e)}>
           Open
         </button>
       </Tooltip>
