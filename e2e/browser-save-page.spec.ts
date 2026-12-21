@@ -67,6 +67,9 @@ test.describe('T-375 save page as', () => {
   const read = (...path: string[]): Promise<string> => fs.readFile(join(out, ...path), 'utf8')
   const listing = (...path: string[]): Promise<string[]> => fs.readdir(join(out, ...path)).then((l) => l.sort(), () => [])
   const staged = (): Promise<string[]> => fs.readdir(join(fixture.userDataDir, 'browser-downloads')).catch(() => [])
+  /** A save puts the folder in its place first, then the html, and removes its staging folder last: once
+   *  the saved files show, an empty staging folder says the save is over. */
+  const saveEnds = (): Promise<void> => expect.poll(staged).toEqual([])
   const inPage = <T,>(tab: string, script: string): Promise<T> => runInPage<T>(app, page, tab, script)
   const more = (): Locator => page.getByTestId('browser-more').locator('visible=true')
   const activeTab = async (): Promise<string> => present(await activeIdOf(page, WS), 'the active tab')
@@ -152,13 +155,13 @@ test.describe('T-375 save page as', () => {
     await answer({ path: join(out, 'almanac.html') })
     await savePageAs()
     await expect.poll(() => listing()).toEqual(['almanac.html', 'almanac_files'])
+    await saveEnds()
     // The name from the title, `/` made safe, in the Downloads folder, in a window of the app.
     expect(await asked()).toEqual([join(downloads, 'Garden Almanac _ May.html')])
     const html = await read('almanac.html')
     expect(html).toContain('<title>Garden Almanac / May</title>')
     expect(html).toContain('almanac_files/')
     expect(await listing('almanac_files')).toEqual(expect.arrayContaining(['almanac.css', 'icon.png']))
-    expect(await staged()).toEqual([])
 
     const toast = page.getByTestId('notice-toast').filter({ hasText: 'Saved almanac.html' })
     await expect(toast).toBeVisible()
@@ -179,6 +182,7 @@ test.describe('T-375 save page as', () => {
     await answer({ path: join(out, 'May beds (2).html') })
     await savePageAs()
     await expect.poll(() => listing()).toContain('May beds (2)_files')
+    await saveEnds()
     const copy = await openSaved(join(out, 'May beds (2).html'))
     expect(await look(copy)).toEqual({ colour: 'rgb(1, 2, 3)', image: true, background: null })
     expect(tab).not.toBe(copy)
@@ -191,6 +195,7 @@ test.describe('T-375 save page as', () => {
     await answer({ path: join(out, 'changing.html') })
     await savePageAs()
     await expect.poll(() => listing('changing_files')).toEqual(['first.css'])
+    await saveEnds()
 
     web.extra['/changed'] = { body: '<!doctype html><title>Changing</title><link rel="stylesheet" href="/second.css"><h1>Second version</h1>' }
     web.extra['/second.css'] = { type: 'text/css', body: 'h1 { color: blue }' }
@@ -200,9 +205,9 @@ test.describe('T-375 save page as', () => {
     await answer({ path: join(out, 'changing.html') })
     await savePageAs()
     await expect.poll(() => listing('changing_files')).toEqual(['second.css'])
+    await saveEnds()
     expect(await read('changing.html')).toContain('Second version')
     expect(await listing()).not.toContain('changing (1).html')
-    expect(await staged()).toEqual([])
   })
 
   test('a folder beside the file that no earlier save left is never replaced: the page takes the next name', async () => {
@@ -243,7 +248,7 @@ test.describe('T-375 save page as', () => {
     await expect(toast.getByTestId('notice-toast-action')).toHaveCount(0)
     await saveShot(SHOTS, toast, 'save-page-failed')
     expect(await listing('locked')).toEqual([])
-    expect(await staged()).toEqual([])
+    await saveEnds()
     await fs.chmod(join(out, 'locked'), 0o755)
   })
 
@@ -258,7 +263,7 @@ test.describe('T-375 save page as', () => {
     await expect(page.getByTestId('notice-toast').filter({ hasText: 'Could not save closed.html' })).toBeVisible()
     expect(await listing()).not.toContain('closed.html')
     expect(await listing()).not.toContain('closed_files')
-    expect(await staged()).toEqual([])
+    await saveEnds()
   })
 
   test('the item is disabled where there is nothing to save: a new tab, a page that failed to load, a source', async () => {
@@ -304,6 +309,7 @@ test.describe('T-375 save page as', () => {
     await answer({ path: join(out, 'report.html') })
     await savePageAs()
     await expect.poll(() => listing()).toContain('report_files')
+    await saveEnds()
     expect(await asked()).toContain(join(downloads, 'Yield report.html'))
     const html = await read('report.html')
     const files = await listing('report_files')
