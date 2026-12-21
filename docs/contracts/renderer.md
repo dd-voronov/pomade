@@ -29,8 +29,9 @@ another module silently.
 
 - `modules/browser/PageView.tsx` is the only code that touches the `<webview>` tag. Callers give it a
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
-  request, a changed file, Cmd+L) and drive it through its `PageHandle` (`load`, `moved`, `back`, `forward`,
-  `reload`, `stop`, `historyAddress`, `focus`, `guestId`). A feature that needs the page adds to these two.
+  request, a changed file, Cmd+L, a right-click, find matches, developer tools) and drive it through its
+  `PageHandle` (`load`, `moved`, `back`, `forward`, `reload`, `stop`, `historyAddress`, `focus`, `find`,
+  `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `guestId`). A feature that needs the page adds to these two.
 - `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
   file and the web keeps its page. In a tab restored from saved state (`tabs-store.restoredTabs`) the page is
   mounted when the tab is first on screen, since each page is a process; in one opened in this run, at once. For an html file it holds both views: the Editor (mounted behind the page
@@ -46,6 +47,18 @@ another module silently.
 - `openLinkedFile` (`open-browser.ts`) opens a `file://` address: html as its page, any other file in its usual tab.
 - `openBrowserTab(projectId, { url, afterTabId, background })` (`modules/browser/web-links.ts`) opens a
   browser tab; no `url` = a blank tab with the address field focused.
+- The page's right-click menu is `modules/browser/page-menu.ts`: PageView reports a `PageSpot` (selection, field,
+  link, image, already limited to what this page may lead to) and `pageMenuItems` groups the items. A new item
+  joins its group there and gets its action in `PageMenuActions`.
+- Find on page is `usePageFind.ts` over `PageHandle.find`, drawn with `components/FindPanel.tsx`, the Editor's
+  panel for Rendered and CSV too. On `editor:find` the browser answers in a tab that shows a page
+  (`showsPage`), the Editor in any other document tab.
+- A web page's source is a browser tab on `view-source:<address>` (`pageSourceAddress`, `sourcePage`): Chromium's
+  own read-only view, where nothing of the text runs. Only Pomade loads one (`isLoadableUrl`); a page never
+  leads there (`isBrowsableUrl`). `executeJavaScript` never answers in one. A local html file's source is its
+  Raw view.
+- A press outside the page takes keyboard focus from it, even on a button that keeps focus; the pane gives it
+  back when nothing else took it (`settleFocus`).
 - Focus moving into a page fires no `focusin` in Pomade's document, only the window's `blur`;
   `document.activeElement` is then the page's element.
 - The pure rules (address parsing, allowed addresses, failure texts, page chords) are in
@@ -72,7 +85,7 @@ targets (drop = `moveTabToProject`).
 ## Overlays
 
 - `components/ContextMenu.tsx` is the one renderer-built menu (no native menus): items, submenus,
-  keyboard navigation, clamping. `components/Popover.tsx` is the one anchored popover;
+  keyboard navigation, clamping. Over a page it needs `takesFocus`, or the page gets Escape. `components/Popover.tsx` is the one anchored popover;
   `components/Modal.tsx` is the window-level dialog (Esc closes only the topmost open one, so a
   confirm over Settings closes alone), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
 - Every pointer-positioned overlay clamps through `hooks/use-clamped-position.ts`

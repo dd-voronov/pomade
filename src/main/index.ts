@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import type { ZoomStep } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
 import {
   configStore,
@@ -28,7 +29,7 @@ import { defineHandler } from './ipc'
 import { registerLocalHistory, startLocalHistory } from './local-history'
 import { pruneDrafts, registerRecoveryStore } from './recovery-store'
 import { stopDocWatch } from './doc-watch'
-import { safeBroadcast } from './windows'
+import { focusedOrFirstWindow, safeBroadcast } from './windows'
 // E-027: app hosting — the app registry (pomade-app:// + discovery) and the Host API.
 import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
@@ -56,7 +57,15 @@ import { armExitDeadline, startExitDeadline } from './exit-deadline'
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
 // E-054 — the browser: each <webview> locked as it attaches, its session, the focused page.
-import { attachBrowser, registerBrowser, reloadFocusedPage } from './browser'
+import {
+  attachBrowser,
+  closeFocusedPageDevTools,
+  registerBrowser,
+  reloadFocusedPage,
+  toggleFocusedPageDevTools,
+  zoomFocusedPage,
+  zoomWindow
+} from './browser'
 import { LOCAL_PAGE_SCHEME_PRIVILEGES } from './local-pages'
 
 /** The built renderer, next to the main bundle. */
@@ -307,6 +316,24 @@ function sendToWindow(win: unknown, channel: string): void {
   if (target && !target.isDestroyed()) target.webContents.send(channel)
 }
 
+/** The window a menu item was used on, else the focused or first one. */
+function windowOf(win: unknown): BrowserWindow | undefined {
+  return win instanceof BrowserWindow ? win : focusedOrFirstWindow()
+}
+
+function zoomItem(id: string, label: string, accelerator: string, step: ZoomStep): MenuItemConstructorOptions {
+  return {
+    id,
+    label,
+    accelerator,
+    click: (_item, win) => {
+      if (zoomFocusedPage(step)) return
+      const target = windowOf(win)
+      if (target) zoomWindow(target, step)
+    }
+  }
+}
+
 function buildAppMenu(): void {
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
@@ -336,7 +363,9 @@ function buildAppMenu(): void {
           id: 'menu-close-tab',
           label: 'Close Tab',
           accelerator: 'CmdOrCtrl+W',
-          click: (_item, win) => sendToWindow(win, EV.tabsCloseActive)
+          click: (_item, win) => {
+            if (!closeFocusedPageDevTools()) sendToWindow(win, EV.tabsCloseActive)
+          }
         },
         {
           // T-149 — Cmd+Shift+T reopens the active project's most-recently closed tab. Menu-level
@@ -387,7 +416,8 @@ function buildAppMenu(): void {
         },
         { type: 'separator' },
         {
-          // E-054 — with a page focused, Reload reloads the page; otherwise Pomade's window.
+          // E-054 — with a page focused, Reload, Toggle Developer Tools and the zoom items act on the
+          // page; otherwise on Pomade's window.
           id: 'menu-reload',
           label: 'Reload',
           accelerator: 'CmdOrCtrl+R',
@@ -397,7 +427,14 @@ function buildAppMenu(): void {
             if (target && !target.isDestroyed()) target.webContents.reload()
           }
         },
-        { role: 'toggleDevTools' },
+        {
+          id: 'menu-toggle-devtools',
+          label: 'Toggle Developer Tools',
+          accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
+          click: (_item, win) => {
+            if (!toggleFocusedPageDevTools()) windowOf(win)?.webContents.toggleDevTools()
+          }
+        },
         {
           // T-334 — 10 s of a Chromium trace with JS samples, saved beside the performance log.
           id: 'menu-capture-profile',
@@ -405,9 +442,11 @@ function buildAppMenu(): void {
           click: () => void captureProfile()
         },
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        zoomItem('menu-zoom-reset', 'Actual Size', 'CmdOrCtrl+0', 0),
+        zoomItem('menu-zoom-in', 'Zoom In', 'CmdOrCtrl+Plus', 1),
+        // The same key without Shift.
+        { ...zoomItem('menu-zoom-in-unshifted', 'Zoom In', 'CmdOrCtrl+=', 1), visible: false },
+        zoomItem('menu-zoom-out', 'Zoom Out', 'CmdOrCtrl+-', -1),
         { type: 'separator' },
         { role: 'togglefullscreen' }
       ]

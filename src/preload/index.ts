@@ -8,7 +8,7 @@
 
 import { homedir } from 'node:os'
 
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
@@ -439,6 +439,7 @@ const api: PomadeApi = {
   browser: {
     favicon: invoke(CH.browser.favicon),
     pageFocus: invoke(CH.browser.pageFocus),
+    windowZoom: () => webFrame.getZoomFactor(),
     localPage: invoke(CH.browser.localPage),
     unsaved: invoke(CH.browser.unsaved),
     historyAddress: invoke(CH.browser.historyAddress),

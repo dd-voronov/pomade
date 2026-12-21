@@ -17,10 +17,12 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type {
+  ContextMenuEvent,
   DidFailLoadEvent,
   DidNavigateEvent,
   DidNavigateInPageEvent,
   DidStartNavigationEvent,
+  FoundInPageEvent,
   PageFaviconUpdatedEvent,
   PageTitleUpdatedEvent,
   WebviewTag
@@ -30,17 +32,27 @@ import {
   BLANK_PAGE,
   BROWSER_PARTITION,
   fileFailure,
-  isBrowsableUrl,
+  isLoadableUrl,
   loadFailure,
-  type LoadFailure
+  nextZoom,
+  pageSourceAddress,
+  type LoadFailure,
+  type ZoomStep
 } from '@shared/browser'
 import { parseFileAddress, parseLocalPageUrl, shownAddress } from '@shared/local-pages'
+import { menuImage, menuLink, type PageSpot } from './page-menu'
 import styles from './BrowserPane.module.css'
 
 /** What the page can do next in its history. */
 export interface PageHistory {
   canGoBack: boolean
   canGoForward: boolean
+}
+
+/** What find on page has found: how many matches, and which one is current (1-based). */
+export interface PageMatches {
+  count: number
+  current: number
 }
 
 export interface PageEvents {
@@ -62,6 +74,12 @@ export interface PageEvents {
   onChanged: () => void
   /** Cmd+L was pressed in the page. */
   onAddressKey: () => void
+  /** The page was right-clicked, and has no menu of its own there. */
+  onMenu: (spot: PageSpot) => void
+  /** Find on page has counted its matches; again when the page changes under it. */
+  onFound: (matches: PageMatches) => void
+  /** The page's developer tools opened or closed. */
+  onDevTools: (open: boolean) => void
 }
 
 export interface PageHandle {
@@ -78,6 +96,22 @@ export interface PageHandle {
   historyAddress: (step: -1 | 1) => Promise<string | null>
   /** Give the page keyboard focus. */
   focus: () => void
+  /** Find `text` on the page, or go to the next or previous match of the text found last (`step`). */
+  find: (text: string, opts: { matchCase: boolean; step?: 1 | -1 }) => void
+  /** End finding; the current match stays selected. */
+  stopFind: () => void
+  /** The text selected on the page; '' for none. */
+  selection: () => Promise<string>
+  /** The page's zoom factor. */
+  zoom: () => number
+  zoomBy: (step: ZoomStep) => void
+  toggleDevTools: () => void
+  /** Open the developer tools on what is at this spot of the page (`PageSpot.reported`). */
+  inspect: (at: { x: number; y: number }) => void
+  /** Cut, copy or paste where the page's selection is. */
+  edit: (action: 'cut' | 'copy' | 'paste') => void
+  /** Download the file at `url` as the page would. */
+  download: (url: string) => void
   /** The page's guest id in main; null until it is attached. */
   guestId: () => number | null
 }
@@ -97,13 +131,15 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     const failedRef = useRef<string | null>(null)
     /** An address asked for before a blank tab's first page is ready; loaded once it is. */
     const queuedRef = useRef<string | null>(null)
+    /** The page was given focus before its first page was ready. */
+    const focusEarlyRef = useRef(false)
     /** A reload asked for before the first page is ready; done once it is. */
     const reloadQueuedRef = useRef(false)
     // The first address only: later navigations go through the handle, never through `src`.
     // A local file's waits for main (null: no element yet), so the page does not start on a blank one
     // that Back would return to.
     const [src, setSrc] = useState(() =>
-      parseFileAddress(initialUrl) ? null : isBrowsableUrl(initialUrl) ? initialUrl : BLANK_PAGE
+      parseFileAddress(initialUrl) ? null : isLoadableUrl(initialUrl) ? initialUrl : BLANK_PAGE
     )
     const mounted = src !== null
     const eventsRef = useRef(events)
@@ -126,7 +162,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         })
     }
     const go = (url: string): void => {
-      if (!isBrowsableUrl(url)) return
+      if (!isLoadableUrl(url)) return
       const el = elRef.current
       if (!el) {
         setSrc(url)
@@ -183,7 +219,36 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const url = id === null ? null : await window.pomade.browser.historyAddress(id, step)
         return url === null ? null : shownAddress(url)
       },
-      focus: () => elRef.current?.focus(),
+      focus: () => {
+        focusEarlyRef.current = !readyRef.current
+        elRef.current?.focus()
+      },
+      find: (text, { matchCase, step }) => {
+        // `findNext` begins a new search; without it the last one goes on.
+        if (readyRef.current) elRef.current?.findInPage(text, { matchCase, forward: step !== -1, findNext: step === undefined })
+      },
+      stopFind: () => {
+        if (readyRef.current) elRef.current?.stopFindInPage('keepSelection')
+      },
+      selection: async () => {
+        if (!readyRef.current) return ''
+        const text: unknown = await elRef.current?.executeJavaScript('String(getSelection())').catch(() => '')
+        return typeof text === 'string' ? text : ''
+      },
+      zoom: () => (readyRef.current ? (elRef.current?.getZoomFactor() ?? 1) : 1),
+      zoomBy: (step) => {
+        const el = elRef.current
+        if (el && readyRef.current) el.setZoomFactor(nextZoom(el.getZoomFactor(), step))
+      },
+      toggleDevTools: () => {
+        const el = elRef.current
+        if (!el || !readyRef.current) return
+        if (el.isDevToolsOpened()) el.closeDevTools()
+        else el.openDevTools()
+      },
+      inspect: (at) => elRef.current?.inspectElement(at.x, at.y),
+      edit: (action) => elRef.current?.[action](),
+      download: (url) => void elRef.current?.downloadURL(url),
       guestId: () => guestIdRef.current
     }))
 
@@ -216,6 +281,9 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         history()
         const queued = queuedRef.current
         queuedRef.current = null
+        // Attaching took the element's focus away, to nothing in the document.
+        if (focusEarlyRef.current && document.activeElement === document.body) el.focus()
+        focusEarlyRef.current = false
         const again = reloadQueuedRef.current
         reloadQueuedRef.current = false
         if (queued) void el.loadURL(queued).catch(() => undefined) // reported by `did-fail-load`
@@ -225,8 +293,13 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         if (!e.isMainFrame || e.isInPlace) return
         clearFailure()
       }
+      /** Electron names a page whose source is shown by the page's own address. */
+      const addressOf = (url: string): string => {
+        const source = pageSourceAddress(url)
+        return el.getURL() === source ? source : shownAddress(url)
+      }
       const navigated = (e: DidNavigateEvent): void => {
-        on().onAddress(shownAddress(e.url))
+        on().onAddress(addressOf(e.url))
         history()
         // Main answers a local page it cannot serve with a status, and Chromium shows its text.
         const file = parseLocalPageUrl(e.url)
@@ -242,7 +315,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       }
       const failed = (e: DidFailLoadEvent): void => {
         if (!e.isMainFrame) return
-        const url = shownAddress(e.validatedURL)
+        const url = addressOf(e.validatedURL)
         const failure = loadFailure(e.errorCode, url)
         if (!failure) return
         on().onAddress(url)
@@ -253,6 +326,24 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         const url = el.getURL()
         fail({ headline: 'This page stopped working', hint: 'Its process ended. Retry loads it again.' }, url)
       }
+      const menu = ({ params }: ContextMenuEvent): void => {
+        const { linkURL, srcURL, hasImageContents, isEditable, editFlags, selectionText } = params
+        // The place is given in Pomade's window, in pixels its zoom does not change.
+        const zoom = window.pomade.browser.windowZoom()
+        const page = el.getURL()
+        on().onMenu({
+          x: params.x / zoom,
+          y: params.y / zoom,
+          reported: { x: params.x, y: params.y },
+          selection: selectionText,
+          field: isEditable ? { cut: editFlags.canCut, copy: editFlags.canCopy, paste: editFlags.canPaste } : null,
+          link: menuLink(linkURL, page),
+          image: hasImageContents ? menuImage(srcURL, page) : null
+        })
+      }
+      const found = ({ result }: FoundInPageEvent): void => {
+        on().onFound({ count: result.matches, current: result.activeMatchOrdinal })
+      }
       const listeners: [string, (e: never) => void][] = [
         ['did-attach', attached],
         ['dom-ready', ready],
@@ -261,6 +352,10 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         ['did-navigate-in-page', navigatedInPage],
         ['did-fail-load', failed],
         ['render-process-gone', gone],
+        ['context-menu', menu],
+        ['found-in-page', found],
+        ['devtools-opened', () => on().onDevTools(true)],
+        ['devtools-closed', () => on().onDevTools(false)],
         ['did-start-loading', () => on().onLoading(true)],
         ['did-stop-loading', () => {
           on().onLoading(false)

@@ -12,7 +12,9 @@
 //   an html file stays in the tab, to any other file it opens that file's usual tab; the chords Pomade never leaves to a page are taken
 //   before it (`pageKeyAction`, and Cmd+Shift+B as in the window) — a menu item runs here, the rest
 //   goes to the window (`EV.browserPageKey`). The window reports which page's tab has keyboard focus
-//   (`browser.pageFocus`), so the application menu's Reload reloads that page.
+//   (`browser.pageFocus`), so the application menu's Reload, zoom and Toggle Developer Tools act on that page.
+// - **Zoom**: Chromium keeps it per site in the browser's session, for every tab and after a restart.
+//   Pomade's window has its own (`zoomWindow`).
 // - **The session**: the user agent without Electron's and Pomade's tokens (sites treat it as the
 //   Chrome it is); permission requests are refused until a page can ask the Owner; page icons are
 //   fetched in it for the tab strip (`browser.favicon`); its downloads open the Save window and end in
@@ -24,7 +26,7 @@ import { promisify } from 'node:util'
 
 import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type Session, type WebContents } from 'electron'
 
-import { BROWSER_PARTITION, isBrowsableUrl, pageKeyAction } from '@shared/browser'
+import { BROWSER_PARTITION, isBrowsableUrl, isLoadableUrl, nextZoom, pageKeyAction, type ZoomStep } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
 import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl } from '@shared/local-pages'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
@@ -118,7 +120,7 @@ export function attachBrowser(win: BrowserWindow): void {
     Object.assign(prefs, { disablePopups: false })
     params['partition'] = BROWSER_PARTITION
     const src = params['src'] ?? ''
-    if (!isBrowsableUrl(src) || (isLocalPageUrl(src) && !localPages.isIssued(src))) event.preventDefault()
+    if (!isLoadableUrl(src) || (isLocalPageUrl(src) && !localPages.isIssued(src))) event.preventDefault()
   })
   win.webContents.on('did-attach-webview', (_e, guest) => watchPage(win, guest))
 }
@@ -199,6 +201,15 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     if (at) localPages.page(id).movedTo(at.path, realPathOf(at.path))
   })
   guest.once('destroyed', () => localPages.closePage(id))
+  // The developer tools have a window of their own, which would stay when the page's tab closes.
+  guest.on('devtools-opened', () => {
+    const tools = guest.devToolsWebContents
+    const close = (): void => {
+      if (tools && !tools.isDestroyed()) tools.close()
+    }
+    guest.once('destroyed', close)
+    guest.once('devtools-closed', () => guest.off('destroyed', close))
+  })
   guest.on('dom-ready', () => {
     const at = parseLocalPageUrl(guest.getURL())
     if (at) void guest.executeJavaScriptInIsolatedWorld(POMADE_WORLD, [{ code: fileLinks(at.key) }]).catch(() => undefined)
@@ -242,10 +253,45 @@ function appChords(): string[] {
 /** Reload the page whose browser tab has keyboard focus; false when none has. The application
  *  menu's Reload. */
 export function reloadFocusedPage(): boolean {
+  return onFocusedPage((page) => page.reload())
+}
+
+/** Zoom the page whose browser tab has keyboard focus; false when none has. */
+export function zoomFocusedPage(step: ZoomStep): boolean {
+  return onFocusedPage((page) => page.setZoomFactor(nextZoom(page.getZoomFactor(), step)))
+}
+
+/** Open or close the developer tools of the page whose browser tab has keyboard focus; false when none
+ *  has. */
+export function toggleFocusedPageDevTools(): boolean {
+  return onFocusedPage((page) => page.toggleDevTools())
+}
+
+function onFocusedPage(act: (page: WebContents) => void): boolean {
   const page = focusedPage === null ? undefined : webContents.fromId(focusedPage)
   if (!page || page.isDestroyed()) return false
-  page.reload()
+  act(page)
   return true
+}
+
+const pages = (): WebContents[] => webContents.getAllWebContents().filter((wc) => wc.getType() === 'webview')
+
+/** Zoom Pomade's window. Electron gives every page inside a window the window's new zoom, so each page's
+ *  own is put back. */
+export function zoomWindow(win: BrowserWindow, step: ZoomStep): void {
+  const own = pages().map((page) => ({ page, factor: page.getZoomFactor() }))
+  const wc = win.webContents
+  wc.setZoomLevel(step === 0 ? 0 : wc.getZoomLevel() + step * 0.5)
+  for (const { page, factor } of own) page.setZoomFactor(factor)
+}
+
+/** Close the page developer tools that have keyboard focus: their window is not one of Pomade's, and
+ *  its Cmd+W must not reach Pomade's tabs. False when none has. */
+export function closeFocusedPageDevTools(): boolean {
+  const focused = webContents.getFocusedWebContents()
+  const page = focused && pages().find((p) => p.devToolsWebContents === focused)
+  page?.closeDevTools()
+  return !!page
 }
 
 /** A page icon as a data URL, fetched in the browser's session; null when it is no image, too

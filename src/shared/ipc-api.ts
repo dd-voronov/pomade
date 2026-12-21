@@ -1112,8 +1112,10 @@ export interface PomadeApi {
      *  URL; null when it is not an image, too large (over 256 KB) or cannot be fetched. */
     favicon(url: string): Promise<string | null>
     /** The browser tab of the page `webContentsId` has keyboard focus, in the page or its browser bar
-     *  (null: no browser tab has it) — the application menu's Reload reloads that page. */
+     *  (null: no browser tab has it) — the application menu's Reload, zoom items and Toggle Developer Tools act on that page. */
     pageFocus(webContentsId: number | null): Promise<void>
+    /** The zoom factor of Pomade's own window, read at once: a page reports places in unzoomed pixels. */
+    windowZoom(): number
     /** The address the browser loads the local html file at the absolute `path` from: it carries what
      *  the page may read (main/local-pages.ts), so only main can issue one. Good for this run. */
     localPage(path: string): Promise<string>

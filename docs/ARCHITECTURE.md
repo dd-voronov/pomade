@@ -159,7 +159,7 @@ src/
     ├── App.tsx · main.tsx · tokens.css · global.css   # shell, boot, design tokens
     ├── layout/              # PaneHost, TabStrip (+ tab and strip menus, tab details), ColumnDivider, QuitConfirm, WorkspacePicker
     ├── panes/registry.ts    # pane component per tab kind
-    ├── components/          # shared primitives: ContextMenu, Popover, Modal, DialogShell, ConfirmDialog, CheckToggle, Tooltip, ScopeMark, fields
+    ├── components/          # shared primitives: ContextMenu, FindPanel, Popover, Modal, DialogShell, ConfirmDialog, CheckToggle, Tooltip, ScopeMark, fields
     ├── hooks/ · lib/ · dnd.ts · font-catalog.ts · dev/   # clamp hook, toasts, close guard; IPC error text; tab-drag marker; fonts
     ├── stores/              # shared zustand stores (contracts/stores.md)
     └── modules/
@@ -169,7 +169,7 @@ src/
         ├── editor/          # EditorPane, raw / live / rendered / CSV engines, find, links, recovery, save pipeline
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
-        ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), page icons
+        ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), the page's menu and find, page icons
         ├── apps/            # AppPane, frame bridge, delegated calls, overlays, shortcuts, platform events, socket bridge
         ├── agents/          # agent-tab info and Host API calls
         ├── notices/         # notices panel, notice toasts, actions

@@ -1,10 +1,11 @@
 // Pomade — in-document find (T-012) state + wiring for the editor pane. Raw / live modes use
 // CodeMirror's own themed search panel; rendered markdown and the CSV table use the custom
-// EditorFindPanel, whose state lives here. Owns the Cmd+F accelerator routing and the
+// FindPanel, whose state lives here. Owns the Cmd+F accelerator routing and the
 // close-on-leave cleanup.
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
+import { showsPage } from '@shared/page-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import type { EditorController, FindMatchInfo } from './editor-controller'
@@ -61,12 +62,15 @@ export function useEditorFind(
 
   // Cmd+F (app-menu accelerator, T-012). Respond ONLY when this pane is the active doc pane —
   // so the shortcut never fires into terminal panes and no-ops when no editor is active
-  // (mirrors the T-036 Cmd+W routing, which also targets the active tab).
+  // (mirrors the T-036 Cmd+W routing, which also targets the active tab). Behind a file's page the
+  // browser's find answers instead.
   useEffect(() => {
     return window.pomade.app.onEditorFind(() => {
       const activePid = useWorkspaceStore.getState().activeProjectId
       const activeTid = useTabsStore.getState().activeTabByProject[projectId]
       if (activePid !== projectId || activeTid !== tabId) return
+      const tab = useTabsStore.getState().tabsByProject[projectId]?.find((t) => t.id === tabId)
+      if (tab && showsPage(tab)) return
       const sel = controllerRef.current?.getSelection()
       openFindRef.current(sel && !sel.empty ? sel.text.split('\n')[0] : undefined)
     })

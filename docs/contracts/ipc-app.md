@@ -108,8 +108,10 @@ flushAck(): void                       // send on 'app.flushed'
 | `layout:toggle-projects-panel` | — | `onToggleProjectsPanel(cb)` | menu `menu-toggle-projects-panel`, Cmd+B |
 | `layout:toggle-filetree` | — | `onToggleFileTree(cb)` | menu `menu-toggle-filetree`; the chord Cmd+Shift+B is taken in `before-input-event` on the physical `KeyB` (`window-shortcuts.ts`), so it holds under any keyboard layout and whatever has focus |
 
-View ▸ Reload (`menu-reload`, Cmd+R) is handled in main: it reloads the page of the browser tab that has
-keyboard focus (`browser.pageFocus`), else Pomade's window.
+View ▸ Reload (`menu-reload`, Cmd+R), Toggle Developer Tools (`menu-toggle-devtools`, Cmd+Alt+I) and the zoom
+items (`menu-zoom-in`, Cmd+Plus or Cmd+=; `menu-zoom-out`, Cmd+-; `menu-zoom-reset`, Cmd+0) are handled in main:
+they act on the page of the browser tab that has keyboard focus (`browser.pageFocus`), else on Pomade's window.
+Cmd+W in a page's developer tools closes the tools, not a tab.
 
 View ▸ Capture Performance Profile (`menu-capture-profile`, no accelerator) is handled in main and
 reports through `perf:profile` ([perf-log](./perf-log.md)).
@@ -118,7 +120,7 @@ Menu accelerators are matched before the page sees the keystroke, so they never 
 terminal. A menu item sends to the window it was invoked on, else the focused or first window; no
 window = no-op. `menu-close-window` (Cmd+Shift+W) is the role `close`. The renderer decides what an
 accelerator acts on (Cmd+W closes the active tab through its close guard; Cmd+F acts only when the
-active tab is a doc pane; Cmd+T opens a terminal right of the active tab).
+active tab is a doc or browser pane; Cmd+T opens a terminal right of the active tab).
 
 ## Browser
 
@@ -130,6 +132,7 @@ favicon(url: string): Promise<string | null>
 localPage(path: string): Promise<string>
 openFileOutside(address: string): Promise<void>
 pageFocus(webContentsId: number | null): Promise<void>
+windowZoom(): number
 unsaved(webContentsId: number, path: string, text: string | null): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 ```
@@ -144,6 +147,8 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
   `app.openExternal`.
 - `pageFocus` — the page whose browser tab has keyboard focus (in the page or its browser bar), null when
   none has.
+- `windowZoom` — the zoom factor of Pomade's own window, read in the preload with no call to main. A page's
+  `context-menu` event gives its place in the window in unzoomed pixels.
 - `unsaved` — the unsaved text of the page's file at `path` (absolute), as Save would write it; null = none.
   Main serves it to that page in place of the file. Answers whether the page shows other content and should
   load again.
@@ -158,7 +163,7 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
   sandbox and web security on, session `BROWSER_PARTITION`; an address that is not `http(s)`,
-  `about:blank` or an issued page address does not attach. Navigations and redirects to any other address are refused, and every
+  `view-source:` of one, `about:blank` or an issued page address does not attach. Navigations and redirects to any other address are refused, and every
   new window is denied (it becomes `browser:open`). Pomade's own window opens no window either.
 - **Local pages** (`src/main/local-pages.ts`; addresses in `src/shared/local-pages.ts`). An html file has two
   addresses: `file://…` is shown, stored and passed around; `local-page://<area>/<key>/<path>` is what the
@@ -189,6 +194,12 @@ historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 - **The session** — `persist:browser`, in `<userData>/Partitions/browser`, one for all projects. Its user
   agent leaves out Electron's and Pomade's tokens. Every permission request is refused except writing
   text to the clipboard.
+- **Zoom.** A page's zoom is Chromium's, kept per host in the browser's session: every tab of a site shares it and
+  it survives a restart. The local pages of one area are one site, so all pages in the workspace share theirs.
+  Electron hands a zoom of Pomade's window on to every page in it, so `zoomWindow` puts each page's own back; a
+  site with no zoom of its own opens at the window's.
+- **Developer tools** open in a window of their own (Chromium cannot dock them in a `<webview>`), which main
+  closes with the page.
 - **Downloads** (`main/downloads.ts`, `main/download-core.ts`) — every download of the session, whichever
   page or tab started it, arrives at the session's `will-download`; nothing else handles one. The bytes
   start into `<userData>/browser-downloads/<id>/` (Electron takes a save path before the event returns, and

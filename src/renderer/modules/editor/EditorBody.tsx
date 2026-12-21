@@ -11,13 +11,13 @@ import type { EditorLinkNav } from './editor-links'
 import type { Refusal } from './doc-io'
 import type { EditorFind } from './useEditorFind'
 import { DocNotices } from './DocNotices'
-import { EditorFindPanel } from './EditorFindPanel'
 import { PropertiesPanel } from './PropertiesPanel'
 import { RawEditor } from './RawEditor'
 import { LiveEditor } from './LiveEditor'
 import { RenderedMarkdown } from './RenderedMarkdown'
 import { CsvTable } from './CsvTable'
 import styles from './EditorPane.module.css'
+import { FindPanel } from '../../components/FindPanel'
 import dialogStyles from '../../components/dialog.module.css'
 
 export function EditorBody(props: {
@@ -134,7 +134,9 @@ export function EditorBody(props: {
           are a separate mechanism and stay.) */}
       <div className={styles.bodyWrap} onContextMenu={onContextMenu} onMouseDownCapture={onMouseDownCapture}>
         {renderedShown && find.findOpen && (
-          <EditorFindPanel
+          <FindPanel
+            placeholder="Find in document"
+            note="Replace is available in raw mode."
             query={find.findQuery}
             caseSensitive={find.findCase}
             info={find.findInfo}

@@ -34,6 +34,21 @@ const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])(:\d{1,5})?(?:[/?#].*)
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i
 const HOST_PORT = /^[a-z0-9.-]+:\d{1,5}(?:[/?#].*)?$/i
 
+const SOURCE_PREFIX = 'view-source:'
+
+/** The address of a web page's source: Chromium's own read-only view of the text the site answers with.
+ *  Nothing in that text runs. */
+export function pageSourceAddress(url: string): string {
+  return SOURCE_PREFIX + url
+}
+
+/** The web page whose source `url` shows; null when it is no such address. */
+export function sourcePage(url: string): string | null {
+  if (!url.toLowerCase().startsWith(SOURCE_PREFIX)) return null
+  const page = url.slice(SOURCE_PREFIX.length)
+  return isWebAddress(page) ? page : null
+}
+
 /** Turn the address field's text into what to load; null for empty text. `file://` links and paths
  *  name files; loopback addresses and host:port open over http, other bare host names over https, and anything that is not an
  *  address is searched with Google. */
@@ -49,6 +64,11 @@ export function parseAddress(text: string): AddressInput | null {
   if (LOOPBACK.test(t) || HOST_PORT.test(t)) return asUrl(`http://${t}`) ?? search(t)
   const scheme = SCHEME.exec(t)?.[1]?.toLowerCase()
   if (scheme === 'http' || scheme === 'https') return asUrl(t) ?? search(t)
+  const page = sourcePage(t)
+  if (page !== null) {
+    const of = asUrl(page)
+    if (of) return { kind: 'url', url: pageSourceAddress(of.url) }
+  }
   if (t.toLowerCase() === BLANK_PAGE) return { kind: 'url', url: BLANK_PAGE }
   if (scheme && !/\s/.test(t) && !t.slice(scheme.length + 1).match(/^\d/)) return { kind: 'unsupported', scheme }
   if (/\s/.test(t)) return search(t)
@@ -79,8 +99,8 @@ function looksLikeHost(typed: string, host: string): boolean {
   return labels.length > 1 && labels.every((l) => l.length > 0) && /^([a-z]{2,63}|xn--[a-z0-9-]+)$/i.test(labels[labels.length - 1])
 }
 
-/** The addresses a page may load in the browser: web pages, the blank page and local pages, whose
- *  address main also checks. */
+/** The addresses a page may lead to: web pages, the blank page and local pages, whose address main
+ *  also checks. */
 export function isBrowsableUrl(url: string): boolean {
   if (url === BLANK_PAGE || isLocalPageUrl(url)) return true
   try {
@@ -89,6 +109,11 @@ export function isBrowsableUrl(url: string): boolean {
   } catch {
     return false
   }
+}
+
+/** What Pomade itself loads in a page: any address a page may lead to, and a web page's source. */
+export function isLoadableUrl(url: string): boolean {
+  return isBrowsableUrl(url) || sourcePage(url) !== null
 }
 
 /** An address of the web, http or https: the links the "Web links open in" setting is about. */
@@ -121,15 +146,18 @@ export function addressShown(url: string): string {
  *  when it has none. */
 export function hostOf(url: string): string {
   try {
-    const u = new URL(url)
+    const u = new URL(sourcePage(url) ?? url)
     return u.host || url
   } catch {
     return url
   }
 }
 
-/** A browser tab's title: the page's own, else its host, else "New tab". */
+/** A browser tab's title: the page's own, else its host, else "New tab"; a page's source is named by
+ *  its address. */
 export function pageTitle(title: string, url: string): string {
+  const source = sourcePage(url)
+  if (source !== null) return `Source: ${source.replace(/^https?:\/\//i, '')}`
   const t = title.trim()
   if (t && t !== url && t !== BLANK_PAGE) return t
   if (!url || url === BLANK_PAGE) return NEW_TAB_TITLE
@@ -180,6 +208,23 @@ export function fileFailure(status: number, path: string): LoadFailure | null {
   if (status === 404) return { headline: `Can't find ${name}`, hint: 'The file may have been moved, renamed or deleted.' }
   if (status === 403) return { headline: `Can't open ${name}`, hint: "Its name or folder is hidden, so Pomade's browser does not read it." }
   return { headline: `Can't open ${name}`, hint: 'Something went wrong while reading the file. Try again.' }
+}
+
+// ─── Zoom ─────────────────────────────────────────────────────────────────────
+
+/** A zoom command: in, out, or back to 100%. */
+export type ZoomStep = 1 | -1 | 0
+
+/** The zoom levels a page steps through: Chrome's. */
+const ZOOM_FACTORS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
+
+/** The zoom factor one step from `factor`, which may lie between two levels. */
+export function nextZoom(factor: number, step: ZoomStep): number {
+  if (step === 0) return 1
+  // Chromium keeps the factor as a logarithm, so a level comes back a hair off.
+  const near = 0.005
+  if (step > 0) return ZOOM_FACTORS.find((f) => f > factor + near) ?? ZOOM_FACTORS[ZOOM_FACTORS.length - 1]
+  return ZOOM_FACTORS.filter((f) => f < factor - near).pop() ?? ZOOM_FACTORS[0]
 }
 
 // ─── Chords taken from a focused page ─────────────────────────────────────────

@@ -68,6 +68,14 @@ export function OpenOutIcon(): React.JSX.Element {
   )
 }
 
+export function DevToolsIcon(): React.JSX.Element {
+  return (
+    <Glyph>
+      <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3" />
+    </Glyph>
+  )
+}
+
 export function MoreIcon(): React.JSX.Element {
   return (
     <Glyph>

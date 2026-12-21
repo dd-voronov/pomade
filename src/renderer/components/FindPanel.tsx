@@ -1,7 +1,6 @@
-// Pomade E-001 (T-012) — in-document find panel for the RENDERED (Milkdown) view. Raw mode
-// uses CodeMirror's own themed panel instead, so this component is rendered-mode only. Find
-// with match count + step-through (Enter / Shift+Enter, or the arrows); Esc closes. Replace
-// is raw-only for v1 — stated in the panel, never failing silently.
+// Pomade — the find panel: what to find, the match count, Match case, step-through (Enter /
+// Shift+Enter, or the arrows); Esc closes. It serves a rendered document, a CSV table and a page in
+// the browser; raw and live text have CodeMirror's own panel. What finds and highlights is the owner's.
 //
 // The find field keeps keyboard focus while the panel is open (T-344): a click anywhere in the
 // panel — an arrow, the count, the note — leaves focus in the field, so the next Enter /
@@ -12,17 +11,19 @@
 
 import { useEffect, useRef } from 'react'
 
-import { Tooltip } from '../../components/Tooltip'
-import type { FindMatchInfo } from './editor-controller'
-import styles from './EditorPane.module.css'
+import { Tooltip } from './Tooltip'
+import styles from './FindPanel.module.css'
 
-interface EditorFindPanelProps {
+interface FindPanelProps {
   query: string
   caseSensitive: boolean
-  info: FindMatchInfo
-  // T-096 — the panel serves BOTH the rendered-markdown view and the CSV table; `data-mode`
-  // reflects which, instead of the old hardcoded `rendered`.
-  mode: 'rendered' | 'table'
+  /** How many matches, and which one is current (1-based). */
+  info: { count: number; current: number }
+  /** What is searched (`data-mode`). */
+  mode: 'rendered' | 'table' | 'page'
+  placeholder: string
+  /** A line under the field. */
+  note?: string
   /** Changes on every request to focus the field (each Cmd+F); the field takes focus and selects. */
   focusRequest: number
   onQueryChange: (q: string) => void
@@ -32,18 +33,20 @@ interface EditorFindPanelProps {
   onClose: () => void
 }
 
-export function EditorFindPanel({
+export function FindPanel({
   query,
   caseSensitive,
   info,
   mode,
+  placeholder,
+  note,
   focusRequest,
   onQueryChange,
   onCaseSensitiveChange,
   onNext,
   onPrev,
   onClose
-}: EditorFindPanelProps): React.JSX.Element {
+}: FindPanelProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   // Focus + select on open and on every Cmd+F, so a prefilled selection is easy to replace.
@@ -68,7 +71,7 @@ export function EditorFindPanel({
 
   return (
     <div
-      className={styles.findPanel}
+      className={styles.panel}
       role="search"
       data-testid="find-panel"
       data-mode={mode}
@@ -76,10 +79,10 @@ export function EditorFindPanel({
     >
       <input
         ref={inputRef}
-        className={styles.findInput}
+        className={styles.input}
         data-testid="find-input"
         type="text"
-        placeholder="Find in document"
+        placeholder={placeholder}
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         onKeyDown={(e) => {
@@ -93,13 +96,13 @@ export function EditorFindPanel({
           }
         }}
       />
-      <span className={styles.findCount} data-testid="find-count">
+      <span className={styles.count} data-testid="find-count">
         {label}
       </span>
       <Tooltip lines={['Match case']}>
         <button
           type="button"
-          className={`${styles.findBtn} ${caseSensitive ? styles.findBtnActive : ''}`}
+          className={`${styles.btn} ${caseSensitive ? styles.btnActive : ''}`}
           data-testid="find-case"
           aria-pressed={caseSensitive}
           onClick={() => onCaseSensitiveChange(!caseSensitive)}
@@ -110,7 +113,7 @@ export function EditorFindPanel({
       <Tooltip lines={['Previous match (Shift+Enter)']}>
         <button
           type="button"
-          className={styles.findBtn}
+          className={styles.btn}
           data-testid="find-prev"
           aria-label="Previous match"
           disabled={count === 0}
@@ -122,7 +125,7 @@ export function EditorFindPanel({
       <Tooltip lines={['Next match (Enter)']}>
         <button
           type="button"
-          className={styles.findBtn}
+          className={styles.btn}
           data-testid="find-next"
           aria-label="Next match"
           disabled={count === 0}
@@ -134,7 +137,7 @@ export function EditorFindPanel({
       <Tooltip lines={['Close (Esc)']}>
         <button
           type="button"
-          className={styles.findBtn}
+          className={styles.btn}
           data-testid="find-close"
           aria-label="Close find"
           onClick={onClose}
@@ -142,9 +145,11 @@ export function EditorFindPanel({
           ✕
         </button>
       </Tooltip>
-      <span className={styles.findNote} data-testid="find-replace-note">
-        Replace is available in raw mode.
-      </span>
+      {note && (
+        <span className={styles.note} data-testid="find-replace-note">
+          {note}
+        </span>
+      )}
     </div>
   )
 }

@@ -13,10 +13,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { BLANK_PAGE, hostOf, isWebAddress, pageTitle, parseAddress, type LoadFailure } from '@shared/browser'
+import { BLANK_PAGE, hostOf, isWebAddress, pageTitle, pageSourceAddress, parseAddress, sourcePage, type LoadFailure } from '@shared/browser'
 import { fileAddress, isHtmlPath, parseFileAddress } from '@shared/local-pages'
 import { isHtmlTab } from '@shared/page-tab'
 import type { BrowserTab, DocTab, Id, Tab } from '@shared/types'
+import { ContextMenu } from '../../components/ContextMenu'
+import { FindPanel } from '../../components/FindPanel'
 import { useToast } from '../../hooks/useToast'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useJumpStore } from '../../stores/jump-store'
@@ -27,9 +29,11 @@ import { docAbsolutePath } from '../editor/doc-io'
 import { BrowserBar, type BrowserBarHandle } from './BrowserBar'
 import { routeProbe } from '../terminal/term-link-open'
 import { htmlAddressOf, openLinkedFile } from './open-browser'
+import { pageMenuItems, type PageSpot } from './page-menu'
 import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
 import { useFilePage } from './useFilePage'
+import { usePageFind } from './usePageFind'
 import { openBrowserTab } from './web-links'
 import styles from './BrowserPane.module.css'
 
@@ -77,10 +81,16 @@ export function BrowserPane({
   const [failure, setFailure] = useState<(LoadFailure & { url: string }) | null>(null)
   // The address asked for from the field, shown until the page answers.
   const [pending, setPending] = useState<string | null>(null)
+  const [spot, setSpot] = useState<PageSpot | null>(null)
+  const [devTools, setDevTools] = useState(false)
 
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const activeTabId = useTabsStore((s) => s.activeTabByProject[t.projectId])
   const visible = shown && activeProjectId === t.projectId && activeTabId === tabId
+
+  const shownUrl = pending ?? address
+  const blank = !shownUrl && !failure
+  const find = usePageFind(pageRef, visible && !blank && !failure)
 
   // The page's icon, fetched by main in the browser's session. Chromium names it after the page has
   // loaded, and not again for a reload, so the last one stays until another is named or the site
@@ -124,6 +134,8 @@ export function BrowserPane({
     page: pageRef
   })
 
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
   const shownRef = useRef(shown)
   shownRef.current = shown
   /** The address the page is on; null until it answers first. */
@@ -169,6 +181,8 @@ export function BrowserPane({
       setPending(null)
       pageAt.current = url
       if (shownRef.current) follow(url)
+      // Chromium names no title for a source.
+      if (sourcePage(url) !== null) setTitle(pageTitle('', url))
       else strayed.current = parseFileAddress(url)?.path !== parseFileAddress(address)?.path
     },
     onTitle: (title) => {
@@ -178,7 +192,9 @@ export function BrowserPane({
     onIcon: fetchIcon,
     onLoading: (on) => {
       setLoading(on)
-      if (!on) setPending(null)
+      if (on) return
+      setPending(null)
+      find.pageLoaded()
     },
     onHistory: setHistory,
     onFailure: (f) => {
@@ -194,7 +210,10 @@ export function BrowserPane({
       else if (now) openBrowserTab(now.projectId, { url, afterTabId: tabId, background })
     },
     onChanged: filePage.changed,
-    onAddressKey: () => barRef.current?.focusAddress()
+    onAddressKey: () => barRef.current?.focusAddress(),
+    onMenu: setSpot,
+    onFound: find.found,
+    onDevTools: setDevTools
   }
 
   // The page keeps to its file: renamed or moved, it goes on at the new address; gone elsewhere under
@@ -298,7 +317,7 @@ export function BrowserPane({
   }, [visible])
 
   // Main hears when keyboard focus is on this tab — in the page or its bar — for the application
-  // menu's Reload. Focus moving into the page fires no `focusin` in Pomade's document, only the
+  // menu. Focus moving into the page fires no `focusin` in Pomade's document, only the
   // window's `blur`; `document.activeElement` names the page's element in every case.
   const paneRef = useRef<HTMLDivElement | null>(null)
   const jump = useJumpStore((s) => s.request)
@@ -311,6 +330,8 @@ export function BrowserPane({
     if (!visible || !attached) return
     let reported = false
     const report = (): void => {
+      // Focus on nothing stays whose it was: a press on the bar takes it from the page for a moment.
+      if (document.activeElement === document.body) return
       const focused = !!paneRef.current?.contains(document.activeElement)
       if (focused === reported) return
       reported = focused
@@ -330,6 +351,17 @@ export function BrowserPane({
     }
   }, [visible, attached, t.projectId, tabId])
 
+  /** The page takes the keyboard when nothing else has it: a press on the bar and a menu leave it with
+   *  nothing, though the page had it. */
+  const settleFocus = (tries = 3): void => {
+    setTimeout(() => {
+      if (!visibleRef.current || blank || document.activeElement !== document.body) return
+      pageRef.current?.focus()
+      // Chromium at times drops the request while the page's process still gives the focus up.
+      if (tries > 1) settleFocus(tries - 1)
+    }, 30)
+  }
+
   /** Cmd+S in the page or its bar saves the file as its Editor does. */
   const onSaveKey = (e: React.KeyboardEvent): void => {
     if (file === null || e.code !== 'KeyS' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
@@ -339,13 +371,41 @@ export function BrowserPane({
     if (channel?.state().dirty) void channel.save()
   }
 
-  const shownUrl = pending ?? address
-  const blank = !shownUrl && !failure
+  const openInDefaultBrowser = (): void => {
+    const opened =
+      file === null
+        ? window.pomade.app.openExternal(sourcePage(address) ?? address)
+        : window.pomade.browser.openFileOutside(address)
+    opened.catch((err: unknown) => toast(cleanIpcError(err), 'error'))
+  }
+  const showRaw = (): void => {
+    useTabsStore.getState().setDocMeta(t.projectId, tabId, { mode: 'raw' })
+    useJumpStore.getState().focusTab(tabId, 'focus')
+  }
+  /** A local file's source is its Raw view; a website's opens beside the page. */
+  const viewSource = (): void => {
+    if (file !== null) showRaw()
+    else openBrowserTab(t.projectId, { url: pageSourceAddress(address), afterTabId: tabId })
+  }
+  const menuItems =
+    spot &&
+    pageMenuItems(spot, {
+      edit: (action) => pageRef.current?.edit(action),
+      openLink: (url) => events.onOpen(url, true),
+      copyLink: (url) => {
+        void window.pomade.app.clipboardWrite(url)
+        toast('Copied link address')
+      },
+      saveImage: (url) => pageRef.current?.download(url),
+      viewSource: file !== null || isWebAddress(address) ? viewSource : undefined,
+      inspect: (at) => pageRef.current?.inspect(at)
+    })
 
   return (
     <div ref={paneRef} className={styles.pane} data-testid={`browser-pane-${tabId}`} onKeyDownCapture={onSaveKey}>
       <BrowserBar
         ref={barRef}
+        onPressed={() => settleFocus()}
         url={shownUrl}
         loading={loading && !!shownUrl}
         history={history}
@@ -359,23 +419,33 @@ export function BrowserPane({
           void window.pomade.app.clipboardWrite(address)
           toast('Copied address')
         }}
-        onOpenInDefaultBrowser={() => {
-          const opened = file === null ? window.pomade.app.openExternal(address) : window.pomade.browser.openFileOutside(address)
-          opened.catch((err: unknown) => toast(cleanIpcError(err), 'error'))
-        }}
-        onRaw={
-          file === null
-            ? null
-            : () => {
-                useTabsStore.getState().setDocMeta(t.projectId, tabId, { mode: 'raw' })
-                useJumpStore.getState().focusTab(tabId, 'focus')
-              }
-        }
+        onOpenInDefaultBrowser={openInDefaultBrowser}
+        devTools={devTools}
+        onDevTools={() => pageRef.current?.toggleDevTools()}
+        onFind={find.start}
+        readZoom={() => pageRef.current?.zoom() ?? 1}
+        onZoom={(step) => pageRef.current?.zoomBy(step)}
+        onRaw={file === null ? null : showRaw}
         onClose={() => useTabsStore.getState().requestClose(t.projectId, tabId)}
       />
       <div ref={noticesRef} hidden={!!failure} />
       <div className={styles.body}>
         <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
+        {find.open && !blank && !failure && (
+          <FindPanel
+            mode="page"
+            placeholder="Find on page"
+            query={find.query}
+            caseSensitive={find.matchCase}
+            info={find.matches}
+            focusRequest={find.focusRequest}
+            onQueryChange={find.setQuery}
+            onCaseSensitiveChange={find.setMatchCase}
+            onNext={() => find.step(1)}
+            onPrev={() => find.step(-1)}
+            onClose={find.close}
+          />
+        )}
         {blank && (
           <div className={styles.message} data-testid="browser-blank">
             <span>Type an address, search words or a file path.</span>
@@ -399,6 +469,19 @@ export function BrowserPane({
           </div>
         )}
       </div>
+      {spot && menuItems && (
+        <ContextMenu
+          x={spot.x}
+          y={spot.y}
+          items={menuItems}
+          onClose={() => {
+            setSpot(null)
+            settleFocus()
+          }}
+          testId="page-menu"
+          takesFocus
+        />
+      )}
     </div>
   )
 }

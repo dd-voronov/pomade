@@ -9,7 +9,7 @@
 // only while open. Deferred mount (T-083 r2, the editor spell menu) is unaffected — the owner still
 // decides WHEN to render this component; the clamp is driven by whichever mount happens.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 
 import { Tooltip } from './Tooltip'
@@ -87,6 +87,9 @@ export interface ContextMenuProps {
   /** Re-run the position clamp when this changes without the anchor moving (the editor spell
    *  section pops in a beat after open and grows the menu). */
   remeasureKey?: unknown
+  /** Take keyboard focus while open: over a page in the browser, which would get Escape itself. The
+   *  owner gives it back (`onClose`). */
+  takesFocus?: boolean
   /** Register the Escape listener in the CAPTURE phase (terminal: xterm owns focus). */
   escapeCapture?: boolean
 }
@@ -112,6 +115,11 @@ export function ContextMenu(props: ContextMenuProps): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey, props.escapeCapture ?? false)
   }, [onClose, props.escapeCapture])
 
+  const takesFocus = props.takesFocus ?? false
+  useLayoutEffect(() => {
+    if (takesFocus) menuRef.current?.focus({ preventScroll: true })
+  }, [takesFocus, menuRef])
+
   const select = (it: MenuItem): void => {
     if (it.disabled) return
     it.onSelect?.()
@@ -134,6 +142,7 @@ export function ContextMenu(props: ContextMenuProps): React.JSX.Element {
         className={styles.menu}
         style={{ left, top }}
         role="menu"
+        tabIndex={takesFocus ? -1 : undefined}
         aria-label={props.ariaLabel}
         data-testid={testId}
         {...props.data}

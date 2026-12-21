@@ -46,6 +46,11 @@
   color: var(--text);
 }
 
+.barBtn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
 .barBtn:disabled {
   opacity: 0.35;
   cursor: default;
@@ -109,6 +114,13 @@
   position: relative;
   display: flex;
   align-items: center;
+}
+
+/* A menu item's shortcut. */
+.menuKeys {
+  padding-left: var(--space-5);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
 }
 
 /* The Rendered button: the Editor header's Raw button, at the same end of the row. */

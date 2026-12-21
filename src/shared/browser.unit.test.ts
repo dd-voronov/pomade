@@ -4,11 +4,15 @@ import {
   addressShown,
   hostOf,
   isBrowsableUrl,
+  isLoadableUrl,
   isWebAddress,
   loadFailure,
+  nextZoom,
   pageKeyAction,
+  pageSourceAddress,
   pageTitle,
   parseAddress,
+  sourcePage,
   webLinkPlace,
   type PageKeyInput
 } from './browser'
@@ -83,6 +87,44 @@ describe('isBrowsableUrl', () => {
     'not %s',
     (u) => expect(isBrowsableUrl(u)).toBe(false)
   )
+})
+
+describe("a page's source", () => {
+  const source = pageSourceAddress('https://example.com/garden')
+  it('is an address of its own, which only Pomade loads', () => {
+    expect(source).toBe('view-source:https://example.com/garden')
+    expect(sourcePage(source)).toBe('https://example.com/garden')
+    expect(isLoadableUrl(source)).toBe(true)
+    expect(isBrowsableUrl(source)).toBe(false)
+  })
+  it('is of web pages only', () => {
+    for (const u of ['view-source:file:///etc/hosts', 'view-source:local-page://workspace/k/a.html', 'view-source:', 'https://example.com']) expect(sourcePage(u)).toBeNull()
+    expect(isLoadableUrl('view-source:file:///etc/hosts')).toBe(false)
+    expect(isLoadableUrl('https://example.com')).toBe(true)
+  })
+  it('can be typed, and is named by its page', () => {
+    expect(parseAddress(source)).toEqual({ kind: 'url', url: source })
+    expect(parseAddress('view-source:file:///etc/hosts')).toEqual({ kind: 'unsupported', scheme: 'view-source' })
+    expect(pageTitle('', source)).toBe('Source: example.com/garden')
+    expect(hostOf(source)).toBe('example.com')
+  })
+})
+
+describe('nextZoom', () => {
+  it("steps through Chrome's levels and stops at the ends", () => {
+    expect(nextZoom(1, 1)).toBe(1.1)
+    expect(nextZoom(1, -1)).toBe(0.9)
+    expect(nextZoom(5, 1)).toBe(5)
+    expect(nextZoom(0.25, -1)).toBe(0.25)
+    expect(nextZoom(1.75, 0)).toBe(1)
+  })
+  it('takes a factor that is a hair off a level, or between two', () => {
+    expect(nextZoom(1.1000000001, 1)).toBe(1.25)
+    expect(nextZoom(1.0999999999, 1)).toBe(1.25)
+    expect(nextZoom(1.0999999999, -1)).toBe(1)
+    expect(nextZoom(1.2, 1)).toBe(1.25)
+    expect(nextZoom(1.2, -1)).toBe(1.1)
+  })
 })
 
 describe('titles and the address shown', () => {
