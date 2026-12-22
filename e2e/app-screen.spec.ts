@@ -12,7 +12,7 @@
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
-import { callIn, connectedFrame, eventsOf, HELLO_DIR, markOf, openHelloFromMenu, routeOf, tabsOf } from './fixtures/hello-app'
+import { afterFiveFrames, callIn, connectedFrame, eventsOf, HELLO_DIR, markOf, openHelloFromMenu, routeOf, tabsOf } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { present } from './fixtures/assert'
@@ -225,6 +225,8 @@ test.describe('T-401 an app screen', () => {
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
     expect(await callIn(tab, 'screen.open', { key: 'alpha' })).toEqual({ ok: true, value: {} })
     await expect(screenIframe('hello/crew/alpha')).toBeVisible()
+    // HOST-API §5: a frame just shown takes pointer input once the window has drawn it.
+    await afterFiveFrames(page)
     await screenIframe('hello/crew/alpha').contentFrame().locator('#screen-close').click()
     await expect(slot('hello/crew/alpha')).toHaveCount(0)
     await expectColumns()
