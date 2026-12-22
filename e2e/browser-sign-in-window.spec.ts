@@ -67,11 +67,11 @@ test.describe('T-372 sign-in windows', () => {
       const own = new Set(BrowserWindow.getAllWindows().map((w) => w.id))
       return BaseWindow.getAllWindows().filter((w) => !own.has(w.id)).map((w) => w.getTitle())
     })
-  /** Run `script` in the one such page, as a user's gesture. */
+  /** Run `script` in the one such page, as a user's gesture; null while the window has no page yet. */
   const inWindow = (script: string): Promise<unknown> =>
     app.evaluate(({ webContents }, script) => {
-      const wc = webContents.getAllWebContents().find((w) => w.getType() === 'window' && /^http|^about/.test(w.getURL()))!
-      return wc.executeJavaScript(script, true) as Promise<unknown>
+      const wc = webContents.getAllWebContents().find((w) => w.getType() === 'window' && /^http|^about/.test(w.getURL()))
+      return wc ? (wc.executeJavaScript(script, true) as Promise<unknown>) : null
     }, script)
   const tabCount = async (): Promise<number> => (await tabsOf(page, alpha)).length
   const signInTitle = (): string => provider.url('/sign-in')
@@ -95,6 +95,7 @@ test.describe('T-372 sign-in windows', () => {
   test('the window has every page’s lock, and is none of Pomade’s windows', async () => {
     await press('in')
     await expect.poll(windows).toEqual([signInTitle()])
+    await expect.poll(() => inWindow('document.readyState')).toBe('complete')
     expect(await inWindow('[typeof window.pomade, typeof require, typeof process, typeof module].join()')).toBe(
       'undefined,undefined,undefined,undefined'
     )
@@ -161,6 +162,7 @@ test.describe('T-372 sign-in windows', () => {
   test('a blank window the page sends on later keeps its opener too', async () => {
     await press('blank')
     await expect.poll(windows).toEqual([signInTitle()])
+    await expect.poll(() => inWindow('document.readyState')).toBe('complete')
     await inWindow('setTimeout(done); 1')
     await expect.poll(windows).toEqual([])
   })
