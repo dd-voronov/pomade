@@ -199,3 +199,25 @@ describe('T-395 the mode of a typed launch', () => {
     expect(modeOfCommand({ ...pm, modes: [pm.modes[1]] }, 'claude-pm')).toBeUndefined()
   })
 })
+
+describe('T-395 effort', () => {
+  it('claude takes --effort, codex a config value; after the mode args and the model, on a launch and a resume', () => {
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, ['--dangerously-skip-permissions'], 'opus', 'xhigh')).toBe(
+      'claude --dangerously-skip-permissions --model opus --effort xhigh'
+    )
+    expect(buildAgentCommand(agent('custom', 'claude-pm'), undefined, [], undefined, 'max')).toBe('claude-pm --effort max')
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'gpt-5.5', 'high')).toBe('codex --model gpt-5.5 -c model_reasoning_effort=high')
+    const claude = buildAgentCommand(agent('claude', 'claude'), 'sess-1', [], undefined, 'low')
+    expect(claude).toBe('claude --resume sess-1 --effort low')
+    expect(parseResumeId(claude)).toBe('sess-1')
+    const codex = buildAgentCommand(agent('codex', 'codex'), 'sess-2', ['-c', 'sandbox_mode=danger-full-access'], 'gpt-5.5', 'high')
+    expect(codex).toBe('codex -c sandbox_mode=danger-full-access resume sess-2 --model gpt-5.5 -c model_reasoning_effort=high')
+    expect(parseResumeId(codex)).toBe('sess-2')
+  })
+
+  it('an effort is one shell word, and a fresh launch with one is no resume', () => {
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, [], undefined, "it's")).toBe("codex -c 'model_reasoning_effort=it'\\''s'")
+    expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), undefined, [], undefined, 'resume'))).toBeUndefined()
+    expect(parseResumeId(buildAgentCommand(agent('claude', 'claude'), undefined, [], 'opus', 'resume'))).toBeUndefined()
+  })
+})

@@ -231,6 +231,9 @@ export interface TerminalTab extends TabBase {
   // T-395 — the model an app launched the agent on (`agentTabs.launch` `model`): a revive or resume of
   // the tab passes it again. Cleared when the agent hands the shell back. Agent tabs only.
   model?: string
+  // T-395 — the effort level an app launched the agent at (`agentTabs.launch` `effort`): passed again on a
+  // revive, like `model`. Cleared when the agent hands the shell back. Agent tabs only.
+  effort?: string
   // T-395 — the roster mode id the agent runs in (a launch's, normal by default; a resume's when it names
   // one; a hand-typed launch's when its args match a mode): a revive runs in it again. Cleared when the
   // agent hands the shell back. Agent tabs only.
@@ -875,6 +878,7 @@ const TERMINAL_TAB_FIELDS = {
   unnamed: 'boolean',
   startedByApp: 'string',
   model: 'string',
+  effort: 'string',
   agentMode: 'string'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 

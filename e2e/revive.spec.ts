@@ -252,6 +252,7 @@ test.describe('T-114 — revive on project open', () => {
           lastCommand: `${join(fixture.workspaceRoot, 'fake-agent.sh')} --model claude-opus-5-5`,
           resumeSessionId: MODEL_RESUME_ID,
           model: 'claude-opus-5-5',
+          effort: 'high',
           agentMode: 'full-autonomy'
         }
       ],
@@ -345,9 +346,9 @@ test.describe('T-114 — revive on project open', () => {
       .toMatch(/\/Projects\/alpha$/)
   })
 
-  test('T-395 an agent tab revives in its mode and on its model: the mode\'s args, then the resume args and --model', async () => {
+  test('T-395 an agent tab revives in its mode, on its model and effort: the mode\'s args, the resume args, --model, --effort', async () => {
     const revived = await waitRevived(page, alpha, 'agent-with-model', T.agentWithModel)
-    const command = `${join(fixture.workspaceRoot, 'fake-agent.sh')} --dangerously-skip-permissions --resume ${MODEL_RESUME_ID} --model claude-opus-5-5`
+    const command = `${join(fixture.workspaceRoot, 'fake-agent.sh')} --dangerously-skip-permissions --resume ${MODEL_RESUME_ID} --model claude-opus-5-5 --effort high`
     await expect.poll(() => readBuffer(page, revived.termId), { timeout: 20_000 }).toContain(command)
     expect(revived.lastCommand).toBe(command)
     expect(revived.model).toBe('claude-opus-5-5')

@@ -18,25 +18,33 @@ export function shellArg(arg: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`
 }
 
-/** Build a launch command: the roster command, then a launch mode's args and `--model <model>`; or,
- *  resuming a session, the resume args and `--model <model>` (the CLIs resume on their configured
- *  model otherwise, not on the session's). A named model wins over a model flag in the mode's args,
- *  which is left out: codex refuses the flag twice. No
- *  notification flags: the pty's Apple_Terminal masquerade makes agents notify on their own
- *  (docs/modules/agents/agent-providers.md). */
+/** Build a launch command: the roster command, then a launch mode's args, `--model <model>` and the
+ *  effort; or, resuming a session, the mode's args, the resume args, the model and the effort (the
+ *  CLIs resume on their configured model and effort otherwise, not on the session's). A named model
+ *  wins over a model flag in the mode's args, which is left out: codex refuses the flag twice. The
+ *  effort comes last, where both CLIs take the later of two. No notification flags: the pty's
+ *  Apple_Terminal masquerade makes agents notify on their own (docs/modules/agents/agent-providers.md). */
 export function buildAgentCommand(
   agent: AgentInfo,
   resumeSessionId?: string,
   modeArgs: readonly string[] = [],
-  model?: string
+  model?: string,
+  effort?: string
 ): string {
+  const tail = [...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : effortArgs(agent.kind, effort))]
   if (resumeSessionId) {
     const base = [agent.command, ...modeArgs.map(shellArg)].join(' ')
     const resume = agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
-    return model === undefined ? resume : `${resume} --model ${shellArg(model)}`
+    return [resume, ...tail.map(shellArg)].join(' ')
   }
-  const args = model === undefined ? modeArgs : [...withoutModelFlag(agent.kind, modeArgs), '--model', model]
+  const args = [...(model === undefined ? modeArgs : withoutModelFlag(agent.kind, modeArgs)), ...tail]
   return [agent.command, ...args.map(shellArg)].join(' ')
+}
+
+/** The effort level in the agent's CLI: claude's `--effort`; codex has no flag of its own and takes it as
+ *  a config value. */
+function effortArgs(kind: AgentInfo['kind'], effort: string): string[] {
+  return kind === 'codex' ? ['-c', `model_reasoning_effort=${effort}`] : ['--effort', effort]
 }
 
 /** How an argument names the model, in the agent's CLI: `--model` for every provider, and codex's

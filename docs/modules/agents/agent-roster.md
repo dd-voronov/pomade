@@ -92,6 +92,10 @@ the dialog stays open).
   manual launch. A mode's args follow the command, quoted for zsh. Resuming appends the resume args
   after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex). A
   resume into a new tab has no mode's args unless an app names a mode (`agentTabs.resume` `mode`).
+- An app may also name an effort level (`agentTabs.launch` `effort`): `--effort <effort>` for claude
+  and the claude folder agents, `-c model_reasoning_effort=<effort>` for codex (no flag of its own),
+  after the model, where both CLIs take the later of two settings. The tab keeps it
+  (`TerminalTab.effort`) and a revive passes it again, after the resume args; cleared with the model.
 - **Every agent tab keeps its mode** (`TerminalTab.agentMode`, persisted): a launch's (Normal by
   default, the "+" menu's too), a resume's when it names one, and a hand-typed launch's when its args
   match a mode of the agent (`modeOfCommand`: the mode whose args stand together in the line, the one

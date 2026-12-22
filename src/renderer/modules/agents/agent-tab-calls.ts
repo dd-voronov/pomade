@@ -120,7 +120,15 @@ export async function resumeAgentSession(
  *  `resumeAgentSession`. The agent must be in the roster and its command found. */
 export async function launchAgentTab(
   project: Project,
-  { agentId, mode, model, prompt, cwd, background }: { agentId: string; mode?: string; model?: string; prompt?: string; cwd?: string; background?: boolean },
+  {
+    agentId,
+    mode,
+    model,
+    effort,
+    prompt,
+    cwd,
+    background
+  }: { agentId: string; mode?: string; model?: string; effort?: string; prompt?: string; cwd?: string; background?: boolean },
   stayPut = false,
   startedByApp?: string
 ): Promise<AppCallOutcome> {
@@ -142,6 +150,7 @@ export async function launchAgentTab(
     ...(place !== undefined ? { place } : {}),
     ...(mode !== undefined ? { mode } : {}),
     ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
     ...(startedByApp !== undefined ? { startedByApp } : {})
   })

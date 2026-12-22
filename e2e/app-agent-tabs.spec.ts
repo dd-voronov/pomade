@@ -444,6 +444,14 @@ test.describe('E-033 agent tabs API', () => {
       command: `${argsScript} --verbose --model opus`,
       argv: '[--verbose][--model][opus]'
     })
+    // An effort level: claude's flag, codex's config value; the tab keeps it.
+    expect(await launchArgv({ agentId: 'claude-args', model: 'opus', effort: 'xhigh' })).toEqual({
+      command: `${argsScript} --model opus --effort xhigh`,
+      argv: '[--model][opus][--effort][xhigh]'
+    })
+    expect((await tabsOf(page, fixture.projects.beta)).find((t) => t.lastCommand === `${argsScript} --model opus --effort xhigh`)).toMatchObject({ effort: 'xhigh' })
+    expect((await launchArgv({ agentId: 'codex-args', effort: 'high' })).argv).toBe('[-c][model_reasoning_effort=high]')
+    expect((await callIn(agents, 'agentTabs.launch', { agentId: 'claude-args', projectId: fixture.projects.beta, effort: 'very high' })).error?.code).toBe('invalid-params')
     // Without a model, the command is as before.
     expect((await launchArgv({ agentId: 'claude-args', mode: 'pinned' })).argv).toBe('[--model][sonnet][--verbose]')
     expect((await launchArgv({ agentId: 'codex-pinned' })).argv).toBe('[-m][o3]')

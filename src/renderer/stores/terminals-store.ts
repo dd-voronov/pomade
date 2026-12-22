@@ -342,7 +342,7 @@ async function reviveTab(
       return
     }
     const modeArgs = agent.modes.find((m) => m.id === agentMode)?.args ?? []
-    command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, tab.model)
+    command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, tab.model, tab.effort)
   }
   // A terminal tab gets a PLAIN shell — its `lastCommand` (if any) is NOT re-run. Re-running a
   // build or a test suite because the app restarted is not what "restore my state" means.
@@ -432,7 +432,7 @@ interface TerminalsState {
     project: Project,
     agent: AgentInfo,
     resumeSessionId?: string,
-    opts?: { cwd?: string; mode?: string; model?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
+    opts?: { cwd?: string; mode?: string; model?: string; effort?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
   ) => Promise<Id>
   /** E-001 (T-010/T-011) — start an agent, then submit a file-context instruction and,
    *  optionally, type `typeText` into its input WITHOUT submitting it. */
@@ -589,7 +589,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     const mode = agent.modes.find((m) => m.id === (opts.mode ?? DEFAULT_AGENT_MODE))
     // A resume runs with no mode's args unless the call names a mode (T-395).
     const modeArgs = resumeSessionId && opts.mode === undefined ? [] : (mode?.args ?? [])
-    const command = buildAgentCommand(agent, resumeSessionId, modeArgs, opts.model)
+    const command = buildAgentCommand(agent, resumeSessionId, modeArgs, opts.model, opts.effort)
     const cwd = opts.cwd ?? project.rootPath
     const place = opts.background ? (opts.place ?? takeBackgroundPlace()) : undefined
     // T-128 — a BUTTON-launched agent tab hands over its `snapshotKey` too (tab id minted first,
@@ -620,6 +620,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       status: 'live',
       lastCommand: command,
       ...(opts.model !== undefined && !resumeSessionId ? { model: opts.model } : {}),
+      ...(opts.effort !== undefined && !resumeSessionId ? { effort: opts.effort } : {}),
       // T-395 — the mode it runs in, for a revive: a launch's (default normal), a resume's when named.
       ...(mode && (!resumeSessionId || opts.mode !== undefined) ? { agentMode: mode.id } : {}),
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec
@@ -742,6 +743,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       unnamed: undefined,
       startedByApp: undefined,
       model: undefined,
+      effort: undefined,
       agentMode: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })

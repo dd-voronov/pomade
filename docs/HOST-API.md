@@ -1008,7 +1008,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.list` | `agentTabs.read` | `{ projectId?: string }` | `{ tabs: AgentTabInfo[] }` |
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
-| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, prompt?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
@@ -1067,7 +1067,11 @@ interface AgentTabInfo {
   (`--model`, and Codex's `-m`) is left out, and a Claude command's own `--model` comes first, so the
   later one counts. Codex refuses the flag twice, so a Codex agent whose command itself names a model is
   `invalid-params` with a `model`; a shell alias that hides one is not seen, and its tab shows Codex's
-  error. `prompt` (non-empty, at most 16384 characters) is submitted as the
+  error. `effort` is the effort level, in the same form as `model` and not checked beyond it: Claude
+  gets `--effort <effort>` (it takes `low`, `medium`, `high`, `xhigh`, `max`, and warns and uses its
+  default on any other), Codex `-c model_reasoning_effort=<effort>` (it has no flag of its own). It
+  follows the model, so it wins over the same setting in the mode's `args`. The tab keeps the model, the
+  effort and its mode, and Pomade passes them again when it revives the tab. `prompt` (non-empty, at most 16384 characters) is submitted as the
   first prompt once the agent's input box is on screen, however long the agent takes to start — as
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
