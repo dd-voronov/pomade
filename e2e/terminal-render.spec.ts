@@ -131,6 +131,14 @@ test.describe('terminal rendering (T-081)', () => {
     await saveShot(SHOTS, term, 'scrollbar-at-bottom')
 
     // Page up (xterm's Shift+PageUp), then drag the slider back down: the pointer still grabs the thin thumb.
+    // Under load the 300 lines may not be laid out yet: read the slider's place once it is a short thumb at the bar's foot.
+    await expect
+      .poll(async () => {
+        const s = (await slider.boundingBox())!
+        const b = (await bar.boundingBox())!
+        return { overflows: s.height < b.height / 2, atFoot: b.y + b.height - (s.y + s.height) < 1 }
+      })
+      .toEqual({ overflows: true, atFoot: true })
     const bottomY = (await slider.boundingBox())!.y
     await expect
       .poll(async () => {
