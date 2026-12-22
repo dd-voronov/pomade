@@ -26,7 +26,7 @@ import {
   FIND_BY_NAME_MAX,
   WORKSPACE_NAME_SCOPE,
   foldName,
-  nameWordMatches,
+  nameWordMatcher,
   parseNameWord,
   rankNameMatches,
   type NameScope,
@@ -205,8 +205,8 @@ function ranked(matches: readonly string[], word: NameWord, scope: NameScope): s
 }
 
 /** `a` then every path of `b` not in `a` — a Set, as both may hold thousands of paths. */
-function union(a: readonly string[], b: readonly string[]): string[] {
-  if (b.length === 0) return [...a]
+function union(a: readonly string[], b: readonly string[]): readonly string[] {
+  if (b.length === 0) return a
   const seen = new Set(a)
   const out = [...a]
   for (const rel of b) if (!seen.has(rel)) out.push(rel)
@@ -593,10 +593,11 @@ class NameIndexService {
     const parsed = parseNameWord(token)
     if (!parsed) return []
     const word: NameWord = { ...parsed, dirOnly: true, stem: false }
+    const matches = nameWordMatcher(word)
     const out: string[] = []
     for (const rel of index.map.get(foldName(word.segments[word.segments.length - 1])) ?? []) {
       // The segment check first: it is the cheaper one and rules out most candidates.
-      if (nameWordMatches(word, rel, 'dir') && isDirRel(index, rel)) out.push(rel)
+      if (matches(rel, 'dir') && isDirRel(index, rel)) out.push(rel)
     }
     return ranked(out, word, scope)
   }
@@ -626,9 +627,10 @@ class NameIndexService {
     if (token.trim().endsWith('/')) return []
     const parsed = parseNameWord(token)
     if (!parsed || parsed.segments.length < 2) return [] // a bare basename is served by findByName
+    const matches = nameWordMatcher(parsed)
     const out: string[] = []
     for (const rel of index.map.get(foldName(parsed.segments[parsed.segments.length - 1])) ?? []) {
-      if (nameWordMatches(parsed, rel, 'file') && !isDirRel(index, rel)) out.push(rel)
+      if (matches(rel, 'file') && !isDirRel(index, rel)) out.push(rel)
     }
     return ranked(out, parsed, scope)
   }
@@ -640,27 +642,39 @@ class NameIndexService {
    *  FIND_BY_NAME_MAX, with their level and kind; `more` says the word had more. */
   async findWords(root: string, words: readonly string[], scope: NameScope, within?: readonly string[]): Promise<WordMatches[]> {
     const index = await this.ensureNameIndex(root)
+    const answered = new Map<string, WordMatches>() // a word asked twice is looked up once
     return words.map((raw) => {
-      const word = parseNameWord(raw)
-      if (!index || !word) return { word: raw, matches: [], more: false }
-      const key = foldName(word.segments[word.segments.length - 1])
-      const bucket = index.map.get(key) ?? []
-      const candidates = word.stem ? union(bucket, index.stems.get(key) ?? []) : bucket
-      const hits: string[] = []
-      for (const rel of candidates) {
-        if (within && !insideAny(rel, within)) continue
-        // The kind is checked apart, and only for a folders-only word: it costs a path join.
-        if (!nameWordMatches(word, rel, 'dir')) continue
-        if (word.dirOnly && !isDirRel(index, rel)) continue
-        hits.push(rel)
-      }
-      const { matches, more } = rankNameMatches(hits, word, scope, FIND_BY_NAME_MAX)
-      return {
-        word: raw,
-        matches: matches.map((m) => ({ path: m.path, kind: isDirRel(index, m.path) ? 'dir' : 'file', level: m.level })),
-        more
-      }
+      const known = answered.get(raw)
+      if (known) return { ...known, matches: known.matches.map((m) => ({ ...m })) }
+      const answer = this.findWord(index, raw, scope, within)
+      answered.set(raw, answer)
+      return answer
     })
+  }
+
+  private findWord(index: NameIndex | null, raw: string, scope: NameScope, within?: readonly string[]): WordMatches {
+    const word = parseNameWord(raw)
+    if (!index || !word) return { word: raw, matches: [], more: false }
+    const key = foldName(word.segments[word.segments.length - 1])
+    const bucket = index.map.get(key) ?? []
+    // Stem hits first, as `findByStem` lists them.
+    const candidates = word.stem ? union(index.stems.get(key) ?? [], bucket) : bucket
+    // A one-segment word's candidates all match already (their folded name or stem is the key);
+    // a path's are checked segment by segment. The kind is checked apart, and only for a
+    // folders-only word: it costs a path join.
+    const matches = word.segments.length > 1 ? nameWordMatcher(word) : null
+    const hits =
+      !within && !matches && !word.dirOnly
+        ? candidates
+        : candidates.filter(
+            (rel) => (!within || insideAny(rel, within)) && (!matches || matches(rel, 'dir')) && (!word.dirOnly || isDirRel(index, rel))
+          )
+    const ranked = rankNameMatches(hits, word, scope, FIND_BY_NAME_MAX)
+    return {
+      word: raw,
+      more: ranked.more,
+      matches: ranked.matches.map((m) => ({ path: m.path, kind: isDirRel(index, m.path) ? 'dir' : 'file', level: m.level }))
+    }
   }
 }
 
