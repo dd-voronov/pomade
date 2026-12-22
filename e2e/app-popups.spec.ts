@@ -67,8 +67,8 @@ test.describe('T-402 popups over an app screen', () => {
     app = await launchApp(fixture, { POMADE_DEV_APPS: appDir })
     page = await firstAppWindow(app)
     // Room for a card and a stack side by side, as on a laptop screen.
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 1000))
-    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1600)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1440)
     await expect(page.getByTestId('app-shell')).toBeVisible()
     await page.getByTestId(`project-${fixture.projects.alpha}`).click()
     await openHelloFromMenu(page, APP_ID)
