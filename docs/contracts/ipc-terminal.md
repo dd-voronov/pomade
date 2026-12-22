@@ -171,6 +171,9 @@ Store routing is by roster `kind` (`codex` ⇒ codex, else claude). The built-in
   roster entry is gone or whose id the disk cannot back becomes `status: 'dead'` (id kept); a
   terminal gets a plain shell at its cwd with `presetInput: lastExec` (never re-running
   `lastCommand`). Persisted `dead` stays dead. Revive raises no attention.
+- **Revive in a popup**: a pending tab whose pane a popup over an app's screen lends
+  (`pane-lend-store`) is revived alone, by the same rules, when the lend lands — or, lent before its
+  pane's check marked it, by `reconcile`. Its project's later open finds nothing left to do for it.
 - **`lastExec`** is never pre-typed when its byte length equals any of `EXEC_MARKER_CAPS` (possibly
   cut) or it contains CR/LF.
 - **Snapshots** — `<workspace>/.pomade/state/scrollback/<tabId>`, raw bytes, atomic writes,
