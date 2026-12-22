@@ -355,6 +355,8 @@ test.describe('T-390 comments on a page', () => {
       await expect(button()).toHaveCount(0)
       expect(await hasCommentScript(app, page, tab)).toBe(false)
       await page.getByTestId(`browser-page-${tab}`).focus()
+      // Once the page has it: a focus that arrives late takes it from the address field the next round types into.
+      await expect.poll(() => inPage('document.hasFocus()')).toBe(true)
       await pressInPage(app, page, tab, 'm', ['meta', 'shift'])
       await expect.poll(() => inPage<string[]>('gotKeys')).toContain('KeyM')
       await expect(page.getByTestId('comment-box')).toHaveCount(0)
