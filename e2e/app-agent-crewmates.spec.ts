@@ -1,8 +1,9 @@
 // modules: agents, terminal, projects, core
 // T-404 e2e — crewmates (docs/HOST-API.md §4 `agentTabs`, `launch` `crewmate`): an app's backend launches
 // agents on the person's behalf. A crewmate's tab keeps its own unread dot, but the dot does not add to its
-// project's unread count — through a restart and the revive that follows it. At quit, the confirmation says
-// how many crewmates are at work.
+// project's unread count — through a restart and the revive that follows it. At quit (S-066), crewmates and
+// group sessions at work are cut off and can be continued after the next start, so the confirmation names
+// where they are and asks plainly; only a session the quit would lose brings the red warning.
 //
 // The agent is the stand-in for claude's full-screen interface (fixtures/claude-tui.mjs): `/work` starts a
 // turn that lasts until `/done`, and a turn that ends in a tab nobody looks at marks it unread.
@@ -225,33 +226,42 @@ test.describe("T-404 a crewmate's tab does not add to its project's unread count
   })
 })
 
-test.describe('T-404 a quit says how many crewmates are at work', () => {
+test.describe('S-066 a quit cuts crewmates off and says they can be continued; it warns only of what is lost', () => {
   test.describe.configure({ mode: 'serial' })
+  const GROUP = 'g-crew'
   let fixture: Fixture
   let dirs: string[]
   let run: Run
   let beta: string
   const crew: string[] = []
   let own: string
+  let mate: string
 
-  /** Cmd+Q, from inside main, through the first dialog: the message of the second. */
-  const quitMessage = async (): Promise<string> => {
-    await run.app.evaluate(({ app }) => app.quit())
-    await run.page.getByTestId('quit-ok').click()
-    await expect(run.page.getByTestId('quit-confirm-sessions')).toBeVisible()
-    return (await run.page.getByTestId('quit-sessions-message').textContent()) ?? ''
+  const bound = async (projectId: string, tabId: string): Promise<void> => {
+    await expect.poll(async () => (await run.tab(projectId, tabId)).bindState, { timeout: 30_000 }).toBe('bound')
   }
-  const cancel = async (): Promise<void> => {
-    await run.page.getByTestId('quit-sessions-cancel').click()
-    await expect(run.page.getByTestId('quit-confirm-sessions')).toHaveCount(0)
+  const quitDialog = (): Locator => run.page.getByTestId('quit-confirm')
+  const sessionsDialog = (): Locator => run.page.getByTestId('quit-confirm-sessions')
+  /** Cmd+Q, from inside main: the first dialog is up. */
+  const pressQuit = async (): Promise<void> => {
+    await run.app.evaluate(({ app }) => app.quit())
+    await expect(quitDialog()).toBeVisible()
   }
 
   test.beforeAll(async () => {
     const prepared = await prepare()
     ;({ fixture, dirs } = prepared)
     ;({ beta } = fixture.projects)
+    // A top-level group holding beta, for a group's session.
+    const configPath = join(fixture.workspaceRoot, '.pomade/workspace.json')
+    const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as { groups: unknown[]; projects: { id: string; groupId?: string }[] }
+    config.groups = [{ id: GROUP, name: 'Crew', order: 0 }]
+    config.projects = config.projects.map((p) => (p.id === beta ? { ...p, groupId: GROUP } : p))
+    await fs.writeFile(configPath, JSON.stringify(config, null, 2))
     run = new Run(fixture, { ...prepared.env, POMADE_TEST_QUIT_CONFIRM: '1' }, prepared.log)
     await run.start()
+    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 1000))
+    await setActiveProject(run.page, beta)
   })
 
   test.afterAll(async () => {
@@ -265,28 +275,62 @@ test.describe('T-404 a quit says how many crewmates are at work', () => {
     for (const dir of dirs ?? []) await fs.rm(dir, { recursive: true, force: true })
   })
 
-  test('two crewmates on a turn: the quit says so; the agent of the person working beside them is not one', async () => {
+  test('only crewmates at work: one plain "Quit Pomade?" names where they are; the agent beside them is kept, not counted', async () => {
     test.slow()
     crew.push(await run.launch(beta, 'crew job 1', true), await run.launch(beta, 'crew job 2', true))
     own = await run.launch(beta, 'own job', false)
-    await run.send(beta, crew[0], '/work', 'working')
-    await run.send(beta, crew[1], '/work', 'working')
-    await run.send(beta, own, '/work', 'working')
+    const r = await run.host.agentTabs.launch({ agentId: AGENT, groupId: GROUP, prompt: 'Hello, first mate', background: true })
+    mate = r.tabId
+    const key = `__group__${GROUP}`
+    await expect.poll(() => tuiMessages(run.log), { timeout: 30_000 }).toContain('Hello, first mate')
+    for (const id of [...crew, own]) await bound(beta, id)
+    await bound(key, mate)
+    for (const id of [...crew, own]) await run.send(beta, id, '/work', 'working')
+    await run.send(key, mate, '/work', 'working')
 
-    expect(await quitMessage()).toBe('3 agents are still running. 2 crewmates are at work. Quitting ends them and loses their context.')
-    await shot(run.page, 'quit-crewmates-at-work')
-    await cancel()
+    await pressQuit()
+    await expect(quitDialog().getByTestId('quit-crewmates-message')).toHaveText(
+      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+    )
+    await expect(quitDialog().getByTestId('quit-ok')).toHaveText('Quit')
+    await shot(run.page, 'quit-crewmates-only')
+    await quitDialog().getByTestId('quit-cancel').click()
+    await expect(quitDialog()).toHaveCount(0)
   })
 
-  test('one crewmate still on its turn: "1 crewmate is at work"', async () => {
-    await run.send(beta, crew[0], '/done', 'idle')
-    expect(await quitMessage()).toBe('3 agents are still running. 1 crewmate is at work. Quitting ends them and loses their context.')
-    await cancel()
+  test('crewmates at work beside a session that would be lost: both sentences, and the red "Quit anyway"', async () => {
+    await run.page.getByTestId('tab-add').click()
+    await run.page.getByTestId('tab-add-terminal').click()
+    await expect.poll(async () => (await tabsOf(run.page, beta)).filter((t) => t.kind === 'terminal' && t.status === 'live').length).toBe(1)
+
+    await pressQuit()
+    await expect(quitDialog().getByTestId('quit-crewmates-message')).toHaveCount(0)
+    await run.page.getByTestId('quit-ok').click()
+    await expect(sessionsDialog()).toBeVisible()
+    await expect(sessionsDialog().getByTestId('quit-sessions-message')).toHaveText(
+      '1 terminal is still running. Quitting ends it and loses its context.'
+    )
+    await expect(sessionsDialog().getByTestId('quit-crewmates-message')).toHaveText(
+      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+    )
+    await expect(sessionsDialog().getByTestId('quit-sessions-ok')).toHaveText('Quit anyway')
+    await shot(run.page, 'quit-crewmates-and-lost')
+    await run.page.getByTestId('quit-sessions-cancel').click()
+    await expect(sessionsDialog()).toHaveCount(0)
   })
 
-  test('no crewmate on a turn: the quit is as it was', async () => {
-    await run.send(beta, crew[1], '/done', 'idle')
-    expect(await quitMessage()).toBe('3 agents are still running. Quitting ends them and loses their context.')
-    await cancel()
+  test('no crewmate at work: only the warning, as it was', async () => {
+    for (const id of crew) await run.send(beta, id, '/done', 'idle')
+    await run.send(`__group__${GROUP}`, mate, '/done', 'idle')
+
+    await pressQuit()
+    await run.page.getByTestId('quit-ok').click()
+    await expect(sessionsDialog().getByTestId('quit-sessions-message')).toHaveText(
+      '1 terminal is still running. Quitting ends it and loses its context.'
+    )
+    await expect(sessionsDialog().getByTestId('quit-crewmates-message')).toHaveCount(0)
+    await shot(run.page, 'quit-lost-only')
+    await run.page.getByTestId('quit-sessions-cancel').click()
+    await expect(sessionsDialog()).toHaveCount(0)
   })
 })

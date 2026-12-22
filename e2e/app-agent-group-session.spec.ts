@@ -217,13 +217,16 @@ test.describe("T-403 a group's session", () => {
     expect((await groupTabs()).map((t) => t.id)).toEqual([mate])
   })
 
-  test('a quit counts it among the agents still running', async () => {
+  test('S-066 a quit keeps it: on a turn, the plain first dialog names it as the first mate of its group', async () => {
+    await send('/work', 'working')
     await app.evaluate(({ app: electronApp }) => electronApp.quit())
-    await page.getByTestId('quit-ok').click()
-    await expect(page.getByTestId('quit-confirm-sessions')).toBeVisible()
-    await expect(page.getByTestId('quit-sessions-message')).toHaveText('1 agent is still running. Quitting ends them and loses their context.')
-    await page.getByTestId('quit-sessions-cancel').click()
-    await expect(page.getByTestId('quit-confirm-sessions')).toHaveCount(0)
+    await expect(page.getByTestId('quit-confirm')).toBeVisible()
+    await expect(page.getByTestId('quit-crewmates-message')).toHaveText(
+      '1 crewmate is in the middle of work: the first mate of Crew. It is cut off, and you can continue it after the next start.'
+    )
+    await page.getByTestId('quit-cancel').click()
+    await expect(page.getByTestId('quit-confirm')).toHaveCount(0)
+    await send('/done', 'idle')
   })
 
   test('after a restart it is back at once, on its session, in its mode, on its model and effort; the popup shows it', async () => {

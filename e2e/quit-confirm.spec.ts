@@ -1,7 +1,8 @@
 // modules: core, terminal, agents, editor
 // Pomade T-098 e2e — quit protection. Every quit path (app-menu Quit / Cmd+Q, the red
 // traffic-light close) is intercepted in main and confirmed by renderer-built dialogs; when
-// live terminal/agent sessions exist a SECOND, stronger confirm carries the real counts.
+// live sessions the quit would lose exist (terminals, agents with no bound session — S-066) a
+// SECOND, stronger confirm carries the real counts.
 //
 // Test-mode contract under test: the confirmation is BYPASSED in NODE_ENV=test unless a spec
 // opts in with POMADE_TEST_QUIT_CONFIRM=1 — otherwise every other suite's `app.close()`
@@ -160,6 +161,37 @@ test.describe('quit confirmation (opted in)', () => {
       '1 agent and 1 terminal are still running.'
     )
 
+    await page.getByTestId('quit-sessions-cancel').click()
+    await expect(page.getByTestId('quit-confirm-sessions')).toHaveCount(0)
+  })
+
+  test('S-066 an agent on a bound session is kept by the revive, so it is not counted; an unbound one is', async () => {
+    const alpha = fixture.projects.alpha
+    const bind = (patch: { resumeSessionId?: string; bindState?: 'bound' | 'unbound' }): Promise<void> =>
+      page.evaluate(
+        ([pid, p]) => {
+          const tabsStore = window.__pomadeStores.useTabsStore
+          const tab = tabsStore.getState().tabsByProject[pid].find((t) => t.kind === 'agent')!
+          tabsStore.getState().updateTab(pid, tab.id, p)
+        },
+        [alpha, patch] as const
+      )
+
+    await bind({ resumeSessionId: 'session-1', bindState: 'bound' })
+    await pressQuit(app)
+    await page.getByTestId('quit-ok').click()
+    await expect(page.getByTestId('quit-sessions-message')).toHaveText(
+      '1 terminal is still running. Quitting ends it and loses its context.'
+    )
+    await page.getByTestId('quit-sessions-cancel').click()
+    await expect(page.getByTestId('quit-confirm-sessions')).toHaveCount(0)
+
+    await bind({ bindState: 'unbound' })
+    await pressQuit(app)
+    await page.getByTestId('quit-ok').click()
+    await expect(page.getByTestId('quit-sessions-message')).toHaveText(
+      '1 agent and 1 terminal are still running. Quitting ends them and loses their context.'
+    )
     await page.getByTestId('quit-sessions-cancel').click()
     await expect(page.getByTestId('quit-confirm-sessions')).toHaveCount(0)
   })
