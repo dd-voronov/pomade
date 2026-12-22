@@ -614,11 +614,7 @@ export async function callData(method: DataMethod, rawParams: unknown, caller: D
 /** E-033 — an `agentTabs.*` call (capability already gated): params checked by the kit's rule, a
  *  launch or resume folder checked to be a folder on disk, then handed to the renderer, which owns
  *  the tabs. Throws CallError for protocol errors. */
-export async function callAgentTabs(
-  method: Exclude<AgentTabsMethod, 'agentTabs.close'>,
-  rawParams: unknown,
-  appId: string
-): Promise<AppCallResult> {
+export async function callAgentTabs(method: AgentTabsMethod, rawParams: unknown, appId: string): Promise<AppCallResult> {
   const p = parseAgentTabsParams(method, rawParams)
   if (!p.ok) return p
   switch (method) {
@@ -640,5 +636,7 @@ export async function callAgentTabs(
     }
     case 'agentTabs.sendText':
       return { delegate: { method, params: p.params as MethodParams<typeof method> } }
+    case 'agentTabs.close':
+      return { delegate: { method, params: p.params as MethodParams<typeof method>, appId } }
   }
 }

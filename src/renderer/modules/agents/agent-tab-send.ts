@@ -50,7 +50,7 @@ function terminalTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
 }
 
 /** Every project's tabs are in the store: a tab that is missing is closed, not still to be loaded. */
-async function tabsLoaded(until: number): Promise<boolean> {
+export async function tabsLoaded(until: number): Promise<boolean> {
   const loaded = (): boolean => {
     const ws = useWorkspaceStore.getState()
     return ws.hydrated && tabsRestored(ws.projects, useTabsStore.getState().hydratedProjects)

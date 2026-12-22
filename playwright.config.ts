@@ -81,6 +81,7 @@ const HEAVY_ZSH_NAMES = [
   'app-agent-tabs',
   'app-agent-tabs-background',
   'app-agent-send-text',
+  'app-agent-close',
   'attached-terminals',
   'attention',
   'attention-active-interaction',

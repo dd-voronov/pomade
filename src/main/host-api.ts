@@ -550,6 +550,7 @@ export async function call(
       case 'agentTabs.launch':
       case 'agentTabs.resume':
       case 'agentTabs.sendText':
+      case 'agentTabs.close':
         // E-033 — the agent tabs are renderer-owned (`modules/agents/agent-tabs.ts`).
         return await callAgentTabs(gate.method, rawParams, session.appId)
       case 'overlay.open': {

@@ -1,0 +1,8 @@
+{
+  "id": "t393-other",
+  "name": "T-393 other app",
+  "version": "0.1.0",
+  "hostApi": 0,
+  "capabilities": ["agentTabs.read", "agentTabs.write", "tabs.open"],
+  "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" }
+}

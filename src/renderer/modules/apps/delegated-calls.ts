@@ -402,6 +402,7 @@ export async function serveDelegated(
     case 'agentTabs.launch':
     case 'agentTabs.resume':
     case 'agentTabs.sendText':
+    case 'agentTabs.close':
       return serveAgentTabs(call, home, stayPut)
     case 'notices.post': {
       // E-032 — main checked the notice and its action's capability; it joins the list and shows.

@@ -1132,6 +1132,8 @@ export type AppDelegatedCall =
   | { method: 'agentTabs.launch'; params: MethodParams<'agentTabs.launch'>; appId: string }
   | { method: 'agentTabs.resume'; params: MethodParams<'agentTabs.resume'>; appId: string }
   | { method: 'agentTabs.sendText'; params: MethodParams<'agentTabs.sendText'> }
+  // T-393 — `appId`: the caller, who may close only a tab it opened (`startedByApp`).
+  | { method: 'agentTabs.close'; params: MethodParams<'agentTabs.close'>; appId: string }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.
