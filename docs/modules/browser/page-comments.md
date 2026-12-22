@@ -50,7 +50,7 @@ Main runs the kit's script (`pageCommentsScript({ host: 'pull' })`) in Pomade's 
 
 A selection shows `Comment` beside it, also one made with the keyboard. The button follows the text on scroll, at any zoom of the page or the window
 (the page's box in the window and `place.view.width` give the zoom), goes while the text is out of sight, and is put away by a press or a key in Pomade, by
-the right-click menu and by the bar's buttons. The right-click menu has `Comment` over a selection. `Cmd+Shift+M` comments on the selection, and without
+the right-click menu and by the bar's buttons. The right-click menu has `Comment` over the selection the page reported, settled as the menu opens: the word macOS selects under a right-click on a link does not add it. `Cmd+Shift+M` comments on the selection, and without
 one opens or closes the panel. The quote and its heading go through the page quote's cleaning ([page-quotes](./page-quotes.md)); a selection that cleans to
 nothing toasts `There is no text in this selection to comment on.`
 
