@@ -19,6 +19,7 @@ import { isHtmlTab, showsPage } from '@shared/page-tab'
 import type { Id } from '@shared/types'
 import type { PaneProps } from '../../panes/registry'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useLentHost } from '../../stores/pane-lend-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { EditorPane } from '../editor'
 import { BrowserPane } from './BrowserPane'
@@ -31,7 +32,8 @@ export function PagePane({ tab }: PaneProps): React.JSX.Element {
   const [restored] = useState(() => !!useTabsStore.getState().restoredTabs[tab.id])
   const projectActive = useWorkspaceStore((s) => s.activeProjectId === tab.projectId)
   const tabActive = useTabsStore((s) => s.activeTabByProject[tab.projectId] === tab.id)
-  const loads = page && (!restored || (projectActive && tabActive))
+  const lent = useLentHost(tab.id) !== null
+  const loads = page && (!restored || lent || (projectActive && tabActive))
   const [hadPage, setHadPage] = useState(loads)
   if (loads && !hadPage) setHadPage(true)
   const [noticesAt, setNoticesAt] = useState<HTMLElement | null>(null)

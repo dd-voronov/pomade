@@ -79,6 +79,7 @@ import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useScreenStore } from '../../stores/screen-store'
+import { servePopups } from './popup-calls'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { nameScopeOf } from '../../stores/name-scope'
@@ -440,6 +441,15 @@ export async function serveDelegated(
     case 'groupRow.setCount': {
       await workspaceLoaded()
       return setGroupRowCount(call.appId, call.params.groupId, call.params.count)
+    }
+    case 'popups.get':
+    case 'popups.open':
+    case 'popups.close':
+    case 'popups.arrange':
+    case 'popups.forget': {
+      const id = caller?.screenId
+      if (id === undefined) return invalid(`${call.method} is only for a screen frame`)
+      return servePopups(id, call)
     }
     case 'screen.close': {
       const id = caller?.screenId

@@ -75,7 +75,7 @@ Every store that owns a slice of `.pomade/state/<projectId>.json` builds one
 ```
 
 Actions: `hydrateProject`, `openTab(tab, { afterTabId?, preview?, background? })`,
-`openDocByPath(projectId, path, { title?, mode?, view?, symlink?, usePreviewMode?, line?, background?, afterTabId? }) → Id`,
+`openDocByPath(projectId, path, { title?, mode?, view?, symlink?, usePreviewMode?, line?, background?, afterTabId?, inPopup? }) → Id` (`inPopup`: the path's tab as it is, else a new popup's own tab, `DocTab.inPopup`, in the background; strip-wide actions — saving, the close-others family, the next active tab — pass over popup's own tabs, and `setActive` puts one in the strip),
 `closeTab`, `setActive`, `updateTab`, `setDocMeta`, `markDirty`, `markUnread`, `clearTabAttention`,
 `commitPreview`, `replacePreviewTab`, `openAsPreview(tab)`, `closeAllDocs`, `closeSavedDocs`, `reorderTab`,
 `retargetPaths(oldPrefix, newPrefix)`, `showInTab(projectId, tabId, shown) → boolean`, `moveTabToProject`, `openDocInProject`,
@@ -221,6 +221,8 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/comments/session-sources` | `{ byProject: Record<projectId, { agents, sessions }> }`: what the session picker offers, as last read; `readSessionSources(project)`; session-only |
 | `modules/git/compare/version-chip-store` | `{ open: Record<tabId, 'left' \| 'right'>, show(tabId, side), hide(tabId) }` — the comparison tab whose version chip's list is open, session-only; Cmd+Shift+H shows `left` on the active comparison tab |
 | `screen-store` | `{ frames: ScreenFrame[], shown: string \| null, open(appId, screen, key?, route?), leave(), close(id) }`; `ScreenFrame { id, appId, screen, key?, route }`, `screenFrameId(appId, screen, key)` = `<appId>/<screen>/<key>` — apps' screens opened this run and the one in front; runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
+| `popups-store` | `{ models: Record<screenId, PopupsModel>, sizes, docs, set, setSize, drop }` — each screen frame's popups (the kit's `PopupsModel`), its size, and the tab behind each file popup; `popupsStateOf`, `onPopupsChanged`, `ownerProjectOf`, `startPopups()` (from `App`); runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
+| `pane-lend-store` | `{ hosts: Record<tabId, HTMLElement>, lend(tabId, el), giveBack(tabId, el) }`, `useLentHost(tabId)` — the popup a tab's pane is shown in, runtime only |
 | `modules/apps/overlay-store` | the one open overlay ([host-api-frames](./host-api-frames.md) §"Overlays") |
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |
 | `modules/browser/page-questions-store` | the questions pages wait on (`questions`, oldest first), as main raises and drops them |

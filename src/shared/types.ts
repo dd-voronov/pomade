@@ -121,6 +121,11 @@ export interface TabBase {
 export interface DocTab extends TabBase {
   kind: 'doc'
   path: string
+  // T-402 — a popup's own tab: Pomade opened it to show the file in a popup over an app's screen.
+  // It is in no tab strip, never active, never saved and never reopened; brought in front (the
+  // popup's "Open in project", or any open of the file in its project) it is an ordinary tab from
+  // then on. Pomade closes it when no popup shows it any more. Absent on every other tab.
+  inPopup?: true
   // E-024 — 'live' joined 'raw'/'rendered': the byte-true CodeMirror live view (markdown
   // only). Persists per tab in ProjectState.openTabs like the other modes, so a live tab
   // restores live across relaunch.
@@ -357,6 +362,11 @@ export interface BrowserTab extends TabBase {
   commentsTo?: SessionChoice
   color?: TabColor
   attention?: boolean
+}
+
+/** T-402 — a tab the strip shows: every tab but a popup's own (`DocTab.inPopup`). */
+export function isStripTab(tab: { kind: string; inPopup?: true }): boolean {
+  return tab.inPopup !== true
 }
 
 export type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
@@ -866,7 +876,9 @@ const DOC_TAB_FIELDS = {
   // T-185 — the reading-position anchor object.
   viewport: 'object',
   // T-226 — the version a version tab holds.
-  version: 'object'
+  version: 'object',
+  // T-402 — never saved (a popup's own tab is left out of the saved tabs); listed for the check.
+  inPopup: 'boolean'
 } satisfies Record<keyof DocTab, TabFieldType>
 const TERMINAL_TAB_FIELDS = {
   id: 'string',
@@ -1189,6 +1201,12 @@ export type AppDelegatedCall =
   | { method: 'screen.close'; params: Record<string, never> }
   // T-405 — the calling app declares a group row (main checked); the group is checked here.
   | { method: 'groupRow.setCount'; params: MethodParams<'groupRow.setCount'>; appId: string }
+  // T-402 — popups over the calling screen frame; main checked the params and that a file is there.
+  | { method: 'popups.get'; params: Record<string, never> }
+  | { method: 'popups.open'; params: MethodParams<'popups.open'> }
+  | { method: 'popups.close'; params: MethodParams<'popups.close'> }
+  | { method: 'popups.arrange'; params: MethodParams<'popups.arrange'> }
+  | { method: 'popups.forget'; params: MethodParams<'popups.forget'> }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

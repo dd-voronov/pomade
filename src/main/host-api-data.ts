@@ -271,6 +271,11 @@ async function requireKind(rel: string, dir: boolean, allowed = requireNotPomade
   await allowed(absPath, rel)
 }
 
+/** T-402 — a popup's file: a file outside `.pomade`. */
+export async function requirePopupFile(path: string): Promise<void> {
+  await requireKind(path, false)
+}
+
 /** T-384 — `pictures.show`'s paths: each is a file outside `.pomade`, or is missing — the popup says so
  *  in that picture's place. */
 export async function requirePictures(paths: readonly string[]): Promise<void> {

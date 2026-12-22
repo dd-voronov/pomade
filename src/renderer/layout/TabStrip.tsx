@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { AttachedTab, Id, Tab, TabColor } from '@shared/types'
+import { isStripTab } from '@shared/types'
 import { classifyScope } from '@shared/paths'
 import { ScopeMark } from '../components/ScopeMark'
 import { useProjectScopeFolders } from '../stores/project-scope'
@@ -123,10 +124,15 @@ export function TabStrip(): React.JSX.Element {
   // entry (updateTab only replaces the mutated project's array), so the tuple compares equal and
   // TabStrip does not re-render for it. A mutation in THIS project's own tabs still re-renders, as
   // it must (a title, dirty flag, or color changed on a tab this strip shows).
-  const [tabs, activeTabId] = useTabsStore(
+  const [projectTabs, activeTabId] = useTabsStore(
     useShallow(
       (s) => [s.tabsByProject[activeProjectId] ?? EMPTY_TABS, s.activeTabByProject[activeProjectId]] as const
     )
+  )
+  // T-402 — a popup's own tab is in no strip.
+  const tabs = useMemo(
+    () => (projectTabs.every(isStripTab) ? projectTabs : projectTabs.filter(isStripTab)),
+    [projectTabs]
   )
   // T-228 — the project's preview tab shows its title in italics until it is used.
   const previewTabId = useTabsStore((s) => s.previewTabByProject[activeProjectId])

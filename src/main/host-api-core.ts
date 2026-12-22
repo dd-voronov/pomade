@@ -8,6 +8,10 @@ import {
   checkOpenAppParams,
   checkOpenScreenParams,
   checkSetGroupRowCountParams,
+  checkOpenPopups,
+  checkClosePopups,
+  checkArrangePopups,
+  checkForgetPopups,
   checkOverlayAnchor,
   checkShowPanelParams,
   checkTabRoute,
@@ -31,6 +35,7 @@ import {
   type OverlayAnchor,
   type RejectReason
 } from 'pomade-kit/protocol'
+import type { AppDelegatedCall } from '@shared/types'
 
 /** Answer a `hello` (§3). Version 0 requires an exact match: a newer app gets
  *  `needs-newer-pomade`, an older one `app-too-old`. A non-integer `hostApi` is not a hello at
@@ -223,6 +228,33 @@ export function parseSetGroupRowCountParams(
 ): { ok: true; params: { groupId: string; count: number } } | { ok: false; error: ErrorPayload } {
   const r = checkSetGroupRowCountParams(params, groupRow)
   return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
+}
+
+/** T-402 — a `popups.*` call's params, checked by the kit's rules, as the call the renderer serves. */
+export function checkPopupsCall(
+  method: 'popups.get' | 'popups.open' | 'popups.close' | 'popups.arrange' | 'popups.forget',
+  params: unknown
+): { ok: true; delegate: AppDelegatedCall } | { ok: false; error: ErrorPayload } {
+  switch (method) {
+    case 'popups.get':
+      return { ok: true, delegate: { method, params: {} } }
+    case 'popups.open': {
+      const r = checkOpenPopups(params)
+      return r.ok ? { ok: true, delegate: { method, params: r.value } } : r
+    }
+    case 'popups.close': {
+      const r = checkClosePopups(params)
+      return r.ok ? { ok: true, delegate: { method, params: r.value } } : r
+    }
+    case 'popups.arrange': {
+      const r = checkArrangePopups(params)
+      return r.ok ? { ok: true, delegate: { method, params: r.value } } : r
+    }
+    case 'popups.forget': {
+      const r = checkForgetPopups(params)
+      return r.ok ? { ok: true, delegate: { method, params: r.value } } : r
+    }
+  }
 }
 
 /** T-401 — a screen frame's target: the screen it was opened for when the manifest declares it, else

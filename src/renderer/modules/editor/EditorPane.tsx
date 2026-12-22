@@ -11,6 +11,7 @@ import { isPicturePath, isSvgPath } from '@shared/pictures'
 import type { DocTab, Tab } from '@shared/types'
 import { classifyScope, scopeRelativePath } from '@shared/paths'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useLentHost } from '../../stores/pane-lend-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { useProjectScopeFolders } from '../../stores/project-scope'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
@@ -113,7 +114,9 @@ export function EditorPane({
   // re-check the file on disk when the pane comes back into view (see the visibility effect).
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const activeTabId = useTabsStore((s) => s.activeTabByProject[projectId])
-  const visible = activeProjectId === projectId && activeTabId === tabId
+  // T-402 — a popup over an app's screen shows this very pane while it holds it.
+  const lent = useLentHost(tabId) !== null
+  const visible = lent || (activeProjectId === projectId && activeTabId === tabId)
   const wsRoot = useWorkspaceStore((s) => s.root)
   const mdDefaultMode = useAppSettingsStore((s) => s.markdownDefaultMode)
   const settingsHydrated = useAppSettingsStore((s) => s.hydrated)
@@ -822,7 +825,8 @@ export function EditorPane({
       tabIndex={-1}
       onKeyDownCapture={onKeyDownCapture}
     >
-      {!behindPage && (
+      {/* In a popup the popup's own header names the file, with its path under it. */}
+      {!behindPage && !lent && (
         <EditorHeader
           path={path}
           title={versionTab ? basename(path) : title}

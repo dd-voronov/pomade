@@ -15,6 +15,7 @@ import { useAppsStore } from '../../stores/apps-store'
 import { useScreenStore, type ScreenFrame } from '../../stores/screen-store'
 import { AppFrame, AppUnavailable, focusAppFrame } from './AppPane'
 import { AppOverlay } from './AppOverlay'
+import { PopupLayer } from './PopupLayer'
 import { frameKey } from './frame-reloads'
 import styles from './ScreenHost.module.css'
 
@@ -50,6 +51,8 @@ function ScreenSlot({ frame, shown }: { frame: ScreenFrame; shown: boolean }): R
       data-shown={shown}
     >
       {body}
+      {/* T-402 — the popups over this screen frame. */}
+      <PopupLayer screenId={frame.id} shown={shown} />
     </div>
   )
 }

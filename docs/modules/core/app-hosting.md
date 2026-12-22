@@ -11,14 +11,14 @@ kind: reference
 `src/main/host-api.ts`, `src/main/host-api-core.ts`, `src/main/app-registry.ts`,
 `src/main/app-install-core.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
 `src/main/app-state.ts`, `src/main/theme.ts`, `src/main/app-icon-tint.ts`, `src/shared/app-manifest.ts`, `src/cli/`,
-`bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them) ·
+`bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them), `src/renderer/stores/popups-store.ts` + `modules/apps/PopupLayer.tsx` + `modules/apps/popup-calls.ts` (popups over a screen), `src/renderer/stores/pane-lend-store.ts` ·
 **unit:** `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
 `src/main/app-icon-tint.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
-`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
+`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row) ·
-**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
+`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen) ·
+**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
 
@@ -257,6 +257,29 @@ manifest declares a row, the renderer checks the group (none → `not-found`, a 
 `invalid-params`) and sets a mark from `app:<appId>`, so the numbers clear when the app reloads, as its
 badges do. Contract: [HOST-API](../../HOST-API.md) §1 "Group row", §4 `groupRow`. Spec:
 `app-group-row.spec.ts`.
+
+## Popups over a screen
+
+Over its screen an app opens **popups** (`popups.open`): a live terminal — the very terminal or agent
+tab of its project, kept running — or a file in Pomade's own viewer, so every file type Pomade shows
+works. There is a **main popup** in the middle (a terminal, a file, or the app's own card, which the
+app draws where Pomade reports it) and a **stack beside** it: the terminal first (one), then the files, one open,
+the others rolled up to one line each with its own ×; a click on a line opens it in place. A divider
+between the sides sets their widths; a header dragged sideways past a quarter of the area swaps
+them; ⤢ lets one side take the whole area. The stack, the open item, the divider and the side are
+kept per main popup (Crew's card by its key) for the run. The app sets the area the popups lie in,
+clear of its own header, list and message box, and hears every change as `popups.changed` — Crew
+hides its "Waiting on you" there; Pomade draws nothing of the app's.
+
+A popup's body is the tab's own pane, moved into the popup while it shows there and moved back after
+(`pane-lend-store`): the terminal keeps running, and its scrollback, the editor's undo and scroll
+position stay. "Open in project" brings that tab's project forward with the tab active; back on the
+screen, the popup holds it again. A file's popup is a tab of the project that owns it (else the
+Workspace project): the open tab for the path when there is one, else a **popup's own tab**, in no
+tab strip and never restored, closed with the popup — kept, in the strip, when it has unsaved
+changes; "Open in project" puts it in the strip. Contract: [HOST-API](../../HOST-API.md) §4
+`popups`; [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec:
+`app-popups.spec.ts`.
 
 ## Calls are always answered
 

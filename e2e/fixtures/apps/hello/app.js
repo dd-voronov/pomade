@@ -168,7 +168,9 @@
       if (resolve) resolve(msg)
     } else if (msg.type === 'event') {
       state.events.push({ name: msg.name, payload: msg.payload })
-      if (msg.name === 'route.changed') {
+      if (msg.name === 'popups.changed') {
+        showPopups(msg.payload)
+      } else if (msg.name === 'route.changed') {
         state.route = msg.payload.route
         render()
       } else if (msg.name === 'project.changed') {
@@ -232,7 +234,71 @@
     document.getElementById('screen-close').addEventListener('click', function () {
       call('screen.close')
     })
+    popupsScreen()
     document.getElementById('message').focus()
+  }
+
+  // T-402 — popups over the screen: the app's card is drawn where Pomade says (`card`), the scrim under
+  // whatever is open, and the "Waiting on you" list hides once something opens beside the card, until
+  // its button shows it again. The popups lie in the centre, between the header and the message box,
+  // left of the list while it shows (`area`).
+  var listShown = true
+  function popupArea() {
+    var head = document.querySelector('.screen-head').getBoundingClientRect()
+    var foot = document.getElementById('screen-message').getBoundingClientRect()
+    var side = document.querySelector('.screen-side').getBoundingClientRect()
+    return {
+      top: Math.round(head.bottom + 18),
+      bottom: Math.round(window.innerHeight - foot.top + 42),
+      left: 24,
+      right: Math.round(listShown ? window.innerWidth - side.left + 24 : 24)
+    }
+  }
+  function setList(shown) {
+    if (listShown === shown) return
+    listShown = shown
+    document.querySelector('.screen-side').hidden = !shown
+    document.getElementById('screen-list').setAttribute('aria-pressed', String(shown))
+    call('popups.arrange', { area: popupArea() })
+  }
+  function showPopups(p) {
+    state.popups = p
+    var card = document.getElementById('card')
+    card.hidden = !p.card
+    if (p.card) {
+      card.style.left = p.card.left + 'px'
+      card.style.top = p.card.top + 'px'
+      card.style.width = p.card.width + 'px'
+      card.style.height = p.card.height + 'px'
+    }
+    document.getElementById('popup-scrim').hidden = !p.main
+    document.getElementById('popup-nav').hidden = !p.main
+    if (p.main && p.main.kind === 'card' && p.beside.length > 0) setList(false)
+  }
+  function popupsScreen() {
+    call('popups.arrange', { area: popupArea() })
+    window.addEventListener('resize', function () {
+      call('popups.arrange', { area: popupArea() })
+    })
+    document.getElementById('screen-list').addEventListener('click', function () {
+      setList(!listShown)
+    })
+    document.getElementById('card-terminal').addEventListener('click', function () {
+      if (state.cardTerminal) call('popups.open', { beside: { kind: 'terminal', tabId: state.cardTerminal } })
+    })
+    document.getElementById('card-file').addEventListener('click', function (e) {
+      e.preventDefault()
+      if (state.cardFile) call('popups.open', { beside: { kind: 'file', path: state.cardFile } })
+    })
+    document.getElementById('card-aside').addEventListener('click', function () {
+      call('popups.close')
+    })
+    document.getElementById('popup-clear').addEventListener('click', function () {
+      call('popups.close')
+    })
+    document.getElementById('popup-scrim').addEventListener('click', function () {
+      call('popups.close')
+    })
   }
 
   document.getElementById('open-screen').addEventListener('click', function () {

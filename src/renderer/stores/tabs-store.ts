@@ -17,7 +17,7 @@ import { captureViewport } from './viewport-capture'
 
 // WAVE2C (editor) added DocTab — additive import for the setDocMeta action appended below.
 import type { ClosedTabEntry, DocTab, Id, ProjectState, Tab } from '@shared/types'
-import { REOPEN_STACK_CAP } from '@shared/types'
+import { REOPEN_STACK_CAP, isStripTab } from '@shared/types'
 // T-170 — openDocByPath's shared "open default"/jump machinery. `open-mode` is a small pure
 // module (no tabs-store import), so this is not a cycle.
 import { isMarkdownPath } from '../modules/editor/doc-kind'
@@ -119,6 +119,8 @@ interface TabsState {
       /** E-037 — open (or find) the doc without activating it, right of `afterTabId`. */
       background?: boolean
       afterTabId?: Id
+      /** T-402 — find the doc's tab, else open a popup's own tab for it (`DocTab.inPopup`): never activated. */
+      inPopup?: boolean
     }
   ) => Id
   // T-056/T-061 — activating a DIFFERENT tab clears its red unread/attention dot on the activation
@@ -386,7 +388,8 @@ const discardGuards = new Map<Id, (reason: 'quit' | 'close') => Promise<void>>()
 
 function projectStateOf(get: () => TabsState, projectId: Id): ProjectState {
   return {
-    openTabs: get().tabsByProject[projectId] ?? [],
+    // T-402 — a popup's own tab is never saved.
+    openTabs: (get().tabsByProject[projectId] ?? []).filter(isStripTab),
     activeTabId: get().activeTabByProject[projectId],
     propertiesPanelExpanded: get().propertiesPanelExpandedByProject[projectId],
     // T-149 — the reopen stack is one of tabs-store's owned fields (saveState MERGES by owner, so
@@ -557,7 +560,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
       const view = opts?.view ?? (opts?.line !== undefined && (isHtmlPath(path) || isSvgPath(path)) ? 'raw' : undefined)
       let tabId: Id
       if (existing) {
-        if (!opts?.background) get().setActive(projectId, existing.id)
+        if (!opts?.background && !opts?.inPopup) get().setActive(projectId, existing.id)
         tabId = existing.id
         if (view && existing.kind === 'doc') {
           const mode = modeForView(path, view, existing.richView)
@@ -581,13 +584,14 @@ export const useTabsStore = create<TabsState>((set, get) => {
           path,
           mode: view ? modeForView(path, view) : (opts?.mode ?? initialDocMode(path)),
           dirty: false,
-          ...(opts?.symlink ? { symlink: true } : {})
+          ...(opts?.symlink ? { symlink: true } : {}),
+          ...(opts?.inPopup ? { inPopup: true as const } : {})
         }
         tabId = tab.id
         if (view === 'rich') markExplicitRich(tabId)
         if (opts?.usePreviewMode) {
           get().openAsPreview(tab)
-        } else if (opts?.background) {
+        } else if (opts?.background || opts?.inPopup) {
           get().openTab(tab, { background: true, afterTabId: opts.afterTabId })
         } else {
           get().openTab(tab)
@@ -635,7 +639,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
         const history = s.activationHistoryByProject[projectId] ?? []
         const survivorIds = new Set(remaining.map((t) => t.id))
         const nextActive = wasActive
-          ? mruPrevious(history, survivorIds, tabId) ?? rightNeighborId(current, tabId)
+          ? mruPrevious(history, survivorIds, tabId) ?? rightNeighborId(current.filter(isStripTab), tabId)
           : s.activeTabByProject[projectId]
         // Prune the closed tab from the MRU stack; keep the new active on top (a no-op reorder when
         // an inactive close left the active where it already sat).
@@ -644,7 +648,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
         const preview = s.previewTabByProject[projectId]
         // T-149 — push the closed tab (with the index it held) onto the reopen stack.
         const stack = s.reopenStackByProject[projectId] ?? []
-        const nextStack = closing
+        // T-402 — a popup's own tab is never reopened.
+        const nextStack = closing && isStripTab(closing)
           ? pushReopen(stack, { tab: closing, index: closingIdx })
           : stack
         return {
@@ -676,10 +681,15 @@ export const useTabsStore = create<TabsState>((set, get) => {
         // T-056/T-061 — edge-triggered clear: activating a DIFFERENT tab wipes its red dot.
         // Marking the already-active tab leaves the dot (no edge) — it clears only on return.
         const isEdge = prevActive !== tabId
-        const nextTabs =
-          isEdge && tabs.some((t) => t.id === tabId && t.attention)
-            ? tabs.map((t) => (t.id === tabId && t.attention ? ({ ...t, attention: undefined } as Tab) : t))
-            : tabs
+        // T-402 — a popup's own tab brought in front is an ordinary tab from now on.
+        const clears = (t: Tab): boolean => t.id === tabId && ((isEdge && !!t.attention) || !isStripTab(t))
+        const nextTabs = tabs.some(clears)
+          ? tabs.map((t) => {
+              if (!clears(t)) return t
+              const { inPopup: _inPopup, ...rest } = t as DocTab
+              return (isEdge ? { ...rest, attention: undefined } : rest) as Tab
+            })
+          : tabs
         // T-063 — navigating to another tab commits the preview.
         const preview = s.previewTabByProject[projectId]
         const nextPreview = preview && preview !== tabId ? undefined : preview
@@ -795,12 +805,12 @@ export const useTabsStore = create<TabsState>((set, get) => {
     closeAllDocs: (projectId) => {
       set((s) => {
         const current = s.tabsByProject[projectId] ?? []
-        const remaining = current.filter((t) => t.kind !== 'doc')
+        const remaining = current.filter((t) => t.kind !== 'doc' || !isStripTab(t))
         const active = s.activeTabByProject[projectId]
         // T-189 — a bulk close keeps T-107's geometric focus rule (nextActiveAfterBulk) rather than
         // walking the MRU stack, but still prunes the closed tabs from the stack and keeps the new
         // active on top so a later single close reads a consistent history.
-        const nextActive = nextActiveAfterBulk(current, remaining, active)
+        const nextActive = nextActiveAfterBulk(current.filter(isStripTab), remaining.filter(isStripTab), active)
         const survivorIds = new Set(remaining.map((t) => t.id))
         const removed = new Set(current.filter((t) => !survivorIds.has(t.id)).map((t) => t.id))
         const nextHistory = touchMru(
@@ -832,10 +842,10 @@ export const useTabsStore = create<TabsState>((set, get) => {
     closeSavedDocs: (projectId) => {
       set((s) => {
         const current = s.tabsByProject[projectId] ?? []
-        const remaining = current.filter((t) => !(t.kind === 'doc' && !t.dirty))
+        const remaining = current.filter((t) => !(t.kind === 'doc' && !t.dirty && isStripTab(t)))
         const active = s.activeTabByProject[projectId]
         // T-189 — see closeAllDocs: geometric focus (T-107), MRU stack pruned + re-topped.
-        const nextActive = nextActiveAfterBulk(current, remaining, active)
+        const nextActive = nextActiveAfterBulk(current.filter(isStripTab), remaining.filter(isStripTab), active)
         const survivorIds = new Set(remaining.map((t) => t.id))
         const removed = new Set(current.filter((t) => !survivorIds.has(t.id)).map((t) => t.id))
         const nextHistory = touchMru(
@@ -1368,14 +1378,14 @@ export const useTabsStore = create<TabsState>((set, get) => {
 
     requestCloseOthers: (projectId, keepTabId) => {
       const targets = (get().tabsByProject[projectId] ?? [])
-        .filter((t) => t.id !== keepTabId)
+        .filter((t) => t.id !== keepTabId && isStripTab(t))
         .map((t) => t.id)
       get().setActive(projectId, keepTabId)
       get().requestCloseMany(projectId, targets, () => get().setActive(projectId, keepTabId))
     },
 
     requestCloseToRight: (projectId, fromTabId) => {
-      const tabs = get().tabsByProject[projectId] ?? []
+      const tabs = (get().tabsByProject[projectId] ?? []).filter(isStripTab)
       const from = tabs.findIndex((t) => t.id === fromTabId)
       const targets = from < 0 ? [] : tabs.slice(from + 1).map((t) => t.id)
       get().requestCloseMany(projectId, targets, () => get().setActive(projectId, fromTabId))
@@ -1385,7 +1395,7 @@ export const useTabsStore = create<TabsState>((set, get) => {
     // "Close all docs" never discards unsaved work silently the way closeAllDocs did.
     requestCloseAllDocs: (projectId) => {
       const targets = (get().tabsByProject[projectId] ?? [])
-        .filter((t) => t.kind === 'doc')
+        .filter((t) => t.kind === 'doc' && isStripTab(t))
         .map((t) => t.id)
       get().requestCloseMany(projectId, targets)
     },

@@ -218,3 +218,103 @@ body.screen > :not(#screen) {
 .screen-foot button {
   font: inherit;
 }
+
+/* T-402 — the app's card over its screen, where Pomade's popups say, and the scrim under the popups. */
+#screen {
+  position: relative;
+}
+.screen-side[hidden] {
+  display: none;
+}
+#popup-scrim {
+  position: absolute;
+  top: 45px;
+  left: 0;
+  right: 0;
+  bottom: 55px;
+  background: color-mix(in srgb, #f5f7f8 94%, transparent);
+}
+#popup-scrim[hidden],
+#card[hidden],
+#popup-nav[hidden] {
+  display: none;
+}
+#popup-nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 61px;
+  display: flex;
+  justify-content: center;
+  height: 36px;
+  align-items: center;
+}
+#popup-clear {
+  font: inherit;
+  border: 0;
+  background: none;
+  color: #5a6b7a;
+}
+#card {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #cdd6dc;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(31, 41, 51, 0.12);
+  overflow: hidden;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px 6px 18px;
+}
+.card-head .chip {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 18px;
+  background: rgba(79, 184, 216, 0.16);
+  color: #1f6f86;
+}
+.card-meta {
+  flex: 1;
+  font: 11px 'SF Mono', Menlo, monospace;
+  color: #5a6b7a;
+}
+.card-head button {
+  font: inherit;
+  font-size: 12px;
+}
+#card-aside {
+  width: 24px;
+  border: 0;
+  background: none;
+}
+.card-title {
+  padding: 2px 18px 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.card-body {
+  flex: 1;
+  padding: 10px 18px;
+  color: #5a6b7a;
+}
+.card-body a {
+  color: #1f6f86;
+}
+.card-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid #e2e8ec;
+}
+.card-foot button {
+  font: inherit;
+}

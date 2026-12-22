@@ -23,6 +23,7 @@ import { useToast, useToastStore } from '../../hooks/useToast'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useLentHost } from '../../stores/pane-lend-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { docChannelOf } from '../editor/doc-buffers'
 import { docAbsolutePath } from '../editor/doc-io'
@@ -101,7 +102,9 @@ export function BrowserPane({
 
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const activeTabId = useTabsStore((s) => s.activeTabByProject[t.projectId])
-  const visible = shown && activeProjectId === t.projectId && activeTabId === tabId
+  // T-402 — a popup over an app's screen shows this very pane while it holds it.
+  const lent = useLentHost(tabId) !== null
+  const visible = shown && (lent || (activeProjectId === t.projectId && activeTabId === tabId))
 
   const shownUrl = pending ?? address
   const blank = !shownUrl && !failure

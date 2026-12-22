@@ -64,6 +64,7 @@ import {
   negotiate,
   parseOpenAppParams,
   parseOpenScreenParams,
+  checkPopupsCall,
   parseParams,
   parseSetGroupRowCountParams,
   screenTarget,
@@ -75,7 +76,7 @@ import { hasIgnoredSegment } from './fs-shared'
 import { diffReadings, readScope, readSignature, type ScopeReading } from './watch-scope'
 import { defineHandler } from './ipc'
 import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder } from './host-api-fs'
-import { callAgentTabs, callData, pickFolder, requirePictures } from './host-api-data'
+import { callAgentTabs, callData, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
@@ -609,6 +610,25 @@ export async function call(
         const p = parseSetGroupRowCountParams(rawParams, manifest.groupRow)
         if (!p.ok) return p
         return { delegate: { method: 'groupRow.setCount', params: p.params, appId: session.appId } }
+      }
+      case 'popups.get':
+      case 'popups.open':
+      case 'popups.close':
+      case 'popups.arrange':
+      case 'popups.forget': {
+        // T-402 — popups over the calling screen frame: the params are checked here, a file's existence
+        // too; the renderer owns the popups (`popups-store.ts`) and checks a terminal's tab.
+        if (session.target.surface !== 'screen') {
+          return { ok: false, error: { code: 'invalid-params', message: `${gate.method} is only for a screen frame` } }
+        }
+        const p = checkPopupsCall(gate.method, rawParams)
+        if (!p.ok) return p
+        if (p.delegate.method === 'popups.open') {
+          for (const item of [p.delegate.params.main, p.delegate.params.beside]) {
+            if (item?.kind === 'file') await requirePopupFile(item.path)
+          }
+        }
+        return { delegate: p.delegate }
       }
       case 'screen.close':
         if (session.target.surface !== 'screen') {

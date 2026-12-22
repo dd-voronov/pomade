@@ -29,6 +29,7 @@ import { AttachedTerminalPane } from './modules/terminal/AttachedTerminalPane'
 import { AppPane } from './modules/apps/AppPane'
 import { ScreenHost } from './modules/apps/ScreenHost'
 import { useScreenStore } from './stores/screen-store'
+import { startPopups } from './stores/popups-store'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
@@ -172,6 +173,8 @@ export function App(): React.JSX.Element {
   // opened, the active project) for main's event bus, and each term's tab for `agentTab.exited`.
   useEffect(() => startPlatformEvents(), [])
   useEffect(() => startPtyTabRefs(), [])
+  // T-402 — popups over apps' screens: their tabs, and each screen frame told of every change.
+  useEffect(() => startPopups(), [])
   // T-244 — app tab titles follow the manifests (a reinstall that renames an icon retitles its tabs).
   useEffect(() => startAppTabTitles(), [])
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
