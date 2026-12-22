@@ -1,8 +1,10 @@
 // modules: core, tabs
-// T-238, T-326 e2e — the overlay's geometry and focus (docs/HOST-API.md §4 `overlay`, §5 "Overlay").
+// T-238, T-326, T-392 e2e — the overlay's geometry and focus (docs/HOST-API.md §4 `overlay`, §5 "Overlay").
 // The hello fixture's panel and tab call `overlay.open` (with a height and an anchor), its overlay
-// frame calls `overlay.resize`: the app sizes the frame (clamped by Pomade), the user drags the card
-// by its handle anywhere in the window below the title bar — over the Projects panel, the strip, the
+// frame calls `overlay.resize`, its Cmd+Alt+J shortcut declares the height its form then fits the
+// frame to (Cmd+Alt+K one beyond the cap): the app sizes the frame (clamped by Pomade) — a
+// shortcut's frame opens at its height and never resizes while it opens. The user drags the card by
+// its handle anywhere in the window below the title bar — over the Projects panel, the strip, the
 // side panel — kept whole inside it; where it is left is where the app's next overlay that names no
 // place opens (the shortcut, `overlay.open` without an anchor), also after a restart, clamped into a
 // smaller window. `anchor: "panel"` opens it beside the side panel whatever place is remembered, and
@@ -192,6 +194,64 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     expect((await callIn(panel, 'overlay.open', { height: 'tall' })).error?.code).toBe('invalid-params')
     expect((await callIn(panel, 'overlay.open', { anchor: 'left' })).error?.code).toBe('invalid-params')
     expect(await frame.evaluate(() => window.innerHeight)).toBe(220)
+    await closeOverlay()
+  })
+
+  /** From now on, every height the next overlay card takes, in order, from the moment it mounts:
+   *  read with `cardHeights()`. A change of height is a new entry, so `[h]` means it never resized. */
+  const recordCardHeights = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __cardHeights: number[]; __cardWatch?: MutationObserver }
+      w.__cardWatch?.disconnect()
+      const seen: number[] = []
+      w.__cardHeights = seen
+      const note = (el: Element): void => {
+        const h = parseFloat((el as HTMLElement).style.height)
+        if (Number.isFinite(h) && seen.at(-1) !== h) seen.push(h)
+      }
+      w.__cardWatch = new MutationObserver((records) => {
+        for (const r of records) {
+          if (r.type === 'attributes' && (r.target as Element).matches('[data-testid="app-overlay-card"]')) note(r.target as Element)
+          for (const n of r.addedNodes) {
+            const el = n instanceof Element ? (n.matches('[data-testid="app-overlay-card"]') ? n : n.querySelector('[data-testid="app-overlay-card"]')) : null
+            if (el) note(el)
+          }
+        }
+      })
+      w.__cardWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] })
+    })
+  const cardHeights = () => page.evaluate(() => (window as unknown as { __cardHeights: number[] }).__cardHeights)
+  /** The fixture's `?fit=` resize was answered — after Pomade applied it. */
+  const fitAnswered = (frame: Frame) =>
+    frame.evaluate(() => (window as unknown as { __hello: { fitResult: { ok: boolean } | null } }).__hello.fitResult?.ok === true)
+
+  test("a shortcut's height: the frame opens at it and never resizes while it opens; clamped as overlay.open's", async () => {
+    // The fixture's Cmd+Alt+J declares 260 and its form fits the frame to 260 as soon as it shows.
+    await recordCardHeights()
+    await page.keyboard.press('Meta+Alt+J')
+    const frame = await connectedFrame(overlayIframe())
+    await expect.poll(() => frame.evaluate(() => document.activeElement?.tagName)).toBe('INPUT')
+    expect(await frame.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([420, 260])
+    expect((await box(overlayIframe())).height).toBe(260)
+    // The form's own fit is answered (after Pomade applied it): still the first height, and the only one.
+    await expect.poll(() => fitAnswered(frame)).toBe(true)
+    expect(await cardHeights()).toEqual([260 + CHROME_H])
+    await saveShot(SHOTS, page, 'overlay-shortcut-height.png')
+    await closeOverlay()
+
+    // Cmd+Alt+K declares 5000: clamped to 60% of the window below the title bar, as overlay.open's.
+    const cap = Math.floor((await bounds()).h * 0.6)
+    await recordCardHeights()
+    await page.keyboard.press('Meta+Alt+K')
+    const tall = await connectedFrame(overlayIframe())
+    expect(await tall.evaluate(() => window.innerHeight)).toBe(cap)
+    expect(await cardHeights()).toEqual([cap + CHROME_H])
+    await closeOverlay()
+
+    // The shortcut without a height: the default 220.
+    await page.keyboard.press('Meta+Shift+J')
+    const plain = await connectedFrame(overlayIframe())
+    expect(await plain.evaluate(() => window.innerHeight)).toBe(220)
     await closeOverlay()
   })
 

@@ -175,7 +175,10 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   (`panelShowIcon`: the named icon with action `panel` / `both`, else the first such icon; none →
   `not-found`), then delegates `{ icon, route?, appId }` with the resolved icon id. The renderer:
   see "Delegated calls".
-- **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route }`).
+- **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
+  `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
+  with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
+  `overlay.open`'s.
   `POMADE_SHORTCUTS` (`shared/app-manifest.ts`) lists Pomade's own Cmd chords — `MAIN_SHORTCUTS`
   (menu accelerators and the chords main takes before the page) plus renderer window shortcuts and
   editor keymaps; keep it in sync when Pomade gains a chord. `resolveAppShortcuts`: Pomade always

@@ -5,7 +5,8 @@
 // unhandled Cmd/Ctrl keys (and, as an overlay, a plain Escape), follows `route.changed`, and shows
 // "no Pomade host" when nobody answers within 1500 ms. Opened as an overlay (its quick-add
 // shortcut, or its tab's / panel's "Quick add…" button — `overlay.open`) it shows one input
-// instead: Enter stores the text in the app state and closes.
+// instead: Enter stores the text in the app state and closes; at a `?fit=<px>` route it first sizes
+// the frame to that height (`overlay.resize`).
 // `window.__hello` is the e2e surface: live state plus a raw `call(method, params)`. After an
 // `api.serve` call it answers every broker request with an echo (E-028).
 ;(function () {
@@ -30,6 +31,8 @@
     requests: [],
     // T-270 — the outcome of the last Copy click: "copied" or the error's name.
     copyResult: null,
+    // T-392 — the result of the overlay's `?fit=` resize, once answered.
+    fitResult: null,
     call: call
   }
   window.__hello = state
@@ -176,12 +179,21 @@
     }
   }
 
-  // The overlay: one input. Enter → `state.set('quick-add', text)`, then `overlay.close`.
+  // The overlay: one input. Enter → `state.set('quick-add', text)`, then `overlay.close`. At a route
+  // with `?fit=<px>` it sizes the frame to that height as soon as it shows, as an app fits the frame
+  // to its form (`overlay.resize`).
   function quickAdd() {
     document.body.className = 'overlay'
     var form = document.getElementById('quick-add')
     var input = form.querySelector('input')
     form.hidden = false
+    var query = state.route.indexOf('?')
+    var fit = query === -1 ? null : new URLSearchParams(state.route.slice(query + 1)).get('fit')
+    if (fit !== null) {
+      call('overlay.resize', { height: Number(fit) }).then(function (res) {
+        state.fitResult = res
+      })
+    }
     form.addEventListener('submit', function (e) {
       e.preventDefault()
       call('state.set', { key: 'quick-add', value: input.value }).then(function () {

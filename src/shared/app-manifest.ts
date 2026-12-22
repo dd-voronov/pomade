@@ -142,7 +142,9 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
   lines.push(
     `  Shortcuts:     ${
       manifest.shortcuts.length > 0
-        ? manifest.shortcuts.map((k) => `${k.title} ${k.key} (${k.action}${k.route ? ` "${k.route}"` : ''})`).join(', ')
+        ? manifest.shortcuts
+            .map((k) => `${k.title} ${k.key} (${k.action}${k.route ? ` "${k.route}"` : ''}${k.height !== undefined ? `, ${k.height} px` : ''})`)
+            .join(', ')
         : '(none)'
     }`
   )

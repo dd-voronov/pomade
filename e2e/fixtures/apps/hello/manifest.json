@@ -18,7 +18,9 @@
     { "id": "board", "title": "Open the board", "key": "Cmd+Shift+Y", "action": "tab", "route": "board" },
     { "id": "roadmap", "title": "Open the roadmap", "key": "Cmd+Alt+P", "action": "tab", "route": "roadmap/T-001" },
     { "id": "close", "title": "Close", "key": "Cmd+W", "action": "tab" },
-    { "id": "quick-add", "title": "Quick add", "key": "Cmd+Shift+J", "action": "overlay", "route": "quick-add" }
+    { "id": "quick-add", "title": "Quick add", "key": "Cmd+Shift+J", "action": "overlay", "route": "quick-add" },
+    { "id": "quick-add-fit", "title": "Quick add, fitted", "key": "Cmd+Alt+J", "action": "overlay", "route": "quick-add?fit=260", "height": 260 },
+    { "id": "quick-add-tall", "title": "Quick add, tall", "key": "Cmd+Alt+K", "action": "overlay", "route": "quick-add", "height": 5000 }
   ],
   "skills": ["skills/hello-roadmap"],
   "events": {

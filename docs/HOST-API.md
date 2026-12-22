@@ -110,6 +110,7 @@ terminal, an editor, Pomade's own UI or any app frame:
 | `key` | chord | `Cmd`, then any of `Ctrl`, `Alt`, `Shift`, then one letter or digit, joined by `+` (`Cmd+Shift+Y`); case-insensitive, unique within the app; matched on the physical key, so it works under any keyboard layout |
 | `action` | `"tab"` \| `"overlay"` | `tab`: open or focus the app's tab at `route` in the active project — exactly `tabs.openApp({ route })` (§4). `overlay`: open the app's **overlay** frame at `route` (§5) |
 | `route` | string, optional, default `""` | the route the opened surface renders |
+| `height` | number, optional, default 220 | `overlay` only: the frame's height when it opens, with `overlay.open`'s rules (§4 `overlay`): a positive number, rounded and clamped by Pomade. Declare the form's own height, so the frame opens at it and never resizes while it opens; on a `tab` shortcut it makes the manifest invalid |
 
 An invalid shortcut makes the manifest invalid (`"shortcuts[0].key"`); a repeated id or chord is
 reported on the later one. A valid chord that **Pomade itself uses** (its menus, its window
@@ -1755,8 +1756,9 @@ behavior.
   project (`project.changed`); there is one panel frame per icon, not one per project. A click on
   the icon, or the app's own `panel.show` (§4 `panel`), brings it forward; `panel.show` may also
   move it to a route.
-- **Overlay** (a shortcut with action `overlay`, or the app's own `overlay.open`, §4): a small frame of the app, 420 wide and 220 high until the app
-  asks for another height (§4 `overlay`), under a drag handle, centred over
+- **Overlay** (a shortcut with action `overlay`, or the app's own `overlay.open`, §4): a small frame of the app, 420 wide and as high as the
+  shortcut's `height` (§1) or `overlay.open`'s asks — 220 when neither names one — until the app asks for another height (§4 `overlay`),
+  clamped alike, under a drag handle, centred over
   the active tab's area (or placed by `anchor`) under a dimming scrim, on `surface: "overlay"` at the shortcut's `route`
   (no icon; `overlay.open`'s route) — whatever the active tab is, and whether or not the app was ever opened. It takes
   keyboard focus. It closes on a plain Escape (the app forwards an unhandled one, §3 "Keys"; Pomade

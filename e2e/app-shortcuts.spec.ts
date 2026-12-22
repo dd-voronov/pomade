@@ -42,7 +42,7 @@ test.describe('E-027 app shortcuts and key forwarding', () => {
           return hello ? { keys: hello.shortcuts.map((s) => s.key), conflicts: hello.shortcutConflicts } : null
         })
       )
-      .toEqual({ keys: ['Cmd+Shift+Y', 'Cmd+Alt+P', 'Cmd+Shift+J'], conflicts: ['Cmd+W ("Close") is Pomade\'s Close Tab'] })
+      .toEqual({ keys: ['Cmd+Shift+Y', 'Cmd+Alt+P', 'Cmd+Shift+J', 'Cmd+Alt+J', 'Cmd+Alt+K'], conflicts: ['Cmd+W ("Close") is Pomade\'s Close Tab'] })
   })
 
   test('from an editor: the shortcut opens the app tab and the keystroke never reaches the document', async () => {

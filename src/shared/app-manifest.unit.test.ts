@@ -299,12 +299,13 @@ describe('shortcuts', () => {
       ...VALID,
       shortcuts: [
         { id: 'today', title: 'Today', key: 'Cmd+Shift+Y', action: 'tab', route: 'today' },
-        { id: 'save', title: 'Save all', key: 'Cmd+S', action: 'tab' }
+        { id: 'save', title: 'Save all', key: 'Cmd+S', action: 'tab' },
+        { id: 'add', title: 'Quick add', key: 'Cmd+Shift+J', action: 'overlay', route: 'add', height: 228 }
       ]
     })
     if (!r.ok) throw new Error('invalid')
     const lines = manifestSummary(r.manifest, [])
-    expect(lines).toContain('  Shortcuts:     Today Cmd+Shift+Y (tab "today"), Save all Cmd+S (tab)')
+    expect(lines).toContain('  Shortcuts:     Today Cmd+Shift+Y (tab "today"), Save all Cmd+S (tab), Quick add Cmd+Shift+J (overlay "add", 228 px)')
     expect(lines).toContain('  Shortcut conflicts — Pomade wins, these do nothing: Cmd+S ("Save all") is Pomade\'s Save')
     const plain = validateManifest(VALID)
     if (!plain.ok) throw new Error('invalid')

@@ -265,7 +265,7 @@ test.describe('E-027 hello app, installed with `pomade apps`', () => {
     const agentsBefore = await agentsTree()
     const out = pomade('apps', 'install', buildDir)
     expect(out).toContain('Hello 0.1.0 (hello)')
-    expect(out).toContain('Shortcuts:     Open the board Cmd+Shift+Y (tab "board"), Open the roadmap Cmd+Alt+P (tab "roadmap/T-001"), Close Cmd+W (tab), Quick add Cmd+Shift+J (overlay "quick-add")')
+    expect(out).toContain('Shortcuts:     Open the board Cmd+Shift+Y (tab "board"), Open the roadmap Cmd+Alt+P (tab "roadmap/T-001"), Close Cmd+W (tab), Quick add Cmd+Shift+J (overlay "quick-add"), Quick add, fitted Cmd+Alt+J (overlay "quick-add?fit=260", 260 px), Quick add, tall Cmd+Alt+K (overlay "quick-add", 5000 px)')
     expect(out).toContain('Shortcut conflicts — Pomade wins, these do nothing: Cmd+W ("Close") is Pomade\'s Close Tab')
     expect(out).not.toContain('Not supported by this Pomade yet')
     expect(out).toContain('Skills:        hello-roadmap (skills/hello-roadmap)')
