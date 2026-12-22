@@ -43,6 +43,9 @@ Every app ships `manifest.json` at the root of its build folder.
   "tabKinds": {                    // optional; kinds of keyed tabs the app opens (§4 "Own tab")
     "output": { "title": "Output", "icon": "output.svg" }
   },
+  "screens": {                     // optional; views that take the whole area beside the Projects panel (§4 `screen`)
+    "first-mate": { "title": "First mate" }
+  },
   "startOnLaunch": true,           // optional; load the first panel/both icon's panel hidden at launch
   "shortcuts": [                   // optional; Pomade-wide shortcuts
     { "id": "today", "title": "Open Today", "key": "Cmd+Shift+Y", "action": "tab", "route": "today" }
@@ -99,6 +102,18 @@ inside a kind beyond these are ignored. A kind's title follows the manifest like
 reinstall that renames it retitles the open tabs of that kind that carry no title of the app's or
 the user's. A reinstall that removes the kind keeps its tabs open, with the app's icon and name.
 The install summary lists the kinds (`Tab kinds:     Output`).
+
+**Screens** (`screens`, an object of screens by id): the app's views that take the whole area beside
+the Projects panel (§4 `screen`) — Crew's first mate of a group.
+
+| Key | Type | |
+|---|---|---|
+| id (the key) | `^[a-z][a-z0-9-]{0,31}$` | what `screen.open` `screen` names |
+| `title` | non-empty string | the screen's name: the install summary, the frame's accessible name |
+
+An invalid screen makes the manifest invalid, the error naming it (`"screens.first-mate.title"`); keys
+inside a screen beyond these are ignored. The first declared is the default of `screen.open`. The
+install summary lists them (`Screens:       First mate`).
 
 **Shortcuts** (`shortcuts`, each an object) — Pomade-wide: they work whatever has focus, a
 terminal, an editor, Pomade's own UI or any app frame:
@@ -420,10 +435,12 @@ field in the message.
 ```
 
 - A **keyed tab**'s frame (§4 "Own tab") also carries `key` and, when it was opened with one,
-  `kind`; every other frame carries neither:
-  `{ …, surface: "tab", route: "output/r42", key: "output:r42", kind: "output", … }`.
-- `surface` is where the frame lives: `"tab"` (main area), `"panel"` (the side panel) or
-  `"overlay"` (the app's overlay, §5) — or, over the socket, `"backend"` / `"command"`. `icon` is
+  `kind`; a **screen** frame (§4 `screen`) carries `screen` and, when it was opened with one, `key`;
+  every other frame carries none of them:
+  `{ …, surface: "tab", route: "output/r42", key: "output:r42", kind: "output", … }`,
+  `{ …, surface: "screen", screen: "first-mate", key: "g1", route: "", … }`.
+- `surface` is where the frame lives: `"tab"` (main area), `"panel"` (the side panel),
+  `"overlay"` (the app's overlay, §5) or `"screen"` (the app's screen, §4 `screen`) — or, over the socket, `"backend"` / `"command"`. `icon` is
   the strip icon the frame was opened for — absent for a tab opened from the new-tab menu.
   `route` is what to render: the icon's `route` on a tab, its `panelRoute` (else `route`) on a
   panel, `""` without an icon — or the route an icon-less tab was opened or navigated at
@@ -434,6 +451,7 @@ field in the message.
   reload — whichever project is in front; a tab moved to another project is welcomed with the
   new one at its next handshake. A **panel** or **overlay** frame belongs to no project: its
   `project` is the active one (the Workspace project when none), kept current by `project.changed`.
+  A **screen** frame belongs to no project either; its `project` is the Workspace project, always.
   A backend or command's is the active one too (§3 "Socket").
 - `theme` is Pomade's theme, `"light" | "dark"` — the one Pomade's own window shows, never the
   Mac's appearance. Pomade has its light theme only, so `theme` is `"light"`. Every frame gets
@@ -533,7 +551,7 @@ ones above; what differs:
   command's notice belongs to its terminal tab's project when its `hello` named the tab (§4 `notices`).
   `pomade-kit/node`'s `postNotice()` and `withdrawNotice()` use the socket while Pomade runs and fall back to
   the closed-Pomade queue otherwise (§4 `notices`).
-- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `pictures.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
+- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `screen.open`, `screen.close`, `pictures.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
@@ -1357,6 +1375,46 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   from a tab leaves focus in the tab. The panel only comes into view.
 - Already shown at the same route (or with no route) → `{}`, nothing changes.
 
+### `screen` (no capability)
+
+| Method | Params | Result |
+|---|---|---|
+| `screen.open` | `{ screen?: string, key?: string, route?: string }` | `{}` — the app's screen is in front of the project's columns |
+| `screen.close` | — | `{}` — then the calling screen frame goes away |
+
+- A **screen** is a view of the app's own that takes **the whole area beside the Projects panel**:
+  the icon strip, the side panel and the tabs give way; the Projects panel stays, drawing no project
+  row active. Nothing moves: the screen fills exactly the box the project's columns had, and they come
+  back exactly as they were — tabs, panel, frames, scroll positions, focus inside them.
+- `screen` names one of the app's `screens` (§1); default the first declared. The app declares
+  none, or `screen` names none → `not-found`. `key` (a keyed tab's rule,
+  `^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$`) picks a keyed frame: one frame per (app, screen, key) — a
+  screen per group; without `key`, the screen's one unkeyed frame. A non-string or malformed
+  `screen`, `key` or `route` → `invalid-params`. A refused call changes nothing.
+- A frame the call creates is welcomed at `route` (default `""`) on `surface: "screen"` with its
+  `screen` and `key` (§3). A frame opened before is **kept for the run**, hidden while a project is in
+  front, and comes back as the user left it; it is navigated (`route.changed`, `host.info` answers the
+  new route) only when `route` is given and differs from the route Pomade last gave it. The screen
+  frame takes the keyboard.
+- Only from a **visible** frame of the app: its active tab in the active project, its shown panel,
+  its overlay, its screen in front. A hidden frame's call (a tab or panel behind the screen
+  included) is `invalid-params`; over the socket it is `capability-denied` (frame-only, §3
+  "Socket"). An app opens only its own screens: it needs no capability.
+- The screen stays in front until a project comes forward: a click on a project row (the active
+  project's too), Cmd+T or Cmd+Shift+T, or any call that shows a project — `tabs.openFile`,
+  `project.activate`, `panel.show`, a notice's action, `agentTabs.show`. Cmd+W closes nothing
+  behind a screen. An app's overlay opens over the screen, dimming the screen's area, and closes
+  when a project comes forward.
+- A screen frame belongs to no project: its `welcome.project` is the Workspace project and it gets
+  no `project.changed`; a call from it that names no project acts in the Workspace project and,
+  when it shows one, brings the Workspace project forward.
+- `screen.close`: only a screen frame may call it; from any other frame it is `invalid-params`. The
+  result arrives before the frame goes away; when it was in front, the project comes back. Opened
+  again, it is a fresh frame at its route.
+- Pomade keeps no screen across a restart: a project is in front after launch and the app opens its
+  screen again. Pomade does not open an app's screen on its own; the app's frames do (Crew's first
+  mate's row, pomade-crew E-004).
+
 ### `pictures` (`tabs.open`)
 
 | Method | Params | Result |
@@ -1814,6 +1872,10 @@ behavior.
   shortcut, or `overlay.open` without an anchor or with `"center"` — opens there, clamped into the window
   as it is then (a smaller window, another display); `overlay.open` with `anchor: "panel"` opens beside
   the side panel instead (§4 `overlay`).
+- An app's **screen** (§4 `screen`) is the same `<iframe>` on the `screen` surface, laid exactly
+  over the project's columns (icon strip, side panel, tabs and panes). Like a pane it is **hidden,
+  never unmounted**, one frame per (app, screen, key), for the run; the columns under it are hidden
+  the same way, so going between a project and a screen keeps both sides' state and moves nothing.
 - App frames may submit forms (`<form>` submits on Enter); their sandbox is `allow-scripts
   allow-same-origin allow-forms`.
 - Every app frame — tab, side panel, overlay — may write text to the clipboard:

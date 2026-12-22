@@ -11,28 +11,29 @@ kind: reference
 `src/main/host-api.ts`, `src/main/host-api-core.ts`, `src/main/app-registry.ts`,
 `src/main/app-install-core.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
 `src/main/app-state.ts`, `src/main/theme.ts`, `src/main/app-icon-tint.ts`, `src/shared/app-manifest.ts`, `src/cli/`,
-`bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts` ·
+`bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them) ·
 **unit:** `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
 `src/main/app-icon-tint.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
-`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
+`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file) ·
-**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
+`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen) ·
+**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
 
 Pomade hosts separately built apps ([PLATFORM](../../PLATFORM.md)). Each app runs in
 `<iframe>` frames served from `pomade-app://<id>/` and talks to Pomade only through the Host
 API. One app bundle serves every frame it gets; a frame learns where it lives from its
-`welcome` — the **surface** (`tab`, `panel`, `overlay`), the strip icon it was opened for, the
+`welcome` — the **surface** (`tab`, `panel`, `overlay`, `screen`), the strip icon it was opened for, the
 **route** to render, and its **project**: a tab's own project (at first open, after a restart
 and on a reload, whichever project is in front), the active project for a panel or overlay. A
 keyed tab's frame also learns its **key** and **kind** ("Opening an app at a route"). A call
 that names no project acts in the frame's project: a tab frame's opens its tab in the tab's own
 project and leaves the project in front where it is, even while that project is behind another
 (`files.reveal` and `git.reveal` still switch: they only show something); a panel or overlay
-frame's acts in the active project. A frame's sandbox is `allow-scripts allow-same-origin allow-forms`; the app's own origin
+frame's acts in the active project; a screen frame belongs to no project and acts in the Workspace
+project. A frame's sandbox is `allow-scripts allow-same-origin allow-forms`; the app's own origin
 (`pomade-app://<id>`) is what keeps it from Pomade's window and DOM. The `<iframe>` carries
 `allow="clipboard-write"`: any app frame (tab, panel, overlay) may put text on the system clipboard
 (`navigator.clipboard.writeText` in a user gesture); reading is denied, and no other powerful
@@ -215,6 +216,34 @@ the one Pomade last sent it. The route lasts for the run; after a restart the pa
 `panelRoute` (else `route`). Without a `route` the panel's route is left as it is. Contract: [HOST-API](../../HOST-API.md)
 §4 `panel`; [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec:
 `app-panel-show.spec.ts`.
+
+## An app's screen
+
+An app's **screen** is a view of its own that takes the whole area beside the Projects panel —
+Crew's first mate of a group. The app declares its screens in the manifest (`screens`, by id, each
+with a title) and brings one in front with `screen.open { screen?, key?, route? }` from a visible
+frame of its own (its active tab, shown panel, overlay or screen in front; a hidden frame's call is
+refused): the icon strip, the side panel, the tab strip and the panes give way, the Projects panel
+stays and draws no project row active. `key` gives a frame per key (a screen per group). Pomade does
+not open a screen by itself; the app's frames do — Crew's from the first mate's row.
+
+The columns sit in one box (`App`'s `project-columns`), and `ScreenHost` lies exactly over it, so
+neither moves: nothing jumps when the screen comes or goes. Both sides are hidden with
+`visibility: hidden`, never unmounted or collapsed, so the project keeps its tabs, panel, frames,
+sizes and scroll positions, and each screen frame — one per (app, screen, key), for the run — keeps
+its own state: a screen opened again is the same document, navigated only when the call names a new
+route. The shown screen frame takes the keyboard.
+
+Any way a project comes forward takes the screen out of front: a click on a project row (the active
+project's too), Cmd+T, Cmd+Shift+T, and every call that shows a project (`tabs.openFile`,
+`files.reveal`, `project.activate`, `panel.show`, `agentTabs.show`, a notice's action) —
+`setActiveProject` leaves the screen. A screen frame's calls that name no project act in the
+Workspace project, its `welcome.project`. Behind a screen Cmd+W closes nothing, and an agent's
+attention marks its tab unread (no tab is in front). An app's overlay opens over the screen, its
+scrim dimming the screen's area, and closes when a project comes forward. `screen.close`, from the
+screen frame, answers and then removes the frame; the project comes back. Screens are not kept
+across a restart. Contract: [HOST-API](../../HOST-API.md) §1 "Screens", §4 `screen`;
+[host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec: `app-screen.spec.ts`.
 
 ## Calls are always answered
 
