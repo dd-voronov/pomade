@@ -37,6 +37,7 @@ import { activatePickedMatch, activateResolved, resolveCandidate, type LinkConte
 import { computeRowLinks } from './term-link-rows'
 import { useXtermSession, type PickerState } from './useXtermSession'
 import { copyableText } from './program-copy'
+import { useLentHost } from '../../stores/pane-lend-store'
 import styles from './TerminalPane.module.css'
 
 // T-084 — how long the "Copied N chars" confirmation stays up before fading out.
@@ -61,7 +62,9 @@ export function TerminalPane({ tab }: PaneProps): React.JSX.Element {
 
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const activeTabId = useTabsStore((s) => s.activeTabByProject[tab.projectId])
-  const visible = activeProjectId === term.projectId && activeTabId === term.id
+  // T-402 — a popup over an app's screen shows this very pane while it holds it.
+  const lentTo = useLentHost(term.id)
+  const visible = lentTo !== null || (activeProjectId === term.projectId && activeTabId === term.id)
 
   // T-044 — close-confirmation state. `busyRef` mirrors the pty's live foreground-busy flag
   // (a running command); the guard confirms before killing a live agent or a busy terminal.
@@ -439,7 +442,7 @@ export function TerminalPane({ tab }: PaneProps): React.JSX.Element {
       }
     })
     return () => cancelAnimationFrame(raf)
-  }, [visible, term.status, term.termId])
+  }, [visible, lentTo, term.status, term.termId])
 
   // T-081 — sleep-resume / screen-unlock: a renderer that spent hours throttled (occluded
   // window, closed lid) can wake with a stale picture, and lid-open display reconfiguration

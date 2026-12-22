@@ -50,3 +50,11 @@
   transform: rotate(45deg);
   border-radius: var(--radius-sm);
 }
+
+/* T-402 — a pane's body: in its pane it lays out as the pane's own content; lent to a popup it fills
+ * the popup's box. */
+.body {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}

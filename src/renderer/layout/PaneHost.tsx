@@ -18,11 +18,13 @@
 // another project then moves no DOM node. A moved `<webview>` (a browser tab's page) detaches and
 // loads its page again.
 
-import { memo } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 
 import { useWorkspaceStore } from '../stores/workspace-store'
 import { useTabsStore } from '../stores/tabs-store'
+import { useLentHost } from '../stores/pane-lend-store'
 import { getPane } from '../panes/registry'
 import { AppOverlay } from '../modules/apps/AppOverlay'
 import { BulkCloseConfirm } from '../modules/terminal/BulkCloseConfirm'
@@ -66,21 +68,41 @@ const PaneSlot = memo(function PaneSlot({
   visible: boolean
 }): React.JSX.Element | null {
   const tab = useTabsStore((s) => s.tabsByProject[projectId]?.find((t) => t.id === tabId))
+  // T-402 — the pane's body lives in a node of its own, rendered through a portal: a popup over an
+  // app's screen can show it in its box and give it back (`pane-lend-store.ts`), and React keeps the
+  // very same terminal or editor — it only moves in the DOM.
+  const [body] = useState(() => {
+    const el = document.createElement('div')
+    el.className = styles.body
+    el.dataset.paneBody = tabId
+    return el
+  })
+  const paneRef = useRef<HTMLDivElement | null>(null)
+  const lentTo = useLentHost(tabId)
+  useLayoutEffect(() => {
+    const at = lentTo ?? paneRef.current
+    if (at && body.parentNode !== at) at.appendChild(body)
+  }, [lentTo, body, tab !== undefined])
   if (!tab) return null
   const Renderer = getPane(tab.kind)
   return (
     <div
+      ref={paneRef}
       className={styles.pane}
       style={{ display: visible ? 'block' : 'none' }}
       data-testid={`pane-${tab.id}`}
       data-project-id={tab.projectId}
       data-tab-id={tab.id}
       data-visible={visible}
+      data-lent={lentTo !== null}
     >
-      {Renderer ? (
-        <Renderer tab={tab} />
-      ) : (
-        <div className={styles.missing}>No renderer registered for “{tab.kind}”.</div>
+      {createPortal(
+        Renderer ? (
+          <Renderer tab={tab} />
+        ) : (
+          <div className={styles.missing}>No renderer registered for “{tab.kind}”.</div>
+        ),
+        body
       )}
     </div>
   )

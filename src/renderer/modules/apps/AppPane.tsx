@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WORKSPACE_PROJECT_ID, type AppFrameRequest, type HostedApp, type Id } from '@shared/types'
 import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
+import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
@@ -93,7 +94,10 @@ export function AppFrame({
     )
     bridgeRef.current = bridge
     window.addEventListener('message', bridge.handleMessage)
+    // T-402 — a screen frame hears its popups' changes.
+    const offPopups = screenId === undefined ? () => {} : onPopupsChanged(screenId, (state) => bridge.sendPopups(state))
     return () => {
+      offPopups()
       window.removeEventListener('message', bridge.handleMessage)
       bridge.dispose()
       bridgeRef.current = null

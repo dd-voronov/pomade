@@ -35,6 +35,7 @@ import {
   type IncomingCall,
   type IncomingResponse,
   type KeyMessage,
+  type PopupsState,
   type ProjectRef
 } from 'pomade-kit/protocol'
 
@@ -314,6 +315,11 @@ export class FrameBridge {
 
   private postEvent(msg: EventMessage): void {
     if (this.frameId !== null && !this.disposed) this.post(msg)
+  }
+
+  /** T-402 — a screen frame's popups changed (`popups-store.ts`). */
+  sendPopups(state: PopupsState): void {
+    this.postEvent({ channel: 'pomade', type: 'event', name: 'popups.changed', payload: state })
   }
 
   /** The frame's tab was navigated (`AppTab.route`): a welcomed frame gets `route.changed` and
