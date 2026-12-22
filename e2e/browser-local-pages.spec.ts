@@ -28,6 +28,8 @@ const SECOND = 'reports/beds/late beds.html'
 const HIDDEN = '.agent/run/page.html'
 
 test.describe('T-366 html files in the browser tab', () => {
+  // The tests go on from where the one before left the app: after a failure the rest cannot run.
+  test.describe.configure({ mode: 'serial' })
   let fixture: Fixture
   let app: ElectronApplication
   let page: Page
@@ -235,8 +237,9 @@ test.describe('T-366 html files in the browser tab', () => {
     await expect.poll(async () => (await tabOf())?.path).toBe(REPORT)
 
     // Cmd+click: behind the current tab, right of it.
-    // A page that has not painted yet drops the mouse.
-    await inPage('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
+    // The mouse goes to a point on the page, so the page must be done moving: the report draws its chart
+    // after it has loaded, which moves the link down by a line and more.
+    await expect.poll(() => inPage("document.getElementById('chart').textContent")).toBe('chart of 6 beds')
     const { x, y } = await inPage<{ x: number; y: number }>(
       "scrollTo(0, 0); (({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('absolute').getBoundingClientRect())"
     )
