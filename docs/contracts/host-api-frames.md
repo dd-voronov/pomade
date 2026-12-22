@@ -226,6 +226,7 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
 ## Delegated calls
 
 Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTerminal`: a folder; `pictures.show`: no folder),
+normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
 `project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `notices.post` and `notices.withdraw` main puts the **calling**
@@ -242,6 +243,10 @@ app's id on the call, never a param.
   editor's `EditorController.focusStart` puts the caret at the document's start (raw: past the
   frontmatter, `bodyStartOffset`). With an overlay open the request waits for its close
   (`useOverlayStore.focusOnClose`).
+- `tabs.openLink` — the target project (below); `web-links.ts#linkPlace(url)` reads the setting, then for
+  `pomade` the project is hydrated and switched to unless the call stays put, and
+  `openLinkAt(url, place, projectId)` opens the browser tab there; for `default-browser` it goes to
+  `app.openExternal` and no project moves. The outcome waits for the hand-over.
 - `panel.show` — in the active project: hydrates its side-panel selection, records `route` (when
   given) for the strip key `app:<appId>/<icon>` in `side-panels/app-panel-routes.ts#useAppPanelRoutes`
   (runtime only, per icon — one panel frame per icon), selects that key (`useSidePanelStore.select`)

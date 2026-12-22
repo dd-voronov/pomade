@@ -536,7 +536,7 @@ ones above; what differs:
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
-  a call's project is optional — `files.reveal`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openApp`,
+  a call's project is optional — `files.reveal`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
   (`"__workspace__"`), not the project in front. The one exception: a notice from a command that
   named its terminal tab (above). `project.getActive` and `welcome.project` still
@@ -943,6 +943,7 @@ other.
 | `tabs.openFile` | `{ path, projectId?: string }` | `{}` |
 | `tabs.openTerminal` | `{ cwd, command?: string, title?: string, projectId?: string }` | `{}` |
 | `tabs.openAttached` | `{ session: { app, session }, title?: string, projectId?: string }` | `{}` |
+| `tabs.openLink` | `{ url: string, projectId?: string }` | `{}` |
 
 - The tab opens in `projectId`'s tab strip — default the frame's own project, the Workspace project
   for a backend or a command (§3 "Socket"); `"__workspace__"` is its id; an unknown id is `not-found` —
@@ -988,6 +989,13 @@ other.
   `update` `status`, one line of at most 40 characters, `null` clears it; `pomade-kit`'s README
   "Attached terminals") shows there in place of "Running" — "Waiting for you". The keeper clears it
   when the session ends.
+- `openLink` opens a web link exactly as a link clicked in Pomade's own views opens (a plain click, or
+  Cmd+click): the person's **Web links open in** setting sends it to a new browser tab — placed, and
+  switched to, as every tab above — or to the Mac's default browser, where nothing in Pomade moves and
+  `projectId` is still checked. `url` is an absolute `http:` or `https:` address, opened as the URL
+  standard writes it (`https://example.com/a%20b`); any other scheme — `file:`, `javascript:`,
+  `mailto:`, `data:` — or text that is no URL is `invalid-params`. `pomade-kit`'s `checkWebLink` is the
+  rule. The app is not told where the link went.
 ### `agentTabs`
 
 The agent tabs Pomade runs: which session each one is bound to, its title, what the agent is doing
@@ -1804,7 +1812,8 @@ Opened outside Pomade (a browser, a test), an app finds no host and shows its "n
 state; it never throws. For development and tests, `pomade-kit`'s fake host implements this whole
 document in memory — files with frontmatter and every file write (the same field-only code),
 symlinks within the manifest's folders, groups and projects with their settings, visible
-agents and the app's scope folders, the active project, the app's own tabs (`tabs.openApp` opens, focuses or moves one to a new
+agents and the app's scope folders, the active project, the web links the app opens (`tabs.openLink`, following a `webLinksOpenIn` option for the
+setting), the app's own tabs (`tabs.openApp` opens, focuses or moves one to a new
 route, as in Pomade; keyed tabs with their titles and kinds, `tabs.setRoute`, `tabs.setTitle`, `tabs.close`, and the
 user renaming or closing a tab), scripted folder- and file-picker answers, scripted write failures (a
 permission, I/O or already-exists failure on the next write to a path, answered with Pomade's error
@@ -1834,7 +1843,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.files.watch(…, onChange)`, `host.files.readFile(…)`, `host.files.setField(…)` and the other
 `files.write` methods, `host.files.symlink(…)`, `host.files.pickFolder(…)` / `pickFile(…)`, `host.project.list()`,
 `host.project.getSettings(…)` / `getAgents(…)` and their setters, `host.project.getScopeFolders(…)` / `addScopeFolder(…)` / `removeScopeFolder(…)`, `host.project.activate(projectId)`, `host.project.onChange(…)`,
-`host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)`, `host.strip.setBadge(…)`,
+`host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)` / `openLink(…)`, `host.strip.setBadge(…)`,
 `host.state.get(key)` / `.set(key, value)` / `.onChange(…)`, `host.tabs.openApp(…)` /
 `.setRoute(route)` / `.setTitle(title)` / `.close()`,
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,

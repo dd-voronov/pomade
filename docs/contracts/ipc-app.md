@@ -74,7 +74,7 @@ flushAck(): void                       // send on 'app.flushed'
 - `openPath(rel)` — opens a workspace-relative item with the OS (`shell.openPath`).
   `showItemInFolder(abs)` — reveals an **absolute** path in Finder (in- or outside the workspace).
   `openExternal(url)` — the default browser, **http/https only** (anything else is ignored: terminal
-  output is untrusted text). A clicked link never calls it directly: `openWebLink`
+  output is untrusted text). A clicked link, or an app's `tabs.openLink`, never calls it directly: `web-links.ts`
   ([renderer](./renderer.md) "Web links") decides where the link opens. Under `NODE_ENV=test` these three record to main globals instead of
   acting — see [test-hooks](./test-hooks.md).
 - `getSettings` / `setSettings` — the active workspace's `.pomade/settings.json` (preferences) and

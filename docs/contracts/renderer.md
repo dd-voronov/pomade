@@ -128,6 +128,10 @@ another module silently.
   through `app.openExternal`. `gesture` is the mouse event (`LinkGesture { metaKey, shiftKey }`); none = a
   plain click. The setting `webLinksOpenIn` and Cmd+Shift are applied there (`webLinkPlace`,
   `src/shared/browser.ts`): a new browser tab in the active project, or the default browser.
+- An app's link (`tabs.openLink`, [host-api-frames](./host-api-frames.md) "Delegated calls") takes the same two
+  steps `openWebLink` is made of: `linkPlace(url, gesture?)` (where it goes; a non-web address goes to the
+  system) and `openLinkAt(url, place, projectId?)` (a browser tab in that project, default the active one, or
+  `app.openExternal`).
 - An opener passes the event down: `activateResolved(resolved, gesture)`,
   `openEditorLinkRegion(region, nav, at, gesture)`. Only web links read it; a file link ignores it.
 
