@@ -2,8 +2,10 @@
 // E-027 e2e — bundled apps (docs/HOST-API.md §8 "Bundled apps"). A packaged Pomade carries app
 // builds and installs them at start; here `POMADE_BUNDLED_APPS` names a folder of fixture builds
 // instead of the app bundle's Resources. The first start installs the app (commands linked, launch
-// panel loaded) and says so in one notice; a second start does nothing. An update over an app whose
-// keeper runs leaves the keeper able to spawn: its files stay in its own build folder.
+// panel loaded) and says so in one notice; a second start does nothing. An app installed by hand is
+// updated when the bundle is newer and kept when it is the same or newer, its data and key kept
+// either way; a dev link still wins over the bundled install. An update over an app whose keeper
+// runs leaves the keeper able to spawn: its files stay in its own build folder.
 // Starts a keeper and its sessions → heavy project.
 
 import { execFileSync, spawn } from 'node:child_process'
@@ -165,6 +167,82 @@ test.describe('E-027 bundled apps', () => {
       await expectOnlyProbe(page)
       await expect(page.getByTestId('strip-app-bundled-fx-panel')).toHaveCount(0)
       await expect(fs.lstat(join(ud, 'apps', 'bundled-fx'))).rejects.toThrow()
+    })
+  })
+
+  test.describe('an app installed by hand', () => {
+    let fixture: Fixture
+    let app: ElectronApplication | null = null
+    let tmp: string
+    const ids = { older: 'hand-older', newer: 'hand-newer', same: 'hand-same', linked: 'hand-linked' }
+    const names: Record<string, string> = { [ids.older]: 'Older', [ids.newer]: 'Newer', [ids.same]: 'Same', [ids.linked]: 'Linked' }
+
+    /** A fixture build named for its id, its manifest and `origin.txt` saying where it came from. */
+    async function build(parent: string, id: string, version: string, origin: 'hand' | 'bundled'): Promise<string> {
+      const dir = await fixtureBuild(parent, id, version, { name: names[id] })
+      await fs.writeFile(join(dir, 'origin.txt'), origin)
+      return dir
+    }
+
+    const env = (): NodeJS.ProcessEnv => ({ ...process.env, POMADE_USER_DATA: fixture.userDataDir })
+    const installed = (id: string): Promise<{ version: string; origin: string }> =>
+      Promise.all([
+        fs.readFile(join(fixture.userDataDir, 'apps', id, 'manifest.json'), 'utf8').then((t) => (JSON.parse(t) as { version: string }).version),
+        fs.readFile(join(fixture.userDataDir, 'apps', id, 'origin.txt'), 'utf8')
+      ]).then(([version, origin]) => ({ version, origin }))
+    const stateFile = (id: string): string => join(fixture.userDataDir, 'app-state', id, 'saved.json')
+    const keyOf = (id: string): Promise<string> => fs.readFile(join(fixture.userDataDir, 'app-keys', id), 'utf8')
+
+    let page: Page
+    let keys: string[]
+
+    test.beforeAll(async () => {
+      fixture = await createFixtureWorkspace()
+      tmp = await tempDir('pomade-bundled-hand-')
+      // By hand: one older than the bundle, one newer, one at the same version, and a dev link.
+      const hand = join(tmp, 'hand')
+      for (const [id, version] of [[ids.older, '0.2.0'], [ids.newer, '0.4.0'], [ids.same, '0.3.0']] as const) {
+        execFileSync(POMADE_BIN, ['apps', 'install', await build(hand, id, version, 'hand')], { env: env() })
+        // What the app saved while it ran: its own state folder.
+        await fs.mkdir(join(fixture.userDataDir, 'app-state', id), { recursive: true })
+        await fs.writeFile(stateFile(id), JSON.stringify({ note: `${id} data` }))
+      }
+      execFileSync(POMADE_BIN, ['apps', 'link', await build(hand, ids.linked, '0.1.0', 'hand')], { env: env() })
+      const bundled = join(tmp, 'bundled-apps')
+      for (const id of Object.values(ids)) await build(bundled, id, '0.3.0', 'bundled')
+      keys = await Promise.all([ids.older, ids.newer, ids.same].map(keyOf))
+      app = await launchApp(fixture, { POMADE_BUNDLED_APPS: bundled, POMADE_MAIN_HOME: join(tmp, 'home') })
+      page = await firstAppWindow(app)
+      await expect(page.getByTestId('app-shell')).toBeVisible()
+    })
+
+    test.afterAll(async () => {
+      await app?.close()
+      await fixture?.cleanup()
+      await fs.rm(tmp, { recursive: true, force: true })
+    })
+
+    test('an older install is updated; a newer or same-version one is kept; data and keys stay', async () => {
+      // One notice names what changed; the kept apps are not in it.
+      const toast = page.getByTestId('notice-toast')
+      await expect(toast.getByTestId('notice-toast-title')).toHaveText('2 apps installed or updated with Pomade')
+      await expect(toast.getByTestId('notice-toast-body')).toHaveText('Installed: Linked 0.3.0\nUpdated: Older 0.2.0 → 0.3.0')
+      await shot(toast, 'bundled-hand-notice-light.png')
+
+      expect(await installed(ids.older)).toEqual({ version: '0.3.0', origin: 'bundled' })
+      expect(await installed(ids.newer)).toEqual({ version: '0.4.0', origin: 'hand' })
+      expect(await installed(ids.same)).toEqual({ version: '0.3.0', origin: 'hand' })
+      for (const id of [ids.older, ids.newer, ids.same]) {
+        expect(JSON.parse(await fs.readFile(stateFile(id), 'utf8'))).toEqual({ note: `${id} data` })
+      }
+      expect(await Promise.all([ids.older, ids.newer, ids.same].map(keyOf))).toEqual(keys)
+    })
+
+    test('a dev link stays in front of the bundled install, which goes in under it', async () => {
+      expect(await installed(ids.linked)).toEqual({ version: '0.3.0', origin: 'bundled' })
+      const list = execFileSync(POMADE_BIN, ['apps', 'list'], { env: env(), encoding: 'utf8' })
+      expect(list).toContain(`  ${ids.linked}  0.3.0  Linked  [overridden by a dev link]\n`)
+      expect(list).toMatch(new RegExp(`  ${ids.linked}  → .*/hand/${ids.linked}\\n`))
     })
   })
 
