@@ -297,7 +297,10 @@ test.describe('T-371 page quote', () => {
     await fs.rm(join(fixture.workspaceRoot, 'claude-test-tui.sh'))
     await selectAll('late')
     const shell = await newChat('#late')
-    await expect(page.getByText('The agent did not start, so nothing was handed over to it.')).toBeVisible({ timeout: 15_000 })
+    // The shell's own word that the agent is missing comes first; a loaded machine can take long to
+    // start the shell. The toast follows within a poll and stays 4 s.
+    await expect.poll(() => written(shell), { timeout: 30_000 }).toMatch(/not found|no such file/i)
+    await expect(page.getByText('The agent did not start, so nothing was handed over to it.')).toBeVisible({ timeout: 10_000 })
     await saveShot(SHOTS, page, '04-not-started')
     expect(await written(shell)).not.toMatch(/Beds 3 and 7|Read Projects/)
   })
