@@ -443,7 +443,17 @@ interface TerminalsState {
     project: Project,
     agent: AgentInfo,
     resumeSessionId?: string,
-    opts?: { cwd?: string; mode?: string; model?: string; effort?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
+    opts?: {
+      cwd?: string
+      mode?: string
+      model?: string
+      effort?: string
+      prompt?: string
+      background?: boolean
+      place?: number
+      startedByApp?: string
+      crewmate?: boolean
+    }
   ) => Promise<Id>
   /** E-001 (T-010/T-011) — start an agent, then submit a file-context instruction and,
    *  optionally, type `typeText` into its input WITHOUT submitting it. */
@@ -637,7 +647,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec
       // marker); a fresh launch enters the (re)bind cycle when its exec marker fires.
       ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {}),
-      ...(opts.startedByApp ? { startedByApp: opts.startedByApp } : {})
+      ...(opts.startedByApp ? { startedByApp: opts.startedByApp } : {}),
+      ...(opts.crewmate ? { crewmate: true } : {})
     }
     if (place !== undefined) openTabInBackground(tab, place)
     else useTabsStore.getState().openTab(tab)
@@ -761,6 +772,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       model: undefined,
       effort: undefined,
       agentMode: undefined,
+      crewmate: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })
   },

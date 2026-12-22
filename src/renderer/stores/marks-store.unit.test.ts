@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Tab } from '@shared/types'
+import type { Tab, TerminalTab } from '@shared/types'
 import {
   combinedMark,
   markedRepoRoots,
@@ -66,6 +66,17 @@ describe('project rows', () => {
 
   it('terminal attention is the derived source: dotted tabs per project', () => {
     expect(tabAttentionCounts({ a: [tab('1', true), tab('2'), tab('3', true)], b: [tab('4')] })).toEqual({ a: 2 })
+  })
+
+  it("a crewmate's dotted tab is not counted; its other tabs, and a plain agent's, are", () => {
+    const agent = (id: string, extra: Partial<TerminalTab>): Tab =>
+      ({ id, projectId: 'p', kind: 'agent', title: id, termId: id, cwd: '/', status: 'live', ...extra }) as Tab
+    const tabs = {
+      a: [agent('crew', { attention: true, crewmate: true }), agent('own', { attention: true }), tab('doc', true)],
+      b: [agent('crew-only', { attention: true, crewmate: true })],
+      c: [agent('crew-read', { crewmate: true })]
+    }
+    expect(tabAttentionCounts(tabs)).toEqual({ a: 2 })
   })
 
   it('without row marks the counts are the tab counts themselves; with them, added', () => {

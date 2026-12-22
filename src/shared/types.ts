@@ -239,6 +239,11 @@ export interface TerminalTab extends TabBase {
   // one; a hand-typed launch's when its args match a mode): a revive runs in it again. Cleared when the
   // agent hands the shell back. Agent tabs only.
   agentMode?: string
+  // T-404 — an app launched the agent as a crewmate (`agentTabs.launch` `crewmate`): the tab keeps its
+  // unread dot, but the dot does not add to its project's unread count, and a quit says how many
+  // crewmates are at work. Survives a restart and a revive; cleared when the agent hands the shell back.
+  // Agent tabs only.
+  crewmate?: boolean
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -880,7 +885,8 @@ const TERMINAL_TAB_FIELDS = {
   startedByApp: 'string',
   model: 'string',
   effort: 'string',
-  agentMode: 'string'
+  agentMode: 'string',
+  crewmate: 'boolean'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {
