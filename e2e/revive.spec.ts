@@ -251,7 +251,8 @@ test.describe('T-114 — revive on project open', () => {
           status: 'live',
           lastCommand: `${join(fixture.workspaceRoot, 'fake-agent.sh')} --model claude-opus-5-5`,
           resumeSessionId: MODEL_RESUME_ID,
-          model: 'claude-opus-5-5'
+          model: 'claude-opus-5-5',
+          agentMode: 'full-autonomy'
         }
       ],
       activeTabId: 'agent-with-id'
@@ -344,15 +345,14 @@ test.describe('T-114 — revive on project open', () => {
       .toMatch(/\/Projects\/alpha$/)
   })
 
-  test('T-395 an agent tab launched on a model revives on it: --model follows the resume args', async () => {
+  test('T-395 an agent tab revives in its mode and on its model: the mode\'s args, then the resume args and --model', async () => {
     const revived = await waitRevived(page, alpha, 'agent-with-model', T.agentWithModel)
-    await expect
-      .poll(() => readBuffer(page, revived.termId), { timeout: 20_000 })
-      .toContain(`--resume ${MODEL_RESUME_ID} --model claude-opus-5-5`)
-    expect(revived.lastCommand).toBe(`${join(fixture.workspaceRoot, 'fake-agent.sh')} --resume ${MODEL_RESUME_ID} --model claude-opus-5-5`)
+    const command = `${join(fixture.workspaceRoot, 'fake-agent.sh')} --dangerously-skip-permissions --resume ${MODEL_RESUME_ID} --model claude-opus-5-5`
+    await expect.poll(() => readBuffer(page, revived.termId), { timeout: 20_000 }).toContain(command)
+    expect(revived.lastCommand).toBe(command)
     expect(revived.model).toBe('claude-opus-5-5')
-    // The tab without a model revived without one.
-    expect((await snapOf(page, alpha, 'agent-with-id'))?.lastCommand).not.toContain('--model')
+    // The tab without a model or a mode revived without either.
+    expect((await snapOf(page, alpha, 'agent-with-id'))?.lastCommand).toBe(`${join(fixture.workspaceRoot, 'fake-agent.sh')} --resume ${RESUME_ID}`)
   })
 })
 

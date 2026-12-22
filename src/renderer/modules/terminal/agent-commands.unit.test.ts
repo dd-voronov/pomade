@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { AGENT_SESSION_COMMANDS, type AgentInfo } from '@shared/types'
-import { buildAgentCommand, commandNamesModel, matchSessionCommand, parseResumeId, shellArg, withoutModelFlag } from './agent-commands'
+import { buildAgentCommand, commandNamesModel, matchSessionCommand, modeOfCommand, parseResumeId, shellArg, withoutModelFlag } from './agent-commands'
 
 function agent(kind: AgentInfo['kind'], command: string): AgentInfo {
   return { id: kind, name: kind, kind, command, resolved: true, modes: [] }
@@ -167,7 +167,35 @@ describe('T-395 resume in a mode', () => {
 
   it('a word "resume" that is not the codex subcommand is not a resume', () => {
     expect(parseResumeId("codex 'resume the work'")).toBeUndefined()
-    expect(parseResumeId('codex --search please resume x')).toBeUndefined()
+    expect(parseResumeId("codex --search 'please resume x'")).toBeUndefined()
     expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'resume'))).toBeUndefined()
+  })
+})
+
+describe('T-395 the mode of a typed launch', () => {
+  const pm: AgentInfo = {
+    id: 'claude-pm',
+    name: 'PM',
+    kind: 'custom',
+    command: 'claude-pm',
+    resolved: true,
+    modes: [
+      { id: 'normal', name: 'Normal', args: [] },
+      { id: 'full-autonomy', name: 'Full autonomy', args: ['--dangerously-skip-permissions'] },
+      { id: 'brief', name: 'Brief', args: ['--append', 'be brief'] }
+    ]
+  }
+
+  it("the mode whose args stand in the line; the most args wins; Normal fits any line", () => {
+    expect(modeOfCommand(pm, 'claude-pm')).toBe('normal')
+    expect(modeOfCommand(pm, 'claude-pm --dangerously-skip-permissions')).toBe('full-autonomy')
+    expect(modeOfCommand(pm, 'claude-pm --resume s1 --dangerously-skip-permissions')).toBe('full-autonomy')
+    expect(modeOfCommand(pm, "claude-pm --append 'be brief'")).toBe('brief')
+    expect(modeOfCommand(pm, 'claude-pm --append brief')).toBe('normal')
+    expect(modeOfCommand(pm, 'claude-pm --dangerously-skip-permissions-x')).toBe('normal')
+  })
+
+  it('no mode when the agent has none that fits', () => {
+    expect(modeOfCommand({ ...pm, modes: [pm.modes[1]] }, 'claude-pm')).toBeUndefined()
   })
 })

@@ -88,8 +88,7 @@ export async function resumeAgentSession(
   const place = background ? takeBackgroundPlace() : undefined
   const agent = await rosterAgent(agentId)
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
-  const modeArgs = mode === undefined ? undefined : agent.modes.find((m) => m.id === mode)?.args
-  if (mode !== undefined && modeArgs === undefined) {
+  if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
     return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
   }
   const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
@@ -104,7 +103,7 @@ export async function resumeAgentSession(
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
-  const revived = background ? await reviveSessionTab(agentId, sessionId, modeArgs) : null
+  const revived = background ? await reviveSessionTab(agentId, sessionId, mode) : null
   if (revived !== null) return { ok: true, value: { tabId: revived } }
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {

@@ -38,6 +38,7 @@ import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
 import { safeBroadcast, setShuttingDown } from './windows'
 import { publishPlatformEvent } from './event-bus'
 import { openDevices, releaseSpawnLeftovers } from './pty-spawn-leftovers'
+import { parseResumeId } from '@shared/agent-resume'
 
 // Keep the last ~200KB of output per terminal so a re-attaching xterm repaints scrollback.
 const RING_MAX = 200 * 1024
@@ -858,8 +859,7 @@ class PtyManager {
             // deterministic ownership, no window, no timing (T-127's pin; claim-known-first on
             // a concurrent project-open revive is inherited from this being at-spawn). Fresh
             // launches register unarmed: capture waits for the renderer's first-prompt submit.
-            const resume = command.match(/(?:^\S+(?:\s+-\S+)*\s+resume|--resume)\s+(\S+)/)
-            sessionWatcher.start(termId, agent.id, launchCwd, resume ? resume[1] : undefined)
+            sessionWatcher.start(termId, agent.id, launchCwd, parseResumeId(command))
             // E-033 — read the agent's live state from here on (a new agent starts idle).
             await this.watchAgentState(term, agent.id)
           }

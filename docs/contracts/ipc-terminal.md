@@ -226,7 +226,8 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `resume` — an unknown `mode` → `invalid-params`; a live tab already bound to that agent and session is
   focused and returned; else the session is validated and resumed in a new tab
   (`startAgent(project, agent, sessionId, { cwd, mode, background })`), or a pending tab of an earlier run
-  on it is revived (`reviveSessionTab(agentId, sessionId, modeArgs)`), with the mode's args.
+  on it is revived (`reviveSessionTab(agentId, sessionId, mode)`) in `mode`, else in its stored
+  `agentMode`; the mode used is stored on the tab.
 - A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)
   until its agent exits.
 - `background: true` on either — neither the project nor the tab is activated

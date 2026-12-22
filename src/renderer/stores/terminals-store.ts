@@ -29,7 +29,7 @@ import { useAgentLiveStore } from './agent-live-store'
 import { useToastStore } from '../hooks/useToast'
 import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
-import { buildAgentCommand, matchSessionCommand, parseResumeId } from '../modules/terminal/agent-commands'
+import { buildAgentCommand, matchSessionCommand, modeOfCommand, parseResumeId } from '../modules/terminal/agent-commands'
 import { handOver, submitFirst } from '../modules/agents/first-message'
 import { openTabInBackground, submitInBackground, takeBackgroundPlace } from '../modules/agents/background-start'
 import {
@@ -299,13 +299,17 @@ async function reviveTab(
   tab: TerminalTab,
   roster: AgentInfo[],
   project: Project | undefined,
-  modeArgs: readonly string[] = []
+  /** T-395 — a mode a resume call names: it replaces the tab's stored one. */
+  modeOverride?: string
 ): Promise<void> {
   const markDead = (): void => {
     useTabsStore.getState().updateTab(projectId, tab.id, { status: 'dead' })
   }
   let command: string | undefined
   let agentCwd: string | undefined
+  // T-395 — an agent comes back in the mode it ran in (or the one a resume call names). A stored
+  // mode the roster no longer lists brings none of its args.
+  const agentMode = modeOverride ?? tab.agentMode
   if (tab.kind === 'agent') {
     const agent = roster.find((a) => a.id === tab.agentId)
     // Grooming decision (E-022): an agent tab with NO captured session id — or whose roster entry
@@ -337,6 +341,7 @@ async function reviveTab(
       markDead()
       return
     }
+    const modeArgs = agent.modes.find((m) => m.id === agentMode)?.args ?? []
     command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, tab.model)
   }
   // A terminal tab gets a PLAIN shell — its `lastCommand` (if any) is NOT re-run. Re-running a
@@ -366,7 +371,8 @@ async function reviveTab(
     useTabsStore.getState().updateTab(projectId, tab.id, {
       termId,
       status: 'live',
-      ...(command ? { lastCommand: command } : {})
+      ...(command ? { lastCommand: command } : {}),
+      ...(agentMode !== undefined && agentMode !== tab.agentMode ? { agentMode } : {})
     })
   } catch {
     // Spawn refused (no shell, unreadable cwd chain, …) — the tab is honestly dead.
@@ -383,7 +389,7 @@ export function isRunTerm(termId: string): boolean {
 /** T-385 — bring back, where it is, a tab of an earlier run that waits for its project to be opened
  *  and holds `sessionId`: a second tab on that session would leave two agents on one transcript once
  *  the project is opened. Its id, or null: no such tab, or it did not come back. */
-export async function reviveSessionTab(agentId: string, sessionId: string, modeArgs: readonly string[] = []): Promise<Id | null> {
+export async function reviveSessionTab(agentId: string, sessionId: string, mode?: string): Promise<Id | null> {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find(
       (t): t is TerminalTab =>
@@ -391,7 +397,7 @@ export async function reviveSessionTab(agentId: string, sessionId: string, modeA
     )
     if (!tab) continue
     pendingRevive.delete(tab.id)
-    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), modeArgs)
+    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), mode)
     return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? tab.id : null
   }
   return null
@@ -614,6 +620,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       status: 'live',
       lastCommand: command,
       ...(opts.model !== undefined && !resumeSessionId ? { model: opts.model } : {}),
+      // T-395 — the mode it runs in, for a revive: a launch's (default normal), a resume's when named.
+      ...(mode && (!resumeSessionId || opts.mode !== undefined) ? { agentMode: mode.id } : {}),
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec
       // marker); a fresh launch enters the (re)bind cycle when its exec marker fires.
       ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {}),
@@ -734,6 +742,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       unnamed: undefined,
       startedByApp: undefined,
       model: undefined,
+      agentMode: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })
   },
@@ -770,6 +779,17 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       launchedAt: new Date().toISOString(),
       ...(resumeId ? { resumeSessionId: resumeId, bindState: 'bound' as const } : {}),
       ...(tab.renamed ? {} : { title: agentName })
+    })
+    // T-395 — a hand-typed launch keeps the mode its args name, for a revive.
+    void window.pomade.agents.roster().then((roster) => {
+      const agent = roster.find((a) => a.id === agentId)
+      const agentMode = agent ? modeOfCommand(agent, command) : undefined
+      const now = tabsOf(projectId).find((t) => t.id === tabId)
+      if (agentMode !== undefined && now?.kind === 'agent' && now.agentId === agentId && now.lastCommand === command) {
+        useTabsStore.getState().updateTab(projectId, tabId, { agentMode })
+      }
+    }, () => {
+      /* no roster now: the tab keeps no mode, and a revive brings none of a mode's args */
     })
   },
 

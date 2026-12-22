@@ -91,9 +91,17 @@ the dialog stays open).
   roster command into the interactive shell (aliases loaded), so the tab behaves exactly like a
   manual launch. A mode's args follow the command, quoted for zsh. Resuming appends the resume args
   after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex). A
-  resume has no mode's args unless an app names a mode (`agentTabs.resume` `mode`); codex takes them
-  before its `resume` subcommand, so the resume-id parse lets flags stand between the command and
-  `resume`.
+  resume into a new tab has no mode's args unless an app names a mode (`agentTabs.resume` `mode`).
+- **Every agent tab keeps its mode** (`TerminalTab.agentMode`, persisted): a launch's (Normal by
+  default, the "+" menu's too), a resume's when it names one, and a hand-typed launch's when its args
+  match a mode of the agent (`modeOfCommand`: the mode whose args stand together in the line, the one
+  with most args). A revive — after a restart, or through `agentTabs.resume` — runs in it again; a mode
+  the resume call names replaces it and is stored. A stored mode the roster no longer lists brings no
+  args. Cleared when the agent hands the shell back.
+- **The resume id** is read back from the launch line (`@shared/agent-resume`, used by the renderer and
+  main): `--resume <id>` anywhere, or codex's `resume <id>` after the command and any flags, each flag
+  with at most one value (`-c x=y`, a quoted `'a b'`), so a mode's args before the subcommand do not
+  hide it.
 - An app may launch on a model (`agentTabs.launch` `model`): `--model <model>` follows the mode's args
   (`buildAgentCommand`), for every provider — claude, codex and the claude folder agents all take the
   flag. The named model wins: the mode's own model flag and its value are left out (`withoutModelFlag`;

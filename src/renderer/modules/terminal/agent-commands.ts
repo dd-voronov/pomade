@@ -65,16 +65,8 @@ export function commandNamesModel(agent: AgentInfo): boolean {
   return agent.kind === 'codex' && agent.command.split(/\s+/).some((word) => modelFlag(agent.kind, word) !== null)
 }
 
-// Matches the two shapes `buildAgentCommand` can produce: `<cmd> [flags] resume <id>` (codex; a
-// resume mode's flags come before the subcommand) or anything containing `--resume <id>` (every
-// other provider). Only flags may stand between the command and `resume`, so a prompt or a value
-// that holds the word is not read as a resume. Mirrored in main (`pty-manager.ts`).
-const RESUME_RE = /(?:^\S+(?:\s+-\S+)*\s+resume|--resume)\s+(\S+)/
-
 /** Recover the resume session id from a just-launched command line, if it names one. */
-export function parseResumeId(command: string): string | undefined {
-  return command.match(RESUME_RE)?.[1]
-}
+export { parseResumeId } from '@shared/agent-resume'
 
 /** Which session command a submitted line is, in an agent's vocabulary: the command exactly, or
  *  the command and an argument. */
@@ -84,4 +76,18 @@ export function matchSessionCommand(vocab: AgentSessionCommands, line: string): 
   if (vocab.fork.some(is)) return 'fork'
   if (is(vocab.resume)) return 'resume'
   return null
+}
+
+/** T-395 — the roster mode a typed launch line runs in: the mode whose args stand together in it, quoted
+ *  as Pomade quotes them; of several, the one with the most args. A mode without args (Normal) fits any
+ *  line; `undefined` when the agent has no such mode. */
+export function modeOfCommand(agent: AgentInfo, command: string): string | undefined {
+  const line = ` ${command.trim().split(/\s+/).slice(1).join(' ')} `
+  let best: { id: string; size: number } | undefined
+  for (const m of agent.modes) {
+    const tail = m.args.map(shellArg).join(' ')
+    if (tail !== '' && !line.includes(` ${tail} `)) continue
+    if (!best || m.args.length > best.size) best = { id: m.id, size: m.args.length }
+  }
+  return best?.id
 }

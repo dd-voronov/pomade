@@ -1074,7 +1074,8 @@ interface AgentTabInfo {
   is `not-found`; an unknown mode is `invalid-params`.
 - **`resume`** opens the session in a new tab (the agent's own resume command, no model: the session
   resumes on what the agent's settings say; a tab launched with a `model` keeps it, and Pomade passes it
-  again when it revives that tab). `mode`, as for `launch`, adds that mode's `args` to the resume command
+  again when it revives that tab). An agent tab keeps its mode too: a tab of an earlier run that this
+  call brings back runs in it, unless `mode` names another. `mode`, as for `launch`, adds that mode's `args` to the resume command
   (`claude --dangerously-skip-permissions --resume <id>`, `codex --dangerously-bypass-approvals-and-sandbox
   resume <id>`); absent, none of them. An unknown mode is `invalid-params`, even when a live tab holds the
   session. The call switches to the new tab. When a live tab is already bound to that session, that tab

@@ -231,6 +231,10 @@ export interface TerminalTab extends TabBase {
   // T-395 — the model an app launched the agent on (`agentTabs.launch` `model`): a revive or resume of
   // the tab passes it again. Cleared when the agent hands the shell back. Agent tabs only.
   model?: string
+  // T-395 — the roster mode id the agent runs in (a launch's, normal by default; a resume's when it names
+  // one; a hand-typed launch's when its args match a mode): a revive runs in it again. Cleared when the
+  // agent hands the shell back. Agent tabs only.
+  agentMode?: string
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -870,7 +874,8 @@ const TERMINAL_TAB_FIELDS = {
   appTitled: 'boolean',
   unnamed: 'boolean',
   startedByApp: 'string',
-  model: 'string'
+  model: 'string',
+  agentMode: 'string'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {

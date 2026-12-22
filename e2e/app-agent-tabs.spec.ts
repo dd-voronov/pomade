@@ -420,7 +420,7 @@ test.describe('E-033 agent tabs API', () => {
     // The tab keeps the model, on disk too, for a revive after a restart (revive.spec.ts); the agent
     // handing the shell back clears it.
     const onModel = (await tabsOf(page, fixture.projects.beta)).find((t) => 'model' in t && t.model === 'claude-opus-5-5')!
-    expect(onModel).toMatchObject({ kind: 'agent', model: 'claude-opus-5-5' })
+    expect(onModel).toMatchObject({ kind: 'agent', model: 'claude-opus-5-5', agentMode: 'normal' })
     const stateFile = join(fixture.workspaceRoot, '.pomade', 'state', `${fixture.projects.beta}.json`)
     const persisted = async (): Promise<string | undefined> => {
       const state = JSON.parse(await fs.readFile(stateFile, 'utf8').catch(() => '{}')) as { openTabs?: { id: string; model?: string }[] }
@@ -431,6 +431,7 @@ test.describe('E-033 agent tabs API', () => {
     await expect.poll(async () => (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)?.kind).toBe('terminal')
     const handedBack = (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)
     expect(handedBack && 'model' in handedBack ? handedBack.model : undefined).toBeUndefined()
+    expect(handedBack && 'agentMode' in handedBack ? handedBack.agentMode : undefined).toBeUndefined()
     await expect.poll(persisted).toBeUndefined()
     expect(await launchArgv({ agentId: 'codex-args', mode: 'full-autonomy', model: ' gpt-5.5 ' })).toEqual({
       command: `${argsScript} --dangerously-bypass-approvals-and-sandbox --model gpt-5.5`,
@@ -473,6 +474,12 @@ test.describe('E-033 agent tabs API', () => {
     }
     expect(await resumeArgv({ sessionId: 'mode-session-1', mode: 'pinned' })).toBe('[--model][sonnet][--verbose][--resume][mode-session-1]')
     expect(await resumeArgv({ sessionId: 'mode-session-2' })).toBe('[--resume][mode-session-2]')
+    // The tab keeps the mode a resume names, for a revive; a resume that names none keeps none.
+    const resumedTabs = (await tabsOf(page, fixture.projects.alpha)).filter((t) => t.kind === 'agent' && t.resumeSessionId?.startsWith('mode-session-'))
+    expect(resumedTabs.map((t) => [t.resumeSessionId, 'agentMode' in t ? t.agentMode : undefined]).sort()).toEqual([
+      ['mode-session-1', 'pinned'],
+      ['mode-session-2', undefined]
+    ])
     expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'turbo' })).error?.code).toBe('invalid-params')
     expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'a/b' })).error?.code).toBe('invalid-params')
     await agents.evaluate((r) => {
