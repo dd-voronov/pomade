@@ -33,6 +33,7 @@ import type {
   PtyAgentState
 } from '@shared/types'
 import type { ReviewsMoved } from '@shared/doc-comments'
+import type { PageCommentsSaid } from '@shared/page-comments'
 import type { PageQuestion } from '@shared/page-questions'
 import type { ZoomStep } from '@shared/browser'
 import type { PictureRestored } from '@shared/pictures'
@@ -475,6 +476,8 @@ const api: PomadeApi = {
     refresh: invoke(CH.browser.refresh),
     historyAddress: invoke(CH.browser.historyAddress),
     spot: invoke(CH.browser.spot),
+    comments: invoke(CH.browser.comments),
+    onPageComments: makeEvent<[said: PageCommentsSaid]>(EV.browserPageComments),
     onPageChanged: makeEvent<[e: PageChanged]>(EV.browserPageChanged),
     onPageReload: makeEvent<[webContentsId: number]>(EV.browserPageReload),
     openFileOutside: invoke(CH.browser.openFileOutside),

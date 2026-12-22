@@ -11,32 +11,16 @@
 
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
-import {
-  addComment,
-  editComment,
-  followText,
-  isEmptyReview,
-  openComments,
-  removeComment,
-  subjectKey,
-  wasSent,
-  type DocComment,
-  type ReviewSubject
-} from '@shared/doc-comments'
+import { addComment, editComment, followText, openComments, wasSent, type DocComment, type ReviewSubject } from '@shared/doc-comments'
 import type { Id } from '@shared/types'
 import { useToast } from '../../hooks/useToast'
 import { CommentBox, CommentButton } from '../comments/CommentBox'
-import { CommentsPanel } from '../comments/CommentsPanel'
-import { DeliveryStrip } from '../comments/DeliveryStrip'
-import { isClosing, isPending, isWaiting, stripView } from '../comments/delivery'
-import { cancelDelivery, dismissDelivery, keepSessionOpen, openSession } from '../comments/delivery-engine'
-import { reviewEntry, updateReview, useReview } from '../comments/review-store'
+import { reviewEntry, updateReview } from '../comments/review-store'
 import type { Spot } from '../comments/use-beside'
-import { useRounds } from '../comments/use-rounds'
-import { useSessionChoice } from '../comments/use-sessions'
+import { useCommentKey } from '../comments/use-comment-key'
+import { unsentText, useReviewView } from '../comments/useReviewView'
 import type { CommentSurface } from './comment-marks'
-import { describeRange, locateAnchor, quoteIsGone, type TextRange } from './comment-text'
-import { useDocPanelStore } from './doc-panel-store'
+import { describeAgain, describeRange, locateAnchor, quoteIsGone, type TextRange } from './comment-text'
 import type { EditorController } from './editor-controller'
 
 /** After the last edit, the marks are read back this much later. */
@@ -85,15 +69,30 @@ export function useDocComments(params: {
   const { projectId, tabId, path, available, visible, controllerRef, bodyRef, refocus } = params
   const toast = useToast()
   const subject = useMemo<ReviewSubject | null>(() => (path && available ? { kind: 'file', path } : null), [path, available])
-  const key = subject ? subjectKey(subject) : null
+  /** The sent comments whose text is not here any more as it was quoted. */
+  const [changed, setChanged] = useState<ReadonlySet<number>>(new Set())
+  const view = useReviewView({
+    projectId,
+    tabId,
+    subject,
+    emptyHint: 'Select text in the document to comment on it.',
+    isChanged: (c) => changed.has(c.n),
+    reveal: (n) => surfaceRef.current?.reveal(n),
+    onEdit: (comment, at) => {
+      const surface = surfaceRef.current
+      const range = surface?.marks().ranges.get(comment.n)
+      setBox({ kind: 'edit', spot: spotOf((range && surface?.endOf(range)) || at), n: comment.n, text: unsentText(comment) })
+    },
+    beforeSend: () => {
+      controllerRef.current?.flushPendingEdits?.()
+      followNow()
+    },
+    onClosed: refocus
+  })
+  const { key, review, comments, active, setActive } = view
   const keyRef = useRef(key)
   keyRef.current = key
-  const entry = useReview(subject)
-  const review = entry?.review ?? null
-  const comments = useMemo(() => (review ? openComments(review) : []), [review])
 
-  const open = useDocPanelStore((s) => s.open[tabId] === 'comments')
-  const [active, setActive] = useState<number | null>(null)
   const [button, setButton] = useState<Spot | null>(null)
   const [box, setBox] = useState<Box | null>(null)
   const boxRef = useRef(box)
@@ -104,8 +103,6 @@ export function useDocComments(params: {
   const offEditRef = useRef<(() => void) | null>(null)
   const followTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const [surfaceNonce, setSurfaceNonce] = useState(0)
-  /** The sent comments whose text is not here any more as it was quoted. */
-  const [changed, setChanged] = useState<ReadonlySet<number>>(new Set())
   const activeRef = useRef(active)
   activeRef.current = active
 
@@ -146,8 +143,8 @@ export function useDocComments(params: {
       const range = ranges.get(c.n)
       // The anchor of a sent comment stays with the words it quotes, so an undo brings its mark back.
       if (range && wasSent(c) && quoteIsGone(text, c, range)) return []
-      const what = range && describeRange(text, range)
-      return what && JSON.stringify(what.anchor) !== JSON.stringify(c.anchor) ? [[c.n, what]] : []
+      const what = range && describeAgain(text, range, c)
+      return what ? [[c.n, what]] : []
     })
     if (changed.length > 0) updateReview(reviewKey, (r) => changed.reduce((acc, [n, what]) => followText(acc, n, what), r), true)
     place()
@@ -178,9 +175,6 @@ export function useDocComments(params: {
   useEffect(() => {
     place()
   }, [comments, active, surfaceNonce, key])
-  useEffect(() => {
-    if (active !== null && !comments.some((c) => c.n === active)) setActive(null)
-  }, [active, comments])
 
   // ── The button beside a selection ──
   const pressedRef = useRef(false)
@@ -259,51 +253,27 @@ export function useDocComments(params: {
       surface?.collapseSelection()
       updateReview(key, (r) => addComment(r, what, text))
       setActive(n)
-      useDocPanelStore.getState().show(tabId, 'comments')
+      view.show()
     }
     closeBox()
   }
   const toggle = (): void => {
     setButton(null)
-    useDocPanelStore.getState().toggle(tabId, 'comments')
+    view.toggle()
   }
 
   // ── Cmd+Shift+M ──
-  const onShortcutRef = useRef<() => void>(() => {})
-  onShortcutRef.current = () => {
+  useCommentKey(visible && available, () => {
     if (boxRef.current) return
     const sel = controllerRef.current?.getSelection()
     if (sel && !sel.empty && sel.text.trim()) commentOn(sel)
     else toggle()
-  }
-  useEffect(() => {
-    if (!visible || !available) return
-    const onKey = (e: KeyboardEvent): void => {
-      const mod = navigator.platform.startsWith('Mac') ? e.metaKey : e.ctrlKey
-      if (!mod || !e.shiftKey || e.altKey || e.code !== 'KeyM') return
-      e.preventDefault()
-      e.stopPropagation()
-      onShortcutRef.current()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [visible, available])
-
-  // ── Sending ──
-  const { picker, send } = useSessionChoice({ projectId, tabId, open })
-  const delivery = entry?.delivery ?? null
-  const strip = stripView(delivery)
-  const rounds = useRounds(subject, entry, picker.tabs, changed)
-
-  const activate = (n: number): void => {
-    setActive(n)
-    surfaceRef.current?.reveal(n)
-  }
+  })
 
   return {
     available: available && subject !== null,
     count: comments.length,
-    open,
+    open: view.open,
     toggle,
     commentOn,
     onController,
@@ -314,53 +284,10 @@ export function useDocComments(params: {
       const mark = (e.target as Element).closest<HTMLElement>('[data-comment-id]')
       if (!mark || e.metaKey || e.ctrlKey || controllerRef.current?.getSelection().empty === false) return
       setActive(Number(mark.dataset.commentId))
-      useDocPanelStore.getState().show(tabId, 'comments')
+      view.show()
     },
-    strip: subject && strip && delivery && (
-      <DeliveryStrip
-        view={strip}
-        onOpenSession={() => openSession(delivery.tabId)}
-        onDontSend={() => cancelDelivery(subject)}
-        onDismiss={() => dismissDelivery(subject)}
-        onKeepOpen={() => keepSessionOpen(subject)}
-      />
-    ),
-    panel: open && subject && key !== null && review && (
-      <CommentsPanel
-        review={review}
-        active={active}
-        emptyHint="Select text in the document to comment on it."
-        picker={picker}
-        rounds={rounds}
-        waiting={isWaiting(delivery) || (isClosing(delivery) && isEmptyReview(review))}
-        sending={isPending(delivery)}
-        onActivate={activate}
-        onEdit={(n, at) => {
-          const comment = review.comments.find((c) => c.n === n)
-          const surface = surfaceRef.current
-          if (!comment) return
-          activate(n)
-          const range = surface?.marks().ranges.get(n)
-          setBox({
-            kind: 'edit',
-            spot: spotOf((range && surface?.endOf(range)) || at),
-            n,
-            text: comment.messages.find((m) => m.sentAt === null)?.text ?? ''
-          })
-        }}
-        onDelete={(n) => updateReview(key, (r) => removeComment(r, n))}
-        onNote={(note) => updateReview(key, (r) => ({ ...r, note }), true)}
-        onSend={() => {
-          controllerRef.current?.flushPendingEdits?.()
-          followNow()
-          send(subject)
-        }}
-        onClose={() => {
-          useDocPanelStore.getState().hide(tabId)
-          refocus()
-        }}
-      />
-    ),
+    strip: view.strip,
+    panel: view.panel,
     overlay: (
       <>
         {button && !box && (

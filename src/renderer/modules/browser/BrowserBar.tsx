@@ -1,6 +1,6 @@
 // Pomade — E-054: the browser bar, one row at the Editor header's height: Back, Forward, Reload
 // (Stop while the page loads), the address field in all the free space (`AddressField`), the page's
-// buttons (Rendered, on a local html file; Open in default browser; Developer tools), ⋯ and Close.
+// buttons (Comments, on a page that takes them; Rendered, on a local html file; Open in default browser; Developer tools), ⋯ and Close.
 //
 // Only the address field takes keyboard focus. A button leaves it where it is in Pomade's document; the
 // page loses it to any press outside it, so the pane gives it back (`onPressed`).
@@ -53,6 +53,8 @@ export const BrowserBar = forwardRef<
     onZoom: (step: ZoomStep) => void
     /** The page is a local html file: Rendered swaps to its Raw view. */
     onRaw: (() => void) | null
+    /** The page's comments; null on a page that takes none. */
+    comments: { open: boolean; count: number; toggle: () => void } | null
     onClose: () => void
   }
 >(function BrowserBar(props, handle): React.JSX.Element {
@@ -129,6 +131,20 @@ export const BrowserBar = forwardRef<
         onLeave={props.onLeaveAddress}
       />
       <div className={styles.barEnd}>
+        {props.comments && (
+          <Tooltip lines={['Comments (Cmd+Shift+M)']}>
+            <button
+              type="button"
+              className={styles.mode}
+              data-testid="browser-comments"
+              aria-pressed={props.comments.open}
+              onMouseDown={keepFocus}
+              onClick={props.comments.toggle}
+            >
+              Comments{props.comments.count > 0 ? ` ${props.comments.count}` : ''}
+            </button>
+          </Tooltip>
+        )}
         {props.onRaw && (
           <button
             type="button"

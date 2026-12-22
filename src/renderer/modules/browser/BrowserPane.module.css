@@ -175,7 +175,7 @@
   font-size: var(--fs-xs);
 }
 
-/* The Rendered button: the Editor header's Raw button, at the same end of the row. */
+/* The Comments and Rendered buttons: the Editor header's, at the same end of the row. */
 .mode {
   flex: none;
   height: 24px;
@@ -186,10 +186,12 @@
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.mode:hover {
+.mode:hover,
+.mode[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--badge-fg);
@@ -200,7 +202,21 @@
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
-/* ── The page ── */
+/* ── The page, and the Comments panel beside it ── */
+
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
 
 .body {
   position: relative;

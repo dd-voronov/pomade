@@ -51,6 +51,8 @@ export interface PageMenuActions {
   edit: (action: 'cut' | 'copy' | 'paste') => void
   /** Absent when the spot has nothing to quote. */
   quote?: { copy: () => void; agents: AgentInfo[]; newChat: (agent: AgentInfo) => void }
+  /** Absent when nothing is selected that a comment can hang on, or the page takes none. */
+  comment?: () => void
   openLink: (url: string) => void
   copyLink: (url: string) => void
   saveImage: (url: string) => void
@@ -81,8 +83,10 @@ export function pageMenuItems(spot: PageSpot, act: PageMenuActions): MenuItem[] 
     : spot.selection
       ? [{ label: 'Copy', testId: 'page-menu-copy', onSelect: () => act.edit('copy') }]
       : []
+  const comment: MenuItem[] =
+    act.comment && spot.selection ? [{ label: 'Comment', testId: 'page-menu-comment', onSelect: act.comment }] : []
   const groups: MenuItem[][] = [
-    [...edit, ...quoteItems],
+    [...edit, ...comment, ...quoteItems],
     link
       ? [
           { label: 'Open link in new tab', testId: 'page-menu-open-link', onSelect: () => act.openLink(link) },

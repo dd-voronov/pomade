@@ -138,6 +138,7 @@ editorText(webContentsId: number, path: string, held: EditorText | null): Promis
 refresh(webContentsId: number): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 spot(webContentsId: number): Promise<PageSpotRead | null>
+comments(webContentsId: number, message: HostMessage): Promise<void>
 answer(id: number, answer: PageAnswer): Promise<void>
 mayClose(webContentsId: number): Promise<boolean>
 sitePermissions(webContentsId: number): Promise<SitePermissions | null>
@@ -171,6 +172,9 @@ clearData(): Promise<void>
   block of text under the pointer, and the nearest heading above each. Null when that is not known (no script
   answered, a frame of another site); never answers in a `view-source:` page. `src/main/page-quote.ts` runs its
   script in Pomade's isolated world once the page has loaded completely. The text is the page's: untrusted.
+- `comments` — hands the kit's comment script in the page a message (`HostMessage`, `pomade-kit/page-comments`: the
+  marks to draw, or a mark to scroll to). It gets ids and anchors, never a comment's words. Nothing happens in a page
+  that takes no comments or has not loaded; the script's `ready` asks for the marks.
 - `answer` — the Owner's answer to a page's question (`PageAnswer { ok, text?, mute?, access? }`); one that is
   gone is ignored.
 - `mayClose` — whether the page's tab may close. Main has the page run its `beforeunload` without leaving and,
@@ -199,6 +203,7 @@ clearData(): Promise<void>
 | `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
 | `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`), or a local page's link to a file that is no page. `url` is a web address or a `file://` one; the window opens it right of the page's tab |
 | `browser:page-changed` | `PageChanged { webContentsId, change: 'page' \| 'files' \| 'stale' }` | `onPageChanged(cb)` | a file the local page was made from has other content on disk |
+| `browser:page-comments` | `PageCommentsSaid { webContentsId, messages: PageMessage[] }` | `onPageComments(cb)` | the comment script: ready, a selection and its place, marks found or lost, a click on a mark. Addresses are the ones Pomade shows; the words are the page's: untrusted |
 | `browser:page-reload` | the page's web contents id | `onPageReload(cb)` | the application menu's Reload with that page in focus; the tab reloads it as its bar's Reload does |
 
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
@@ -259,6 +264,13 @@ clearData(): Promise<void>
   `webContents.debugger` (its `Page` domain). Main keeps that connection open on every page: use it, never detach
   it. The script puts `prompt()` back, reports an unanswered permission as not asked yet, and asks for a refused
   file. It decides nothing.
+- **Comments on a page** (`src/main/page-comments.ts`). `commentedPage(address)` (`src/shared/page-comments.ts`) is the
+  one place that says which pages take comments, by the address the page is on now: a local html file, and http(s) on
+  `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`, any port. It answers with the `ReviewSubject`: the file's path, or
+  the address without query, hash, user name and password. Only in such a page main runs the kit's script, in Pomade's
+  isolated world, once per document and after it has loaded. Electron holds a script back until a loading page
+  is done and then runs it in whatever document is there, so main waits itself and checks the document and its
+  address right before each call. Everything the script says passes `readPageMessages`.
 - **Sign-in windows** (`src/main/page-windows.ts`). A new-window request that needs its opener (`wantsOwnWindow`:
   `window.open` with window features, or a blank window, and no `noopener`) and follows a click or a key gets a
   `BaseWindow` of its own with `window.opener`, under the same lock and session. It loads web addresses only, its title
@@ -297,7 +309,8 @@ clearData(): Promise<void>
   starts a download in this session (`webContents.downloadURL`) or calls `placeFile` and `savedNotice`.
 - **Keys.** A focused page's keys go to the page, not to Pomade's window. In the guest's
   `before-input-event` main takes Cmd+L (`address`), Cmd+T / Cmd+W / Cmd+Shift+T (runs the menu item),
-  Cmd+Shift+B, and `PAGE_FORWARDED_CHORDS` with the apps' live shortcuts (`forward`: the page component
+  Cmd+Shift+B, and `PAGE_FORWARDED_CHORDS` with the apps' live shortcuts, Cmd+S over a local page and Cmd+Shift+M over
+  a page that takes comments (`forward`: the page component
   dispatches them as a keydown on its element). A new window-level chord joins `PAGE_FORWARDED_CHORDS`
   (`shared/browser.ts`). The other menu accelerators reach the menu when the page leaves them unhandled.
 
@@ -388,4 +401,4 @@ env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.
 
-Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, E-001, E-002, E-006, E-007, E-020, E-021.
+Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, T-390, E-001, E-002, E-006, E-007, E-020, E-021.

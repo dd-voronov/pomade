@@ -36,6 +36,7 @@ import { usePageIconsStore } from './page-icons-store'
 import { PageView, type PageEvents, type PageHandle, type PageHistory } from './PageView'
 import { SitePermissionsDialog } from './SitePermissionsDialog'
 import { useFilePage } from './useFilePage'
+import { usePageComments } from './usePageComments'
 import { PageDialog, PermissionBar, useClosePage, usePageQuestion } from './PageQuestions'
 import { usePageFind } from './usePageFind'
 import { openBrowserTab } from './web-links'
@@ -154,6 +155,8 @@ export function BrowserPane({
     }
   }, [reload, reloadRef])
 
+  const comments = usePageComments({ projectId: t.projectId, tabId, address, file, shown, visible, page: pageRef })
+
   const pageId = attached ? (pageRef.current?.guestId() ?? null) : null
   const question = usePageQuestion(pageId)
   useClosePage(t, pageId)
@@ -206,7 +209,10 @@ export function BrowserPane({
   const events: PageEvents = {
     onAttached: () => setAttached(true),
     onAddress: (url, within) => {
-      if (!within) onFilesChanged(false)
+      if (!within) {
+        onFilesChanged(false)
+        comments.onLeft()
+      }
       setPending(null)
       pageAt.current = url
       if (shownRef.current) follow(url)
@@ -248,6 +254,7 @@ export function BrowserPane({
     onReload: reload,
     onAddressKey: () => barRef.current?.focusAddress(),
     onMenu: (at) => {
+      comments.hideButton()
       const now = currentTab(tabId)
       const from = parseFileAddress(at.address)
       const source: QuoteSource = from
@@ -257,6 +264,7 @@ export function BrowserPane({
       setSpot(at)
     },
     onFound: find.found,
+    onComments: comments.onMessage,
     onDevTools: setDevTools
   }
 
@@ -465,6 +473,7 @@ export function BrowserPane({
     pageMenuItems(spot, {
       edit: (action) => pageRef.current?.edit(action),
       quote: quote && project ? quoteActions(quote, project) : undefined,
+      comment: comments.commentOnSelection ?? undefined,
       openLink: (url) => events.onOpen(url, true),
       copyLink: (url) => {
         void window.pomade.app.clipboardWrite(url)
@@ -503,55 +512,63 @@ export function BrowserPane({
         onFind={find.start}
         readZoom={() => pageRef.current?.zoom() ?? 1}
         onZoom={(step) => pageRef.current?.zoomBy(step)}
+        comments={comments.available ? comments : null}
         onRaw={file === null ? null : showRaw}
         onClose={() => useTabsStore.getState().requestClose(t.projectId, tabId)}
       />
       <div ref={noticesRef} hidden={!!failure} />
       <PermissionBar question={question} />
-      <div className={styles.body}>
-        <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
-        {find.open && !blank && !failure && (
-          <FindPanel
-            mode="page"
-            placeholder="Find on page"
-            query={find.query}
-            caseSensitive={find.matchCase}
-            info={find.matches}
-            focusRequest={find.focusRequest}
-            onQueryChange={find.setQuery}
-            onCaseSensitiveChange={find.setMatchCase}
-            onNext={() => find.step(1)}
-            onPrev={() => find.step(-1)}
-            onClose={find.close}
-          />
-        )}
-        {blank && (
-          <div className={styles.message} data-testid="browser-blank">
-            <span>Type an address, search words or a file path.</span>
+      <div className={styles.main}>
+        <div className={styles.column}>
+          {comments.strip}
+          <div className={styles.body}>
+            <PageView ref={pageRef} initialUrl={initialUrl} events={events} testId={`browser-page-${tabId}`} />
+            {find.open && !blank && !failure && (
+              <FindPanel
+                mode="page"
+                placeholder="Find on page"
+                query={find.query}
+                caseSensitive={find.matchCase}
+                info={find.matches}
+                focusRequest={find.focusRequest}
+                onQueryChange={find.setQuery}
+                onCaseSensitiveChange={find.setMatchCase}
+                onNext={() => find.step(1)}
+                onPrev={() => find.step(-1)}
+                onClose={find.close}
+              />
+            )}
+            {blank && (
+              <div className={styles.message} data-testid="browser-blank">
+                <span>Type an address, search words or a file path.</span>
+              </div>
+            )}
+            {failure && (
+              <div className={styles.message} role="alert" data-testid="browser-failure">
+                <strong>{failure.headline}</strong>
+                <span>{failure.hint}</span>
+                <button
+                  type="button"
+                  className={styles.retry}
+                  data-testid="browser-retry"
+                  onClick={() => {
+                    setPending(failure.url)
+                    pageRef.current?.reload()
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+            <PageDialog question={question} visible={visible} onDone={() => pageRef.current?.focus()} />
+            {permissionsOpen && pageId !== null && (
+              <SitePermissionsDialog pageId={pageId} onClose={() => setPermissionsOpen(false)} />
+            )}
           </div>
-        )}
-        {failure && (
-          <div className={styles.message} role="alert" data-testid="browser-failure">
-            <strong>{failure.headline}</strong>
-            <span>{failure.hint}</span>
-            <button
-              type="button"
-              className={styles.retry}
-              data-testid="browser-retry"
-              onClick={() => {
-                setPending(failure.url)
-                pageRef.current?.reload()
-              }}
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        <PageDialog question={question} visible={visible} onDone={() => pageRef.current?.focus()} />
-        {permissionsOpen && pageId !== null && (
-          <SitePermissionsDialog pageId={pageId} onClose={() => setPermissionsOpen(false)} />
-        )}
+        </div>
+        {comments.panel}
       </div>
+      {comments.overlay}
       {clearing && (
         <ClearBrowserData
           onClose={() => {

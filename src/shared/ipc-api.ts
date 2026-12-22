@@ -47,6 +47,7 @@ import type { EditorText, PageChanged } from './local-pages'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef, VersionKind } from './local-history'
+import type { PageCommentsSaid } from './page-comments'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { Review, ReviewsMoved, ReviewSubject } from './doc-comments'
@@ -54,6 +55,7 @@ import type { ProjectSession } from './project-sessions'
 import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
+import type { HostMessage } from 'pomade-kit/page-comments'
 import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
@@ -386,6 +388,7 @@ export const CH = {
     refresh: 'browser.refresh',
     historyAddress: 'browser.historyAddress',
     spot: 'browser.spot',
+    comments: 'browser.comments',
     openFileOutside: 'browser.openFileOutside',
     answer: 'browser.answer',
     mayClose: 'browser.mayClose',
@@ -548,7 +551,9 @@ export const EV = {
   browserPageReload: 'browser:page-reload',
   // E-054 — a page asks the Owner something (PageQuestion), and a question that is gone (its id).
   browserQuestion: 'browser:question',
-  browserQuestionGone: 'browser:question-gone'
+  browserQuestionGone: 'browser:question-gone',
+  // T-390 — what the comment script in a page says: PageCommentsSaid.
+  browserPageComments: 'browser:page-comments'
 } as const
 
 // ─── Diff payload (Wave 3 fills the impl; type pinned here) ────────────────────
@@ -1242,6 +1247,12 @@ export interface PomadeApi {
     /** What the last right-click in the page `webContentsId` points at, for a page quote; null when that is
      *  not known. Its text is the page's: untrusted. Never answers in a `view-source:` page. */
     spot(webContentsId: number): Promise<PageSpotRead | null>
+    /** Tell the comment script in the page `webContentsId` which marks to draw, or to bring one into sight.
+     *  Nothing happens in a page that takes no comments, or has not loaded: the script says `ready` then. */
+    comments(webContentsId: number, message: HostMessage): Promise<void>
+    /** Subscribe to EV.browserPageComments: a selection, its place, marks found or lost, a click on one. The
+     *  words and the address in it are the page's: untrusted. */
+    onPageComments(cb: (said: PageCommentsSaid) => void): () => void
     /** Subscribe to EV.browserPageChanged (a file this local page was made from changed). */
     onPageChanged(cb: (e: PageChanged) => void): () => void
     /** Subscribe to EV.browserPageReload (the application menu's Reload is for this page). */

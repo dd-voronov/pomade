@@ -247,6 +247,9 @@ export const ADDRESS_CHORD = 'Cmd+L'
  *  page. */
 export const PAGE_FORWARDED_CHORDS: readonly string[] = ['Cmd+Shift+G', 'Cmd+Shift+H']
 
+/** Comments on the selection of a page that takes comments, or opens its Comments panel. */
+export const COMMENT_CHORD = 'Cmd+Shift+M'
+
 /** Saves the file on a local page. */
 export const SAVE_CHORD = 'Cmd+S'
 
@@ -261,13 +264,13 @@ export const PAGE_MENU_CHORDS: Readonly<Record<string, string>> = {
 
 /** What Pomade does with a key a focused page is about to get: focus the address field (Cmd+L),
  *  run a menu item, or run it as Pomade's own chord (Pomade's window-level chords, the apps'
- *  shortcuts and, on a local page, Save); null lets the page have it. */
+ *  shortcuts, on a local page Save, on a page that takes comments Comment); null lets the page have it. */
 export type PageKeyAction = { kind: 'address' } | { kind: 'menu'; itemId: string } | { kind: 'forward' }
 
 export function pageKeyAction(
   input: PageKeyInput,
   appChords: readonly string[],
-  localPage = false
+  page: { localPage?: boolean; takesComments?: boolean } = {}
 ): PageKeyAction | null {
   if (input.type !== 'keyDown' || !input.meta) return null
   const e: ChordEvent = { code: input.code, metaKey: input.meta, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift }
@@ -278,7 +281,8 @@ export function pageKeyAction(
   if (is(ADDRESS_CHORD)) return { kind: 'address' }
   const menu = Object.entries(PAGE_MENU_CHORDS).find(([key]) => is(key))
   if (menu) return { kind: 'menu', itemId: menu[1] }
-  if (localPage && is(SAVE_CHORD)) return { kind: 'forward' }
+  if (page.localPage && is(SAVE_CHORD)) return { kind: 'forward' }
+  if (page.takesComments && is(COMMENT_CHORD)) return { kind: 'forward' }
   if (PAGE_FORWARDED_CHORDS.some(is) || appChords.some(is)) return { kind: 'forward' }
   return null
 }

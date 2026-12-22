@@ -253,8 +253,19 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   `resolved` and `resolvedTold?` (a message has named it as resolved). `rounds` = the sends that got through; `session:
   ReviewSession | null` = `{ tabId, sessionId, startedHere }`, where the last one went, `startedHere` = in a
   session the picker's "New session" started, while it stays in that tab (null before the first; a stored
-  review without these fields reads as `0` and `null`). The anchor is a union by `kind`; `text` holds the words, what stands before and after them, and whether they
+  review without these fields reads as `0` and `null`). The anchor is a union by `kind`. `text` holds the words, what stands before and after them, and whether they
   are the document's words or its source (frontmatter, a link's target).
+  `page` holds a place on a rendered html page, `PageAnchor` as the kit's script gave it
+  (`pomade-kit/page-comments`); whoever uses a stored one reads it with `readPageAnchor`.
+- **One review for both views of an html file.** `modules/editor/html-words.ts` reads the source as the words the page
+  shows, with the way back: `findOnPage` finds a `page` anchor in the source (Raw), `pageAnchorAt` gives a place in the
+  source its place on the page (Rendered). A comment that has no place in a view stays in the panel without a mark. That
+  is not yet "changed": of a comment made on the page only the page can say that its words are gone, of one made in Raw
+  the file's text.
+- **The views.** `modules/comments/useReviewView.tsx` joins a review to the panel, the picker, the strip and the
+  delivery for any view; `modules/editor/useDocComments.tsx` (documents) and `modules/browser/usePageComments.tsx`
+  (pages) add the marks, the selection and the box, and tell by `isChanged` which sent comments no longer have their
+  text as it was quoted.
 - **Storage:** `<userData>/doc-reviews/<key>.json`, one file per workspace and subject, atomic, one queue. Nothing is
   written into the document, the workspace or git. An empty review has no file.
 - `comments.get(subject)` → `Review | null` · `comments.put(review)` · `comments.closeDelay()` · `comments.sessionDone(id)` · `comments.onMoved(cb)`. A rename or move made in
@@ -332,4 +343,4 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`), `comments` (`CommentSurface`: the marks of
   comments; an engine without it takes none).
 
-Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387.
+Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387, T-390.

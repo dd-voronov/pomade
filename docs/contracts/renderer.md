@@ -29,9 +29,9 @@ another module silently.
 
 - `modules/browser/PageView.tsx` is the only code that touches the `<webview>` tag. Callers give it a
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
-  request, a changed file, the menu's Reload, Cmd+L, a right-click, find matches, developer tools) and drive it through its
+  request, a changed file, the menu's Reload, Cmd+L, a right-click, find matches, the comment script's messages, developer tools) and drive it through its
   `PageHandle` (`load`, `moved`, `back`, `forward`, `reload`, `refresh`, `stop`, `historyAddress`, `focus`, `find`,
-  `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `guestId`). A feature that needs the page adds to these two.
+  `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `comments`, `unselect`, `bounds`, `guestId`). A feature that needs the page adds to these two.
 - `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
   file and the web keeps its page. In a tab restored from saved state (`tabs-store.restoredTabs`) the page is
   mounted when the tab is first on screen, since each page is a process; in one opened in this run, at once. For an html file it holds both views: the Editor (mounted behind the page
@@ -66,6 +66,11 @@ another module silently.
   and `pageQuoteText` is the only place that writes the agent's text:
   `Quote from file|page …`, `Section: …`, then the page's lines, each behind `> `. The words are the page's, so a
   new use of them goes through `pageQuote`, never around it.
+- **Comments on a page** (`modules/browser/usePageComments.tsx`; [documents](./documents.md) "Comments"). What the script
+  says counts only for the address the tab shows: a single-page app changes it under the marks. Marks are sent at each
+  `ready`, at each change of the review and at each change of address. A text is called changed when the page has not
+  shown it for 1.5 s. A place on the page becomes one in Pomade's window by the page's box and its zoom
+  (`bounds().width / place.view.width`).
 - `New agent chat ▸` in the page's and the Editor's right-click menus is `modules/terminal/agent-chat.tsx`
   (`useProjectAgents`, `agentChatItem`, `startAgentChat`).
 - Find on page is `usePageFind.ts` over `PageHandle.find`, drawn with `components/FindPanel.tsx`, the Editor's
@@ -163,4 +168,4 @@ targets (drop = `moveTabToProject`).
   the editor underlines a missing local target muted and dashed (`.cm-editorLink-missing`,
   `.pm-editor-link-missing`) and says "No file at <path>" on click (`editor-link-missing`).
 
-Tickets: T-083, T-088, T-097, T-104, T-119, T-158, T-169, T-184.
+Tickets: T-083, T-088, T-097, T-104, T-119, T-158, T-169, T-184, T-390.

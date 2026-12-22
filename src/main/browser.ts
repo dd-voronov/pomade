@@ -31,6 +31,7 @@ import { app, Menu, session, webContents, type BrowserWindow, type IpcMain, type
 import { BROWSER_PARTITION, isBrowsableUrl, isLoadableUrl, nextZoom, pageKeyAction, type ZoomStep } from '@shared/browser'
 import { CH, EV } from '@shared/ipc-api'
 import { fileAddress, isHtmlPath, isLocalPageUrl, LOCAL_PAGE_SCHEME, parseFileAddress, parseLocalPageUrl, type PageChanged } from '@shared/local-pages'
+import { commentedPage, type PageCommentsSaid } from '@shared/page-comments'
 import type { BrowserOpenRequest, BrowserPageKey } from '@shared/types'
 import { listApps } from './app-registry'
 import { clearBrowserData } from './browser-data'
@@ -38,6 +39,7 @@ import { configStore, recordTestUrl } from './config-store'
 import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
+import { tellPageComments, watchPageComments } from './page-comments'
 import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
 import { readSpot, watchSpots } from './page-quote'
 import { savePageAs } from './page-save'
@@ -99,6 +101,7 @@ export function registerBrowser(ipc: IpcMain): void {
     const page = pages().find((p) => p.id === id)
     return page ? readSpot(page, POMADE_WORLD) : null
   })
+  defineHandler(ipc, CH.browser.comments, (_e, id, message) => tellPageComments(id, message))
   defineHandler(ipc, CH.browser.answer, (_e, id, answer) => answerQuestion(id, answer))
   defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
   defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))
@@ -155,7 +158,7 @@ export function attachBrowser(win: BrowserWindow): void {
 }
 
 function watchPage(win: BrowserWindow, guest: WebContents): void {
-  const send = (channel: string, payload: BrowserPageKey | BrowserOpenRequest): void => {
+  const send = (channel: string, payload: BrowserPageKey | BrowserOpenRequest | PageCommentsSaid): void => {
     if (!win.isDestroyed()) win.webContents.send(channel, payload)
   }
 
@@ -237,6 +240,7 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
     guest.once('devtools-closed', () => guest.off('destroyed', close))
   })
   guest.on('dom-ready', () => watchSpots(guest, POMADE_WORLD))
+  watchPageComments(guest, POMADE_WORLD, (messages) => send(EV.browserPageComments, { webContentsId: id, messages }))
 
   guest.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !input.meta) return
@@ -245,7 +249,10 @@ function watchPage(win: BrowserWindow, guest: WebContents): void {
       if (!input.isAutoRepeat && !win.isDestroyed()) win.webContents.send(EV.toggleFileTree)
       return
     }
-    const action = pageKeyAction(input, appChords(), isLocalPageUrl(guest.getURL()))
+    const action = pageKeyAction(input, appChords(), {
+      localPage: isLocalPageUrl(guest.getURL()),
+      takesComments: commentedPage(guest.getURL()) !== null
+    })
     if (!action) return
     event.preventDefault()
     if (input.isAutoRepeat) return

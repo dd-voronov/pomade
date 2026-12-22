@@ -5,8 +5,9 @@
 
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
-import { describeText, holdsWords, locateText, sameWords, type DocComment, type TextAnchor } from '@shared/doc-comments'
+import { describeText, holdsWords, locateText, sameWords, type CommentAnchor, type DocComment } from '@shared/doc-comments'
 import { bodyStartOffset, sourceBlocks, type SourceBlock } from './caret-anchor'
+import { findOnPage, pageAnchorAt, pageWordsIn } from './html-words'
 
 export interface TextRange {
   from: number
@@ -142,19 +143,42 @@ export function describeRange(doc: DocText, range: TextRange): Pick<DocComment, 
 }
 
 /** Where the anchor's text stands in this view; null when it is not there. */
-export function locateAnchor(doc: DocText, anchor: TextAnchor): TextRange | null {
+export function locateAnchor(doc: DocText, anchor: CommentAnchor): TextRange | null {
+  // Made on the page of an html file: this is its source.
+  if (anchor.kind === 'page') return findOnPage(doc.text, anchor.anchor)
   if (anchor.in === 'source') return doc.source === null ? null : locateText(doc.source, anchor)
   const found = locateText(doc.text, anchor)
   return found && found.to > found.from ? { from: doc.at[found.from], to: doc.at[found.to - 1] + 1 } : null
 }
 
 /** Whether the text of comment `c`, marked at `range` or nowhere, is known not to be here as it was quoted.
- *  False when this view cannot tell: it does not show the source the quote is from. */
+ *  False when this view cannot tell: it does not show the source the quote is from, or what a page shows. */
 export function quoteIsGone(doc: DocText, c: DocComment, range: TextRange | undefined): boolean {
+  if (c.anchor.kind === 'page') {
+    const words = range && findOnPage(doc.text, c.anchor.anchor)
+    return range !== undefined && (words?.from !== range.from || words.to !== range.to)
+  }
   if (range) {
     const now = describeRange(doc, range)
     return now === null || !sameWords(now.quote, c.quote)
   }
   if (c.anchor.in === 'source' && doc.source === null) return false
   return !holdsWords(doc.text, c.quote) && !(doc.source !== null && holdsWords(doc.source, c.quote))
+}
+
+/** What `comment` hangs on and quotes after an edit left its mark on `range`; null when that is as before,
+ *  or there is nothing to see in it. A comment made on an html file's page goes on quoting the page's words. */
+export function describeAgain(
+  doc: DocText,
+  range: TextRange,
+  comment: DocComment
+): Pick<DocComment, 'anchor' | 'quote' | 'section'> | null {
+  if (comment.anchor.kind !== 'page') {
+    const what = describeRange(doc, range)
+    return what && JSON.stringify(what.anchor) !== JSON.stringify(comment.anchor) ? what : null
+  }
+  const found = findOnPage(doc.text, comment.anchor.anchor)
+  if (found?.from === range.from && found.to === range.to) return null
+  const anchor = pageAnchorAt(doc.text, range)
+  return anchor && { anchor: { kind: 'page', anchor }, quote: pageWordsIn(doc.text, range), section: comment.section }
 }

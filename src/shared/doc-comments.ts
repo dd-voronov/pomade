@@ -6,6 +6,8 @@
 // prompt: they go through the page quote's cleaning, and every quoted line starts with `> `, so no line of
 // them can pass for the user's.
 
+import type { PageAnchor } from 'pomade-kit/page-comments'
+
 import { cappedText, pageQuote, type QuoteSource } from './page-quote'
 
 /** What a review is of: a file (workspace-relative path, or absolute outside the workspace), or a page by
@@ -32,8 +34,15 @@ export interface TextAnchor {
   at: number
 }
 
+/** A place on a rendered html page, as the kit's page script gave it and takes it back. It comes out of a
+ *  file: `readPageAnchor` checks it before it goes to a page. */
+export interface PagePlace {
+  kind: 'page'
+  anchor: PageAnchor
+}
+
 /** What a comment hangs on. */
-export type CommentAnchor = TextAnchor
+export type CommentAnchor = TextAnchor | PagePlace
 
 /** One thing the user said under a comment; `sentAt` null = not sent yet. */
 export interface CommentMessage {

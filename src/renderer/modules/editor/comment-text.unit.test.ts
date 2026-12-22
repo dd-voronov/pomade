@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DocComment } from '@shared/doc-comments'
-import { describeRange, locateAnchor, markdownDocText, plainDocText, quoteIsGone } from './comment-text'
+import { describeAgain, describeRange, locateAnchor, markdownDocText, plainDocText, quoteIsGone } from './comment-text'
+import { pageAnchorAt } from './html-words'
 
 const SOURCE = [
   '---',
@@ -85,5 +86,34 @@ describe('quoteIsGone', () => {
     const c = commentOn('status: draft')
     expect(quoteIsGone({ ...doc, source: null }, c, undefined)).toBe(false)
     expect(quoteIsGone(markdownDocText('status: done'), c, undefined)).toBe(true)
+  })
+})
+
+describe('a comment made on the page of an html file, in its source', () => {
+  const html = '<h1>Yield</h1>\n<p>Beds 3 and 7 gave <b>a third</b> less than planned.</p>'
+  const words = 'gave <b>a third</b> less'
+  const at = (source: string, text: string): { from: number; to: number } => ({
+    from: source.indexOf(text),
+    to: source.indexOf(text) + text.length
+  })
+  const comment: DocComment = {
+    n: 1,
+    anchor: { kind: 'page', anchor: pageAnchorAt(html, at(html, words))! },
+    quote: 'gave a third less',
+    section: 'Yield',
+    messages: [],
+    resolved: false
+  }
+
+  it('is found there, and stays as it is while its text does', () => {
+    expect(locateAnchor(plainDocText(html), comment.anchor)).toEqual(at(html, words))
+    expect(describeAgain(plainDocText(html), at(html, words), comment)).toBeNull()
+  })
+
+  it('has no mark on other words, and the source alone never says the text is gone', () => {
+    const edited = html.replace('third', 'quarter')
+    expect(quoteIsGone(plainDocText(html), comment, at(html, words))).toBe(false)
+    expect(quoteIsGone(plainDocText(edited), comment, at(edited, words.replace('third', 'quarter')))).toBe(true)
+    expect(quoteIsGone(plainDocText(edited), comment, undefined)).toBe(false)
   })
 })

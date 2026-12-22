@@ -39,7 +39,11 @@ export function useRounds(
   sessions: readonly AgentTabInfo[],
   changed: ReadonlySet<number>
 ): ReviewRounds {
-  const [reply, setReply] = useState<ReplyDraft | null>(null)
+  const key = subject && subjectKey(subject)
+  // With its review: a browser tab goes from one to another.
+  const [written, setWritten] = useState<{ key: string | null; reply: ReplyDraft | null }>({ key, reply: null })
+  const reply = written.key === key ? written.reply : null
+  const setReply = (next: ReplyDraft | null): void => setWritten({ key, reply: next })
   const delivery = entry?.delivery ?? null
   const taken = useMemo(
     () => (delivery && isPending(delivery) ? new Map(delivery.ns.map((n, i) => [n, delivery.counts[i]])) : NONE),
@@ -47,7 +51,7 @@ export function useRounds(
   )
   const tab = entry && sessionTab(entry.review, sessions)
   const change = (step: Parameters<typeof updateReview>[1]): void => {
-    if (subject) updateReview(subjectKey(subject), step)
+    if (key !== null) updateReview(key, step)
   }
   return {
     taken,

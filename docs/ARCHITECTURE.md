@@ -104,6 +104,7 @@ src/
 │   │                        # document models: recovery, snapshots, Document history rows, version tabs, comparisons
 │   ├── project-sessions.ts  # a project's sessions out of the agents app's answer
 │   ├── doc-comments.ts      # comments on a document: the review, its anchors, the message to an agent
+│   ├── page-comments.ts     # which pages in the browser take comments, and what a review of one is keyed by
 │   └── git-state.ts · git-history.ts · git-ops.ts · git-conflict.ts · git-branches.ts · git-runs.ts · git-glossary.ts
 │                            # git models: snapshot, history, operations, conflicts, branches, run log, wording
 ├── main/
@@ -149,6 +150,7 @@ src/
 │   ├── page-questions.ts · site-permissions.ts · file-grants.ts   # what pages ask the Owner; remembered permissions; picked files
 │   ├── visited-pages.ts · browser-data.ts   # visited pages; Clear browser data
 │   ├── page-script.ts · page-windows.ts   # Pomade's script in every page; sign-in windows
+│   ├── page-comments.ts     # the kit's comment script in the pages that take comments, and its messages
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: changes to its files, the Editor's text it is served
 │   ├── pictures.ts          # pictures: the pomade-picture:// scheme, copying one, the zoom of the focused one

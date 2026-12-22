@@ -27,6 +27,7 @@ import type {
   PageTitleUpdatedEvent,
   WebviewTag
 } from 'electron'
+import type { HostMessage, PageMessage } from 'pomade-kit/page-comments'
 
 import {
   BLANK_PAGE,
@@ -84,6 +85,8 @@ export interface PageEvents {
   onMenu: (spot: PageSpot) => void
   /** Find on page has counted its matches; again when the page changes under it. */
   onFound: (matches: PageMatches) => void
+  /** The comment script in the page says something. */
+  onComments: (message: PageMessage) => void
   /** The page's developer tools opened or closed. */
   onDevTools: (open: boolean) => void
 }
@@ -121,6 +124,12 @@ export interface PageHandle {
   edit: (action: 'cut' | 'copy' | 'paste') => void
   /** Download the file at `url` as the page would. */
   download: (url: string) => void
+  /** Tell the comment script in the page something; nothing happens where it does not run. */
+  comments: (message: HostMessage) => void
+  /** Nothing is selected on the page any more. */
+  unselect: () => void
+  /** Where the page is in Pomade's window. */
+  bounds: () => DOMRect | null
   /** The page's guest id in main; null until it is attached. */
   guestId: () => number | null
 }
@@ -328,6 +337,15 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       inspect: (at) => elRef.current?.inspectElement(at.x, at.y),
       edit: (action) => elRef.current?.[action](),
       download: (url) => void elRef.current?.downloadURL(url),
+      comments: (message) => {
+        const id = guestIdRef.current
+        if (id !== null) void window.pomade.browser.comments(id, message).catch(() => undefined) // the page is gone
+      },
+      unselect: () => {
+        // The tag's own `unselect` does nothing in a page without keyboard focus.
+        if (readyRef.current) void elRef.current?.executeJavaScript('getSelection()?.empty()').catch(() => undefined)
+      },
+      bounds: () => elRef.current?.getBoundingClientRect() ?? null,
       guestId: () => guestIdRef.current
     }))
 
@@ -476,7 +494,7 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
     }, [mounted])
 
     // What main says of this page: the keys it took from it, its new-window requests, a change of its
-    // files, the menu's Reload.
+    // files, the menu's Reload, the comment script's messages.
     useEffect(() => {
       const offKey = window.pomade.browser.onPageKey((k) => {
         const el = elRef.current
@@ -508,7 +526,11 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       const offReload = window.pomade.browser.onPageReload((id) => {
         if (id === guestIdRef.current) eventsRef.current.onReload()
       })
+      const offComments = window.pomade.browser.onPageComments(({ webContentsId, messages }) => {
+        if (webContentsId === guestIdRef.current) for (const message of messages) eventsRef.current.onComments(message)
+      })
       return () => {
+        offComments()
         offKey()
         offOpen()
         offChanged()
