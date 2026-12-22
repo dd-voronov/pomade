@@ -127,7 +127,8 @@ Store routing is by roster `kind` (`codex` ⇒ codex, else claude). The built-in
   `paste` listener, never `onData` or output) calls `armSessionWindow(termId, { mode, submitAt })`,
   opening a bidirectional ±`SESSION_BIND_WINDOW_MS` (30 s) window on that tab's store.
   `await-new` (fresh session, a clear, a fork): a new transcript born inside the window.
-  `adopt-existing` (in-session `/resume`): an existing transcript growing in the window, or the
+  `adopt-existing` (in-session `/resume`): an existing transcript growing in the window — one written
+  between the submit and the store's first listing counts, by its mtime — or the
   explicit `resumeId` validated on disk and adopted at once. Command vocabulary:
   `AGENT_SESSION_COMMANDS` ([types](./types.md)), read by `agent-commands.ts#matchSessionCommand`.
 - An `await-new` bind reports the parent the new transcript records as `forkedFrom`: claude — the

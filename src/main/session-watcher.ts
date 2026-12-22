@@ -72,6 +72,8 @@ interface FileInfo {
   /** Creation time (birthtime where the fs reports one, else mtime — a transcript's mtime only
    *  ever moves FORWARD from its birth, so the fallback can only shrink the pre-window reach). */
   bornAt: number
+  /** Last written (mtime). */
+  changedAt: number
 }
 
 type WindowMode = 'await-new' | 'adopt-existing'
@@ -196,7 +198,7 @@ function absentMeansEmpty(err: unknown): Map<string, FileInfo> | null {
 }
 
 function toInfo(st: import('node:fs').Stats): FileInfo {
-  return { size: st.size, bornAt: st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs }
+  return { size: st.size, bornAt: st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs, changedAt: st.mtimeMs }
 }
 
 /** Claude-style: one flat directory of `<sessionId>.jsonl` transcripts. */
@@ -442,12 +444,19 @@ async function doArm(term: AgentTerm, opts: ArmOpts): Promise<void> {
   // makes the ±window BIDIRECTIONAL for 'await-new': pre-existing files qualify by birthtime.)
   const snapshot = await listStore(term.scanDir, term.storeKind)
   if (snapshot) dirFiles.set(term.scanDir, snapshot)
+  const listed = snapshot ?? dirFiles.get(term.scanDir) ?? new Map<string, FileInfo>()
+  // The listing comes after the submit: a transcript born before it that the agent has written to since
+  // (the picked session, at the message that opened the window) has grown already, unseen by any tick.
+  const grownSinceSubmit =
+    opts.mode === 'adopt-existing'
+      ? [...listed].filter(([, info]) => info.bornAt < opts.submitAt && info.changedAt >= opts.submitAt).map(([file]) => file)
+      : []
   term.window = {
     mode: opts.mode,
     submitAt: opts.submitAt,
     expiresAt: opts.submitAt + SESSION_BIND_WINDOW_MS,
-    preexisting: new Set((snapshot ?? dirFiles.get(term.scanDir) ?? new Map()).keys()),
-    grown: new Set()
+    preexisting: new Set(listed.keys()),
+    grown: new Set(grownSinceSubmit)
   }
   ensureTimer()
   void tick() // immediate pass — a pre-window transcript binds without waiting a poll interval
