@@ -15,6 +15,13 @@ export interface TuiLogEntry {
   pasted?: string
   agent?: string
   answered?: string
+  /** An Esc: `interrupted` (a turn), `once`, `cleared` (a second press, the composer's text gone), `rewind`
+   *  (a second press at the empty composer), `left` (a screen without the composer). */
+  esc?: 'interrupted' | 'once' | 'cleared' | 'rewind' | 'left'
+  /** With `esc: 'interrupted'`: the message claude's look put back into the composer. */
+  restored?: string
+  /** With `esc: 'cleared'`: the text cleared. */
+  cleared?: string
   shell?: string
 }
 

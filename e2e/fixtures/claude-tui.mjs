@@ -8,6 +8,7 @@
 // Every message, every paste into the composer and every dialog answer goes to `$CLAUDE_TUI_LOG`, one JSON
 // line each — the spec's oracle: what the agent got, not what the screen shows. A message of these words is also an order:
 //   /work   a turn that lasts until /done; messages meanwhile are queued, and logged when it ends
+//   /hang   a turn that shows nothing of its answer, until Esc
 //   /ask    a permission dialog; Enter answers "yes", Esc "no", and the turn is over
 //   /menu   a screen without the composer; Esc leaves it
 //   /exit   quit
@@ -15,6 +16,15 @@
 // else, like claude's folder-trust dialog. `$CLAUDE_TUI_AGENT` names the agent in its messages' log lines.
 // SIGUSR1 opens the permission dialog too, without anything typed. The first message of a session
 // writes its transcript, as claude does.
+//
+// Esc interrupts a turn as claude 2.1.356 and codex-cli 0.153.2 do (pomade-kit's scanner fixtures
+// `*-interrupt-*`): the turn ends at the prompt with claude's "Interrupted" line (codex's "■ Conversation
+// interrupted"), text typed meanwhile stays. In claude's look a turn that has shown nothing of its answer
+// (/hang) puts its message back into the composer, and queued messages become the next turn at once, one
+// that has shown nothing yet. At the prompt, out of a turn, a second Esc within a second clears the composer
+// (claude's "esc again to clear"), or with an empty composer opens a screen without it (claude's rewind,
+// codex's transcript editor; Esc leaves it). Every Esc but a permission dialog's answer is logged: `{ esc }`,
+// what it did.
 //
 // `$CLAUDE_TUI_START_MS` makes it start slowly, as claude and codex do on a cold start: it draws nothing
 // and leaves its terminal as the shell left it — cooked, where an Enter is a new line — for that long, then
@@ -39,12 +49,19 @@ let draft = ''
 let stash = null
 let screen = existsSync('.untrusted') ? 'ask' : 'composer'
 let working = false
+/** The message of a turn that has shown nothing of its answer yet; null for none. */
+let unanswered = null
 let queued = []
+let worked = false
+let lastEsc = 0
 const resumed = process.argv.indexOf('--resume')
 let session = resumed === -1 ? null : process.argv[resumed + 1]
 const transcript = []
 
 const RULE = '─'.repeat(60)
+
+/** codex's title, once it has worked: its braille spinner while it works. */
+const codexTitle = () => (worked ? `\x1b]0;${working && screen !== 'ask' ? '⠋ ' : ''}codex\x07` : '')
 
 function drawCodex() {
   const rows = transcript.slice(-6)
@@ -54,7 +71,7 @@ function drawCodex() {
     const shown = draft === '' ? '\x1b[2mAsk Codex to do anything\x1b[22m' : draft.replace(/\n/g, '\r\n  ')
     rows.push('', `› ${shown}`, '', '  ? for shortcuts')
   }
-  process.stdout.write(`\x1b[2J\x1b[H${rows.join('\r\n')}`)
+  process.stdout.write(`${codexTitle()}\x1b[2J\x1b[H${rows.join('\r\n')}`)
 }
 
 function draw() {
@@ -96,9 +113,13 @@ function submit() {
   if (message === '/exit') {
     process.stdout.write('\x1b[2J\x1b[H\x1b[?2004l')
     process.exit(0)
-  } else if (message === '/work') working = true
-  else if (message === '/done') {
+  } else if (message === '/work') working = worked = true
+  else if (message === '/hang') {
+    working = worked = true
+    unanswered = message
+  } else if (message === '/done') {
     working = false
+    unanswered = null
     for (const m of queued.splice(0)) got(m)
   } else if (message === '/ask') screen = 'ask'
   else if (message === '/menu') screen = 'menu'
@@ -108,15 +129,50 @@ function submit() {
   }
 }
 
+/** Esc: interrupt the turn; out of one, clear the composer or open the rewind on a second press. */
+function esc() {
+  const now = Date.now()
+  const again = now - lastEsc < 1000
+  lastEsc = again ? 0 : now
+  if (working) {
+    working = false
+    transcript.push(codex ? '■ Conversation interrupted - tell the model what to do differently.' : '  ⎿  Interrupted · What should Claude do instead?')
+    if (!codex && unanswered !== null) {
+      transcript.pop()
+      draft = draft === '' ? unanswered : `${unanswered}\n${draft}`
+    }
+    log({ esc: 'interrupted', restored: !codex && unanswered !== null ? unanswered : undefined })
+    unanswered = null
+    if (!codex && queued.length > 0) {
+      const next = queued.splice(0).join('\n')
+      got(next)
+      working = true
+      unanswered = next
+    }
+    lastEsc = 0
+  } else if (!again) log({ esc: 'once' })
+  else if (draft !== '') {
+    log({ esc: 'cleared', cleared: draft })
+    draft = ''
+  } else {
+    log({ esc: 'rewind' })
+    screen = 'menu'
+  }
+}
+
 function key(k) {
   if (screen === 'ask') {
     if (k !== '\r' && k !== '\x1b') return
     log({ answered: k === '\r' ? 'yes' : 'no' })
     screen = 'composer'
     working = false
+    unanswered = null
   } else if (screen === 'menu') {
-    if (k === '\x1b') screen = 'composer'
-  } else if (k === '\r') submit()
+    if (k !== '\x1b') return
+    log({ esc: 'left' })
+    screen = 'composer'
+  } else if (k === '\x1b') esc()
+  else if (k === '\r') submit()
   else if (k === '\x13' && !codex) [draft, stash] = draft === '' ? [stash ?? '', null] : ['', draft]
   else if (k === '\x15') draft = ''
   else if (k >= ' ' && k !== '\x7f') draft += k

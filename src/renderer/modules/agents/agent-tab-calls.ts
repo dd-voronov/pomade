@@ -15,6 +15,7 @@
 // not the tab, not a tab already bound to the session (`background-start.ts`).
 //   agentTabs.sendText — a text to the running agent as one message (`agent-tab-send.ts`)
 //   agentTabs.close    — end the agent of a tab the caller opened and close the tab (`agent-tab-close.ts`)
+//   agentTabs.interrupt — end the current turn of the agent of a tab the caller opened (`agent-tab-interrupt.ts`)
 //
 // T-397 — an app's launch or resume starts only an agent its project offers (`Project.visibleAgents`,
 // which `project.setAgents` writes; the Workspace project offers every agent): another is
@@ -37,6 +38,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { reviveSessionTab, useTerminalsStore } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { closeAgentTabForApp } from './agent-tab-close'
+import { interruptAgentTabForApp } from './agent-tab-interrupt'
 import { sendTextToAgent } from './agent-tab-send'
 import { takeBackgroundPlace } from './background-start'
 import { commandNamesModel } from '../terminal/agent-commands'
@@ -245,5 +247,7 @@ export async function serveAgentTabs(
       return sendTextToAgent(call.params)
     case 'agentTabs.close':
       return closeAgentTabForApp(call.params, call.appId)
+    case 'agentTabs.interrupt':
+      return interruptAgentTabForApp(call.params, call.appId)
   }
 }

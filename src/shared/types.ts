@@ -1148,6 +1148,8 @@ export type AppDelegatedCall =
   | { method: 'agentTabs.sendText'; params: MethodParams<'agentTabs.sendText'> }
   // T-393 — `appId`: the caller, who may close only a tab it opened (`startedByApp`).
   | { method: 'agentTabs.close'; params: MethodParams<'agentTabs.close'>; appId: string }
+  // T-399 — `appId`: the caller, who may interrupt only a tab it opened (`startedByApp`).
+  | { method: 'agentTabs.interrupt'; params: MethodParams<'agentTabs.interrupt'>; appId: string }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.
@@ -1228,6 +1230,13 @@ export type PtyInputState = 'ready' | Exclude<PtySubmitOutcome, 'sent'>
  *  there. `background`: its turn is over, work it started is not. `busy`: anything else — it works, waits,
  *  shows a menu, or is gone. */
 export type AgentRest = 'rests' | 'draft' | 'background' | 'busy'
+
+/** T-399 — `pty.interruptAgent`: what an interrupt of the turn of a term's agent came to. `interrupted`: the
+ *  turn ended, the agent rests at its prompt. `idle`: it is on no turn; `waits`: it waits at a prompt outside
+ *  a turn (folder trust, consent, a screen no rule names); `exited`: the shell is gone; `no-agent`: no agent
+ *  in front in the shell — none of these pressed a key. `working`: the key went in, the turn had not ended
+ *  in time. */
+export type PtyInterruptOutcome = 'interrupted' | 'idle' | 'waits' | 'exited' | 'no-agent' | 'working'
 
 /** `pty.setTab` — the tab a term runs in, as the renderer knows it: `agentTab.exited` names it. */
 export interface PtyTabRef {

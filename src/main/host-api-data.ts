@@ -642,5 +642,7 @@ export async function callAgentTabs(method: AgentTabsMethod, rawParams: unknown,
       return { delegate: { method, params: p.params as MethodParams<typeof method> } }
     case 'agentTabs.close':
       return { delegate: { method, params: p.params as MethodParams<typeof method>, appId } }
+    case 'agentTabs.interrupt':
+      return { delegate: { method, params: p.params as MethodParams<typeof method>, appId } }
   }
 }

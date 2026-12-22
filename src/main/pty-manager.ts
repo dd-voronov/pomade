@@ -26,11 +26,12 @@ import type { AgentExitReason, LiveAgentState } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
 import { readAgentState } from '@shared/git-branches'
-import { EXEC_MARKER_CAP, type AgentRest, type PtyAgentState, type PtyInputState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
+import { EXEC_MARKER_CAP, type AgentRest, type PtyAgentState, type PtyInputState, type PtyInterruptOutcome, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
 import { configStore } from './config-store'
 import { commandTerminalEnv } from './app-commands'
 import { defineHandler } from './ipc'
 import { agentProvider, matchAgentCommand } from './agent-service'
+import { interruptAgent } from './agent-interrupt'
 import { inputState, SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage, TYPED_SETTLE_MS, type SubmitTerm } from './agent-submit'
 import { tunedMs } from './test-tuning'
 import { sessionWatcher } from './session-watcher'
@@ -1069,6 +1070,26 @@ class PtyManager {
     return state.background ? 'background' : 'rests'
   }
 
+  /** T-399 — end the turn of the agent in `termId` (`agent-interrupt.ts`). */
+  async interruptAgent(termId: string): Promise<PtyInterruptOutcome> {
+    const term = this.terms.get(termId)
+    if (!term) return 'exited'
+    const submit = this.submitTerm(term)
+    return interruptAgent({
+      alive: submit.alive,
+      agentRuns: submit.agentRuns,
+      agentInFront: submit.agentInFront,
+      settled: submit.settled,
+      state: () => term.stateScanner?.state ?? { kind: 'unknown' },
+      inputBox: submit.inputBox,
+      sending: submit.sending,
+      untouchedSincePomadeSent: () => term.sentAt > term.typedAt,
+      write: submit.write,
+      // A text on its way holds the user's input already; it lets it through when done.
+      hold: () => (term.held ? () => {} : submit.hold())
+    })
+  }
+
   resize(termId: string, cols: number, rows: number): void {
     const term = this.terms.get(termId)
     if (!term?.alive) return
@@ -1219,6 +1240,7 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.pty.submitMessage, (_e, termId, text, how) => ptyManager.submitMessage(termId, text, how))
   defineHandler(ipc, CH.pty.inputState, (_e, termId) => ptyManager.inputState(termId))
   defineHandler(ipc, CH.pty.agentRest, (_e, termId) => ptyManager.agentRest(termId))
+  defineHandler(ipc, CH.pty.interruptAgent, (_e, termId) => ptyManager.interruptAgent(termId))
   defineHandler(ipc, CH.pty.buffer, (_e, termId) => ptyManager.buffer(termId))
   // T-116 (E-022) — the attach paint: restored scrollback + divider + ring buffer, in one call.
   defineHandler(ipc, CH.pty.replay, (_e, termId) => ptyManager.replay(termId))

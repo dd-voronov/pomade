@@ -32,6 +32,7 @@ import type {
   PtyAgentState,
   AgentRest,
   PtyInputState,
+  PtyInterruptOutcome,
   PtySubmitOutcome,
   PtyTabRef,
   WorkspaceUiState,
@@ -229,6 +230,8 @@ export const CH = {
     inputState: 'pty.inputState',
     // T-389 — whether closing the tab of the agent in a term would take anything away.
     agentRest: 'pty.agentRest',
+    // T-399 — end the turn of the agent in a term (`agentTabs.interrupt`).
+    interruptAgent: 'pty.interruptAgent',
     list: 'pty.list',
     buffer: 'pty.buffer', // Wave 2b — recent-output ring for re-attach repaint
     // E-020 (T-086) — the shell's CURRENT working directory, tracked from the zsh shim's
@@ -880,6 +883,9 @@ export interface PomadeApi {
     inputState(termId: string): Promise<PtyInputState>
     /** T-389 — whether the agent in this term is at rest, with nothing of the user's in its input box. */
     agentRest(termId: string): Promise<AgentRest>
+    /** T-399 — end the turn of the agent running in this term with the key its CLI takes for it
+     *  (`main/agent-interrupt.ts`); resolves once the turn has ended, or why it did not. */
+    interruptAgent(termId: string): Promise<PtyInterruptOutcome>
     buffer(termId: string): Promise<string>
     /** T-116 (E-022) — everything an attaching xterm must paint, in ONE atomic call: restored
      *  scrollback + the `── session restored ──` divider + this pty's ring buffer (just the ring

@@ -26,7 +26,7 @@ const RETRY_MS = 100
 
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-function agentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
+export function agentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find((t): t is TerminalTab => t.id === tabId && t.kind === 'agent')
     if (tab) return { projectId, tab }
@@ -52,11 +52,11 @@ export function closeRefusal(rest: AgentRest, state: AgentTabState): AgentTabClo
 const refused = (reason: AgentTabCloseRefusal): AppCallOutcome => ({ ok: true, value: { closed: false, reason } })
 
 /** The agent in the tab runs: its tab is live and its state is not `exited`. */
-function running(tab: TerminalTab): boolean {
+export function running(tab: TerminalTab): boolean {
   return tab.status === 'live' && stateOf(tab.id) !== 'exited'
 }
 
-function stateOf(tabId: Id): AgentTabState {
+export function stateOf(tabId: Id): AgentTabState {
   return currentAgentTabs().find((t) => t.tabId === tabId)?.state ?? 'exited'
 }
 
