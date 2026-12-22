@@ -242,7 +242,10 @@ test.describe('T-371 page quote', () => {
       'Section: Beds that fell behind',
       '> Beds 3 and 7 gave a third less than planned.'
     ].join('\n')
-    await expect.poll(() => written(termId), { timeout: 20_000 }).toContain(`Read ${REPORT}^M^[[200~${quote}\n\n^[[201~`)
+    // Pomade submits the line once the agent has run for a moment; a stand-in still starting takes it before its
+    // `stty raw`, and its terminal turns the Enter into a new line.
+    const submitted = async (): Promise<string> => (await written(termId)).replaceAll(`Read ${REPORT}\n`, `Read ${REPORT}^M`)
+    await expect.poll(submitted, { timeout: 20_000 }).toContain(`Read ${REPORT}^M^[[200~${quote}\n\n^[[201~`)
     await saveShot(SHOTS, page, '03-agent')
     // Nothing submits it.
     expect((await written(termId)).split('^[[201~')[1]).toBe('')
