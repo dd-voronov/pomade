@@ -232,10 +232,11 @@ copy's path returned. `POMADE_PICK_PATH` stubs the dialog ([test-hooks](./test-h
 ```ts
 frontmatterIndex(): Promise<FrontmatterIndex>
 probePath(input: string, baseAbs?: string): Promise<PathProbe | null>
-findByName(name: string, projectRootAbs?: string): Promise<string[]>
-findByStem(word: string, projectRootAbs?: string): Promise<string[]>
-findDirsBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
-findFilesBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
+findByName(name: string, scope?: NameScope): Promise<string[]>
+findByStem(word: string, scope?: NameScope): Promise<string[]>
+findDirsBySuffix(token: string, scope?: NameScope): Promise<string[]>
+findFilesBySuffix(token: string, scope?: NameScope): Promise<string[]>
+findWords(words: string[], scope: NameScope, within?: string[]): Promise<WordMatches[]>
 ```
 
 - `frontmatterIndex` — key frequencies, and per key value frequencies, over every workspace `.md`
@@ -244,7 +245,7 @@ findFilesBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
 - `probePath` — resolves one token (absolute, `~/…`, or relative to `baseAbs`) and stats it; accepts
   targets **outside** the workspace (read-only). `null` = nothing there. `abs` is the realpath,
   `isSymbolicLink` is one `lstat` of the raw path.
-- The four `find*` methods read **one name index**: files and directories keyed by lowercased
+- The five `find*` methods read **one name index**: files and directories keyed by lowercased
   basename and by lowercased basename-minus-extension. Built eagerly when a root is set
   (`warmNameIndex()` at boot and on switch), kept fresh by one index-owned recursive watcher
   (dirty folders, 200 ms debounce, re-read only those) plus a full rebuild every 5 minutes; if the
@@ -253,15 +254,23 @@ findFilesBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
   path (`walkWorkspace`'s `workspaceRoot`, `isSkippedAbs`; the index watcher and reconcile too, and
   the frontmatter index walk). config-store sets the unwatched list at activation and on every
   `workspace.saveConfig`; a folder entering or leaving it marks its parent dirty, so the index purges
-  or walks it in at once. Matching is case-insensitive (`toLowerCase()`, no locale collation); results
-  are ranked exact-case first, then inside `projectRootAbs`, then walk order (stable), and capped at
-  20 (`FIND_BY_NAME_MAX`; the stored bucket holds 40). Zero results ⇒ not a link; one ⇒ open; many ⇒
-  the picker.
+  or walks it in at once. Each key holds every match. Matching is case-insensitive (`toLowerCase()`,
+  no locale collation). Results come nearest first: inside `scope.project`, then inside a folder of
+  `scope.group`, then the rest of the workspace (`NameScope` from `pomade-kit/protocol`; the renderer
+  builds it with `nameScope` from the project in front and its top-level group, sub-groups included —
+  `stores/name-scope.ts`; absent = the Workspace project, one level); within a level exact case
+  first, then walk order (stable); cut at 20 (`FIND_BY_NAME_MAX`), the nearest level filling first
+  (`rankNameMatches`). Zero results ⇒ not a link; one ⇒ open; many ⇒ the picker.
   - `findByName` — basename match. `findByStem` — stem match, then files named exactly `word`.
   - `findDirsBySuffix` — directories whose path ends with the token's full trailing segments.
     `findFilesBySuffix` — files likewise, matched on whole segments (`docs-reviewed/x.md` never
     matches `session-docs-reviewed/x.md`); a trailing slash returns none.
+  - `findWords` — the Host API's `files.findByName` (the renderer's delegated call): each word
+    answered on its own by `pomade-kit/protocol`'s word rules (`parseNameWord`, `nameWordMatcher`: a
+    name, an extension-less name, a path's last segments; a trailing `/` = folders only), with each
+    match's `kind` and `level`, `more` when the word had more than 20; `within` (workspace-relative
+    folders, `''` = everything) keeps only matches inside them. A word asked twice is looked up once.
 - Main diagnostics only: `globalThis.__pomadeNameIndex` (`builds`, `patches`, `watching`,
   `lastBuildMs`, `files`, `dirs`) and `globalThis.__pomadeNameIndexRewalk()`.
 
-Tickets: E-004, E-006, E-008, E-012, E-014, E-016, E-020, E-021, E-026, T-019, T-091, T-102, T-131, T-133, T-156, T-188.
+Tickets: E-004, E-006, E-008, E-012, E-014, E-016, E-020, E-021, E-026, T-019, T-091, T-102, T-131, T-133, T-156, T-188, T-400.
