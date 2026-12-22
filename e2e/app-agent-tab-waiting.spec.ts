@@ -54,8 +54,8 @@ test.describe('S-068 sendText and focus on an agent tab waiting to come back', (
   async function launch(): Promise<void> {
     app = await launchApp(fixture, env)
     page = await firstAppWindow(app)
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 1000))
-    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1600)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1440)
     await expect(page.getByTestId('app-shell')).toBeVisible()
   }
 
