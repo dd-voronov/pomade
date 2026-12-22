@@ -173,7 +173,7 @@ test.describe('E-031 event bus', () => {
         },
         [fixture.projects.alpha, patch] as const
       )
-    const alpha = (groupId: string | null, groupPath: string[]) => ({ ...ALPHA(), groupId, groupPath })
+    const alpha = (groupId: string | null, groupPath: string[]) => ({ ...ALPHA(), groupId, groupPath, icon: null })
 
     // The user moves Alpha into a new group (the Projects panel's drag or the project dialog).
     await store({ group: { id: 'grp-tools', name: 'Tools', order: 0 }, project: { groupId: 'grp-tools' } })

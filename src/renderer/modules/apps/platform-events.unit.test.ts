@@ -56,45 +56,76 @@ describe('projectUpdates', () => {
     name: project.name,
     root: project.rootPath,
     groupId,
-    groupPath
+    groupPath,
+    icon: null
   })
+  // What goes, without the icon's source (the payload's icon is made when it goes).
+  const said = (prev: ReturnType<typeof projectFacts>, next: ReturnType<typeof projectFacts>) =>
+    projectUpdates(prev, next).map(({ payload, to }) => ({ payload, to }))
 
   it('a regroup and an agent-list change are one event to everyone, with the project as it is now', () => {
     const moved = { ...alpha, groupId: 'g2', visibleAgents: ['claude', 'codex'] }
-    expect(projectUpdates(before, projectFacts(groups, [moved, beta], undefined))).toEqual([
+    expect(said(before, projectFacts(groups, [moved, beta], undefined))).toEqual([
       { payload: { project: info(moved, 'g2', ['Life']), changes: ['group', 'agents'] }, to: null }
     ])
     const ungrouped = { ...alpha, groupId: undefined }
-    expect(projectUpdates(before, projectFacts(groups, [ungrouped, beta], undefined))).toEqual([
+    expect(said(before, projectFacts(groups, [ungrouped, beta], undefined))).toEqual([
       { payload: { project: info(ungrouped, null, []), changes: ['group'] }, to: null }
     ])
   })
 
   it("a renamed group changes its projects' group path", () => {
     const renamed = [{ ...groups[0], name: 'Tooling' }, groups[1]]
-    expect(projectUpdates(before, projectFacts(renamed, [alpha, beta], undefined))).toEqual([
+    expect(said(before, projectFacts(renamed, [alpha, beta], undefined))).toEqual([
       { payload: { project: info(alpha, 'g1', ['Tooling']), changes: ['group'] }, to: null }
     ])
   })
 
   it("a settings change goes only to the app whose settings changed; key order is not a change", () => {
     const written = { ...beta, appSettings: { hello: { folder: 'done', n: 1 }, planner: { view: 'board' } } }
-    expect(projectUpdates(before, projectFacts(groups, [alpha, written], undefined))).toEqual([
+    expect(said(before, projectFacts(groups, [alpha, written], undefined))).toEqual([
       { payload: { project: info(beta, null, []), changes: ['settings'] }, to: 'hello' },
       { payload: { project: info(beta, null, []), changes: ['settings'] }, to: 'planner' }
     ])
     const cleared = { ...beta, appSettings: undefined }
-    expect(projectUpdates(before, projectFacts(groups, [alpha, cleared], undefined))).toEqual([
+    expect(said(before, projectFacts(groups, [alpha, cleared], undefined))).toEqual([
       { payload: { project: info(beta, null, []), changes: ['settings'] }, to: 'hello' }
     ])
     const reordered = { ...beta, appSettings: { hello: { n: 1, folder: 'docs' } } }
-    expect(projectUpdates(before, projectFacts(groups, [alpha, reordered], undefined))).toEqual([])
+    expect(said(before, projectFacts(groups, [alpha, reordered], undefined))).toEqual([])
+  })
+
+  it('a new, changed or removed icon is an icon change to everyone, never combined; the update carries its source', () => {
+    const rocket = { ...alpha, icon: '🚀' }
+    expect(projectUpdates(before, projectFacts(groups, [rocket, beta], undefined))).toEqual([
+      { payload: { project: info(alpha, 'g1', ['Tools']), changes: ['icon'] }, owner: { icon: '🚀', image: undefined }, to: null }
+    ])
+    const withRocket = projectFacts(groups, [rocket, beta], undefined)
+    const mark = { ...rocket, icon: 'lib:usecase-music', groupId: 'g2' }
+    expect(said(withRocket, projectFacts(groups, [mark, beta], undefined))).toEqual([
+      { payload: { project: info(alpha, 'g2', ['Life']), changes: ['group'] }, to: null },
+      { payload: { project: info(alpha, 'g2', ['Life']), changes: ['icon'] }, to: null }
+    ])
+    const picture = { ...alpha, image: '.pomade/assets/a1.png' }
+    expect(said(withRocket, projectFacts(groups, [picture, beta], undefined))).toEqual([
+      { payload: { project: info(alpha, 'g1', ['Tools']), changes: ['icon'] }, to: null }
+    ])
+    expect(said(withRocket, before)).toEqual([{ payload: { project: info(alpha, 'g1', ['Tools']), changes: ['icon'] }, to: null }])
+    // Every other change keeps its own event, an icon change beside it goes alone.
+    const all = { ...rocket, icon: '🧪', groupId: 'g2', visibleAgents: ['codex'], appSettings: { hello: { n: 2 } } }
+    expect(said(withRocket, projectFacts(groups, [all, beta], undefined)).map((u) => [u.payload.changes, u.to])).toEqual([
+      [['group', 'agents'], null],
+      [['icon'], null],
+      [['settings'], 'hello']
+    ])
+    // An emoji over a picture is what the panel shows: a picture set beneath it changes nothing.
+    expect(said(withRocket, projectFacts(groups, [{ ...rocket, image: '.pomade/assets/a1.png' }, beta], undefined))).toEqual([])
   })
 
   it('a rename, a reorder, a new or a removed project is no update', () => {
     const renamed = { ...alpha, name: 'Alpha 2', order: 5 }
     const gamma = p('c', 'Gamma', 'Projects/gamma')
-    expect(projectUpdates(before, projectFacts(groups, [renamed, gamma], undefined))).toEqual([])
+    expect(said(before, projectFacts(groups, [renamed, gamma], undefined))).toEqual([])
   })
 })
 

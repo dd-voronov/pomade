@@ -17,9 +17,10 @@
 //   files.findByName   — T-400: the words looked up in main's name index (`fs.findWords`), nearest first
 //                        from the target project: its folder, its group's project folders
 //                        (`stores/name-scope.ts`), the workspace; `within` resolved to project folders
-//   project.list       — the Projects panel's groups → projects tree (`project-list.ts`), answered
-//                        once the workspace's projects are loaded: a backend may ask before Pomade
-//                        is ready, and an empty store there is not an empty workspace
+//   project.list       — the Projects panel's groups → projects tree (`project-list.ts`), each with its
+//                        icon (`project-icons.ts`), answered once the workspace's projects are loaded:
+//                        a backend may ask before Pomade is ready, and an empty store there is not an
+//                        empty workspace
 //   project.get/setSettings — the calling app's entry in `Project.appSettings` (merge; null removes)
 //   project.get/setAgents   — `Project.visibleAgents` (the Workspace project: every agent, read-only)
 //   project.create     — T-407: the name, the folder and the group checked against the projects
@@ -105,6 +106,7 @@ import { openAppRoute } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
 import { linkPlace, openLinkAt } from '../browser/web-links'
+import { loadIcons } from './project-icons'
 import { buildProjectList } from './project-list'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
@@ -256,7 +258,8 @@ export async function serveDelegated(
     case 'project.list': {
       await workspaceLoaded()
       const ws = useWorkspaceStore.getState()
-      return { ok: true, value: buildProjectList(ws.groups, ws.projects, ws.ungroupedOrder) }
+      const iconOf = await loadIcons([...ws.groups, ...ws.projects])
+      return { ok: true, value: buildProjectList(ws.groups, ws.projects, ws.ungroupedOrder, iconOf) }
     }
     case 'project.getSettings': {
       const project = realProject(call.params.projectId, 'project settings')

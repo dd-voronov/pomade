@@ -685,7 +685,7 @@ interface ProjectRef {
 | Event | Payload | When |
 |---|---|---|
 | `project.changed` | `ProjectRef` | the user or an app (`project.activate`, §4) switches project (the Workspace project included), or the active project is renamed or moved; delivered to hidden frames too. It reports the *active* project to every frame, a tab frame included — a tab that shows its own project's data keeps the `welcome` project and ignores it |
-| `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group, visible agents or the app's own settings for it changed (§4 `events`: subscribe to it) |
+| `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group, visible agents, icon or the app's own settings for it changed (§4 `events`: subscribe to it) |
 
 ```ts
 interface GroupInfo {
@@ -693,17 +693,37 @@ interface GroupInfo {
   name: string;
   parentId: string | null;    // groups nest; null = top level
   path: string[];             // names from the top level down: ["Building tools", "Tools"]
+  icon: ProjectIcon | null;   // as the Projects panel shows it; null = none chosen
 }
 interface ProjectInfo extends ProjectRef {
   kind: "project";
   groupId: string | null;     // null = ungrouped
   groupPath: string[];        // the group's path; [] when ungrouped
+  icon: ProjectIcon | null;   // as the Projects panel shows it; null = none chosen
 }
+type ProjectIcon =
+  | { kind: "emoji"; text: string }                  // a glyph, drawn as text
+  | { kind: "picture"; url: string; tint: boolean }; // a data: URL; tint = a one-colour mark
 ```
 
 - `project.list` is the Projects panel's tree in Projects panel order: each group, then its projects, then its
   sub-groups; ungrouped projects at Ungrouped's place among the top-level groups. `workspace` is
   the Workspace project (the Projects panel's Workspace row).
+- **Icons.** `icon` is what the Projects panel draws for the project or group: the emoji the user
+  chose → `emoji`; a mark from Pomade's icon library → `picture` with an SVG and `tint: true` — a
+  one-colour mark the app draws in its own colour (CSS `mask-image` over `currentColor`), as Pomade
+  draws it in its; a picture the user chose → `picture` with `tint: false`, a WebP square of
+  `PROJECT_ICON_PICTURE_SIZE` (128) px cropped to its middle, as the panel crops it; none chosen, or a
+  picture whose file does not load → `null`, where Pomade shows its default glyph and the app draws
+  its own. An emoji wins over a picture set beneath it, as in the panel.
+- **A picture is a `data:` URL**, so it loads in any frame whatever its origin, needs no key of
+  Pomade's, means the same to a backend and stays good across Pomade restarts. A frame's own
+  Content-Security-Policy must allow `data:` in `img-src` (no policy, or none for images, does). The
+  square keeps it small whatever file the user picked; Pomade makes each one once per run.
+- A project's new icon (chosen, changed, taken away) is a `project.updated` with `changes: ["icon"]`,
+  always alone. A group's new icon sends no event: the next `project.list` has it.
+- **Absent `icon`** (`pomade-kit` types it optional) = a Pomade that doesn't send icons (before
+  0.5.0); an app draws its default as for `null`. This Pomade always sends it.
 - `project.list` is complete when it answers: asked before the workspace's projects are loaded — a
   backend that connects at launch, before `pomade.ready` — it waits for them and never answers a
   partial list. With no workspace open it waits for one; over the socket that wait ends in
@@ -1817,7 +1837,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `project.opened` | `ProjectRef` | a project — or the Workspace project — became active for the first time since the workspace loaded; the one active at launch counts as opened right after `pomade.ready` |
 | `project.changed` | `ProjectRef` | (§4 `project.read`) every frame gets it without subscribing |
 | `theme.changed` | `{ theme: "light" \| "dark" }` | Pomade's theme changed (§3 `welcome.theme`); every frame gets it without subscribing |
-| `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group or group path, its visible agents, or the app's own settings for it changed; a `settings` change is delivered **only to the app whose settings changed** |
+| `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group or group path, its visible agents, its icon, or the app's own settings for it changed; a `settings` change is delivered **only to the app whose settings changed** |
 | `agentTab.exited` | `AgentTabExited` | an agent process in a Pomade tab ended, whatever ended it |
 | `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state or project changed (§4 `agentTabs`) |
 | `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
@@ -1829,17 +1849,20 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 type ProjectChange =
   | "group"      // moved to another group (or out of one), or its group's path changed (a group renamed or moved)
   | "agents"     // its visible agents changed
-  | "settings";  // the receiving app's own settings for it changed
+  | "settings"   // the receiving app's own settings for it changed
+  | "icon";      // its icon was chosen, changed or taken away (ProjectInfo.icon); always alone
 
 interface ProjectUpdated {
   project: ProjectInfo;        // the project as it is now (§4 `project.read`)
-  changes: ProjectChange[];    // at least one, each once, in this order: group, agents, settings
+  changes: ProjectChange[];    // at least one, each once, in this order: group, agents, settings, icon
 }
 ```
 
 - `project.updated` follows a change from anywhere — Pomade's Projects panel and project dialog, another
   app's `project.setAgents`, a synced workspace config — and an app's own writes too, so its frames
-  stay in step. A group or agents change is one event to every subscriber; each app whose settings
+  stay in step. A group or agents change is one event to every subscriber; an icon change is an
+  event of its own, `changes: ["icon"]`, never combined with another (an app on an older kit, whose
+  check drops an unknown change, then loses only the icon news); each app whose settings
   changed gets its own `settings` event. A write that changes nothing sends nothing. A new project
   is `project.created`, a rename or folder move `project.renamed`, a removal `project.removed`;
   none of them is `project.updated`.

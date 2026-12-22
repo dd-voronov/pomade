@@ -11,9 +11,10 @@
 //                      project was renamed or moved
 //   project.opened   — a project (or the Workspace project) became active for the first time since
 //                      the workspace loaded; the one active at launch counts as opened at ready
-//   project.updated  — a project's group (or its group's path), visible agents or one app's
+//   project.updated  — a project's group (or its group's path), visible agents, icon or one app's
 //                      settings changed ({ project: ProjectInfo, changes }); a settings change goes
-//                      only to the app whose settings changed
+//                      only to the app whose settings changed. The payload's icon is made
+//                      (`project-icons.ts`) before it goes, so the updates go one after another
 //
 // A workspace load (launch, or a switch) is a new baseline: the projects it brings are not
 // "created", and nothing is "opened" before it is ready.
@@ -32,6 +33,7 @@ import { WORKSPACE_PROJECT_ID, type Group, type Id, type Project } from '@shared
 import { groupTabsKey } from '@shared/group-sessions'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { iconKey, loadIcon, type IconOwner } from './project-icons'
 import { buildProjectList } from './project-list'
 import { projectRefFor } from './project-ref'
 
@@ -65,10 +67,13 @@ export function projectEvents(prev: ReadonlyMap<Id, ProjectRef>, next: ReadonlyM
 }
 
 /** What `project.updated` compares for one project: its place in the Projects panel, its visible agents,
- *  and each app's settings as canonical JSON. */
+ *  its icon's source (`iconKey`), and each app's settings as canonical JSON. `info.icon` is `null`:
+ *  the icon is made when an update goes (`owner`). */
 export interface ProjectFacts {
   info: ProjectInfo
   agents: readonly string[]
+  icon: string
+  owner: IconOwner
   settings: ReadonlyMap<string, string>
 }
 
@@ -94,7 +99,8 @@ export function projectFacts(
     const p = byId.get(info.id)
     if (!p) continue
     const settings = new Map(Object.entries(p.appSettings ?? {}).map(([appId, s]) => [appId, canonicalJson(s)]))
-    out.set(info.id, { info, agents: [...p.visibleAgents], settings })
+    const owner = { icon: p.icon, image: p.image }
+    out.set(info.id, { info, agents: [...p.visibleAgents], icon: iconKey(owner), owner, settings })
   }
   return out
 }
@@ -103,15 +109,18 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
-/** One `project.updated` to send: to every subscriber (`to: null`) or to one app's. */
+/** One `project.updated` to send: to every subscriber (`to: null`) or to one app's. `owner` decides
+ *  the project's icon, which the payload gets when it goes. */
 export interface ProjectUpdate {
   payload: ProjectUpdatedPayload
+  owner: IconOwner
   to: string | null
 }
 
 /** What `project.updated` says between two snapshots: per project that was there before, a new
- *  group or group path and a new agent list go to everyone in one event; each app whose settings
- *  changed gets its own `settings` event. A new or removed project is no update. */
+ *  group or group path and a new agent list go to everyone in one event, a new icon in an event of
+ *  its own; each app whose settings changed gets its own `settings` event. A new or removed project
+ *  is no update. */
 export function projectUpdates(prev: ReadonlyMap<Id, ProjectFacts>, next: ReadonlyMap<Id, ProjectFacts>): ProjectUpdate[] {
   const out: ProjectUpdate[] = []
   for (const [id, now] of next) {
@@ -120,10 +129,12 @@ export function projectUpdates(prev: ReadonlyMap<Id, ProjectFacts>, next: Readon
     const changes: ProjectChange[] = []
     if (before.info.groupId !== now.info.groupId || !sameList(before.info.groupPath, now.info.groupPath)) changes.push('group')
     if (!sameList(before.agents, now.agents)) changes.push('agents')
-    if (changes.length > 0) out.push({ payload: { project: now.info, changes }, to: null })
+    if (changes.length > 0) out.push({ payload: { project: now.info, changes }, owner: now.owner, to: null })
+    // An icon change goes alone: an app on an older kit drops it and loses nothing else.
+    if (before.icon !== now.icon) out.push({ payload: { project: now.info, changes: ['icon'] }, owner: now.owner, to: null })
     for (const appId of new Set([...before.settings.keys(), ...now.settings.keys()])) {
       if (before.settings.get(appId) !== now.settings.get(appId)) {
-        out.push({ payload: { project: now.info, changes: ['settings'] }, to: appId })
+        out.push({ payload: { project: now.info, changes: ['settings'] }, owner: now.owner, to: appId })
       }
     }
   }
@@ -144,9 +155,15 @@ function emit(event: PlatformEvent): void {
   void window.pomade.events.platform(event.name, event.payload)
 }
 
+let updates: Promise<void> = Promise.resolve()
+
+/** Send one update once its project's icon is made, after every update queued before it. */
 function emitUpdate(update: ProjectUpdate): void {
-  if (update.to === null) void window.pomade.events.platform('project.updated', update.payload)
-  else void window.pomade.events.platform('project.updated', update.payload, update.to)
+  updates = updates.then(async () => {
+    const payload = { ...update.payload, project: { ...update.payload.project, icon: await loadIcon(update.owner) } }
+    if (update.to === null) await window.pomade.events.platform('project.updated', payload)
+    else await window.pomade.events.platform('project.updated', payload, update.to)
+  }).catch(() => {})
 }
 
 /** Start reporting; returns the stop function. Mounted once, in `App`. */

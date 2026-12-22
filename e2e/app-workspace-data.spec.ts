@@ -579,8 +579,8 @@ test.describe('E-030 projects — the groups → projects tree, the Workspace pr
     expect(await ok(frame, 'project.list')).toEqual({
       workspace: { id: '__workspace__', kind: 'workspace', name: 'Workspace', root: '' },
       groups: [
-        { id: 'g-build', name: 'Building tools', parentId: null, path: ['Building tools'] },
-        { id: 'g-tools', name: 'Tools', parentId: 'g-build', path: ['Building tools', 'Tools'] }
+        { id: 'g-build', name: 'Building tools', parentId: null, path: ['Building tools'], icon: null },
+        { id: 'g-tools', name: 'Tools', parentId: 'g-build', path: ['Building tools', 'Tools'], icon: null }
       ],
       projects: [
         {
@@ -589,9 +589,10 @@ test.describe('E-030 projects — the groups → projects tree, the Workspace pr
           name: 'Alpha',
           root: 'Projects/alpha',
           groupId: 'g-tools',
-          groupPath: ['Building tools', 'Tools']
+          groupPath: ['Building tools', 'Tools'],
+          icon: null
         },
-        { id: fixture.projects.beta, kind: 'project', name: 'Beta', root: 'Projects/beta', groupId: null, groupPath: [] }
+        { id: fixture.projects.beta, kind: 'project', name: 'Beta', root: 'Projects/beta', groupId: null, groupPath: [], icon: null }
       ]
     })
   })

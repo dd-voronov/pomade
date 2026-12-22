@@ -10,10 +10,10 @@ kind: reference
 **Module:** `core` · **Code:** `src/main/host-api-data.ts`, `src/main/host-api-data-core.ts`,
 `src/main/host-api-fs.ts`, `src/main/host-api.ts` (watches), `src/main/watch-scope.ts`, `src/shared/settle.ts`, `src/main/atomic-write.ts`,
 `src/renderer/modules/apps/delegated-calls.ts`, `src/renderer/modules/apps/git-calls.ts`,
-`src/renderer/modules/apps/app-git.ts`, `src/renderer/modules/apps/project-list.ts`, `src/renderer/stores/reveal-store.ts`,
+`src/renderer/modules/apps/app-git.ts`, `src/renderer/modules/apps/project-list.ts`, `src/renderer/modules/apps/project-icons.ts`, `src/renderer/stores/reveal-store.ts`,
 `src/renderer/modules/git/panel/git-panel-store.ts` (`revealRepo`), `src/renderer/stores/jump-store.ts`, `src/renderer/modules/apps/overlay-store.ts` · **unit:**
 `host-api-data-core.unit.test.ts`, `host-api-data-git.unit.test.ts`, `host-api-pomade-folder.unit.test.ts`, `app-git.unit.test.ts`,
-`project-list.unit.test.ts`, `git-panel-store.unit.test.ts` · **e2e:** `app-workspace-data.spec.ts`, `app-files-delete.spec.ts`,
+`project-list.unit.test.ts`, `project-icons.unit.test.ts`, `git-panel-store.unit.test.ts` · **e2e:** `app-workspace-data.spec.ts`, `app-project-icons.spec.ts` (project and group icons), `app-files-delete.spec.ts`,
 `app-open-terminal.spec.ts`, `app-git-state.spec.ts`, `app-files-reveal.spec.ts`, `app-git-reveal.spec.ts`, `app-project-activate.spec.ts`, `app-project-create.spec.ts`, `app-open-file-focus.spec.ts` (the focus of an opened file), `host-start-id.spec.ts` (`project.list` before ready) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 · **Internal surface:** [contracts/host-api-frames](../../contracts/host-api-frames.md) "Workspace data methods", "Delegated calls"
 
@@ -149,6 +149,11 @@ first so it cannot overwrite Files afterwards, then `reveal-store` takes the req
   project with its group path ("Building tools › Tools") for two-level pickers. It answers once the
   workspace's projects are loaded (`delegated-calls.ts#workspaceLoaded`): a backend that asks before
   Pomade is ready waits and gets the whole list, never an empty or partial one.
+- **Icons.** Each project and group comes with the icon the Projects panel draws for it, for an app to
+  draw the same (`project-icons.ts`): an emoji as a glyph, a library mark as a one-colour SVG the app
+  tints, a chosen picture as a 128 px WebP square cropped as the panel crops it, none as `null`.
+  Pictures travel as `data:` URLs, so they load in any frame under its own policy and mean the same to
+  a backend; each is made once per run. A project's new icon is a `project.updated` of its own, `changes: ["icon"]`.
 - **Stable ids.** A project keeps its id through renames, moves and regrouping; an app stores ids
   and looks names and roots up when it needs them.
 - **Per-project app settings.** An app keeps small per-project settings (the Board's backlog

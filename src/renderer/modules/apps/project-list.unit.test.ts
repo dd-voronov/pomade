@@ -33,10 +33,10 @@ describe('buildProjectList', () => {
     const r = buildProjectList(groups, projects, undefined)
     expect(r.workspace).toEqual({ id: '__workspace__', kind: 'workspace', name: 'Workspace', root: '' })
     expect(r.groups).toEqual([
-      { id: 'build', name: 'Building tools', parentId: null, path: ['Building tools'] },
-      { id: 'tools', name: 'Tools', parentId: 'build', path: ['Building tools', 'Tools'] },
-      { id: 'deep', name: 'Deep', parentId: 'build', path: ['Building tools', 'Deep'] },
-      { id: 'life', name: 'Life', parentId: null, path: ['Life'] }
+      { id: 'build', name: 'Building tools', parentId: null, path: ['Building tools'], icon: null },
+      { id: 'tools', name: 'Tools', parentId: 'build', path: ['Building tools', 'Tools'], icon: null },
+      { id: 'deep', name: 'Deep', parentId: 'build', path: ['Building tools', 'Deep'], icon: null },
+      { id: 'life', name: 'Life', parentId: null, path: ['Life'], icon: null }
     ])
     expect(r.projects.map((x) => [x.id, x.groupId, x.groupPath.join(' › ')])).toEqual([
       ['cli', 'build', 'Building tools'],
@@ -52,8 +52,21 @@ describe('buildProjectList', () => {
       name: 'pomade-kit',
       root: 'Projects/pomade-kit',
       groupId: 'tools',
-      groupPath: ['Building tools', 'Tools']
+      groupPath: ['Building tools', 'Tools'],
+      icon: null
     })
+  })
+
+  it("gives each group and project the icon its owner's icon and picture decide", () => {
+    const owned = [{ ...groups[0], icon: '🌿' }, ...groups.slice(1)]
+    const pictured = [{ ...projects[0], image: '.pomade/assets/h.png' }, ...projects.slice(1)]
+    const r = buildProjectList(owned, pictured, undefined, (o) =>
+      o.icon ? { kind: 'emoji', text: o.icon } : o.image ? { kind: 'picture', url: `data:${o.image}`, tint: false } : null
+    )
+    expect(r.groups.find((x) => x.id === 'life')?.icon).toEqual({ kind: 'emoji', text: '🌿' })
+    expect(r.groups.find((x) => x.id === 'build')?.icon).toBeNull()
+    expect(r.projects.find((x) => x.id === 'home')?.icon).toEqual({ kind: 'picture', url: 'data:.pomade/assets/h.png', tint: false })
+    expect(r.projects.find((x) => x.id === 'kit')?.icon).toBeNull()
   })
 
   it('places Ungrouped at its stored top-level position', () => {

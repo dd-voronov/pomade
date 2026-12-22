@@ -49,8 +49,10 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
   or root change) / `project.removed` (with the ref as it was, first); `project.changed` on every
   change of the active `ProjectRef`; `project.opened` on a scope's first activation once ready;
   `pomade.ready` once the Workspace project and every project are hydrated, then `project.opened` for
-  the active scope; `project.updated` — `{ changes: ['group' | 'agents'] }` to everyone,
-  `{ changes: ['settings'] }` only to the app whose `appSettings` entry changed.
+  the active scope; `project.updated` — `{ changes: ['group' | 'agents'] }` and, separately, `{ changes: ['icon'] }` to everyone,
+  `{ changes: ['settings'] }` only to the app whose `appSettings` entry changed; `icon` compares the
+  icon's source (`project-icons.ts#iconKey`: emoji or library id, else picture path), and each
+  payload's `project.icon` is made (`loadIcon`) before it goes, the updates queued in order.
   `agentTab.changed` (`modules/agents/agent-tabs.ts`) for every change of the agent-tab set, a
   session, title, state or project; a session change carries `session: { cause, previousSessionId }`
   ([ipc-terminal](./ipc-terminal.md) "Agent tabs on the Host API").
