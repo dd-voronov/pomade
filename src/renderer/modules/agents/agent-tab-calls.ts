@@ -15,8 +15,14 @@
 // not the tab, not a tab already bound to the session (`background-start.ts`).
 //   agentTabs.sendText — a text to the running agent as one message (`agent-tab-send.ts`)
 //   agentTabs.close    — end the agent of a tab the caller opened and close the tab (`agent-tab-close.ts`)
+//
+// T-397 — an app's launch or resume starts only an agent its project offers (`Project.visibleAgents`,
+// which `project.setAgents` writes; the Workspace project offers every agent): another is
+// `capability-denied` (`agentStartRefusal`). The Owner's own starts are not checked: the "+" menu, the
+// Git panel's session link and a comment delivery pass no app, and the roster app's Roster and
+// Sessions view start what the Owner picks.
 
-import type { ProjectRef } from 'pomade-kit/protocol'
+import { agentStartRefusal, type ProjectRef } from 'pomade-kit/protocol'
 
 import {
   WORKSPACE_PROJECT_ID,
@@ -64,6 +70,13 @@ async function showProject(projectId: Id, stayPut = false): Promise<void> {
   if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
 }
 
+/** An app's start of an agent its project does not offer: the refusal; else null. */
+function notOffered(project: Project, agentId: string, startedByApp: string | undefined): AppCallOutcome | null {
+  if (startedByApp === undefined) return null
+  const refused = agentStartRefusal({ appId: startedByApp, projectName: project.name, visibleAgents: project.visibleAgents, agentId })
+  return refused ? { ok: false, error: refused } : null
+}
+
 async function rosterAgent(agentId: string): Promise<AgentInfo | undefined> {
   return (await window.pomade.agents.roster()).find((a) => a.id === agentId)
 }
@@ -79,7 +92,8 @@ function folderOf(cwd: string | undefined, project: Project): string {
  *  `mode` (T-395): one of the agent's modes, whose args go with the resume command; default none.
  *  `model` and `effort` (T-395): as for a launch, on the resume command; default the agent's own.
  *  A tab of an earlier run that the call brings back keeps its own unless the call names them.
- *  `background`: a tab opens, or is found, without coming to the front. */
+ *  `background`: a tab opens, or is found, without coming to the front. `startedByApp`: the calling
+ *  app, which may resume only an agent the project offers — a live tab bound to the session too. */
 export async function resumeAgentSession(
   project: Project,
   {
@@ -98,6 +112,8 @@ export async function resumeAgentSession(
   const place = background ? takeBackgroundPlace() : undefined
   const agent = await rosterAgent(agentId)
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
+  const refused = notOffered(project, agentId, startedByApp)
+  if (refused) return refused
   if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
     return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
   }
@@ -131,7 +147,8 @@ export async function resumeAgentSession(
 }
 
 /** Start a new session of an agent in a new tab of `project`; `cwd` and `background` as in
- *  `resumeAgentSession`. The agent must be in the roster and its command found. */
+ *  `resumeAgentSession`. The agent must be in the roster and its command found; `startedByApp`, the
+ *  calling app, may launch only an agent the project offers. */
 export async function launchAgentTab(
   project: Project,
   {
@@ -150,6 +167,8 @@ export async function launchAgentTab(
   const place = background ? takeBackgroundPlace() : undefined
   const agent = await rosterAgent(agentId)
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
+  const refused = notOffered(project, agentId, startedByApp)
+  if (refused) return refused
   if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
     return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
   }
