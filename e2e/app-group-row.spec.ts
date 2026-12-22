@@ -128,7 +128,9 @@ test.describe('T-405 an app group row', () => {
     const alphaBox = await box(`project-${fixture.projects.alpha}`)
     expect(rowBox.y).toBeGreaterThan(header.y + header.height)
     expect(rowBox.y + rowBox.height).toBeLessThan(alphaBox.y)
-    expect(rowBox.width).toBe(alphaBox.width)
+    // As wide as the group's list: its edges where a project row's are, less indented than the projects.
+    expect(rowBox.x + rowBox.width).toBe(alphaBox.x + alphaBox.width)
+    expect(rowBox.x).toBe(alphaBox.x - 14)
     expect(await style(`group-row-${POM}-hello`, ['font-weight', 'color', 'box-shadow'])).toEqual({
       'font-weight': '700',
       color: await rgb(await token('--badge-fg')),
@@ -164,9 +166,10 @@ test.describe('T-405 an app group row', () => {
     )
     expect(await screen.evaluate(() => window.__hello.welcome)).toMatchObject({ surface: 'screen', screen: 'crew', key: POM })
     const accent = await rgb(await token('--accent'))
-    const active = await style(`group-row-${POM}-hello`, ['box-shadow', 'background-color'])
-    expect(active['box-shadow']).toContain(`${accent} 0px 0px 0px 2px inset`)
-    expect(active['background-color']).toBe(await rgb(await token('--panel-raised')))
+    // The fill eases in (the row's background transition): wait for where it settles.
+    const raised = await rgb(await token('--panel-raised'))
+    await expect.poll(async () => (await style(`group-row-${POM}-hello`, ['background-color']))['background-color']).toBe(raised)
+    expect((await style(`group-row-${POM}-hello`, ['box-shadow']))['box-shadow']).toContain(`${accent} 0px 0px 0px 2px inset`)
     // The border is inset: the row keeps its box.
     expect(await box(`group-row-${POM}-hello`)).toEqual(before)
     await saveShot(SHOTS, projectsPanel(), '02-active.png')
@@ -226,6 +229,7 @@ test.describe('T-405 an app group row', () => {
       },
       { a: fixture.projects.alpha, g: GAMMA }
     )
+    await page.mouse.move(1, 1)
     await setFolded(POM, true)
     await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveText('4')
     await expect(page.getByTestId(`group-attention-${POM}`)).toHaveText('+2')
@@ -245,6 +249,7 @@ test.describe('T-405 an app group row', () => {
     // Hidden, the row's number still counts in the bubble.
     await setFolded(POM, false)
     await toggleRowFromMenu(POM, 'Hide first mate')
+    await page.mouse.move(1, 1)
     await setFolded(POM, true)
     await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveText('4')
     await expect(page.getByTestId(`group-attention-${POM}`)).toHaveText('+2')
