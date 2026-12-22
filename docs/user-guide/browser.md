@@ -61,6 +61,7 @@ A web address (`http` / `https`) you open from a terminal, a document, a commit 
 | Cmd+Shift+click | in the other place |
 | a plain click on a link in a commit message, or on **Open on …** (a branch's pull request) | where the setting says |
 | a plain click on the link popover's **Open** in a document | where the setting says |
+| a click on a link inside an app that hands its links to Pomade | where the setting says |
 
 A plain click in a terminal never opens anything, so you can still select and copy an address. A link that is not a web address opens as before (a path opens the file).
 

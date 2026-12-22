@@ -25,7 +25,7 @@ A browser tab shows a web page, or a local html file ([local-html-files](./local
 `<webview>` that runs in the browser's own session — sign-ins and cookies last across restarts and are shared by
 every project ([security-and-permissions](./security-and-permissions.md)). A tab opens from
 the + menu (`New browser tab`: blank, the address field focused), from a web link
-(`openWebLink`, per the setting `Web links open in`), from a page's own new-window request, and from `Open link in new tab`.
+(`openWebLink`, per the setting `Web links open in`), from an app's link (Host API `tabs.openLink`, per the same setting), from a page's own new-window request, and from `Open link in new tab`.
 It opens right of the active tab, or right of the tab that asked.
 
 ## The tab is what its page shows
@@ -174,7 +174,8 @@ is titled `Source: <host/path>`. A local html file's source is its `Raw` view.
 - The page is mounted once and only hidden, never moved or mounted again: tab switches, project switches, reorders, cross-project moves and Rendered ⇄ Raw
   never reload it. The panes' DOM order is by tab id for the same reason ([pane-host](../tabs/pane-host.md)).
 - Every page runs under the lock of main (`will-attach-webview`); nothing in Pomade's window loads anything from a website.
-- Every clicked web link opens through `openWebLink`, never `app.openExternal` directly.
+- Every web link — clicked in Pomade's views (`openWebLink`) or opened by an app (`tabs.openLink`, `delegated-calls.ts`) — goes through
+  `web-links.ts`'s `linkPlace` and `openLinkAt`, never `app.openExternal` directly.
 - A browser tab's `url` and `title` follow the page (`showInTab`, `updateTab`); a tab never shows another site's title or icon for a new host while its page loads.
 
 ## Tests
