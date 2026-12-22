@@ -149,6 +149,7 @@ export class FrameBridge {
     const frameId = nanoid()
     // Main delivers `project.changed` only when the active project differs from the one in front now.
     const active = this.activeProject()
+    const asked = this.request.route
     const res = await window.pomade.apps.openFrame(frameId, this.appId, hostApi, { ...this.request, project: active })
     if (this.disposed) {
       if (res.status === 'welcome') void window.pomade.apps.closeFrame(frameId)
@@ -201,6 +202,9 @@ export class FrameBridge {
       project: this.welcomeProject(active),
       theme: res.theme
     })
+    // The tab was navigated while the handshake was on its way: the frame was welcomed at the route it asked for.
+    const route = this.request.route
+    if (route !== undefined && route !== asked) this.setRoute(route)
   }
 
   /** The welcome's project: a tab frame's own project, else (panel, overlay) the active one. */

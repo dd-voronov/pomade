@@ -1,7 +1,8 @@
-import type { KeyMessage } from 'pomade-kit/protocol'
-import { describe, expect, it } from 'vitest'
+import type { HostToAppMessage, KeyMessage } from 'pomade-kit/protocol'
+import { describe, expect, it, vi } from 'vitest'
 
-import { isForwardedKey, isOverlayEscape } from './frame-bridge'
+import type { AppFrameOpen } from '@shared/types'
+import { FrameBridge, isForwardedKey, isOverlayEscape } from './frame-bridge'
 
 describe('isForwardedKey', () => {
   const key: KeyMessage = {
@@ -44,5 +45,42 @@ describe('isOverlayEscape', () => {
     expect(isOverlayEscape({ ...esc, metaKey: true })).toBe(false)
     expect(isOverlayEscape({ ...esc, altKey: true })).toBe(false)
     expect(isOverlayEscape({ ...esc, key: 'Enter', code: 'Enter' })).toBe(false)
+  })
+})
+
+describe('FrameBridge — a tab navigated while its frame handshakes', () => {
+  it('welcomes the frame at the route it asked for, then sends it the new one', async () => {
+    let welcome: ((open: AppFrameOpen) => void) | null = null
+    const setRoute = vi.fn(() => Promise.resolve())
+    const off = (): (() => void) => () => undefined
+    vi.stubGlobal('window', {
+      pomade: {
+        apps: {
+          openFrame: () => new Promise<AppFrameOpen>((resolve) => (welcome = resolve)),
+          closeFrame: () => Promise.resolve(),
+          setRoute,
+          onFilesChanged: off,
+          onStateChanged: off,
+          onEvent: off,
+          onApiRequest: off
+        }
+      }
+    })
+    const posted: HostToAppMessage[] = []
+    const frame = { postMessage: (msg: HostToAppMessage) => posted.push(msg) }
+    const iframe = { contentWindow: frame } as unknown as HTMLIFrameElement
+    const project = { id: 'p-alpha', kind: 'project', name: 'Alpha', root: 'alpha' } as const
+    const bridge = new FrameBridge(iframe, 'hello', { surface: 'tab', route: 'roadmap/T-001' }, () => project, () => undefined)
+
+    bridge.handleMessage({ source: frame, data: { channel: 'pomade', type: 'hello', hostApi: 0 } } as unknown as MessageEvent)
+    await vi.waitFor(() => expect(welcome).not.toBe(null))
+    bridge.setRoute('roadmap/T-002')
+    welcome!({ status: 'welcome', pomadeVersion: '1.0.0', hostApi: 0, target: { surface: 'tab', route: 'roadmap/T-001' }, theme: 'light' })
+
+    await vi.waitFor(() => expect(posted.map((m) => m.type)).toEqual(['welcome', 'event']))
+    expect(posted[0]).toMatchObject({ type: 'welcome', route: 'roadmap/T-001' })
+    expect(posted[1]).toEqual({ channel: 'pomade', type: 'event', name: 'route.changed', payload: { route: 'roadmap/T-002' } })
+    expect(setRoute).toHaveBeenCalledWith(expect.any(String), 'roadmap/T-002')
+    vi.unstubAllGlobals()
   })
 })
