@@ -6,6 +6,10 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
+import { WORKSPACE_NAME_SCOPE } from 'pomade-kit/protocol'
+
+import { nameScopeOf } from '../../stores/name-scope'
+
 import {
   scanLineRegions,
   resolveRegion,
@@ -16,7 +20,7 @@ import {
   type LinkContext
 } from './editor-links'
 
-const NO_CONTEXT: LinkContext = { cwdAbs: '', projectRootAbs: '', wsRootAbs: '' }
+const NO_CONTEXT: LinkContext = { cwdAbs: '', projectRootAbs: '', wsRootAbs: '', scope: WORKSPACE_NAME_SCOPE }
 
 /**
  * A STABLE nav object for an editor engine built once per path: a fresh `linkNav` prop must not
@@ -38,7 +42,8 @@ export function useEditorLinkNav(
   pathRef: MutableRefObject<string>,
   wsRoot: string | null,
   rootPath: string,
-  tabId: string
+  tabId: string,
+  projectId: string
 ): {
   linkNav: EditorLinkNav
   linkPicker: EditorLinkPickerState | null
@@ -59,6 +64,8 @@ export function useEditorLinkNav(
   wsRootRef.current = wsRoot
   const rootPathRef = useRef(rootPath)
   rootPathRef.current = rootPath
+  const projectIdRef = useRef(projectId)
+  projectIdRef.current = projectId
   const linkNav = useRef<EditorLinkNav>({
     getContext: (): LinkContext => {
       const p = pathRef.current
@@ -76,7 +83,7 @@ export function useEditorLinkNav(
         const relDir = i >= 0 ? p.slice(0, i) : ''
         cwdAbs = relDir ? `${wsRootAbs}/${relDir}` : wsRootAbs
       }
-      return { cwdAbs, projectRootAbs, wsRootAbs }
+      return { cwdAbs, projectRootAbs, wsRootAbs, scope: nameScopeOf(projectIdRef.current) }
     },
     onAmbiguous: (picker) => {
       setLinkPopover(null)

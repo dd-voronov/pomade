@@ -214,17 +214,17 @@ export function registerFsService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.fs.probePath, (_e, input, baseAbs) =>
     pathProbe.probePath(requireRoot(), input, baseAbs)
   )
-  defineHandler(ipc, CH.fs.findByName, (_e, name, projectRootAbs) =>
-    nameIndexService.findByName(requireRoot(), name, projectRootAbs)
+  defineHandler(ipc, CH.fs.findByName, (_e, name, scope) => nameIndexService.findByName(requireRoot(), name, scope))
+  defineHandler(ipc, CH.fs.findByStem, (_e, word, scope) => nameIndexService.findByStem(requireRoot(), word, scope))
+  defineHandler(ipc, CH.fs.findDirsBySuffix, (_e, token, scope) =>
+    nameIndexService.findDirsBySuffix(requireRoot(), token, scope)
   )
-  defineHandler(ipc, CH.fs.findByStem, (_e, word, projectRootAbs) =>
-    nameIndexService.findByStem(requireRoot(), word, projectRootAbs)
+  defineHandler(ipc, CH.fs.findFilesBySuffix, (_e, token, scope) =>
+    nameIndexService.findFilesBySuffix(requireRoot(), token, scope)
   )
-  defineHandler(ipc, CH.fs.findDirsBySuffix, (_e, token, projectRootAbs) =>
-    nameIndexService.findDirsBySuffix(requireRoot(), token, projectRootAbs)
-  )
-  defineHandler(ipc, CH.fs.findFilesBySuffix, (_e, token, projectRootAbs) =>
-    nameIndexService.findFilesBySuffix(requireRoot(), token, projectRootAbs)
+  // T-400 — the Host API's `files.findByName`, after the renderer resolved the projects to folders.
+  defineHandler(ipc, CH.fs.findWords, (_e, words, scope, within) =>
+    nameIndexService.findWords(requireRoot(), words, scope, within)
   )
 
   // ── Wave 2a: watch / unwatch ────────────────────────────────────────────────

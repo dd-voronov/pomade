@@ -5,7 +5,7 @@
 // The Owner's user-test finding: a prose `Northwind` did not underline while `northwind` did, and
 // `[[Northwind]]` did not resolve like `[[northwind]]` (Obsidian folds; we didn't). T-188 folds the
 // index keys to lowercase (a plain toLowerCase()) and recovers the exact case at lookup, where
-// results rank exact-case-first, then current-project, then walk order. The suffix legs fold too
+// results rank by level (the project, its group, the workspace — T-400), then exact case, then walk order. The suffix legs fold too
 // (explicit paths fold; an exact-case file wins when both exist). This spec pins:
 //   • fold — `Northwind`/`NORTHWIND` find `northwind.md` via findByName AND findByStem (the wikilink
 //     stem leg), and the slashed-file suffix leg matches a case-mismatched suffix;
@@ -25,6 +25,7 @@ import {
 } from '@playwright/test'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import type { NameScope } from 'pomade-kit/protocol'
 
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchApp } from './fixtures/app'
@@ -94,10 +95,10 @@ function activateLink(termId: string, token: string): Promise<void> {
 }
 
 // ── Index IPC probes (the folded lookups themselves) ───────────────────────────────────────────
-function findByName(name: string, projectRootAbs?: string): Promise<string[]> {
+function findByName(name: string, scope?: NameScope): Promise<string[]> {
   return page.evaluate(
-    ({ n, p }) => window.pomade.fs.findByName(n, p),
-    { n: name, p: projectRootAbs }
+    ({ n, s }) => window.pomade.fs.findByName(n, s),
+    { n: name, s: scope }
   )
 }
 function findByStem(word: string): Promise<string[]> {
@@ -193,13 +194,10 @@ test.describe('T-188 case-insensitive link matching + ranking', () => {
   })
 
   test('ranking: a current-project match leads an out-of-project one', async () => {
-    const ws = fixture.workspaceRoot
-    const alphaAbs = `${ws}/Projects/alpha`
-    const betaAbs = `${ws}/Projects/beta`
-    // Same basename in alpha and beta — the biased project's copy ranks first.
-    const forAlpha = await findByName('rankme-uniq.md', alphaAbs)
+    // Same basename in alpha and beta — the starting project's copy ranks first.
+    const forAlpha = await findByName('rankme-uniq.md', { project: 'Projects/alpha', group: [] })
     expect(forAlpha[0]).toBe(RANK_ALPHA)
-    const forBeta = await findByName('rankme-uniq.md', betaAbs)
+    const forBeta = await findByName('rankme-uniq.md', { project: 'Projects/beta', group: [] })
     expect(forBeta[0]).toBe(RANK_BETA)
   })
 
