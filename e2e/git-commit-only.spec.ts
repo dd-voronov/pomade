@@ -150,6 +150,10 @@ test('Commit staged follows the choice: on → commits only the staged file and 
   const todo = view().getByTestId('git-change-Projects/alpha/todo.md')
   await todo.hover()
   await todo.getByTestId('git-stage-Projects/alpha/todo.md').click()
+  // Until the commit's refresh lands the panel still shows README.md staged, so "1 staged" alone does
+  // not say the stage ran: Commit & push… would be clicked while the stage is starting and goes
+  // disabled under the pointer. todo.md in Staged is the stage's own state.
+  await expect(view().getByTestId('git-staged-Projects/alpha/todo.md')).toBeVisible()
   await expect(view().getByTestId('git-staged-count')).toHaveText('1')
   await view().getByTestId('git-commit-open').click()
   await box().getByTestId('git-commit-push-after').uncheck()
