@@ -7,6 +7,9 @@
 // shortcut, or its tab's / panel's "Quick add…" button — `overlay.open`) it shows one input
 // instead: Enter stores the text in the app state and closes; at a `?fit=<px>` route it first sizes
 // the frame to that height (`overlay.resize`).
+// Opened as a screen (T-401, `screen.open` — its tab's or panel's "First mate" button opens the
+// `crew` screen of the `alpha` group) it shows a stand-in of Crew's first mate instead: a header, a
+// centre with a click counter, a long "Waiting on you" list that scrolls, and a message box.
 // `window.__hello` is the e2e surface: live state plus a raw `call(method, params)`. After an
 // `api.serve` call it answers every broker request with an echo (E-028).
 ;(function () {
@@ -149,8 +152,10 @@
       state.project = msg.project
       setStatus('connected', 'Connected to Pomade ' + msg.pomadeVersion)
       if (msg.surface === 'overlay') quickAdd()
+      else if (msg.surface === 'screen') screen()
       else {
         document.getElementById('open-overlay').hidden = false
+        document.getElementById('open-screen').hidden = false
         list().then(rewatch)
       }
     } else if (msg.type === 'reject') {
@@ -202,6 +207,39 @@
     })
     input.focus()
   }
+
+  // T-401 — the screen: a stand-in of Crew's first mate. Its state (the counter, the typed message,
+  // the list's scroll position) lives only in this document, so it survives only as long as the frame.
+  function screen() {
+    document.body.className = 'screen'
+    var w = state.welcome
+    document.getElementById('screen').hidden = false
+    document.getElementById('screen-title').textContent = (w.screen === 'crew' ? 'First mate' : 'Board') + (w.key ? ' · ' + w.key : '')
+    var list = document.getElementById('waiting')
+    for (var i = 1; i <= 40; i++) {
+      var li = document.createElement('li')
+      li.textContent = (i % 3 === 0 ? 'Merge: ' : i % 3 === 1 ? 'Decision: ' : 'Note: ') + 'card ' + i
+      list.appendChild(li)
+    }
+    var count = 0
+    document.getElementById('screen-count').addEventListener('click', function (e) {
+      count++
+      e.currentTarget.textContent = 'Clicked ' + count
+    })
+    document.getElementById('screen-message').addEventListener('submit', function (e) {
+      e.preventDefault()
+    })
+    document.getElementById('screen-close').addEventListener('click', function () {
+      call('screen.close')
+    })
+    document.getElementById('message').focus()
+  }
+
+  document.getElementById('open-screen').addEventListener('click', function () {
+    call('screen.open', { screen: 'crew', key: 'alpha' }).then(function (res) {
+      state.lastScreenOpen = res
+    })
+  })
 
   window.addEventListener('message', onHostMessage)
 

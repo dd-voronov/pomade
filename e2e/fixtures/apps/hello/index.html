@@ -12,6 +12,7 @@
       <span id="status" data-state="connecting">Connecting…</span>
       <button id="copy" type="button">Copy</button>
       <button id="open-overlay" type="button" hidden>Quick add…</button>
+      <button id="open-screen" type="button" hidden>First mate</button>
     </header>
     <p id="surface" class="muted"></p>
     <p id="project" class="muted"></p>
@@ -28,6 +29,29 @@
       <button id="quick-add-copy" type="button">Copy</button>
       <p class="muted">Saved to the app state, shared with the tab and the panel.</p>
     </form>
+    <main id="screen" hidden>
+      <div class="screen-head">
+        <strong id="screen-title"></strong>
+        <span class="muted" id="screen-meta">2 working · 3 waiting on you</span>
+        <button id="screen-close" type="button">Close</button>
+      </div>
+      <div class="screen-body">
+        <section class="screen-centre">
+          <div class="mate" aria-hidden="true">⎈</div>
+          <div class="mate-name">First mate</div>
+          <div class="muted">watching the crew</div>
+          <button id="screen-count" type="button">Clicked 0</button>
+        </section>
+        <aside class="screen-side">
+          <div class="side-title">Waiting on you</div>
+          <ol id="waiting"></ol>
+        </aside>
+      </div>
+      <form id="screen-message" class="screen-foot">
+        <input id="message" autocomplete="off" placeholder="Message the first mate" />
+        <button type="submit">Send</button>
+      </form>
+    </main>
     <script src="app.js"></script>
   </body>
 </html>
