@@ -7,12 +7,15 @@
 //                        default title (the agent's name) with the unnamed mark
 //   agentTabs.focus    — the tab's project becomes active, the tab its active tab
 //   agentTabs.launch   — a roster agent in a new tab: its mode's args, a model, a folder, a first prompt
-//   agentTabs.resume   — the session in a new tab; a live tab already bound to it is focused instead
-//                        (two CLIs on one transcript would interleave it) — `resumeAgentSession`,
+//   agentTabs.resume   — the session in a new tab; a live tab already bound to it, or one of an earlier
+//                        run waiting to come back on it, is focused instead (two CLIs on one transcript
+//                        would interleave it) — `resumeAgentSession`,
 //                        which the Git panel's session link (E-043) uses too
 //
 // T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
 // not the tab, not a tab already bound to the session (`background-start.ts`).
+// S-071 — a resume of a session that a tab of an earlier run holds while it waits to come back brings
+// that tab back (`reviveSessionTab`), in front unless `background`: never a second tab on the session.
 //   agentTabs.sendText — a text to the running agent as one message (`agent-tab-send.ts`)
 //   agentTabs.close    — end the agent of a tab the caller opened and close the tab (`agent-tab-close.ts`)
 //   agentTabs.interrupt — end the current turn of the agent of a tab the caller opened (`agent-tab-interrupt.ts`)
@@ -112,7 +115,8 @@ function folderOf(cwd: string | undefined, project: Project): string {
  *  `mode` (T-395): one of the agent's modes, whose args go with the resume command; default none.
  *  `model` and `effort` (T-395): as for a launch, on the resume command; default the agent's own.
  *  A tab of an earlier run that the call brings back keeps its own unless the call names them.
- *  `background`: a tab opens, or is found, without coming to the front. `crewmate` (T-404): the tab it
+ *  A tab of an earlier run that holds the session and waits to come back is brought back and focused
+ *  instead of a new one. `background`: a tab opens, or is found, without coming to the front. `crewmate` (T-404): the tab it
  *  opens is a crewmate, as for a launch; a tab it returns or brings back keeps its own mark. `startedByApp`:
  *  the calling app, which may resume only an agent the project offers — a live tab bound to the session too. */
 export async function resumeAgentSession(
@@ -156,8 +160,14 @@ export async function resumeAgentSession(
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
   const choice = { ...(mode !== undefined ? { mode } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }
-  const revived = background ? await reviveSessionTab(agentId, sessionId, choice) : null
-  if (revived !== null) return { ok: true, value: { tabId: revived } }
+  const revived = await reviveSessionTab(agentId, sessionId, choice)
+  if (revived !== null) {
+    if (!background) {
+      await showProject(revived.projectId)
+      useTabsStore.getState().setActive(revived.projectId, revived.tabId)
+    }
+    return { ok: true, value: { tabId: revived.tabId } }
+  }
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
     cwd: folder,
