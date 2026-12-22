@@ -1083,9 +1083,9 @@ agent that runs, interrupt the turn of an agent the app started, or close a tab 
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
 | `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
-| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
-| `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
+| `agentTabs.close` | `agentTabs.write` | `{ tabId, endBackgroundWork?: boolean }` | `{ closed: true }` or `{ closed: false, reason }` |
 | `agentTabs.interrupt` | `agentTabs.write` | `{ tabId }` | `{ interrupted: true }` or `{ interrupted: false, reason }` |
 
 ```ts
@@ -1151,14 +1151,16 @@ interface AgentTabInfo {
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
-- **`crewmate: true`** (`launch`; default `false`, anything but a boolean is `invalid-params`) marks the
+- **`crewmate: true`** (`launch`, `resume`; default `false`, anything but a boolean is `invalid-params`) marks the
   tab a crewmate: an agent the app runs on the person's behalf, as a first mate runs its crew. Its tab
   keeps its own unread dot, but the dot does not add to its project's unread count in the Projects panel,
   nor to a folded group's. When the person quits Pomade and the second quit confirmation (sessions still
   running) shows, it also says how many crewmates are working (`state: "working"`) at that moment —
   `2 crewmates are at work.`; with none working the quit is as for any other tab. The tab keeps the mark
   while its agent runs, through a restart and the revive that follows it; when the agent hands the shell
-  back the tab is a terminal again and the mark goes.
+  back the tab is a terminal again and the mark goes. A `resume` marks the tab it opens, so a crewmate whose
+  session is resumed in a new tab stays one; a live tab it returns, or a tab of an earlier run it brings
+  back, keeps the mark it has.
 - **Only an agent the project offers** (`launch`, `resume`). An app starts only an agent the project's
   visible agents list (`project.getAgents`; `["*"]` offers every agent, and so does the Workspace
   project). Another is `capability-denied`, with a message that names the project and the agent: `The
@@ -1278,7 +1280,7 @@ interface AgentTabInfo {
     |---|---|---|
     | `unknown-tab` | no agent tab has the id: it is closed already, it is a plain terminal now, or it never was one | — |
     | `not-yours` | the user opened the tab, or another app did | — |
-    | `working` | the agent is busy: on a turn, with work its turn started still running, or not settled within 2 s of the call (starting, redrawing, a menu) | `state` → `idle` |
+    | `working` | the agent is busy: on a turn, with work its turn started still running (unless `endBackgroundWork`, below), or not settled within 2 s of the call (starting, redrawing, a menu) | `state` → `idle`; for work its turn started, none — the state is `idle` all along |
     | `needs-you` | the agent waits for the user: a permission, folder-trust or question prompt | `state` → `idle` |
     | `draft` | the user has unsent text in the agent's input box | none; try again later |
 
@@ -1286,6 +1288,16 @@ interface AgentTabInfo {
     once, whatever it showed last. While Pomade is still restoring the tabs of its last run, the call
     waits for them, and answers the error `not-ready` when that takes longer than 7 s. The checks run in
     the order `unknown-tab`, `not-yours`, then the agent.
+  - **`endBackgroundWork: true`** (default `false`, anything but a boolean is `invalid-params`) closes an
+    agent whose turn is over but whose background work still goes — a shell its turn left running, which
+    Claude Code counts in its footer ("· 1 shell") — and that work ends with it. Without it such an agent is
+    refused `working`. A turn that still runs is refused `working` all the same, and a wait, a draft, a tab
+    not settled and another's tab are refused as without it. A stop of an agent that may have left a shell
+    running is `interrupt` (which answers `idle` when the turn is over already), then `close` with
+    `endBackgroundWork`. Claude Code 2.1.356 ends its background shells when its tab closes, a `nohup` one
+    too (pomade-kit's capture `claude-background-close`); a command that detaches itself from it (a daemon)
+    is not tested. Pomade does not read Codex's background terminals: a Codex agent closes, or is refused,
+    by its state alone, with or without the option.
   - **What cannot be ruled out:** the agent is read right before the tab closes; a key the user presses
     in the few milliseconds between is lost with the tab.
 - **`interrupt`** ends the current turn of the agent in a tab the calling app opened; the agent, its
@@ -1312,7 +1324,7 @@ interface AgentTabInfo {
     |---|---|
     | `unknown-tab` | no agent tab has the id: it is closed already, it is a plain terminal now, or it never was one |
     | `not-yours` | the user opened the tab, or another app did |
-    | `idle` | the agent is on no turn: nothing to interrupt. Work its turn started (a shell left running) may still go; `close` then answers `working` |
+    | `idle` | the agent is on no turn: nothing to interrupt. Work its turn started (a shell left running) may still go; `close` then answers `working`, and closes it with `endBackgroundWork` |
     | `needs-you` | the agent waits for the user at a prompt outside a turn — folder trust, consent, or a screen no rule names (a menu) — where the Esc would answer it (at Claude Code's trust or consent screen, quit it) |
     | `exited` | no agent runs in the tab (the tab was restored and not revived) |
     | `working` | the Esc went in, and the turn had not ended within 5 s; `state` → `idle` tells when it does |
@@ -2158,7 +2170,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
-`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId)` / `.interrupt(tabId)`; the
+`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId, { endBackgroundWork? })` / `.interrupt(tabId)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.
 

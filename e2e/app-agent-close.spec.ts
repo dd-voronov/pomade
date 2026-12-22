@@ -2,7 +2,8 @@
 // T-393 e2e — `agentTabs.close` (docs/HOST-API.md §4 `agentTabs`): an app's backend closes an agent tab it
 // opened — the agent's process ends, the tab leaves its strip, no dialog asks — and is refused, with the tab
 // as it was, for the user's tab, another app's, an unknown one, and an agent that works, waits for the user
-// or holds their unsent text. The agent is the stand-in for claude's full-screen interface
+// or holds their unsent text. T-406: with `endBackgroundWork`, an agent whose turn is over but whose
+// background shell still runs is closed too, and the shell ends with it. The agent is the stand-in for claude's full-screen interface
 // (fixtures/claude-tui.mjs); its log gives each run's pid, the oracle for "the process is gone".
 //
 // State chains within the describe (two apps, one workspace, one restart): append, never insert.
@@ -29,6 +30,7 @@ const TUI = resolve(__dirname, 'fixtures/claude-tui.mjs')
 interface LogEntry {
   started?: number
   message?: string
+  background?: number
 }
 
 test.describe('T-393 an app closes an agent tab it opened', () => {
@@ -110,6 +112,8 @@ test.describe('T-393 an app closes an agent tab it opened', () => {
     host?.close()
     other?.close()
     await app?.close().catch(() => {})
+    // A background shell of the stand-in that a failed test left behind.
+    for (const { background } of await entries()) if (background !== undefined && alive(background)) process.kill(-background, 'SIGKILL')
     await fixture?.cleanup()
   })
 
@@ -198,5 +202,43 @@ test.describe('T-393 an app closes an agent tab it opened', () => {
     expect(await other.agentTabs.close(tabId)).toEqual({ closed: false, reason: 'not-yours' })
     expect(await host.agentTabs.close(tabId)).toEqual({ closed: true })
     expect(await inStrip(tabId)).toBe(false)
+  })
+
+  test('T-406 an idle agent whose background shell still runs: refused without endBackgroundWork; with it, the agent and its shell end, a turn and a draft still stay', async () => {
+    const { tabId, pid } = await launch(host)
+    const termId = await termOf(tabId)
+    const typed = (data: string): Promise<void> => writePty(page, termId, data)
+    const rest = (): Promise<string> => page.evaluate((tid) => window.pomade.pty.agentRest(tid), termId)
+
+    await typed('/bg\r')
+    await expect.poll(async () => (await entries()).some((e) => e.background !== undefined)).toBe(true)
+    const shell = (await entries()).find((e) => e.background !== undefined)!.background!
+    // Main reads the footer's "· 1 shell": the turn is over, its work is not.
+    await expect.poll(rest, { timeout: 10_000 }).toBe('background')
+    expect((await tabNow(tabId))?.state).toBe('idle')
+    expect(await host.agentTabs.close(tabId)).toEqual({ closed: false, reason: 'working' })
+    expect(await host.agentTabs.close(tabId, { endBackgroundWork: false })).toEqual({ closed: false, reason: 'working' })
+    expect(await host.agentTabs.interrupt(tabId)).toEqual({ interrupted: false, reason: 'idle' })
+
+    await typed('/work\r')
+    await expect.poll(async () => (await tabNow(tabId))?.state).toBe('working')
+    expect(await host.agentTabs.close(tabId, { endBackgroundWork: true })).toEqual({ closed: false, reason: 'working' })
+    await typed('/done\r')
+    await expect.poll(async () => (await tabNow(tabId))?.state).toBe('idle')
+
+    await typed('half a thought')
+    await expect.poll(() => host.agentTabs.close(tabId, { endBackgroundWork: true })).toEqual({ closed: false, reason: 'draft' })
+    await typed('\x15')
+    await expect.poll(rest, { timeout: 10_000 }).toBe('background')
+    expect(await inStrip(tabId)).toBe(true)
+    expect(alive(pid)).toBe(true)
+    expect(alive(shell)).toBe(true)
+
+    expect(await host.agentTabs.close(tabId, { endBackgroundWork: true })).toEqual({ closed: true })
+    expect(await inStrip(tabId)).toBe(false)
+    await expect.poll(() => alive(pid), { timeout: 15_000 }).toBe(false)
+    await expect.poll(() => alive(shell), { timeout: 15_000 }).toBe(false)
+    await expect.poll(() => heard.filter((e) => e.tab.tabId === tabId).flatMap((e) => e.changes)).toContain('closed')
+    await expect(page.getByTestId('terminal-close-confirm')).toHaveCount(0)
   })
 })
