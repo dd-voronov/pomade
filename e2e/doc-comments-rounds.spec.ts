@@ -84,7 +84,9 @@ test.describe('T-389 rounds and the end of a review', () => {
   const show = (tabId: string): Promise<void> =>
     page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().setActive(p, t), { p: alpha, t: tabId })
   const isOpen = async (tabId = agent.tabId): Promise<boolean> => (await tabsOf(page, alpha)).some((t) => t.id === tabId)
-  const reviews = (): Promise<string[]> => fs.readdir(join(fixture.userDataDir, 'doc-reviews')).catch(() => [])
+  // An atomic write's temp file (`<name>.json.<hex>.tmp`) may come and go: only the reviews count.
+  const reviews = async (): Promise<string[]> =>
+    (await fs.readdir(join(fixture.userDataDir, 'doc-reviews')).catch(() => [])).filter((f) => f.endsWith('.json'))
   const sessionOf = (tabId: string): Promise<string | null> =>
     page.evaluate(
       ({ p, t }) => {

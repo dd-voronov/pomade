@@ -108,7 +108,8 @@ test.describe('T-391 comment mode', () => {
   }
   const reviews = async (): Promise<Review[]> => {
     const dir = join(fixture.userDataDir, 'doc-reviews')
-    const names = await fs.readdir(dir).catch(() => [])
+    // An atomic write's temp file (`<name>.json.<hex>.tmp`) may come and go between the listing and the read.
+    const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json'))
     return Promise.all(names.map(async (f) => JSON.parse(await fs.readFile(join(dir, f), 'utf8'))))
   }
   const pictures = async (): Promise<string[]> => (await fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])).sort()

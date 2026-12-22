@@ -87,7 +87,8 @@ test.describe('T-390 comments on a page', () => {
   const scrolled = (): Promise<number> => inPage<number>('Math.round(scrollY)')
   const stored = async (): Promise<{ subject: { kind: string; path?: string; address?: string }; comments: unknown[] }[]> => {
     const dir = join(fixture.userDataDir, 'doc-reviews')
-    const names = await fs.readdir(dir).catch(() => [])
+    // An atomic write's temp file (`<name>.json.<hex>.tmp`) may come and go between the listing and the read.
+    const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json'))
     return Promise.all(names.map(async (f) => JSON.parse(await fs.readFile(join(dir, f), 'utf8'))))
   }
   /** The end of `words` on screen, and the button that stands beside it. */

@@ -50,7 +50,9 @@ test.describe('T-387 comments on a document', () => {
   const panel = (): Locator => pane().getByTestId('comments-panel')
   const card = (n: number): Locator => panel().getByTestId(`comment-card-${n}`)
   const toggle = (): Locator => pane().getByTestId('doc-comments-toggle')
-  const reviews = async (): Promise<string[]> => fs.readdir(join(fixture.userDataDir, 'doc-reviews')).catch(() => [])
+  // An atomic write's temp file (`<name>.json.<hex>.tmp`) may come and go: only the reviews count.
+  const reviews = async (): Promise<string[]> =>
+    (await fs.readdir(join(fixture.userDataDir, 'doc-reviews')).catch(() => [])).filter((f) => f.endsWith('.json'))
   const stored = async (): Promise<{ subject: unknown; comments: { quote: string }[] }[]> =>
     Promise.all((await reviews()).map(async (f) => JSON.parse(await fs.readFile(join(fixture.userDataDir, 'doc-reviews', f), 'utf8'))))
 
