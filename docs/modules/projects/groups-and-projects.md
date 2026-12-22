@@ -130,7 +130,9 @@ Further fields: **Name** (required), **Group**, **Area** (free text with suggest
 projects' areas), **Description**, **Icon**, **Visible agents**. Hand-typed roots are normalized
 (leading and trailing slashes stripped) so they cannot break the tree. **Edit project** shows the
 same fields with an editable `Root folder` instead of the source choice; it never copies or creates
-anything. A newly created project becomes the active one.
+anything. A newly created project becomes the active one. A hosted app adds projects by the same steps
+(`projects-panel/new-project.ts`) through the Host API's `project.create`
+([workspace data API](../core/workspace-data-api.md)); its project is not made active.
 
 **Visible agents** (`All agents` by default, or a per-agent checklist; unchecking every agent saves
 *no agents*, a real choice) decides which agents the project offers: the **+** menu of the tab strip,

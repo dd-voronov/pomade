@@ -347,6 +347,17 @@ app's id on the call, never a param.
   calls `showProject`: hydrate the project's tabs, then `workspace-store.setActiveProject` unless it is
   active already. No tab store action, so the project's own active tab shows; the switch is not a
   user pick, so `useRevealActiveProject` reveals the row (T-311).
+- `project.create` (`project.create`) — main (`host-api-data.ts#callProjectCreate`) checks the params by
+  the kit's `checkProjectCreateParams`, then the folder on disk: a `new` one must not exist (`lstat`) and
+  its nearest existing folder must be a folder whose real path is inside the workspace and outside
+  `.pomade` (`requireRealAllowed`); an `existing` one must be a folder (`requireKind`, real path checked
+  the same way); `git` on an existing folder `git-ops.ts#folderInfo` reports `inside` another repository
+  is `invalid-params`. It delegates the checked params (`CheckedProjectCreate`); the renderer waits for
+  `workspace-store` to be hydrated, refuses by the kit's `projectCreateRefusal` against the store's
+  projects and groups, then runs the New project dialog's steps (`projects-panel/new-project.ts`):
+  `fs.createDir` for a new folder, `newProject` → `workspace-store.addProject` (not made active;
+  `platform-events.ts` raises `project.created`), `startRepository` when `git`. A failed first commit is
+  the answer's `gitProblem` (the `GitFailure` message).
 - `project.list` = `modules/apps/project-list.ts#buildProjectList` (the Projects panel walk), served
   once `workspace-store` is `hydrated` — asked earlier, it waits (`delegated-calls.ts#workspaceLoaded`).
 - `project.getSettings` / `setSettings` — `Project.appSettings[appId]`, merged by the kit's

@@ -14,7 +14,7 @@ kind: reference
 `src/renderer/modules/git/panel/git-panel-store.ts` (`revealRepo`), `src/renderer/stores/jump-store.ts`, `src/renderer/modules/apps/overlay-store.ts` · **unit:**
 `host-api-data-core.unit.test.ts`, `host-api-data-git.unit.test.ts`, `host-api-pomade-folder.unit.test.ts`, `app-git.unit.test.ts`,
 `project-list.unit.test.ts`, `git-panel-store.unit.test.ts` · **e2e:** `app-workspace-data.spec.ts`, `app-files-delete.spec.ts`,
-`app-open-terminal.spec.ts`, `app-git-state.spec.ts`, `app-files-reveal.spec.ts`, `app-git-reveal.spec.ts`, `app-project-activate.spec.ts`, `app-open-file-focus.spec.ts` (the focus of an opened file), `host-start-id.spec.ts` (`project.list` before ready) ·
+`app-open-terminal.spec.ts`, `app-git-state.spec.ts`, `app-files-reveal.spec.ts`, `app-git-reveal.spec.ts`, `app-project-activate.spec.ts`, `app-project-create.spec.ts`, `app-open-file-focus.spec.ts` (the focus of an opened file), `host-start-id.spec.ts` (`project.list` before ready) ·
 **Contract:** [HOST-API](../../HOST-API.md) §4 · **Internal surface:** [contracts/host-api-frames](../../contracts/host-api-frames.md) "Workspace data methods", "Delegated calls"
 
 ## What it does
@@ -132,6 +132,19 @@ first so it cannot overwrite Files afterwards, then `reveal-store` takes the req
   alike (`projectId` has no default). Main checks that `projectId` is a string and delegates; the
   window (`delegated-calls.ts`, `showProject`) resolves it with `targetProject`, hydrates the
   project's tabs and sets it active.
+- **Creating a project.** `project.create({ name, groupId?, folder })` adds a project as the New project
+  dialog does — `folder: { new: path }` creates the folder, `{ existing: path }` adds one already in the
+  workspace — and answers `{ project: ProjectRef, gitProblem? }`. `git` starts a repository with the
+  first commit `Start <name>` (default on for a new folder, off for an existing one, as "Track with
+  git"); a first commit that cannot be made leaves the project created and says why in `gitProblem`.
+  The project joins the end of its group with every agent visible and is not made active;
+  `project.created` follows. Refused before anything is written: a name or a folder a project already
+  has (`already-exists`, compared ignoring case), a new folder that exists, an existing one that does
+  not (`not-found`) or is a file, an unknown group, a path outside the workspace (a symlink out too) or
+  in `.pomade`, and `git` on a folder another repository tracks. Main checks the params (the kit's
+  `checkProjectCreateParams`) and the folder on disk (`callProjectCreate`); the window checks the
+  projects and groups (`projectCreateRefusal`) and runs the dialog's own steps
+  (`projects-panel/new-project.ts`).
 - **The tree.** `project.list` returns the Projects panel's groups and projects in Projects panel order, each
   project with its group path ("Building tools › Tools") for two-level pickers. It answers once the
   workspace's projects are loaded (`delegated-calls.ts#workspaceLoaded`): a backend that asks before
@@ -146,7 +159,8 @@ first so it cannot overwrite Files afterwards, then `reveal-store` takes the req
 - **Project ↔ agents.** `project.getAgents` / `setAgents` read and replace the project's visible
   agents — the same list as the project dialog's **Visible agents** and the "+" menu. The Workspace project
   scope reads as every agent (`["*"]`) and cannot be set.
-- Reading needs `project.read`; changing settings or agents needs `project.write`; `project.activate` needs `tabs.open`.
+- Reading needs `project.read`; changing settings or agents needs `project.write`; `project.activate` needs
+  `tabs.open`; `project.create` needs `project.create`, which no other capability gives.
 
 ## Git state
 

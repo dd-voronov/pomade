@@ -226,8 +226,9 @@ the installed build did not declare. They are for people to see; Pomade enforces
   an app declare surfaces before Pomade ships them.
 - The id `pomade` is reserved for Pomade itself (its own commands on the socket, §3 "Socket").
 - `capabilities` values are the method groups of §4 (`project.read`, `project.write`,
-  `files.read`, `files.write`, `files.symlink`, `tabs.open`, `git.read`, `agentTabs.read`,
-  `agentTabs.write`). An unknown capability is a validation error.
+  `project.create`, `files.read`, `files.write`, `files.symlink`, `tabs.open`, `git.read`,
+  `agentTabs.read`, `agentTabs.write`). An unknown capability is a validation error. The install
+  summary lists them (`Capabilities:  project.read, project.create`).
 - `symlinks` (optional) lists workspace-relative folder patterns where the app may create and
   remove symlinks; a segment that is exactly `*` matches any one folder name. A pattern that is
   absolute, empty, contains `.`/`..` segments, a backslash, or a `*` inside a name is invalid
@@ -527,7 +528,7 @@ client installs this forwarder automatically.
 | `outside-workspace` | a path resolves outside the workspace root |
 | `not-found` | the path does not exist |
 | `io-error` | the filesystem call failed (message carries the OS reason) |
-| `already-exists` | the target path of a create or move is taken |
+| `already-exists` | the target path of a create or move is taken; `project.create`: the name or the folder is a project's |
 | `unreadable-frontmatter` | a field or body write meets a frontmatter block that is not a valid YAML mapping, or a first `---` line that never closes; nothing is written |
 | `unsupported-key` | a field write names a key whose lines cannot be rewritten safely (e.g. a key with a colon, or a value continued on lines the writer cannot follow — the written block would read differently); nothing is written |
 | `changed-on-disk` | a conditional write (`ifMtime`) found the file changed since the app read it; nothing is written |
@@ -772,6 +773,41 @@ interface ProjectInfo extends ProjectRef {
 - The capability is `tabs.open`, the one every other call that switches the project in front needs
   (`tabs.openFile`, `agentTabs.focus`); `project.write` is for what a project stores, not for
   where the person is. It answers a frame and the socket alike (`projectId` has no default there).
+
+### `project.create`
+
+| Method | Params | Result |
+|---|---|---|
+| `project.create` | `{ name: string, groupId?: string \| null, folder: { new: path, git?: boolean } \| { existing: path, git?: boolean } }` | `{ project: ProjectRef, gitProblem?: string }` |
+
+- Adds a project to the workspace as Pomade's New project dialog does. `folder.new` is created, with
+  its missing parents, and must not exist yet; `folder.existing` must be a folder already. `git` starts
+  a repository with a first commit `Start <name>` — default `true` for a new folder, `false` for an
+  existing one, as the dialog's "Track with git"; a folder that already is a repository is left as it
+  is. The project joins the end of its group (`groupId`, any depth; absent or `null` = ungrouped) with
+  every agent visible. It is **not** made active (`project.activate` does that); `project.created`
+  reaches subscribers (§4 `events`).
+- `gitProblem` is there only when `git` was asked and the repository or its first commit could not be
+  made — git does not know the user's name and email, say: the message says what to run. The project
+  is created all the same, as in the dialog.
+- **Refused before anything is written**, in this order — the params, the folder on disk, the
+  workspace's projects and groups:
+  - `invalid-params`: `name` not a non-empty line (it is trimmed); `groupId` not a string or `null`;
+    `folder` without exactly one of `new` and `existing`, a path not a non-empty string, `git` not a
+    boolean; `git: true` on an existing folder that another repository tracks (the dialog does not
+    offer it).
+  - `outside-workspace`: an absolute path, one climbing out of the workspace, or one that reaches outside
+    it by a symlink. `capability-denied`: the workspace's `.pomade` folder (§4).
+  - `already-exists`: a new folder that exists; the workspace root (the Workspace project's folder); a
+    folder that already is a project's; a name another project has, or `Workspace`. Names and folders
+    are compared ignoring case and Unicode normalization, as the macOS volume does (`sameProjectKey`).
+  - `not-found`: an existing folder that does not exist; a `groupId` that names no group.
+  - `io-error`: an existing "folder" that is a file; a new folder below a file.
+- A folder inside another project's folder, or holding one, is allowed, as in the dialog.
+- The capability is `project.create`, its own: `project.write` is for what a project stores, and an app
+  that only changes project settings cannot add projects. It answers a frame and the socket alike.
+- `pomade-kit/protocol`'s `checkProjectCreateParams` and `projectCreateRefusal` are the rules.
+- Out of scope: creating groups, moving a project to another group.
 
 ### `files.read`
 
@@ -1775,7 +1811,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | Event | Payload | When |
 |---|---|---|
 | `pomade.ready` | `{ startId: string }` — this launch's id, as `host.info` answers it | Pomade restored the workspace's tabs (at launch, and after a workspace switch) |
-| `project.created` | `ProjectRef` | a project was added to the workspace |
+| `project.created` | `ProjectRef` | a project was added to the workspace — by the user, or by an app (`project.create`) |
 | `project.renamed` | `{ project: ProjectRef, previous: ProjectRef }` | a project's name or folder changed; its id stays |
 | `project.removed` | `ProjectRef` — the project as it was | a project left the workspace (the user removed it); its id is never used again. When it was the active project, `project.changed` to the Workspace project follows |
 | `project.opened` | `ProjectRef` | a project — or the Workspace project — became active for the first time since the workspace loaded; the one active at launch counts as opened right after `pomade.ready` |
