@@ -825,7 +825,8 @@ export function EditorPane({
       tabIndex={-1}
       onKeyDownCapture={onKeyDownCapture}
     >
-      {!behindPage && (
+      {/* In a popup the popup's own header names the file, with its path under it. */}
+      {!behindPage && !lent && (
         <EditorHeader
           path={path}
           title={versionTab ? basename(path) : title}

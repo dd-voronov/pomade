@@ -158,6 +158,11 @@ function PopupBox({
           ×
         </button>
       </header>
+      {item.kind === 'file' && (
+        <div className={styles.path} data-testid="popup-path" title={item.path}>
+          {item.path}
+        </div>
+      )}
       <div ref={bodyRef} className={styles.body} data-testid="popup-body" />
     </section>
   )

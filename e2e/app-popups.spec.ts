@@ -240,6 +240,9 @@ test.describe('T-402 popups over an app screen', () => {
     await expect(pop).toHaveAttribute('data-kind', 'file')
     await expect(pop.getByTestId('popup-title')).toHaveText('limits.md')
     await expect(pop).toContainText('is there room to start more work now?')
+    // The popup's header names the file, its path under it; the viewer's own header gives way.
+    await expect(pop.getByTestId('popup-path')).toHaveText('Projects/alpha/docs/limits.md')
+    await expect(pop.getByTestId('editor-title')).toHaveCount(0)
     expect((await box(pop, 'the popup')).width).toBeLessThanOrEqual(820)
     await saveShot(SHOTS, page, '05-file-popup.png')
     await pop.getByTestId('popup-header').click()
