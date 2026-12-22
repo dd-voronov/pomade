@@ -356,7 +356,8 @@ test.describe('T-372 pages that ask', () => {
     await expect.poll(() => url()).toBe(web.url('/form'))
     await clickInPage(app, page, tab, '#note')
     await shown('browser-reload').click()
-    await expect(dialog()).toBeVisible()
+    // The dialog takes the keyboard a moment after it shows; typed after that, the text stays in the field.
+    await expect(dialog().locator('[data-first]')).toBeFocused()
     await addressField(page).fill('still typing')
     await expect(addressField(page)).toHaveValue('still typing')
     const beside = await openTab(web.url('/garden'))
