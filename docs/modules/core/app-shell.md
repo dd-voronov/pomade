@@ -9,11 +9,11 @@ kind: reference
 
 **Module:** `core` · **Code:** `src/main/index.ts` (window, app menu, quit gate, boot order),
 `src/main/window-shortcuts.ts`, `src/main/windows.ts`, `src/main/theme.ts`, `src/renderer/App.tsx`
-(layout), `src/renderer/layout/` (`ColumnDivider`, `QuitConfirm`, `WorkspacePicker`),
+(layout), `src/renderer/layout/` (`ColumnDivider`, `QuitConfirm` with `quit-model.ts`, `WorkspacePicker`),
 `src/renderer/tokens.css`, `src/renderer/hooks/use-clamped-position.ts` · **e2e:** `smoke.spec.ts`,
 `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`, `layout-scrollbar-gutter.spec.ts`, `tab-hotkeys.spec.ts`, `quit-confirm.spec.ts`,
-`quit-dirty-docs.spec.ts`, `window-recreate.spec.ts`, `density.spec.ts`, `menu-clamp.spec.ts`,
-`app-version-spellcheck.spec.ts`, `app-screen.spec.ts` (the screen over the columns), `app-popups.spec.ts` (a pane shown in a popup over a screen)
+`quit-dirty-docs.spec.ts`, `app-agent-crewmates.spec.ts` (the quit question for crewmates), `window-recreate.spec.ts`, `density.spec.ts`, `menu-clamp.spec.ts`,
+`app-version-spellcheck.spec.ts`, `app-screen.spec.ts` (the screen over the columns), `app-popups.spec.ts` (a pane shown in a popup over a screen) · **unit:** `quit-model.unit.test.ts`
 
 ## What it does
 
@@ -127,9 +127,20 @@ confirmation would make the app unquittable.
 `QuitConfirm` runs up to three **sequential** stages (one scrim at a time):
 
 1. **Quit Pomade?** — always; `Cancel` / `Quit`. "Cancel keeps every tab and session exactly as it is."
-2. **Sessions still running** — only when live terminal or agent sessions exist: the real counts
-   ("2 agents and 3 terminals are still running."; counted across all projects, a session counts only
-   when its tab is `live` **and** main still has the pty). `Cancel` / `Quit anyway`.
+   When crewmates are at work and no session would be lost, it names them instead: "3 crewmates are in
+   the middle of work: 2 in QuizLab, the first mate of Tools. They are cut off, and you can continue them
+   after the next start." — and the plain `Quit` is the whole question.
+2. **Sessions still running** — only when a live session the quit would **lose** exists: the real counts
+   ("2 agents and 3 terminals are still running. Quitting ends them and loses their context."; counted
+   across all projects and groups, a session counts only when its tab is `live` **and** main still has
+   the pty). When crewmates are at work too, their sentence follows. `Cancel` / `Quit anyway` (danger).
+
+What a quit loses (`quit-model.ts`): a live **terminal** (its processes end) and a live **agent with no
+bound session** — no `resumeSessionId`, or `bindState: 'unbound'` — which comes back as a dead pane. An
+agent on a bound session is revived on it after the next start (`reviveTab` runs the resume command), so
+it is not counted, whoever started it. Of those kept, the ones on a turn (`working`) that the person is
+not watching are named: crewmates (`crewmate`, counted per project, in workspace order) and group sessions
+(each as "the first mate of <group>", counted among the crewmates).
 3. **Unsaved documents** — only when a doc tab is dirty in any project (hidden panes included):
    `Cancel` / `Discard all changes` / `Save all docs`. Save-all runs each doc's normal save pipeline
    (on-disk conflict guard, refusal guard); a doc that cannot be saved unattended (untitled, refused,

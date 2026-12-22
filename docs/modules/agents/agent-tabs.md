@@ -321,7 +321,7 @@ The app shows it in its screen's popups; it has no tab strip.
   such takes it as any tab: PaneHost mounts its pane (hidden; a popup lends its body), the PTY reaper, the
   session binding, persistence (`.pomade/state/__group__<groupId>.json`, hydrated for every group at
   launch, and part of "tabs restored" — `tabsRestored(projects, groups, …)`), the agent tabs' list and
-  events, the quit count. Nothing that works on a project's tabs sees it: no strip, counter, bulk close,
+  events, the quit question (named as "the first mate of <group>" while on a turn). Nothing that works on a project's tabs sees it: no strip, counter, bulk close,
   reopen stack, Cmd+W or comments picker. `agent-tab-calls.ts` (`groupHome`) starts it in a project-shaped
   home — the key as its id, the workspace root, every agent offered — always in the background, opened with
   `openTab(tab, { background: true })` (never active).
@@ -339,7 +339,7 @@ The app shows it in its screen's popups; it has no tab strip.
 
 Tests: `group-sessions.unit.test.ts`, `agent-tab-info.unit.test.ts` (its list entry),
 `platform-events.unit.test.ts` (`tabsRestored`), `app-agent-group-session.spec.ts` (launched from a screen,
-in no strip, in a popup, no count, counted at quit, refusals, revived after a restart with no project
+in no strip, in a popup, no count, named at quit, refusals, revived after a restart with no project
 opened, closed when its agent quits and when its group is deleted).
 
 ## Worktree as the agent's folder

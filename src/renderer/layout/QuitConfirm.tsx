@@ -1,15 +1,24 @@
 // Pomade — T-098 / T-187 quit confirmation. Main intercepts EVERY quit path (Cmd+Q, app-menu Quit,
 // the red traffic light, Cmd+Shift+W) and asks here; nothing exits until `app.confirmQuit()`
 // is called. Deliberate friction, per spec — up to three SEQUENTIAL stages (one scrim at a time):
-//   1. always → "Quit Pomade?" (Cancel / Quit)
-//   2. when live terminal/agent sessions exist → a stronger confirm with the REAL counts
-//      (Cancel / Quit anyway); T-404 — it also says how many crewmates (agent tabs an app launched
-//      with `crewmate`) are working at that moment
+//   1. always → "Quit Pomade?" (Cancel / Quit). When crewmates are at work and no session would be
+//      lost (below), it says where they are and that they can be continued (S-066).
+//   2. when a live session would be LOST → a stronger confirm with the REAL counts (Cancel / Quit
+//      anyway); crewmates at work are named there too.
 //   3. (T-187) when ≥1 doc tab is dirty in ANY project (hidden panes included — panes are never
 //      unmounted) → a data-loss confirm: Save all docs / Discard all changes / Cancel.
 // Stages 2 and 3 each appear only when their condition holds, always AFTER the ones before them
 // (docs is last). Cancel · Esc · scrim-click · × at any stage aborts the whole quit; the next quit
 // attempt re-runs the flow from stage one.
+//
+// What a quit loses (S-066). A live agent tab whose session is bound (`resumeSessionId`, and not
+// `bindState: 'unbound'`) comes back on that session after the next start — the revive runs the
+// agent's resume command (terminals-store `reviveTab`) — so its context is kept, crewmate or not. A
+// live agent tab with no bound session comes back as a dead pane, and a live terminal's processes
+// end: those are the sessions stage 2 warns about. Of the kept ones, the crewmates (agent tabs an app
+// launched with `crewmate`, T-404) and the group sessions (T-403) that are on a turn (`working`) are
+// cut off mid-turn while nobody watches them, so the dialog names them by project, and a group's
+// session as "the first mate of <group>".
 //
 // The stages are SEQUENTIAL (one scrim at a time), not stacked: stacking full-viewport scrims buys
 // nothing and only invites z-index/Esc-ordering bugs. The escalation is carried by the copy and the
@@ -23,56 +32,47 @@
 import { useEffect, useState } from 'react'
 
 import type { QuitRequest } from '@shared/ipc-api'
+import { groupOfTabsKey } from '@shared/group-sessions'
 import { Modal } from '../components/Modal'
 import { Button } from '../components/fields'
 import { useAgentLiveStore } from '../stores/agent-live-store'
 import { useTabsStore } from '../stores/tabs-store'
-
-interface LiveCounts {
-  agents: number
-  terminals: number
-  /** T-404 — of the live agents, the crewmates whose agent is on a turn (`working`). */
-  crewmatesAtWork: number
-}
+import { useWorkspaceStore } from '../stores/workspace-store'
+import { crewmatesPhrase, keepsSession, runningPhrase, type LiveCounts } from './quit-model'
 
 /** Cross main's authoritative live-pty set with the tab kinds only the renderer knows.
  *  A session counts when the tab is a terminal/agent tab, its own status is 'live', AND main
  *  still has that pty alive — so restored-dead tabs (T-023) and a stale live flag can never
- *  inflate the number. Counted per termId across ALL projects (a quit takes the whole app
- *  down, not just the active project). */
+ *  inflate the number. Counted per termId across ALL projects and groups (a quit takes the whole
+ *  app down, not just the active project). */
 function countLive(liveTermIds: string[]): LiveCounts {
   const live = new Set(liveTermIds)
   const counted = new Set<string>()
   const states = useAgentLiveStore.getState().states
+  const { projects, groups } = useWorkspaceStore.getState()
+  const crew = new Map<string, number>()
+  const groupIds = new Set<string>()
   let agents = 0
   let terminals = 0
-  let crewmatesAtWork = 0
-  for (const tabs of Object.values(useTabsStore.getState().tabsByProject)) {
+  for (const [key, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
+    const groupId = groupOfTabsKey(key)
     for (const tab of tabs) {
       if (tab.kind !== 'terminal' && tab.kind !== 'agent') continue
       if (tab.status !== 'live' || !live.has(tab.termId) || counted.has(tab.termId)) continue
       counted.add(tab.termId)
-      if (tab.kind === 'agent') agents += 1
-      else terminals += 1
-      if (tab.kind === 'agent' && tab.crewmate && states[tab.termId] === 'working') crewmatesAtWork += 1
+      if (tab.kind === 'terminal') terminals += 1
+      else if (!keepsSession(tab)) agents += 1
+      else if (states[tab.termId] !== 'working') continue
+      else if (groupId !== null) groupIds.add(groupId)
+      else if (tab.crewmate) crew.set(key, (crew.get(key) ?? 0) + 1)
     }
   }
-  return { agents, terminals, crewmatesAtWork }
-}
-
-/** "2 agents and 3 terminals are still running." — numeric, never vague. */
-function runningPhrase({ agents, terminals }: LiveCounts): string {
-  const parts: string[] = []
-  if (agents > 0) parts.push(`${agents} ${agents === 1 ? 'agent' : 'agents'}`)
-  if (terminals > 0) parts.push(`${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}`)
-  const verb = agents + terminals === 1 ? 'is' : 'are'
-  return `${parts.join(' and ')} ${verb} still running.`
-}
-
-/** T-404 — "2 crewmates are at work. "; empty when none is. */
-function crewmatesPhrase(n: number): string {
-  if (n === 0) return ''
-  return n === 1 ? '1 crewmate is at work. ' : `${n} crewmates are at work. `
+  return {
+    agents,
+    terminals,
+    crewByProject: projects.filter((p) => crew.has(p.id)).map((p) => ({ name: p.name, count: crew.get(p.id)! })),
+    groupsAtWork: groups.filter((g) => groupIds.has(g.id)).map((g) => g.name)
+  }
 }
 
 type Stage = 'quit' | 'sessions' | 'docs' | 'docs-blocked'
@@ -108,10 +108,12 @@ export function QuitConfirm(): React.JSX.Element | null {
   }
   const quitNow = (): void => void window.pomade.app.confirmQuit()
   const { agents, terminals } = flow.counts
+  const crewmates = crewmatesPhrase(flow.counts)
+  const losing = agents + terminals > 0
 
-  // Advance from the "Quit Pomade?" stage: sessions (if live) → docs (if dirty) → quit.
+  // Advance from the "Quit Pomade?" stage: sessions (if any would be lost) → docs (if dirty) → quit.
   const afterQuitStage = (): void => {
-    if (agents + terminals > 0) setFlow({ ...flow, stage: 'sessions' })
+    if (losing) setFlow({ ...flow, stage: 'sessions' })
     else if (hasDirtyDocs()) setFlow({ ...flow, stage: 'docs' })
     else quitNow()
   }
@@ -165,9 +167,13 @@ export function QuitConfirm(): React.JSX.Element | null {
           </>
         }
       >
-        <p style={{ margin: 0, lineHeight: 'var(--lh)' }}>
-          Cancel keeps every tab and session exactly as it is.
-        </p>
+        {crewmates && !losing ? (
+          <p style={{ margin: 0, lineHeight: 'var(--lh)' }} data-testid="quit-crewmates-message">
+            {crewmates}
+          </p>
+        ) : (
+          <p style={{ margin: 0, lineHeight: 'var(--lh)' }}>Cancel keeps every tab and session exactly as it is.</p>
+        )}
       </Modal>
     )
   }
@@ -191,9 +197,13 @@ export function QuitConfirm(): React.JSX.Element | null {
         }
       >
         <p style={{ margin: 0, lineHeight: 'var(--lh)' }} data-testid="quit-sessions-message">
-          {runningPhrase(flow.counts)} {crewmatesPhrase(flow.counts.crewmatesAtWork)}Quitting ends them and loses
-          their context.
+          {runningPhrase(flow.counts)}
         </p>
+        {crewmates && (
+          <p style={{ margin: 'var(--space-3) 0 0', lineHeight: 'var(--lh)' }} data-testid="quit-crewmates-message">
+            {crewmates}
+          </p>
+        )}
       </Modal>
     )
   }
