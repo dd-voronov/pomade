@@ -89,6 +89,12 @@ export interface Take {
   note: string
 }
 
+/** What a document's tab has chosen to send its comments to: a new session of an agent, or a session, which
+ *  is in the tab `tabId`, or in none when that tab is gone. Kept on the document's tab. */
+export type SessionChoice =
+  | { kind: 'new'; agentId: string }
+  | { kind: 'session'; tabId: string | null; sessionId: string | null; agentId: string; title: string; cwd: string | null }
+
 /** A rename or move Pomade made: the reviews of `from`, and of everything under it, are `to`'s now. */
 export interface ReviewsMoved {
   from: string

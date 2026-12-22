@@ -152,7 +152,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   starts were made, whatever order their PTYs come back in; it hands the
   prompt to `submitInBackground` (`modules/agents/background-start.ts`): it goes in once the agent — not its
   shell — takes input and shows no dialog, and prompts in one folder take turns, each until the tab before
-  is bound or unbound (10 s at most).
+  is bound or unbound (10 s at most). A `submit` that answers false typed nothing, and the next turn follows at once.
 
 - **Handing text to a new agent.** `startAgentWithContext` submits `instruction` and types `typeText` without
   submitting it, once the agent has run for 700 ms. Several lines go in as one bracketed paste, or as one line to a
@@ -215,6 +215,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/git/branches/branches-store` | In progress per repo; `others[repo]` (the grouped other remote branches expanded, with their query; session only), `setOthers(repo, others)`; `load(repo)`, `backgroundFetch(repo)` (at most every 5 min) |
 | `modules/editor/doc-panel-store` | `{ open: Record<tabId, 'history' \| 'comments'>, toggle(tabId, panel), show(tabId, panel), hide(tabId) }` — the one panel beside a document, session-only |
 | `modules/comments/review-store` | the open reviews and their deliveries by `subjectKey` ([documents](./documents.md) §"Comments"); `useReview(subject)`, `updateReview(key, step, soon)` is the only way to change one, `flushReviews()` runs in the quit flush; a delivery is never stored |
+| `modules/comments/session-sources` | `{ byProject: Record<projectId, { agents, sessions }> }`: what the session picker offers, as last read; `readSessionSources(project)`; session-only |
 | `modules/git/compare/version-chip-store` | `{ open: Record<tabId, 'left' \| 'right'>, show(tabId, side), hide(tabId) }` — the comparison tab whose version chip's list is open, session-only; Cmd+Shift+H shows `left` on the active comparison tab |
 | `modules/apps/overlay-store` | the one open overlay ([host-api-frames](./host-api-frames.md) §"Overlays") |
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |

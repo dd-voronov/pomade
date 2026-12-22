@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
 import { launchAppPage, relaunchApp } from './fixtures/app'
-import { comment, markText } from './fixtures/comments'
+import { comment, markText, ownAgentStores } from './fixtures/comments'
 import { seedFakeAgent } from './fixtures/fake-agent'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf, writePty } from './fixtures/stores'
@@ -98,7 +98,7 @@ test.describe('T-387 comments go to an agent session', () => {
     log = join(fixture.userDataDir, 'claude-tui.log')
     await fs.writeFile(join(zdotdir, '.zshrc'), `HISTFILE="${zdotdir}/.zsh_history"\nPROMPT="t387> "\n`)
     await seedFakeAgent(fixture, { script: `#!/bin/zsh\n"${process.execPath}" "${TUI}" "$@"\n` })
-    env = { ZDOTDIR: zdotdir, CLAUDE_TUI_LOG: log, CLAUDE_TUI_STORE: join(fixture.workspaceRoot, 'Agents/claude-test') }
+    env = { ...ownAgentStores(fixture), ZDOTDIR: zdotdir, CLAUDE_TUI_LOG: log, CLAUDE_TUI_STORE: join(fixture.workspaceRoot, 'Agents/claude-test') }
     ;({ app, page } = await launchAppPage(fixture, env))
     await openPlan()
   })
@@ -119,7 +119,6 @@ test.describe('T-387 comments go to an agent session', () => {
     await pane().getByTestId('doc-comments-toggle').click()
     await startStandIn()
 
-    await expect(sendButton()).toBeDisabled()
     await panel().getByTestId('comments-session').click()
     await expect(page.getByTestId(`comments-session-${agent.tabId}`)).toHaveAttribute('data-state', 'idle')
     // The menu leaves its button in view.
@@ -236,7 +235,7 @@ test.describe('T-387 comments go to an agent session', () => {
     expect(await comments()).toHaveLength(3)
   })
 
-  test('a refusal says its reason and keeps the comments; without an open session there is nothing to send to', async () => {
+  test('a refusal says its reason and keeps the comments; the chosen session stays when its tab closes', async () => {
     await typed('one\x13two')
     await sendButton().click()
     await expect(strip()).toContainText('has a text of yours in its input box.')
@@ -245,8 +244,9 @@ test.describe('T-387 comments go to an agent session', () => {
     await strip().getByTestId('comments-dismiss').click()
     await expect(strip()).toHaveCount(0)
     await page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().closeTab(p, t), { p: alpha, t: agent.tabId })
-    await expect(panel().getByTestId('comments-no-sessions')).toBeVisible()
-    await expect(sendButton()).toBeDisabled()
+    await panel().getByTestId('comments-session').click()
+    await expect(page.getByTestId(`comments-session-${agent.tabId}`)).toHaveCount(0)
+    await expect(panel().getByTestId('comments-session')).not.toContainText('New session')
     expect(await comments()).toHaveLength(3)
   })
 

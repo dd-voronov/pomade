@@ -97,3 +97,26 @@ describe('placeBeside', () => {
     expect(placeBeside({ left: 790, top: 80, bottom: 100 }, size, view).left).toBe(472)
   })
 })
+
+describe('a session that is started or resumed for the comments (T-388)', () => {
+  const starting: Delivery = { ...SENDING, phase: 'starting', tabId: '' }
+
+  it('is on its way: it can be called off, and opened once it has a tab', () => {
+    expect(isPending(starting)).toBe(true)
+    expect(words(starting)).toBe('Watering is starting. Your comments go as soon as it is ready.')
+    expect(stripView(starting)).toMatchObject({ cancel: true, open: null })
+    expect(stripView({ ...starting, tabId: 't' })).toMatchObject({ open: 'plain' })
+  })
+
+  it('needs the user while it asks', () => {
+    const asks = { ...starting, tabId: 't', waited: true }
+    expect(isWaiting(asks)).toBe(true)
+    expect(words(asks)).toBe('Watering needs you. Your comments go after you answer it.')
+  })
+
+  it('says why it did not start', () => {
+    const failed: Delivery = { ...starting, phase: 'refused', reason: 'not-started' }
+    expect(words(failed)).toBe('Watering did not start. Your comments were not sent.')
+    expect(words({ ...failed, detail: 'No agent.' })).toBe('Watering did not start: No agent. Your comments were not sent.')
+  })
+})

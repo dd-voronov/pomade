@@ -76,16 +76,16 @@ async function awaitSession(termId: string): Promise<void> {
 }
 
 /** Submit a background agent's first prompt with `submit`, when the agent takes it and it is its
- *  folder's turn. Nothing is typed when the agent never started or ended first: its shell would run it. */
-export async function submitInBackground(termId: string, submit: () => Promise<void>): Promise<void> {
+ *  folder's turn. Nothing is typed when the agent never started or ended first: its shell would run it.
+ *  A `submit` that typed nothing answers false: no session follows, so the folder's next turn is due. */
+export async function submitInBackground(termId: string, submit: () => Promise<boolean | void>): Promise<void> {
   for (;;) {
     const tab = await awaitInput(termId)
     if (!tab) return
     const settled = await inTurn(tab.cwdAtLaunch ?? tab.cwd, async () => {
       if (!agentTabOf(termId)) return true
       if (needsYou(termId)) return false // a dialog came up while others had their turn
-      await submit()
-      await awaitSession(termId)
+      if ((await submit()) !== false) await awaitSession(termId)
       return true
     })
     if (settled) return

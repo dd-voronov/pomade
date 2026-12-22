@@ -93,6 +93,7 @@ export interface TabSnap {
   mode?: string
   richView?: string
   dirty?: boolean
+  commentsTo?: { sessionId?: string | null }
   symlink?: boolean
   pageSuffix?: string
   version?: { label: string; source: { kind: string } }

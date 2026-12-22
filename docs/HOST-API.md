@@ -1695,6 +1695,12 @@ behavior.
   once when "Finish and close session" (the comments on a document) has closed the session's tab. The app
   declares the method in its manifest's `api`; any answer but an error counts, and an absent app, an error or no answer
   within 1500 ms changes nothing: the tab is closed all the same.
+- **A project's sessions — `pomade-agents`' `sessions.list`**, asked when a document's Comments panel or its session
+  picker opens (1500 ms; `{ since: { epoch, revision } }` once Pomade has a copy). The app declares it in its manifest's `api`;
+  the shapes are the app's (its CONTRACTS "Sessions"). Pomade reads `epoch`, `revision`, `full`, `removed`, and of each session `id`,
+  `summary.agent · cwd · startedAt · lastActiveAt · firstMessage.text`, `record.name · status · cwd · startedByRunner`,
+  `attribution.projects` and `hidden`. A session with `startedByRunner` or without a `record` is never offered. No usable
+  answer → Pomade's own session history.
 - **Sessions — `pomade-agents`' tab at route `sessions`.** The Session history button in the tab strip opens
   it (`tabs.openApp` semantics, in the active project) when the app is installed and available;
   otherwise Pomade's own Session history.

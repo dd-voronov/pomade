@@ -21,6 +21,7 @@ import { registerFsService, stopAllWatchers, warmNameIndex, resetNameIndex } fro
 // WAVE2B: pty + agents services.
 import { registerPtyManager, ptyManager } from './pty-manager'
 import { registerAgentService } from './agent-service'
+import { registerAgentSessions } from './agent-sessions'
 // WAVE3: git service.
 import { registerGitRuns } from './git-runs'
 import { registerGitService } from './git-service'
@@ -475,6 +476,7 @@ function registerServices(): void {
   // WAVE2B: register pty + agents (pty.*, agents.*)
   registerPtyManager(ipcMain)
   registerAgentService(ipcMain)
+  registerAgentSessions(ipcMain)
   // WAVE3: register git (git.*).
   registerGitService(ipcMain)
   registerGitRuns(ipcMain)

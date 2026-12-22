@@ -5,7 +5,7 @@
   "hostApi": 0,
   "entry": "index.html",
   "capabilities": ["project.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
-  "api": ["roster.list", "sessions.forRepo", "sessions.liveIn"],
+  "api": ["roster.list", "sessions.forRepo", "sessions.liveIn", "sessions.list"],
   "events": {
     "publish": ["sessions.changed", "liveNow.changed"],
     "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.exited"]

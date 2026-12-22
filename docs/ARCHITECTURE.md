@@ -102,6 +102,7 @@ src/
 │   ├── change-batch.ts      # a watcher's batch of changed paths: quiet window with a maximum wait
 │   ├── recovery.ts · local-history.ts · doc-history.ts · doc-version.ts · compare.ts · text-change.ts
 │   │                        # document models: recovery, snapshots, Document history rows, version tabs, comparisons
+│   ├── project-sessions.ts  # a project's sessions out of the agents app's answer
 │   ├── doc-comments.ts      # comments on a document: the review, its anchors, the message to an agent
 │   └── git-state.ts · git-history.ts · git-ops.ts · git-conflict.ts · git-branches.ts · git-runs.ts · git-glossary.ts
 │                            # git models: snapshot, history, operations, conflicts, branches, run log, wording

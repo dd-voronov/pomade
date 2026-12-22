@@ -251,7 +251,8 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   address }` (without query and hash). `subjectKey(subject)` names it. A `DocComment` has a stable number `n` (never
   given twice in a review), an `anchor`, the `quote`, the `section`, `messages: { text, sentAt }[]` (`sentAt` null = not sent),
   `resolved` and `resolvedTold?` (a message has named it as resolved). `rounds` = the sends that got through; `session:
-  ReviewSession | null` = `{ tabId, sessionId, startedHere }`, where the last one went (null before the first; a stored
+  ReviewSession | null` = `{ tabId, sessionId, startedHere }`, where the last one went, `startedHere` = in a
+  session the picker's "New session" started, while it stays in that tab (null before the first; a stored
   review without these fields reads as `0` and `null`). The anchor is a union by `kind`; `text` holds the words, what stands before and after them, and whether they
   are the document's words or its source (frontmatter, a link's target).
 - **Storage:** `<userData>/doc-reviews/<key>.json`, one file per workspace and subject, atomic, one queue. Nothing is
@@ -291,6 +292,22 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   apart), background work. The user opening the tab, "Keep
   open" or another send from the document drops it without a reason. A tab with `startedByApp` is never closed. Nothing of
   it is stored: after a restart the tab stays.
+
+- **The choice of a session** (`modules/comments/use-sessions.ts` `useSessionChoice({ projectId, tabId, open })` →
+  `{ picker, send(subject) }`, for any pane with comments) is `commentsTo: SessionChoice` on the `DocTab` or `BrowserTab`
+  ([types](./types.md)): `{ kind: 'new', agentId }` or `{ kind: 'session', tabId, sessionId, agentId, title, cwd }`; absent
+  = a new session of the agent used last. It persists with the tab, follows the session (its id once bound, its title)
+  and is dropped when the tab closes. `targetOf` (`session-choice.ts`, pure) resolves it: the running tab, else the
+  session to resume, else a new one.
+- **What the picker offers** (`session-sources.ts`, read when the panel and when the picker opens): the project's visible
+  agents, and `agents.projectSessions` ([ipc-terminal](./ipc-terminal.md)) — Active sessions without an open tab, 10 rows; the
+  search has them all — else `agents.sessions` of each visible agent, which knows no status, no names and not which
+  sessions Runner started. The agent filled in is the one with the latest session or launch.
+- **A send to a session in no tab** (`delivery-start.ts`) opens the tab through `launchAgentTab` or
+  `resumeAgentSession` (`agent-tab-calls.ts`, the code of `agentTabs.launch` and `.resume`), in the background, with no
+  `prompt` and no `startedByApp`, then makes the delivery's try inside `submitInBackground`.
+  Phase `starting` until then, shown as "needs you" while the agent asks. A tab that never takes a message ends as
+  `not-started` or `closed`, the comments unsent.
 
 ## Doc channels and the editor controller (renderer)
 

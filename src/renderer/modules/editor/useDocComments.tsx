@@ -29,11 +29,11 @@ import { CommentBox, CommentButton } from '../comments/CommentBox'
 import { CommentsPanel } from '../comments/CommentsPanel'
 import { DeliveryStrip } from '../comments/DeliveryStrip'
 import { isClosing, isPending, isWaiting, stripView } from '../comments/delivery'
-import { cancelDelivery, dismissDelivery, keepSessionOpen, openSession, sendComments } from '../comments/delivery-engine'
+import { cancelDelivery, dismissDelivery, keepSessionOpen, openSession } from '../comments/delivery-engine'
 import { reviewEntry, updateReview, useReview } from '../comments/review-store'
 import type { Spot } from '../comments/use-beside'
 import { useRounds } from '../comments/use-rounds'
-import { useProjectSessions } from '../comments/use-sessions'
+import { useSessionChoice } from '../comments/use-sessions'
 import type { CommentSurface } from './comment-marks'
 import { describeRange, locateAnchor, quoteIsGone, type TextRange } from './comment-text'
 import { useDocPanelStore } from './doc-panel-store'
@@ -290,12 +290,10 @@ export function useDocComments(params: {
   }, [visible, available])
 
   // ── Sending ──
-  const sessions = useProjectSessions(projectId)
-  const [pickedTab, setPickedTab] = useState<Id | null>(null)
-  const picked = sessions.find((s) => s.tabId === pickedTab && s.state !== 'exited') ?? null
+  const { picker, send } = useSessionChoice({ projectId, tabId, open })
   const delivery = entry?.delivery ?? null
   const strip = stripView(delivery)
-  const rounds = useRounds(subject, entry, sessions, changed)
+  const rounds = useRounds(subject, entry, picker.tabs, changed)
 
   const activate = (n: number): void => {
     setActive(n)
@@ -332,8 +330,7 @@ export function useDocComments(params: {
         review={review}
         active={active}
         emptyHint="Select text in the document to comment on it."
-        sessions={sessions}
-        picked={picked}
+        picker={picker}
         rounds={rounds}
         waiting={isWaiting(delivery) || (isClosing(delivery) && isEmptyReview(review))}
         sending={isPending(delivery)}
@@ -353,13 +350,10 @@ export function useDocComments(params: {
         }}
         onDelete={(n) => updateReview(key, (r) => removeComment(r, n))}
         onNote={(note) => updateReview(key, (r) => ({ ...r, note }), true)}
-        onPick={setPickedTab}
         onSend={() => {
-          const tab = sessions.find((s) => s.tabId === picked?.tabId)
-          if (!tab) return
           controllerRef.current?.flushPendingEdits?.()
           followNow()
-          sendComments(subject, tab)
+          send(subject)
         }}
         onClose={() => {
           useDocPanelStore.getState().hide(tabId)

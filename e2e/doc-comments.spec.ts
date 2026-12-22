@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
 import { launchAppPage, relaunchApp } from './fixtures/app'
-import { comment, markText, selectWords } from './fixtures/comments'
+import { comment, markText, ownAgentStores, selectWords } from './fixtures/comments'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { tabsOf } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -20,7 +20,6 @@ const ALPHA = 'proj-alpha'
 const PLAN = 'Projects/alpha/docs/plan.md'
 const RENAMED = 'Projects/alpha/docs/greenhouse.md'
 const MOVED = 'Projects/alpha/papers/greenhouse.md'
-const NO_AGENTS = 'No agent tab is open in this project. Start an agent first.'
 
 const TEXT = `---
 status: draft
@@ -81,7 +80,7 @@ test.describe('T-387 comments on a document', () => {
     fixture = await createFixtureWorkspace()
     await fs.mkdir(join(fixture.workspaceRoot, 'Projects/alpha/docs'), { recursive: true })
     await fs.writeFile(join(fixture.workspaceRoot, PLAN), TEXT)
-    ;({ app, page } = await launchAppPage(fixture))
+    ;({ app, page } = await launchAppPage(fixture, ownAgentStores(fixture)))
     await ready()
     await open(PLAN, 'live')
   })
@@ -231,9 +230,8 @@ test.describe('T-387 comments on a document', () => {
     expect(await height()).toBe(seven)
     await saveShot(SHOTS, page, '05-long-note')
     await note.fill('Keep it to one page.')
-    await expect(panel().getByTestId('comments-no-sessions')).toHaveText(NO_AGENTS)
-    await expect(panel().getByTestId('comments-send')).toBeDisabled()
-    await saveShot(SHOTS, page, '06-no-session')
+    await expect(panel().getByTestId('comments-session')).toContainText('New session')
+    await saveShot(SHOTS, page, '06-new-session')
   })
 
   test('the review follows a rename of the document and a closed tab', async () => {
@@ -253,7 +251,7 @@ test.describe('T-387 comments on a document', () => {
   })
 
   test('after a restart the comments, their marks and the note are there', async () => {
-    ;({ app, page } = await relaunchApp(app, fixture))
+    ;({ app, page } = await relaunchApp(app, fixture, ownAgentStores(fixture)))
     await ready()
     await open(RENAMED, 'live')
     await expect(toggle()).toHaveText('Comments 2')
@@ -266,7 +264,7 @@ test.describe('T-387 comments on a document', () => {
   test('the review of a document that is not open follows a move of its folder', async () => {
     const tab = (await tabsOf(page, ALPHA)).find((t) => t.kind === 'doc')!
     await page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().closeTab(p, t), { p: ALPHA, t: tab.id })
-    ;({ app, page } = await relaunchApp(app, fixture))
+    ;({ app, page } = await relaunchApp(app, fixture, ownAgentStores(fixture)))
     await ready()
     await page.evaluate(() => window.pomade.fs.move('Projects/alpha/docs', 'Projects/alpha/papers'))
     expect((await stored()).map((r) => r.subject)).toEqual([{ kind: 'file', path: MOVED }])

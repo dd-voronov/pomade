@@ -210,11 +210,6 @@
   font-size: var(--fs-xs);
 }
 
-.noSessions {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
 .session {
   display: flex;
   align-items: center;
@@ -246,22 +241,118 @@
   white-space: nowrap;
 }
 
-.sessionName[data-empty] {
-  color: var(--text-muted);
-}
-
 .agent {
   flex: none;
   color: var(--text-faint);
   font-size: var(--fs-xs);
 }
 
-.menuName {
-  display: block;
-  width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.picker {
+  width: 320px;
+  max-height: min(430px, calc(100vh - 16px));
+  padding: var(--space-1);
+  overflow-y: auto;
+  font-size: var(--fs-sm);
+}
+
+.pickRow,
+.pickNew {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.pickRow {
+  cursor: pointer;
+}
+
+.pickRow:hover:not([aria-disabled='true']),
+.pickRow[aria-pressed='true'],
+.pickNew:hover,
+.pickNew[data-picked] {
+  background: var(--accent-soft);
+}
+
+.pickRow[aria-disabled='true'] {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.pickRow:focus-visible,
+.pickNewName:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.pickNewName {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickNewName:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.agentSelect {
+  flex: none;
+  max-width: 180px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+}
+
+.agentSelect:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.pickSep {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border);
+}
+
+.pickGroup {
+  margin: var(--space-1) var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.pickSearch {
+  width: calc(100% - var(--space-2));
+  margin: var(--space-1);
+}
+
+.pickEmpty {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .dot {

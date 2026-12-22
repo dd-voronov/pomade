@@ -11,10 +11,12 @@
 //   /ask    a permission dialog; Enter answers "yes", Esc "no", and the turn is over
 //   /menu   a screen without the composer; Esc leaves it
 //   /exit   quit
+// `--resume <id>` goes on with that session. In a folder with a `.untrusted` file it asks before anything
+// else, like claude's folder-trust dialog. `$CLAUDE_TUI_AGENT` names the agent in its messages' log lines.
 // SIGUSR1 opens the permission dialog too, without anything typed. The first message of a session
 // writes its transcript, as claude does.
 
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
@@ -23,10 +25,11 @@ const store = join(process.env.CLAUDE_TUI_STORE, 'projects', process.cwd().repla
 
 let draft = ''
 let stash = null
-let screen = 'composer'
+let screen = existsSync('.untrusted') ? 'ask' : 'composer'
 let working = false
 let queued = []
-let session = null
+const resumed = process.argv.indexOf('--resume')
+let session = resumed === -1 ? null : process.argv[resumed + 1]
 const transcript = []
 
 const RULE = '─'.repeat(60)
@@ -43,7 +46,7 @@ function draw() {
 }
 
 function got(message) {
-  log({ message })
+  log({ message, agent: process.env.CLAUDE_TUI_AGENT, resumed: resumed === -1 ? undefined : session })
   transcript.push(`> ${message.split('\n')[0].slice(0, 40)}`)
   if (session === null && !message.startsWith('/')) {
     session = randomUUID()

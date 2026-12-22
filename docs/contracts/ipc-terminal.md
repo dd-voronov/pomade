@@ -177,6 +177,7 @@ roster(): Promise<AgentInfo[]>
 setCommand(agentId: string, command: string): Promise<AgentInfo>
 sessions(agentId: string, cwdAbs: string): Promise<SessionRecord[]>
 validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boolean>
+projectSessions(projectId: Id): Promise<ProjectSession[] | null>
 ```
 
 - `roster` — when the agents app (`pomade-agents`) is serving, its `roster.list` (1500 ms,
@@ -191,6 +192,13 @@ validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boo
 - `sessions` — session scan (for Session history), read-only. `validateSession` — the transcript exists for that cwd
   (claude: one stat; codex: bounded walk matching id + cwd). Both match `cwdAbs` under its realpath and
   under its logical path.
+
+- `projectSessions` (`main/agent-sessions.ts`, `shared/project-sessions.ts`) — the project's sessions from the agents app's
+  `sessions.list` (1500 ms, the same 10 s quiet after a timeout as `sessions.forRepo`), the last active first:
+  `{ id, agentId, title (name, else first message) | null, status | null, cwd | null, at }`. Main keeps a copy and asks for the
+  changes since it. Left out: a session Runner started (`record.startedByRunner`), one without a record (it
+  cannot be told), one the app hides as empty, and an id that is not `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`. Null: the app is absent, did
+  not answer in time or answered malformed.
 
 ## Agent tabs on the Host API
 

@@ -26,6 +26,7 @@ import type {
   Theme
 } from 'pomade-kit/protocol'
 import type { CompareSource } from './compare'
+import type { SessionChoice } from './doc-comments'
 import type { DocVersion } from './doc-version'
 import { DEFAULT_LOCAL_HISTORY_CAP_MB } from './local-history'
 
@@ -139,6 +140,9 @@ export interface DocTab extends TabBase {
   // E-054 — an html file's page: what follows the path in its address (`?query#fragment`), as the
   // page moves within itself. Absent = nothing.
   pageSuffix?: string
+  // T-388 — where the comments of the document or page in this tab go, once chosen. Absent = a new
+  // session. Persists with the tab; closing the tab drops it (a reopened tab starts over).
+  commentsTo?: SessionChoice
   // T-185 — the persisted READING POSITION (the first visible line / viewport top, NOT the caret:
   // "cursor can be placed randomly while reading a completely different part"). A block-text anchor
   // (see renderer caret-anchor.ts — the same cross-engine representation the T-004 caret bridge
@@ -327,6 +331,8 @@ export interface BrowserTab extends TabBase {
   url: string
   /** Its page's icon, by address: what the tab strip shows after a restart, before the page loads. */
   iconUrl?: string
+  /** T-388 — as `DocTab.commentsTo`. */
+  commentsTo?: SessionChoice
   color?: TabColor
   attention?: boolean
 }
@@ -834,6 +840,7 @@ const DOC_TAB_FIELDS = {
   symlink: 'boolean',
   attention: 'boolean',
   pageSuffix: 'string',
+  commentsTo: 'object',
   // T-185 — the reading-position anchor object.
   viewport: 'object',
   // T-226 — the version a version tab holds.
@@ -940,6 +947,7 @@ const BROWSER_TAB_FIELDS = {
   title: 'string',
   url: 'string',
   iconUrl: 'string',
+  commentsTo: 'object',
   color: 'string',
   attention: 'boolean'
 } satisfies Record<keyof BrowserTab, TabFieldType>

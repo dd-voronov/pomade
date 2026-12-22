@@ -92,6 +92,7 @@ const HEAVY_ZSH_NAMES = [
   'dev-env-isolation',
   'doc-comments-rounds',
   'doc-comments-send',
+  'doc-comments-sessions',
   'editor-context-find',
   'font-settings',
   'git-branch-session',

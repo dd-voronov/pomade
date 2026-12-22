@@ -14,7 +14,7 @@ import type { HostClient } from 'pomade-kit/sdk'
 
 import { emptyReview, type Review } from '../src/shared/doc-comments'
 import { launchAppPage } from './fixtures/app'
-import { comment, markText } from './fixtures/comments'
+import { comment, markText, ownAgentStores } from './fixtures/comments'
 import { seedFakeAgent } from './fixtures/fake-agent'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { clientAs, waitForSocket } from './fixtures/socket-client'
@@ -157,6 +157,7 @@ test.describe('T-389 rounds and the end of a review', () => {
     await fs.writeFile(join(zdotdir, '.zshrc'), `HISTFILE="${zdotdir}/.zsh_history"\nPROMPT="t389> "\n`)
     await seedFakeAgent(fixture, { script: `#!/bin/zsh\n"${process.execPath}" "${TUI}" "$@"\n` })
     env = {
+      ...ownAgentStores(fixture),
       POMADE_DEV_APPS: appDir,
       ZDOTDIR: zdotdir,
       CLAUDE_TUI_LOG: log,

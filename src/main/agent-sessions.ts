@@ -5,6 +5,8 @@
 //                                    folder; null when the app is absent, not responding or
 //                                    answered malformed (agents-live.ts then answers alone)
 //   branchSession(folder, branch)    `sessions.forRepo` — the session behind an In progress row
+//   projectSessions(projectId)       `sessions.list` — a project's sessions, without Runner's; null
+//                                    without an answer (T-388: the picker of the comments)
 //
 // An app that let a call time out is not asked again for QUIET_MS, so a hung app costs one
 // timeout, not one per row.
@@ -26,11 +28,23 @@ import {
   type LiveSession
 } from 'pomade-kit/protocol'
 
-import { EV } from '@shared/ipc-api'
+import type { IpcMain } from 'electron'
+
+import { CH, EV } from '@shared/ipc-api'
 import { pickBranchSession, type BranchSession } from '@shared/git-branches'
+import {
+  SESSIONS_LIST_METHOD,
+  applySessionsAnswer,
+  sessionsListParams,
+  sessionsOfProject,
+  type ProjectSession,
+  type SessionsCopy
+} from '@shared/project-sessions'
+import type { Id } from '@shared/types'
 import { rosterName } from './agent-service'
 import { callFromPlatform, isServing, onServingChange } from './app-broker'
 import { openBusConnection } from './event-bus'
+import { defineHandler } from './ipc'
 import { safeBroadcast } from './windows'
 
 /** How long a platform read waits for the agents app. */
@@ -93,4 +107,28 @@ export async function branchSession(folder: string, branch: string | null): Prom
   const s = sessions ? pickBranchSession(sessions) : null
   if (!s) return null
   return { id: s.id, agentId: s.agent, agentName: await rosterName(s.agent), name: s.name, live: s.live, cwd: s.cwd, projectId: s.project }
+}
+
+/** What the app has told so far: the next ask brings only the changes. */
+let copy: SessionsCopy | null = null
+let reading: Promise<SessionsCopy | null> | null = null
+
+async function readSessions(): Promise<SessionsCopy | null> {
+  const answer = await ask(SESSIONS_LIST_METHOD, sessionsListParams(copy))
+  if (answer === null) return null
+  // A malformed answer drops the copy: the next ask is for everything.
+  copy = applySessionsAnswer(copy, answer)
+  return copy
+}
+
+/** `sessions.list`: the sessions the agents app shows in a project, Runner's left out; null when it is
+ *  absent, not responding or answered malformed. */
+export async function projectSessions(projectId: Id): Promise<ProjectSession[] | null> {
+  reading ??= readSessions().finally(() => (reading = null))
+  const now = await reading
+  return now && sessionsOfProject(now, projectId)
+}
+
+export function registerAgentSessions(ipc: IpcMain): void {
+  defineHandler(ipc, CH.agents.projectSessions, (_e, projectId) => projectSessions(projectId))
 }

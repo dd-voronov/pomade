@@ -14,9 +14,11 @@ import type { AgentTabSendRefusal, AgentTabState } from 'pomade-kit/protocol'
 import type { Take } from '@shared/doc-comments'
 
 /** Why comments did not go. */
-export type RefusalReason = Exclude<AgentTabSendRefusal, 'needs-you'> | 'closed' | 'not-ready' | 'too-long' | 'failed'
+export type RefusalReason = Exclude<AgentTabSendRefusal, 'needs-you'> | 'closed' | 'not-ready' | 'too-long' | 'not-started' | 'failed'
 
 export type DeliveryPhase =
+  /** Its session is being started or resumed, and does not take a message yet. */
+  | 'starting'
   /** Being typed into the session. */
   | 'sending'
   /** The session needs the user; tried again when it does not any more. */
@@ -45,6 +47,7 @@ export type StaysReason = 'unsure' | 'needs-you' | 'working' | 'draft' | 'backgr
 /** One send. What it takes (`Take`) stays as it was at the press of Send. */
 export interface Delivery extends Take {
   id: string
+  /** '' until the tab of a session that is being started is open. */
   tabId: string
   /** The session at the press of Send; null = none known yet. */
   sessionId: string | null
@@ -61,6 +64,8 @@ export interface Delivery extends Take {
   waited: boolean
   /** "Don't send" came while a try ran. */
   cancelled: boolean
+  /** The session was started for these comments. */
+  startedHere?: boolean
   reason?: RefusalReason
   /** What the refusal says more: an error's words, the text's length. */
   detail?: string
@@ -79,7 +84,8 @@ const FOLLOWED: readonly DeliveryPhase[] = ['sent', 'queued', 'working', 'asks']
 export const isFollowed = (d: Delivery): boolean => FOLLOWED.includes(d.phase)
 
 /** The comments are on their way: they cannot be edited, and no other send starts. */
-export const isPending = (d: Delivery | null): boolean => d?.phase === 'sending' || d?.phase === 'waiting'
+export const isPending = (d: Delivery | null): boolean =>
+  d?.phase === 'starting' || d?.phase === 'sending' || d?.phase === 'waiting'
 
 /** It goes by itself once the session does not need the user, also while a try runs. */
 export const isWaiting = (d: Delivery | null): boolean => isPending(d) && !!d?.waited && !d.cancelled
@@ -133,7 +139,7 @@ const STAYS: Record<StaysReason, string> = {
 }
 
 /** The end of a review that did not go. */
-const END_REFUSED: Record<RefusalReason, string> = {
+const END_REFUSED: Record<Exclude<RefusalReason, 'not-started'>, string> = {
   exited: ' is not running, so it was not told that the review is finished.',
   draft: ' has a text of yours in its input box. Send or delete it there, then finish the review again.',
   'other-session': ' is on another session now, so it was not told that the review is finished.',
@@ -150,6 +156,7 @@ const REFUSED: Record<RefusalReason, string> = {
   closed: ' is closed. Your comments were not sent.',
   'not-ready': ' is still being restored. Your comments were not sent; try again in a moment.',
   'too-long': '',
+  'not-started': ' did not start',
   failed: ' did not get your comments'
 }
 
@@ -171,7 +178,11 @@ export function stripView(d: Delivery | null): StripView | null {
   })
   const finished = (after: string, rest: Partial<StripView>): StripView => view(after, { before: 'Review finished. ', ...rest })
   if (d.end === 'close' && isFollowed(d)) return finished(' closes after its last answer.', { open: null, keep: true })
+  if (d.phase === 'starting' && !isWaiting(d)) {
+    return view(' is starting. Your comments go as soon as it is ready.', { open: d.tabId ? 'plain' : null, cancel: true })
+  }
   switch (d.phase) {
+    case 'starting':
     case 'sending':
     case 'waiting':
       return view(d.end ? ' needs you. It is told that the review is finished after you answer it.' : ' needs you. Your comments go after you answer it.', { tone: 'warning', open: 'main', cancel: true })
@@ -202,6 +213,10 @@ export function stripView(d: Delivery | null): StripView | null {
       if (reason === 'too-long') {
         const before = `Your comments are too long for one message (${d.detail ?? ''}). Shorten or delete some. They were not sent to `
         return view('.', { before, tone: 'warning', open: null, dismiss: true })
+      }
+      if (reason === 'not-started') {
+        const after = `${REFUSED[reason]}${d.detail ? `: ${d.detail.replace(/\.$/, '')}` : ''}. Your comments were not sent.`
+        return view(after, { tone: 'warning', open: d.tabId ? 'plain' : null, dismiss: true })
       }
       const words = d.end ? END_REFUSED : REFUSED
       const after = reason === 'failed' ? `${words.failed}${d.detail ? `: ${d.detail}` : '.'}` : words[reason]

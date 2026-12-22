@@ -108,6 +108,34 @@ export async function resumeAgentSession(
   return { ok: true, value: { tabId } }
 }
 
+/** Start a new session of an agent in a new tab of `project`; `cwd` and `background` as in
+ *  `resumeAgentSession`. The agent must be in the roster and its command found. */
+export async function launchAgentTab(
+  project: Project,
+  { agentId, mode, prompt, cwd, background }: { agentId: string; mode?: string; prompt?: string; cwd?: string; background?: boolean },
+  stayPut = false,
+  startedByApp?: string
+): Promise<AppCallOutcome> {
+  // Before the first await: a row of background tabs stands in the order its calls arrived.
+  const place = background ? takeBackgroundPlace() : undefined
+  const agent = await rosterAgent(agentId)
+  if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
+  if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
+    return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
+  }
+  if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
+  await showProject(project.id, stayPut || background)
+  const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
+    cwd: folderOf(cwd, project),
+    background,
+    ...(place !== undefined ? { place } : {}),
+    ...(mode !== undefined ? { mode } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(startedByApp !== undefined ? { startedByApp } : {})
+  })
+  return { ok: true, value: { tabId } }
+}
+
 export async function serveAgentTabs(
   call: AgentTabsCall,
   home: ProjectRef,
@@ -150,27 +178,9 @@ export async function serveAgentTabs(
       return { ok: true, value: {} }
     }
     case 'agentTabs.launch': {
-      const { agentId, mode, prompt, cwd, background } = call.params
-      // Before the first await: a row of background tabs stands in the order its calls arrived.
-      const place = background ? takeBackgroundPlace() : undefined
       const project = targetProject(call.params.projectId, home)
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
-      const agent = await rosterAgent(agentId)
-      if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
-      if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
-        return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
-      }
-      if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
-      await showProject(project.id, stayPut || background)
-      const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
-        cwd: folderOf(cwd, project),
-        background,
-        ...(place !== undefined ? { place } : {}),
-        ...(mode !== undefined ? { mode } : {}),
-        ...(prompt !== undefined ? { prompt } : {}),
-        startedByApp: call.appId
-      })
-      return { ok: true, value: { tabId } }
+      return launchAgentTab(project, call.params, stayPut, call.appId)
     }
     case 'agentTabs.resume': {
       const project = targetProject(call.params.projectId, home)

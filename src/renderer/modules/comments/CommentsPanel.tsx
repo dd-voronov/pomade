@@ -9,7 +9,7 @@ import { Tooltip } from '../../components/Tooltip'
 import styles from './comments.module.css'
 import { FinishFooter } from './FinishFooter'
 import { ReplyBox } from './ReplyBox'
-import { SessionPicker, type SessionOption } from './SessionPicker'
+import { SessionPicker, type SessionPickerProps } from './SessionPicker'
 import type { ReviewRounds } from './use-rounds'
 
 function sendLabel(count: number): string {
@@ -144,8 +144,8 @@ export interface CommentsPanelProps {
   active: number | null
   /** What to do when there are no comments yet. */
   emptyHint: string
-  sessions: readonly SessionOption[]
-  picked: SessionOption | null
+  /** The session the comments go to. */
+  picker: SessionPickerProps
   /** Replies, resolved comments and the end of the review (`useRounds`). */
   rounds: ReviewRounds
   /** The comments go by themselves later, or the session is about to close: nothing else is sent meanwhile. */
@@ -157,13 +157,13 @@ export interface CommentsPanelProps {
   onEdit: (n: number, at: DOMRect) => void
   onDelete: (n: number) => void
   onNote: (note: string) => void
-  onPick: (tabId: string) => void
   onSend: () => void
   onClose: () => void
 }
 
 export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
-  const { review, active, sessions, picked, rounds, waiting, sending } = props
+  const { review, active, picker, rounds, waiting, sending } = props
+  const noAgent = picker.target.kind === 'new' && picker.target.agentId === null
   const noteRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const field = noteRef.current
@@ -259,14 +259,14 @@ export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
             onBlur={() => setNoteFocused(false)}
           />
           <span className={styles.label}>Send to</span>
-          <SessionPicker sessions={sessions} picked={picked} onPick={props.onPick} />
+          <SessionPicker {...picker} />
           <div className={styles.actions}>
-            <Tooltip lines={['Choose a session first']} showIf={() => !nothing && !picked}>
+            <Tooltip lines={['This project has no agents to start']} showIf={() => !nothing && noAgent}>
               <button
                 type="button"
                 className={styles.primary}
                 data-testid="comments-send"
-                disabled={nothing || !picked || sending}
+                disabled={nothing || noAgent || sending}
                 onClick={props.onSend}
               >
                 {sendLabel(unsent.length)}

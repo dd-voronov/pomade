@@ -29,7 +29,7 @@ import { callAppApi, isServing } from './app-broker'
 import { configStore } from './config-store'
 import { writeJsonAtomic } from './atomic-write'
 import { createCommandChecker, isResolved, type ShellRun } from './agent-check-core'
-import { parseCodexMeta, readCodexMeta } from './codex-rollout'
+import { readCodexMeta } from './codex-rollout'
 import { defineHandler } from './ipc'
 
 // ─── command check (agent-check-core) ─────────────────────────────────────────
@@ -483,12 +483,12 @@ async function codexSessions(agent: RosterEntry, cwdAbs: string): Promise<Sessio
   const records: SessionRecord[] = []
   for (const file of files) {
     try {
-      const lines = await readLines(file)
-      if (lines.length === 0) continue
       // Line 0 is the rollout's own identity (`codex-rollout.ts`); a sub-agent's rollout is part
-      // of its parent's session, not one of its own.
-      const meta = parseCodexMeta(lines[0])
+      // of its parent's session, not one of its own. The rest is read only for this folder's: the store
+      // holds every folder's rollouts.
+      const meta = await readCodexMeta(file)
       if (!meta || meta.subagent || !keys.includes(meta.cwd)) continue
+      const lines = await readLines(file)
       records.push({
         sessionId: meta.sessionId,
         agentId: agent.id,

@@ -92,6 +92,7 @@ export interface AgentsState {
   roster: unknown[] | null
   sessions: unknown[] | null
   live: unknown[] | null
+  list: unknown[] | null
   silent: boolean
   events: HelloEvent[]
   requests: { from: string; method: string; params?: Record<string, unknown> }[]

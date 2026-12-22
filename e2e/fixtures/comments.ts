@@ -1,7 +1,16 @@
 // Pomade e2e — the gestures of commenting on a document (T-387): a real mouse selection in whichever
 // engine shows it, the box, and what the marks cover.
 
+import { join } from 'node:path'
+
 import { expect, type Locator, type Page } from '@playwright/test'
+
+/** The Comments panel reads the sessions of the project's agents, the built-in claude and codex included:
+ *  they get empty stores of their own, never the machine's. For the `env` of every launch that opens it. */
+export const ownAgentStores = (target: { userDataDir: string }): Record<string, string> => ({
+  CLAUDE_CONFIG_DIR: join(target.userDataDir, 'claude-home'),
+  CODEX_HOME: join(target.userDataDir, 'codex-home')
+})
 
 /** Drag the mouse over `words`, one run of text on one line of `editor`. */
 export async function selectWords(page: Page, editor: Locator, words: string): Promise<void> {

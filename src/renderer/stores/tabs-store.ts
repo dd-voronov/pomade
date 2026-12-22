@@ -400,7 +400,11 @@ function projectStateOf(get: () => TabsState, projectId: Id): ProjectState {
 // terminals-store's forgetter the moment its id leaves both openTabs and every stack. Pure —
 // returns the next stack; the caller folds it into its single set().
 function pushReopen(stack: ClosedTabEntry[], entry: ClosedTabEntry): ClosedTabEntry[] {
-  return [...stack, entry].slice(-REOPEN_STACK_CAP)
+  // T-388 — the session chosen for a tab's comments ends with the tab.
+  const { tab } = entry
+  const chosen = (tab.kind === 'doc' || tab.kind === 'browser') && tab.commentsTo !== undefined
+  const closed = chosen ? { ...entry, tab: { ...tab, commentsTo: undefined } } : entry
+  return [...stack, closed].slice(-REOPEN_STACK_CAP)
 }
 
 // T-149 — push every tab in `original` that is NOT in `survivors` onto the stack, in strip order

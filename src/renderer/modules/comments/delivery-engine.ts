@@ -19,7 +19,8 @@ import {
   subjectKey,
   takeOf,
   type Review,
-  type ReviewSubject
+  type ReviewSubject,
+  type Take
 } from '@shared/doc-comments'
 import type { TerminalTab } from '@shared/types'
 import { useToastStore } from '../../hooks/useToast'
@@ -53,9 +54,19 @@ function entryOf(id: string): [key: string, entry: ReviewEntry, delivery: Delive
   return null
 }
 
-const refuse = (d: Delivery, reason: RefusalReason, detail?: string): Delivery => ({ ...d, phase: 'refused', reason, detail })
+export const refuse = (d: Delivery, reason: RefusalReason, detail?: string): Delivery => ({ ...d, phase: 'refused', reason, detail })
 
-async function attempt(id: string): Promise<void> {
+/** Change the delivery `id`; null when it is gone. */
+export function changeDelivery(id: string, step: (d: Delivery) => Delivery): Delivery | null {
+  const at = entryOf(id)
+  if (!at) return null
+  const next = step(at[2])
+  setDelivery(at[0], next)
+  return next
+}
+
+/** One try to send the delivery `id`. */
+export async function attempt(id: string): Promise<void> {
   const start = entryOf(id)
   if (!start) return
   const [key, { review }, delivery] = start
@@ -96,36 +107,44 @@ async function attempt(id: string): Promise<void> {
 
 const toast = (message: string): void => useToastStore.getState().push(message)
 
-const withSession = (r: Review, { tabId, sessionId }: Delivery): Review => ({
+const withSession = (r: Review, { tabId, sessionId, startedHere }: Delivery): Review => ({
   ...r,
-  session: { tabId, sessionId, startedHere: r.session?.tabId === tabId && r.session.startedHere }
+  session: { tabId, sessionId, startedHere: startedHere === true || (r.session?.tabId === tabId && r.session.startedHere) }
 })
 
-/** Send everything of the subject's review that is not sent yet to the session in `tab`. */
-export function sendComments(subject: ReviewSubject, tab: AgentTabInfo): void {
+type To = Pick<Delivery, 'tabId' | 'sessionId' | 'title' | 'phase' | 'startedHere'>
+
+/** A delivery of everything of the subject's review that is not sent yet, as it is now: its id, or null when
+ *  there is nothing to send or another one is on its way. */
+export function beginDelivery(subject: ReviewSubject, to: To): string | null {
   const key = subjectKey(subject)
   const entry = reviewEntry(key)
-  if (!entry || isPending(entry.delivery)) return
+  if (!entry || isPending(entry.delivery)) return null
   const take = takeOf(entry.review)
-  if (take.ns.length === 0 && !take.note.trim()) return
-  start(key, tab, { ...take, end: null })
+  if (take.ns.length === 0 && !take.note.trim()) return null
+  return begin(key, to, { ...take, end: null })
 }
 
-function start(key: string, tab: AgentTabInfo, what: Pick<Delivery, 'ns' | 'counts' | 'resolved' | 'note' | 'end'>): void {
+function begin(key: string, to: To, what: Take & Pick<Delivery, 'end'>): string {
   const id = nanoid()
   setDelivery(key, {
+    ...to,
     id,
-    tabId: tab.tabId,
-    sessionId: tab.sessionId,
-    title: tab.title,
-    phase: 'sending',
     ...what,
     ours: false,
     lull: false,
     waited: false,
     cancelled: false
   })
-  void attempt(id)
+  return id
+}
+
+const inTab = (tab: AgentTabInfo): To => ({ tabId: tab.tabId, sessionId: tab.sessionId, title: tab.title, phase: 'sending' })
+
+/** Send everything of the subject's review that is not sent yet to the session in `tab`. */
+export function sendComments(subject: ReviewSubject, tab: AgentTabInfo): void {
+  const id = beginDelivery(subject, inTab(tab))
+  if (id !== null) void attempt(id)
 }
 
 /** The open tab that is still on the review's session and can be told that the review is finished. */
@@ -149,7 +168,10 @@ export function finish(subject: ReviewSubject, close: boolean): void {
   if (!entry || isPending(entry.delivery) || !isFinishable(entry.review)) return
   const resolved = entry.review.comments.map((c) => c.n)
   const tab = sessionTab(entry.review, currentAgentTabs())
-  if (tab) return start(key, tab, { ns: [], counts: [], resolved, note: '', end: close && !isAppsTab(tab) ? 'close' : 'finish' })
+  if (tab) {
+    const end = close && !isAppsTab(tab) ? 'close' : 'finish'
+    return void attempt(begin(key, inTab(tab), { ns: [], counts: [], resolved, note: '', end }))
+  }
   updateReview(key, (r) => finishReview(r, resolved))
   setDelivery(key, null)
   toast('Review finished. Its session is not open, so it was not told.')
@@ -217,7 +239,7 @@ async function closeSession(id: string): Promise<void> {
 export function cancelDelivery(subject: ReviewSubject): void {
   const key = subjectKey(subject)
   const d = reviewEntry(key)?.delivery
-  if (d?.phase === 'waiting') setDelivery(key, null)
+  if (d?.phase === 'waiting' || d?.phase === 'starting') setDelivery(key, null)
   else if (d?.phase === 'sending') setDelivery(key, { ...d, cancelled: true })
 }
 
@@ -228,7 +250,10 @@ export function dismissDelivery(subject: ReviewSubject): void {
 
 /** Bring the session's tab to the front. */
 export function openSession(tabId: string): void {
-  const tab = currentAgentTabs().find((t) => t.tabId === tabId)
+  // Any tab: one whose agent ended is a terminal, and shows why.
+  const tab = Object.values(useTabsStore.getState().tabsByProject)
+    .flat()
+    .find((t) => t.id === tabId)
   if (!tab) return
   const ws = useWorkspaceStore.getState()
   if (ws.activeProjectId !== tab.projectId) ws.setActiveProject(tab.projectId)
@@ -264,6 +289,11 @@ export function startCommentDeliveries(): () => void {
     // The user opened the tab before the end of the review went: it goes, and the tab stays open.
     if (d.end === 'close' && isPending(d) && tab && inFront(tab)) return setDelivery(key, { ...d, end: 'finish' })
     if (d.phase === 'sending') return
+    if (d.phase === 'starting') {
+      const waited = tab?.state === 'needs-you'
+      if (waited !== d.waited) setDelivery(key, { ...d, waited })
+      return
+    }
     if (d.phase === 'waiting') {
       const state = tab?.state ?? 'exited'
       if (state !== 'needs-you' && seen.get(d.id) !== state) void attempt(d.id)

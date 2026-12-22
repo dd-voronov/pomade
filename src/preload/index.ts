@@ -365,7 +365,8 @@ const api: PomadeApi = {
     setCommand: invoke(CH.agents.setCommand),
     sessions: invoke(CH.agents.sessions),
     // E-025 — session-id validation (revive gate + the ⚠️ popover's manual bind).
-    validateSession: invoke(CH.agents.validateSession)
+    validateSession: invoke(CH.agents.validateSession),
+    projectSessions: invoke(CH.agents.projectSessions)
   },
   // WAVE3: `git` namespace.
   git: {
