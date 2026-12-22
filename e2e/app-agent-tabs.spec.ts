@@ -373,9 +373,9 @@ test.describe('E-033 agent tabs API', () => {
     await expect.poll(() => readBuffer(page, tab.termId!), { timeout: 20_000 }).toContain('AGENT_READY')
   })
 
-  test('T-395 launch on a named model: --model <model> on the command, for Claude and Codex agents; the agent gets it as one argument', async () => {
-    // A stand-in that prints the arguments it got, one bracket each, so the spec sees exactly what
-    // the shell handed the CLI.
+  /** T-395 — stand-in agents that print the arguments they got, one bracket each, so a spec sees exactly
+   *  what the shell handed the CLI. Resolves with the script; `restore` puts the app's roster back. */
+  async function argsAgents(): Promise<{ argsScript: string; restore: () => Promise<void> }> {
     const argsScript = await seedFakeAgentScript(fixture.workspaceRoot, {
       name: 'fake-agent-args.sh',
       script: `#!/bin/zsh\nprint -r -- "ARGV=[\${(j:][:)@}]"\necho AGENT_READY\nwhile IFS= read -r line; do [[ $line == /exit ]] && exit 0; echo "AGENT_GOT: $line"; done\n`
@@ -403,6 +403,17 @@ test.describe('E-033 agent tabs API', () => {
       },
       [argsScript, store] as const
     )
+    return {
+      argsScript,
+      restore: () =>
+        agents.evaluate((r) => {
+          window.__agents.roster = r
+        }, roster)
+    }
+  }
+
+  test('T-395 launch on a named model: --model <model> on the command, for Claude and Codex agents; the agent gets it as one argument', async () => {
+    const { argsScript, restore } = await argsAgents()
     const launchArgv = async (params: Record<string, unknown>): Promise<{ command: string | undefined; argv: string }> => {
       const r = await callIn(agents, 'agentTabs.launch', { projectId: fixture.projects.beta, background: true, ...params })
       expect(r.ok, JSON.stringify(r.error)).toBe(true)
@@ -466,6 +477,11 @@ test.describe('E-033 agent tabs API', () => {
     }
     expect(await tabsOf(page, fixture.projects.beta)).toHaveLength(opened)
 
+    await restore()
+  })
+
+  test('T-395 resume in a mode, on a model and at an effort the app names: each on the resume command, and the tab keeps them', async () => {
+    const { restore } = await argsAgents()
     // A resume in a mode the app names: the mode's args go with the resume command; without one, none.
     const alphaReal = await fs.realpath(join(fixture.workspaceRoot, 'Projects/alpha'))
     const sessionDir = join(store, 'projects', alphaReal.replace(/[^a-zA-Z0-9]/g, '-'))
@@ -513,9 +529,7 @@ test.describe('E-033 agent tabs API', () => {
     expect(codexPinned.error?.code).toBe('invalid-params')
     expect(codexPinned.error?.message).toContain('names its own model')
     expect(await tabsOf(page, fixture.projects.alpha)).toHaveLength(alphaTabs)
-    await agents.evaluate((r) => {
-      window.__agents.roster = r
-    }, roster)
+    await restore()
   })
 
   test('the "+" menu lists the app\'s roster; the Session history button opens the app\'s Sessions view', async () => {
