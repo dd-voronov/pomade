@@ -18,7 +18,7 @@ and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
 `app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`,
-`agent-first-message.spec.ts`
+`app-agent-offered.spec.ts`, `agent-first-message.spec.ts`
 
 ## What it does
 
@@ -64,6 +64,16 @@ the Host API:
   With `background: true` neither call brings anything to the front ([Background starts](#background-starts)).
   `cwd` is a folder outside the workspace's `.pomade` folder, or a git worktree Pomade made there
   ([Worktree as the agent's folder](#worktree-as-the-agents-folder)).
+- **Only an agent the project offers.** An app launches or resumes only an agent the project's
+  visible agents list (the project's settings, or an app's `project.setAgents`; `["*"]` and the
+  Workspace project offer every agent). Another is refused with `capability-denied` and a message that
+  names the project and the agent — a resume of a session a live tab holds too, so an agent the Owner
+  has since taken out of the project is not started there again by an app. Pomade checks its own copy
+  of the list (`Project.visibleAgents`) and asks no app. The Owner's own starts are not checked: the
+  "+" menu, the Git panel's session link and comment deliveries, and the roster app (`pomade-agents`),
+  whose Roster and Sessions view start the agent the Owner picks in the project the Owner picks. An
+  agent the roster app hides is not in the roster at all, so it is `not-found` for every app. The rule
+  is the kit's `agentStartRefusal` (`agent-tab-calls.ts`), which the fake host applies too.
 - **Send text.** An app submits a text to the agent running in a tab, in any project, without
   switching anything ([Send text](#send-text)).
 - **Close.** An app ends the agent of a tab it opened and closes the tab, with no dialog; a tab the user

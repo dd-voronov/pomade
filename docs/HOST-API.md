@@ -489,7 +489,7 @@ client installs this forwarder automatically.
 |---|---|
 | `not-ready` | call before `welcome`, or a call the frame's new handshake overtook (§5) |
 | `unknown-method` | no such method in this Host API version, or a method the pomade-kit knows that this Pomade does not serve |
-| `capability-denied` | the manifest does not declare the method's capability, or a path is in the workspace's `.pomade` folder (§4) |
+| `capability-denied` | the manifest does not declare the method's capability, a path is in the workspace's `.pomade` folder, or an agent tab start names an agent the project does not offer (§4) |
 | `invalid-params` | params missing or malformed |
 | `outside-workspace` | a path resolves outside the workspace root |
 | `not-found` | the path does not exist |
@@ -701,7 +701,8 @@ interface ProjectInfo extends ProjectRef {
   JSON (nothing is written).
 - `setAgents` replaces the visible-agents list: non-empty ids without `/`, `\` or line breaks,
   trimmed and de-duplicated in order; `["*"]` alone means every agent, `[]` means none (mixing `"*"` with ids is
-  `invalid-params`). The Workspace project's list cannot be set (`invalid-params`).
+  `invalid-params`). The Workspace project's list cannot be set (`invalid-params`). The list is also
+  the agents an app may start in the project (§4 `agentTabs`, "Only an agent the project offers").
 - **App scope folders.** `addScopeFolder` puts a folder in
   the project's scope: its files count as the project's — no `Outside this project` mark, the
   editor header's short path. `path` is workspace-relative or absolute, inside or outside the
@@ -1076,6 +1077,15 @@ interface AgentTabInfo {
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
+- **Only an agent the project offers** (`launch`, `resume`). An app starts only an agent the project's
+  visible agents list (`project.getAgents`; `["*"]` offers every agent, and so does the Workspace
+  project). Another is `capability-denied`, with a message that names the project and the agent: `The
+  project "QuizLab" does not offer the agent "claude-pm": …`. That holds for a `resume` that a live tab
+  already holds too, so an agent taken out of a project is not started there again. An agent not in
+  the roster is `not-found` first. The person changes a project's agents in its settings, an app with
+  `project.setAgents`. Pomade checks its own list and asks no app. The roster app (`pomade-agents`) is not checked: its Roster and
+  Sessions view start the agent and the project the person picks there, like the person's own starts in
+  Pomade. `pomade-kit`'s `agentStartRefusal` is the rule.
 - **`resume`** opens the session in a new tab (the agent's own resume command). `mode`, as for `launch`,
   adds that mode's `args` to the resume command (`claude --dangerously-skip-permissions --resume <id>`,
   `codex --dangerously-bypass-approvals-and-sandbox resume <id>`); absent, none of them. `model` and
