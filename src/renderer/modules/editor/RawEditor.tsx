@@ -52,6 +52,7 @@ import { emDashReplace } from './cm-emdash'
 import { colorSwatches, findColorAt, type ColorSwatchOpen } from './cm-color-swatch'
 import { pairedElements } from './cm-pairs'
 import { focusView } from './cm-focus'
+import { editedHere, followValue } from './cm-follow'
 import { nudgeSpellcheck, proseSpellcheckAttrs } from './cm-spellcheck'
 import { formatColorCode, type RGBA } from './color-codes'
 import { ColorPickerPopover } from './ColorPickerPopover'
@@ -223,7 +224,7 @@ export function RawEditor({
       ...(isProseFile(path) ? [proseSpellcheckAttrs] : []),
       comments.extension,
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) onChangeRef.current(u.state.doc.toString())
+        if (editedHere(u)) onChangeRef.current(u.state.doc.toString())
       })
     ]
 
@@ -429,12 +430,12 @@ export function RawEditor({
   }, [path])
 
   // Reconcile external value changes (e.g. mode toggle bringing edits from the rendered
-  // view, or a disk reload) without clobbering the cursor when nothing actually changed.
+  // view, or a disk reload) without clobbering the cursor when nothing actually changed; never
+  // reported back as an edit (cm-follow.ts).
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    const change = minimalChange(view.state.doc.toString(), value)
-    if (change) view.dispatch({ changes: change })
+    followValue(view, value)
   }, [value])
 
   // T-153 — restyle LIVE when the editor-raw font setting changes: reconfigure the font

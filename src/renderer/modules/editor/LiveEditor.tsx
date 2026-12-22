@@ -30,6 +30,7 @@ import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { checkboxCompletion } from './cm-checkbox'
 import { emDashReplace } from './cm-emdash'
 import { focusView } from './cm-focus'
+import { editedHere, followValue } from './cm-follow'
 import { nudgeSpellcheck, proseSpellcheckAttrs } from './cm-spellcheck'
 import {
   anchorForOffset,
@@ -154,7 +155,7 @@ export function LiveEditor({
       proseSpellcheckAttrs,
       comments.extension,
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) onChangeRef.current(u.state.doc.toString())
+        if (editedHere(u)) onChangeRef.current(u.state.doc.toString())
       })
     ]
 
@@ -325,12 +326,12 @@ export function LiveEditor({
   }, [path])
 
   // Reconcile external value changes (disk reload, a mode toggle carrying edits, a
-  // properties-panel-induced body change) without clobbering the caret when unchanged.
+  // properties-panel-induced body change) without clobbering the caret when unchanged; never reported back
+  // as an edit (cm-follow.ts).
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    const change = minimalChange(view.state.doc.toString(), value)
-    if (change) view.dispatch({ changes: change })
+    followValue(view, value)
   }, [value])
 
   // T-185 — first-show restore for a pane mounted hidden (see RawEditor for the full rationale). A
