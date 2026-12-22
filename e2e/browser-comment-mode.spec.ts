@@ -199,6 +199,9 @@ test.describe('T-391 comment mode', () => {
       await expect(box()).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(box()).toHaveCount(0)
+      // A key goes to what has the focus in the page: the mode's own element takes it back once the box is
+      // gone, from the next frame of the page on — a key before that would reach the page's first listeners.
+      await expect.poll(() => inPage('document.activeElement?.localName')).toBe('pomade-comments')
       await pressInPage(app, page, tab, 'x', [])
       expect(await inPage("[pressed, document.querySelector('#count').matches(':hover'), got.join()]")).toEqual([0, false, ''])
       await expect(modeButton()).toHaveAttribute('aria-pressed', 'true')
