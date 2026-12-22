@@ -1,5 +1,6 @@
 // Pomade — root shell. Picker on first run; otherwise the window's columns
-// (ProjectsPanel · IconStrip · SidePanel · main[TabStrip + PaneHost]).
+// (ProjectsPanel · IconStrip · SidePanel · main[TabStrip + PaneHost]), with apps' screens (T-401)
+// laid over everything beside the Projects panel.
 
 import { useEffect, useRef } from 'react'
 
@@ -26,6 +27,8 @@ import { PlaceholderPane } from './panes/PlaceholderPane'
 import { TerminalPane } from './modules/terminal/TerminalPane'
 import { AttachedTerminalPane } from './modules/terminal/AttachedTerminalPane'
 import { AppPane } from './modules/apps/AppPane'
+import { ScreenHost } from './modules/apps/ScreenHost'
+import { useScreenStore } from './stores/screen-store'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
@@ -109,6 +112,8 @@ export function App(): React.JSX.Element {
   const setFileTreeWidth = useAppSettingsStore((s) => s.setFileTreeWidth)
   const persistLayout = useAppSettingsStore((s) => s.persistLayout)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  // T-401 — an app's screen is in front: the project's columns are hidden under it, kept as they are.
+  const screenShown = useScreenStore((s) => s.shown !== null)
 
   // When collapsed, the Projects panel shows a fixed-width rail (the always-visible expand affordance)
   // instead of its stored width. The icon strip (E-029) is always
@@ -201,6 +206,8 @@ export function App(): React.JSX.Element {
   // the active tab, focused (openTab activates it).
   useEffect(() => {
     const offClose = window.pomade.app.onCloseActiveTab(() => {
+      // T-401 — behind an app's screen no tab is in front: there is nothing to close.
+      if (useScreenStore.getState().shown !== null) return
       const pid = useWorkspaceStore.getState().activeProjectId
       const tabs = useTabsStore.getState()
       const activeTabId = tabs.activeTabByProject[pid]
@@ -210,6 +217,8 @@ export function App(): React.JSX.Element {
       const ws = useWorkspaceStore.getState()
       const project = buildAllProjects(ws.projects).find((p) => p.id === ws.activeProjectId)
       if (!project) return
+      // T-401 — the new terminal brings its project in front of an app's screen.
+      ws.setActiveProject(project.id)
       const activeTabId = useTabsStore.getState().activeTabByProject[project.id]
       void useTerminalsStore
         .getState()
@@ -218,7 +227,10 @@ export function App(): React.JSX.Element {
     // T-149 — Cmd+Shift+T reopens the active project's most-recently closed tab (undo-close).
     // A no-op when its reopen stack is empty (reopenClosedTab handles that internally).
     const offReopen = window.pomade.app.onReopenClosedTab(() => {
-      const pid = useWorkspaceStore.getState().activeProjectId
+      const ws = useWorkspaceStore.getState()
+      const pid = ws.activeProjectId
+      // T-401 — the reopened tab brings its project in front of an app's screen.
+      ws.setActiveProject(pid)
       void useTerminalsStore.getState().reopenClosedTab(pid)
     })
     return () => {
@@ -318,26 +330,33 @@ export function App(): React.JSX.Element {
             onCommit={() => void persistLayout()}
           />
         )}
-        <IconStrip />
-        <SidePanel />
-        {!fileTreeCollapsed && (
-          <ColumnDivider
-            ariaLabel="Resize side panel"
-            testId="divider-filetree"
-            onDrag={(clientX) => {
-              const rect = bodyRef.current?.getBoundingClientRect()
-              if (rect) {
-                setFileTreeWidth(clampFileTree(clientX - rect.left - effectiveProjectsPanel - LAYOUT_LIMITS.stripWidth))
-              }
-            }}
-            onKeyStep={(delta) => setFileTreeWidth(clampFileTree(fileTreeWidth + delta))}
-            onCommit={() => void persistLayout()}
-          />
-        )}
-        <main className={styles.main}>
-          <TabStrip />
-          <PaneHost />
-        </main>
+        <div
+          className={`${styles.columns} ${screenShown ? styles.columnsBehind : ''}`}
+          data-testid="project-columns"
+          data-behind-screen={screenShown}
+        >
+          <IconStrip />
+          <SidePanel />
+          {!fileTreeCollapsed && (
+            <ColumnDivider
+              ariaLabel="Resize side panel"
+              testId="divider-filetree"
+              onDrag={(clientX) => {
+                const rect = bodyRef.current?.getBoundingClientRect()
+                if (rect) {
+                  setFileTreeWidth(clampFileTree(clientX - rect.left - effectiveProjectsPanel - LAYOUT_LIMITS.stripWidth))
+                }
+              }}
+              onKeyStep={(delta) => setFileTreeWidth(clampFileTree(fileTreeWidth + delta))}
+              onCommit={() => void persistLayout()}
+            />
+          )}
+          <main className={styles.main}>
+            <TabStrip />
+            <PaneHost />
+          </main>
+          <ScreenHost />
+        </div>
       </div>
       <GitOverlays />
       <PicturePopupHost />

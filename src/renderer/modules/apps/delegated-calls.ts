@@ -39,6 +39,10 @@
 //                        tab — at `route` when given (`app-panel-routes.ts`); focus is not moved
 //   pictures.show      — T-384: the picture popup over the window — only while the calling frame is shown;
 //                        closing it returns the keyboard to that frame
+//   screen.open        — T-401: the calling app's screen (the one main resolved, its `key` frame) comes in
+//                        front of the project's columns (`screen-store.ts`) — only while the calling
+//                        frame is shown; the screen frame takes the keyboard (`ScreenHost`)
+//   screen.close       — T-401: the calling screen frame goes away, after the answer
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
 //   git.reveal         — T-320: the Git panel of the target project (the Workspace project when the
 //                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
@@ -49,8 +53,9 @@
 //
 // A call's target project is `params.projectId`, else `home` — the project of the calling surface
 // (PLATFORM rule 9): a tab frame's tab's project, even while another project is in front; the active
-// project for a panel or an overlay frame; the Workspace project for a backend or a command
-// (`socket-bridge.ts`). An id that names no project (nor the Workspace project) is `not-found`.
+// project for a panel or an overlay frame; the Workspace project for a screen frame, a backend or a
+// command (`socket-bridge.ts`). A call that shows a project (`showProject`) brings it in front of an
+// app's screen too. An id that names no project (nor the Workspace project) is `not-found`.
 
 import { mergeProjectSettings, settingsSizeProblem, type JsonValue, type ProjectRef } from 'pomade-kit/protocol'
 
@@ -68,6 +73,7 @@ import { useRevealStore } from '../../stores/reveal-store'
 import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useScreenStore } from '../../stores/screen-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { isDocTabOf } from '@shared/doc-version'
@@ -112,6 +118,8 @@ export interface CallerFrame {
   element: HTMLElement
   /** T-268 — a tab frame's tab (wherever it is now); absent for a panel or an overlay. */
   tabId?: Id
+  /** T-401 — a screen frame's id (`screen-store.ts`); absent for every other frame. */
+  screenId?: string
   /** T-269 — the frame says it renders `route` now (`tabs.setRoute`): no `route.changed` for it. */
   atRoute?: (route: string) => void
 }
@@ -133,11 +141,10 @@ function targetProject(projectId: string | undefined, home: ProjectRef): Id | nu
 }
 
 /** Load `projectId`'s tabs, so a tab opened now is never replaced by hydration, and show the project
- *  — unless `stayPut`: the project in front stays in front. */
+ *  — also over an app's screen — unless `stayPut`: the project or screen in front stays in front. */
 async function showProject(projectId: Id, stayPut = false): Promise<void> {
   await useTabsStore.getState().hydrateProject(projectId)
-  const ws = useWorkspaceStore.getState()
-  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
 }
 
 /** The project whose Files panel shows `path`: `projectId` when `path` lies in its folder, else the
@@ -390,6 +397,26 @@ export async function serveDelegated(
       useSidePanelStore.getState().select(projectId, key)
       const settings = useAppSettingsStore.getState()
       if (settings.layout.fileTreeCollapsed) await settings.setFileTreeCollapsed(false)
+      // The side panel is one of the project's columns: it comes in front of an app's screen.
+      useWorkspaceStore.getState().setActiveProject(projectId)
+      return { ok: true, value: {} }
+    }
+    case 'screen.open': {
+      // A background frame never takes the window from the user.
+      if (!caller?.isShown()) {
+        return invalid('screen.open needs a visible frame: an active tab, the shown panel, the overlay or the screen in front')
+      }
+      const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
+      if (!app) return notFound(`App "${call.appId}" is not available`)
+      const { screen, key, route } = call.params
+      useScreenStore.getState().open(app.id, screen, key, route)
+      return { ok: true, value: {} }
+    }
+    case 'screen.close': {
+      const id = caller?.screenId
+      if (id === undefined) return invalid('screen.close is only for a screen frame')
+      // After the answer is posted: closing takes this very frame away.
+      setTimeout(() => useScreenStore.getState().close(id), 0)
       return { ok: true, value: {} }
     }
     case 'pictures.show': {

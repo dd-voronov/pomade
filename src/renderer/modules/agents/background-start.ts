@@ -77,7 +77,7 @@ export function tellPromptDropped(tab: TerminalTab): void {
       label: 'Show tab',
       testId: 'prompt-dropped-show',
       run: () => {
-        if (useWorkspaceStore.getState().activeProjectId !== tab.projectId) useWorkspaceStore.getState().setActiveProject(tab.projectId)
+        useWorkspaceStore.getState().setActiveProject(tab.projectId)
         useTabsStore.getState().setActive(tab.projectId, tab.id)
       }
     }

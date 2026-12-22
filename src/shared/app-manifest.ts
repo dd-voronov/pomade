@@ -15,6 +15,7 @@ import {
   type AppShortcut,
   type AppSkill,
   type AppTabKind,
+  type AppScreen,
   type Capability,
   type ManifestEvents,
   type StripIcon
@@ -64,6 +65,8 @@ export interface AppManifest {
   commands: AppCommand[]
   /** The paths outside the workspace it uses, as written (`~/.claude/`); `[]` when none. */
   outsideWorkspace: string[]
+  /** T-401 — the app's screens by id, in manifest order (`screen.open`); `{}` when the manifest declares none. */
+  screens: Record<string, AppScreen>
 }
 
 export type ManifestResult =
@@ -102,7 +105,8 @@ export function validateManifest(raw: unknown): ManifestResult {
       api: m.api ?? [],
       calls: m.calls ?? [],
       commands: m.commands ?? [],
-      outsideWorkspace: m.outsideWorkspace ?? []
+      outsideWorkspace: m.outsideWorkspace ?? [],
+      screens: m.screens ?? {}
     },
     unsupportedKeys: r.unsupportedKeys
   }
@@ -134,6 +138,8 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
   ]
   const kinds = Object.values(manifest.tabKinds)
   if (kinds.length > 0) lines.push(`  Tab kinds:     ${kinds.map((k) => k.title).join(', ')}`)
+  const screens = Object.values(manifest.screens)
+  if (screens.length > 0) lines.push(`  Screens:       ${screens.map((k) => k.title).join(', ')}`)
   if (manifest.symlinks.length > 0) lines.push(`  Symlinks in:   ${manifest.symlinks.join(', ')}`)
   if (manifest.launchPanel !== null) {
     const icon = manifest.strip.find((s) => s.id === manifest.launchPanel)

@@ -6,6 +6,7 @@ import {
   HOST_API_VERSION,
   METHOD_CAPABILITY,
   checkOpenAppParams,
+  checkOpenScreenParams,
   checkOverlayAnchor,
   checkShowPanelParams,
   checkTabRoute,
@@ -16,10 +17,12 @@ import {
   isPomadeFolderPath,
   normalizeWorkspacePath,
   pomadeFolderMessage,
+  type AppScreen,
   type AppTabKind,
   type Capability,
   type ErrorPayload,
   type FileChange,
+  type FrameTarget,
   type JsonValue,
   type MethodName,
   type MethodParams,
@@ -198,6 +201,25 @@ export function parseOpenAppParams(
 ): { ok: true; params: Params<'tabs.openApp'> } | { ok: false; error: ErrorPayload } {
   const r = checkOpenAppParams(params, tabKinds)
   return r.ok ? { ok: true, params: r.value } : err('invalid-params', r.message)
+}
+
+/** T-401 — `screen.open` params, checked against the calling app's manifest `screens`: `screen`
+ *  resolved (default the first declared); an undeclared screen is `not-found`. */
+export function parseOpenScreenParams(
+  params: unknown,
+  screens: Readonly<Record<string, AppScreen>>
+): { ok: true; params: { screen: string; key?: string; route?: string } } | { ok: false; error: ErrorPayload } {
+  const r = checkOpenScreenParams(params, screens)
+  return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
+}
+
+/** T-401 — a screen frame's target: the screen it was opened for when the manifest declares it, else
+ *  the first declared (a manifest update dropped it); a manifest without screens gives none. The
+ *  route and key are the request's (`openFrame`). */
+export function screenTarget(screens: Readonly<Record<string, AppScreen>>, screen: string | undefined): FrameTarget {
+  const ids = Object.keys(screens)
+  const id = screen !== undefined && ids.includes(screen) ? screen : ids[0]
+  return { surface: 'screen', route: '', ...(id !== undefined ? { screen: id } : {}) }
 }
 
 /** One path a watch batch saw, with what is on disk now. `structural` = the watcher reported a

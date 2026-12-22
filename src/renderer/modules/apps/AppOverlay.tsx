@@ -9,6 +9,9 @@
 // (pressed in Pomade, or forwarded by the frame), a click on the scrim, or the app's
 // `overlay.close()` closes it, and focus returns to the frame that called `overlay.open`, else
 // exactly where it was. Each open is a fresh frame: what an overlay must remember goes to the app state.
+// T-401 — over an app's screen the card is the same and its scrim dims the screen: ScreenHost mounts
+// one of these (`where="screen"`) and PaneHost the other (`where="panes"`); the one for the place in
+// front renders the open overlay. A change of place (a screen comes in front, or a project) closes it.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -16,17 +19,27 @@ import type { HostedApp, OverlayPosition } from '@shared/types'
 import dialog from '../../components/dialog.module.css'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
+import { useScreenStore } from '../../stores/screen-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
 import { AppFrame, focusAppFrame } from './AppPane'
 import { cardSize, clampPosition, openPosition, type Rect } from './overlay-geometry'
 import { setOverlayRefocus, useOverlayStore, type OpenOverlay } from './overlay-store'
 import styles from './AppOverlay.module.css'
 
-export function AppOverlay(): React.JSX.Element | null {
+export function AppOverlay({ where }: { where: 'panes' | 'screen' }): React.JSX.Element | null {
   const open = useOverlayStore((s) => s.open)
   const close = useOverlayStore((s) => s.close)
   const app = useAppsStore((s) => (open ? s.apps.find((a) => a.id === open.appId) : undefined))
   const available = !!app && !app.unavailable && !!app.entryUrl
+  const here = useScreenStore((s) => (s.shown !== null ? 'screen' : 'panes')) === where
+
+  // The overlay is over what was in front: when the place changes, it closes (one instance watches).
+  useEffect(() => {
+    if (where !== 'panes') return
+    return useScreenStore.subscribe((s, prev) => {
+      if (s.shown !== prev.shown) useOverlayStore.getState().close()
+    })
+  }, [where])
 
   // The app went away while its overlay was open: nothing to show, close it.
   useEffect(() => {
@@ -34,7 +47,7 @@ export function AppOverlay(): React.JSX.Element | null {
   }, [open, available, close])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !here) return
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       e.preventDefault()
@@ -43,9 +56,9 @@ export function AppOverlay(): React.JSX.Element | null {
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open, close])
+  }, [open, here, close])
 
-  if (!open || !app || !available) return null
+  if (!open || !app || !available || !here) return null
   // A new open is a new card: its measure and position start over.
   return <OverlayCard key={open.seq} open={open} app={app} close={close} />
 }
@@ -96,7 +109,8 @@ function OverlayCard({
       const r = scrim.getBoundingClientRect()
       const pane = { x: r.left, y: r.top, w: r.width, h: r.height }
       const remembered = useWorkspaceUiStore.getState().overlayPositions[app.id]
-      const panelOpen = !useAppSettingsStore.getState().layout.fileTreeCollapsed
+      // Over a screen there is no side panel to open beside.
+      const panelOpen = !useAppSettingsStore.getState().layout.fileTreeCollapsed && useScreenStore.getState().shown === null
       return openPosition(card, bounds, pane, open.anchor, remembered, panelOpen)
     })
   }, [bounds, card, app.id, open.anchor])

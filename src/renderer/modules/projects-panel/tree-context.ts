@@ -27,7 +27,8 @@ export interface ProjectsPanelCtx {
   groups: Group[]
   projectsByGroup: Map<string, Project[]>
   collapsedGroupSet: Set<string>
-  activeProjectId: Id
+  /** The project in front, drawn as the active row; null while an app's screen is in front (T-401). */
+  shownProjectId: Id | null
   attentionCounts: Record<Id, number>
   groupAttentionCounts: Record<Id, number>
   /** T-311 — the project whose row flashes after Pomade switched to it, or null. */

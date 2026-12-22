@@ -35,7 +35,7 @@ export function ProjectsPanelRail({
   collapsedGroupSet,
   topTokens,
   ungrouped,
-  activeProjectId,
+  shownProjectId,
   attentionCounts,
   flashProjectId,
   identity,
@@ -50,7 +50,8 @@ export function ProjectsPanelRail({
   collapsedGroupSet: Set<string>
   topTokens: string[]
   ungrouped: Project[]
-  activeProjectId: Id
+  /** The project in front; null while an app's screen is in front (T-401). */
+  shownProjectId: Id | null
   attentionCounts: Record<Id, number>
   flashProjectId: Id | null
   identity: WorkspaceIdentity | undefined
@@ -68,14 +69,14 @@ export function ProjectsPanelRail({
       <Tooltip key={p.id} lines={[p.name, ...gitSummaryLines(git)]}>
         <button
           type="button"
-          className={`${styles.railProject} ${p.id === activeProjectId ? styles.railProjectActive : ''} ${
+          className={`${styles.railProject} ${p.id === shownProjectId ? styles.railProjectActive : ''} ${
             p.id === flashProjectId ? styles.revealFlash : ''
           }`}
           aria-label={p.name}
           data-testid={`rail-project-${p.id}`}
           data-project-row={p.id}
           data-reveal-flash={p.id === flashProjectId ? 'true' : undefined}
-          data-active={p.id === activeProjectId}
+          data-active={p.id === shownProjectId}
           // T-190 — colored rail launcher: a full-bg chip (soft; medium when highlighted) + a
           // 2-tone-darker ring when active (neutral-gray ring when uncolored). Driven by these vars.
           data-color={p.color}
@@ -159,14 +160,14 @@ export function ProjectsPanelRail({
         <Tooltip lines={[WORKSPACE_PROJECT.name, ...gitSummaryLines(wsGit)]}>
           <button
             type="button"
-            className={`${styles.railProject} ${styles.railWorkspace} ${activeProjectId === WORKSPACE_PROJECT_ID ? styles.railProjectActive : ''} ${
+            className={`${styles.railProject} ${styles.railWorkspace} ${shownProjectId === WORKSPACE_PROJECT_ID ? styles.railProjectActive : ''} ${
               flashProjectId === WORKSPACE_PROJECT_ID ? styles.revealFlash : ''
             }`}
             aria-label={WORKSPACE_PROJECT.name}
             data-testid={`rail-project-${WORKSPACE_PROJECT_ID}`}
             data-project-row={WORKSPACE_PROJECT_ID}
             data-reveal-flash={flashProjectId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
-            data-active={activeProjectId === WORKSPACE_PROJECT_ID}
+            data-active={shownProjectId === WORKSPACE_PROJECT_ID}
             onClick={() => setActiveProject(WORKSPACE_PROJECT_ID)}
           >
             <WorkspaceIcon

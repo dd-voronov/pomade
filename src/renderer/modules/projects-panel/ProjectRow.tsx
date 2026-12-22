@@ -29,8 +29,8 @@ export function ProjectRow({
   depth: number
   ctx: ProjectsPanelCtx
 }): React.JSX.Element {
-  const { activeProjectId, setActiveProject, attentionCounts, dnd, openRowMenu } = ctx
-  const active = project.id === activeProjectId
+  const { shownProjectId, setActiveProject, attentionCounts, dnd, openRowMenu } = ctx
+  const active = project.id === shownProjectId
   const flash = project.id === ctx.flashProjectId
   const idx = siblings.findIndex((s) => s.id === project.id)
   // T-190 — the color tone vars live on the <li> so the .item (fill/border) AND the sibling

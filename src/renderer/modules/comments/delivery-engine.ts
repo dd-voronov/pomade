@@ -276,8 +276,7 @@ export function openSession(tabId: string): void {
     .flat()
     .find((t) => t.id === tabId)
   if (!tab) return
-  const ws = useWorkspaceStore.getState()
-  if (ws.activeProjectId !== tab.projectId) ws.setActiveProject(tab.projectId)
+  useWorkspaceStore.getState().setActiveProject(tab.projectId)
   useTabsStore.getState().setActive(tab.projectId, tabId)
 }
 

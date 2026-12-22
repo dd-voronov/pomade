@@ -32,6 +32,21 @@
   min-height: 0;
 }
 
+/* T-401 — everything beside the Projects panel: the project's columns, and the apps' screens laid over
+ * them (ScreenHost). Behind a screen the columns are hidden but stay in layout, so their panes keep
+ * their size and scroll position. */
+.columns {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.columnsBehind {
+  visibility: hidden;
+}
+
 .main {
   display: flex;
   flex-direction: column;
