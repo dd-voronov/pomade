@@ -222,6 +222,8 @@ const api: PomadeApi = {
   comments: {
     get: invoke(CH.comments.get),
     put: invoke(CH.comments.put),
+    closeDelay: invoke(CH.comments.closeDelay),
+    sessionDone: invoke(CH.comments.sessionDone),
     onMoved: makeEvent<[move: ReviewsMoved]>(EV.reviewsMoved)
   },
   // E-044 — local history snapshots.
@@ -289,6 +291,7 @@ const api: PomadeApi = {
     kill: invoke(CH.pty.kill),
     sendExit: invoke(CH.pty.sendExit),
     submitMessage: invoke(CH.pty.submitMessage),
+    agentRest: invoke(CH.pty.agentRest),
     buffer: invoke(CH.pty.buffer),
     // T-116 (E-022) — the attach paint (restored scrollback + divider + ring buffer).
     replay: invoke(CH.pty.replay),

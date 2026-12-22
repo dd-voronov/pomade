@@ -1,7 +1,8 @@
 // T-387 — a markdown source as the words all views have in common, and the way back to its offsets.
 import { describe, expect, it } from 'vitest'
 
-import { describeRange, locateAnchor, markdownDocText, plainDocText } from './comment-text'
+import type { DocComment } from '@shared/doc-comments'
+import { describeRange, locateAnchor, markdownDocText, plainDocText, quoteIsGone } from './comment-text'
 
 const SOURCE = [
   '---',
@@ -65,4 +66,24 @@ describe('markdownDocText', () => {
 it('a file that is not markdown is its own text', () => {
   const doc = plainDocText('# not a heading\nconst a = 1\n')
   expect(describeRange(doc, { from: 16, to: 27 })).toMatchObject({ quote: 'const a = 1', section: null })
+})
+
+describe('quoteIsGone', () => {
+  const doc = markdownDocText(SOURCE)
+  const commentOn = (words: string): DocComment => ({ n: 1, ...describeRange(doc, rangeOf(words))!, messages: [], resolved: false })
+
+  it('is so when the words are not in the document any more, or others stand in their place', () => {
+    const c = commentOn('1,400 euros')
+    expect(quoteIsGone(doc, c, rangeOf('1,400 euros'))).toBe(false)
+    expect(quoteIsGone(doc, c, rangeOf('1,400'))).toBe(true)
+    expect(quoteIsGone(markdownDocText('about 300 euros'), c, undefined)).toBe(true)
+    // Not found by its place, but the words are there: nothing is claimed.
+    expect(quoteIsGone(markdownDocText('Now 1,400 euros'), c, undefined)).toBe(false)
+  })
+
+  it('claims nothing about source words in a view without the source', () => {
+    const c = commentOn('status: draft')
+    expect(quoteIsGone({ ...doc, source: null }, c, undefined)).toBe(false)
+    expect(quoteIsGone(markdownDocText('status: done'), c, undefined)).toBe(true)
+  })
 })

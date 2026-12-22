@@ -175,7 +175,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   (`agentId`, `lastCommand`, `cwdAtLaunch`, `launchedAt`, resume id from `--resume` / `resume`
   args, title unless `renamed`). `handleAgentExit` turns it back into a terminal and clears the agent
   facts (`agentId`, `lastCommand`, `resumeSessionId`, `cwdAtLaunch`, `bindState`, `launchedAt`,
-  `appTitled`, `unnamed`) — `lastExec` stays.
+  `appTitled`, `unnamed`, `startedByApp`) — `lastExec` stays.
 - **Restore.** `reconcile` marks a restored tab whose PTY is gone and whose persisted status is
   `live` as pending revive (runtime-only set; payload untouched); `reviveProject` runs on project
   open ([ipc-terminal](./ipc-terminal.md) §"Revive and scrollback"). Only tabs restored from a

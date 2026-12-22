@@ -12,6 +12,9 @@ import { cappedText, pageQuote, type QuoteSource } from './page-quote'
  *  its address without query and hash. */
 export type ReviewSubject = { kind: 'file'; path: string } | { kind: 'page'; address: string }
 
+/** "Finish and close session": the tab closes this long after the end of the turn that answers. */
+export const SESSION_CLOSE_DELAY_MS = 60_000
+
 /** Where a commented text is in its document: the text itself and what stands around it, so the place is
  *  found again in any view and after a change made elsewhere (`locateText`). `in: 'text'` — the
  *  document's words without markup, which every view can produce; `'source'` — the file's characters, for
@@ -48,6 +51,17 @@ export interface DocComment {
   section: string | null
   messages: CommentMessage[]
   resolved: boolean
+  /** The session knows that it is resolved: no message names it again. */
+  resolvedTold?: boolean
+}
+
+/** The session the review's comments went to last. */
+export interface ReviewSession {
+  tabId: string
+  /** null = not known yet. */
+  sessionId: string | null
+  /** It was started from these comments ("New session"). */
+  startedHere: boolean
 }
 
 export interface Review {
@@ -56,6 +70,22 @@ export interface Review {
   lastNumber: number
   comments: DocComment[]
   /** The overall note, not sent yet. */
+  note: string
+  /** How many sends got through. */
+  rounds: number
+  /** Set when a send got through; null before the first. */
+  session: ReviewSession | null
+}
+
+/** What one send takes, fixed at the press of Send: what is written while it is on its way or waits stays
+ *  unsent. */
+export interface Take {
+  /** The comments with words that go. */
+  ns: number[]
+  /** For each of `ns`, how many of its messages, sent ones included, there were. */
+  counts: number[]
+  /** The resolved comments the message names. */
+  resolved: number[]
   note: string
 }
 
@@ -73,7 +103,7 @@ export const COMMENT_QUOTE_MAX = 2000
 /** Names a review: one per subject. */
 export const subjectKey = (s: ReviewSubject): string => (s.kind === 'file' ? `path:${s.path}` : `page:${s.address}`)
 
-export const emptyReview = (subject: ReviewSubject): Review => ({ subject, lastNumber: 0, comments: [], note: '' })
+export const emptyReview = (subject: ReviewSubject): Review => ({ subject, lastNumber: 0, comments: [], note: '', rounds: 0, session: null })
 
 /** Nothing to keep: its file is deleted. */
 export const isEmptyReview = (r: Review): boolean => r.comments.length === 0 && r.note.trim() === ''
@@ -84,6 +114,23 @@ export const openComments = (r: Review): DocComment[] => r.comments.filter((c) =
 
 /** The comments the next Send takes. */
 export const unsentComments = (r: Review): DocComment[] => openComments(r).filter(isUnsent)
+
+/** At least one of its messages has gone to a session. */
+export const wasSent = (c: DocComment): boolean => c.messages.some((m) => m.sentAt !== null)
+
+/** Every comment is resolved and nothing is left to send: the review can be finished. */
+export const isFinishable = (r: Review): boolean => r.comments.length > 0 && openComments(r).length === 0 && !r.note.trim()
+
+/** What a send takes now. */
+export function takeOf(r: Review): Take {
+  const going = unsentComments(r)
+  return {
+    ns: going.map((c) => c.n),
+    counts: going.map((c) => c.messages.length),
+    resolved: r.comments.filter((c) => c.resolved && !c.resolvedTold).map((c) => c.n),
+    note: r.note
+  }
+}
 
 /** The subject after the move, or null when the move does not touch it. */
 export function movedSubject(subject: ReviewSubject, { from, to }: ReviewsMoved): ReviewSubject | null {
@@ -117,42 +164,83 @@ export function followText(r: Review, n: number, now: Pick<DocComment, 'anchor' 
   return change(r, n, (c) => (c.messages.some((m) => m.sentAt !== null) ? { ...c, anchor: now.anchor } : { ...c, ...now }))
 }
 
-/** A send got through: the messages of the comments `ns` are sent, and so is `note`. */
-export function markSent(r: Review, ns: readonly number[], note: string, at: number): Review {
+/** Reply to a sent comment; goes with the next Send. */
+export function addReply(r: Review, n: number, text: string): Review {
+  return change(r, n, (c) => ({ ...c, messages: [...c.messages, { text, sentAt: null }] }))
+}
+
+/** Take back the last reply of comment `n`, unless it is one of the first `keep` messages (on their way). */
+export function removeReply(r: Review, n: number, keep = 0): Review {
+  return change(r, n, (c) =>
+    c.messages.length > keep && c.messages.at(-1)?.sentAt === null ? { ...c, messages: c.messages.slice(0, -1) } : c
+  )
+}
+
+/** Resolve a sent comment; a reply that has not gone is dropped. */
+export function resolveComment(r: Review, n: number): Review {
+  return change(r, n, (c) => ({ ...c, messages: c.messages.filter((m) => m.sentAt !== null), resolved: true }))
+}
+
+export function reopenComment(r: Review, n: number): Review {
+  return change(r, n, (c) => ({ ...c, resolved: false }))
+}
+
+/** A send got through: exactly what it took is sent. */
+export function markSent(r: Review, take: Take, at: number): Review {
   return {
     ...r,
-    note: r.note === note ? '' : r.note,
-    comments: r.comments.map((c) =>
-      ns.includes(c.n) ? { ...c, messages: c.messages.map((m) => (m.sentAt === null ? { ...m, sentAt: at } : m)) } : c
-    )
+    rounds: r.rounds + 1,
+    note: r.note === take.note ? '' : r.note,
+    comments: r.comments.map((c) => {
+      const i = take.ns.indexOf(c.n)
+      if (i < 0) return c.resolved && take.resolved.includes(c.n) ? { ...c, resolvedTold: true } : c
+      const messages = c.messages.map((m, k) => (m.sentAt === null && k < take.counts[i] ? { ...m, sentAt: at } : m))
+      return { ...c, messages, resolvedTold: false }
+    })
   }
 }
 
-/** The text an agent gets: the file's path or the page's address, the unsent words of the comments `ns`
- *  with their number, section and quote, then the overall note. `unsaved`: the document has edits the file
- *  on disk does not. */
-export function commentsMessage(r: Review, ns: readonly number[], unsaved: boolean): string {
+/** The session was told that the review is finished. Only the comments that were resolved then go: one
+ *  opened again or written meanwhile stays. */
+export function finishReview(r: Review, resolved: readonly number[]): Review {
+  const comments = r.comments.filter((c) => !(c.resolved && resolved.includes(c.n)))
+  return comments.length === 0 ? { ...emptyReview(r.subject), note: r.note } : { ...r, comments }
+}
+
+/** What a review is about, on one line. */
+const aboutOf = (r: Review): string => (r.subject.kind === 'file' ? r.subject.path : r.subject.address).replace(/\s+/g, ' ')
+
+/** The text that ends a review. */
+export const finishMessage = (r: Review): string => `Review of ${aboutOf(r)} is finished. No more comments from me.`
+
+/** The text an agent gets for what a send takes: the file's path or the page's address and the round, the
+ *  numbers resolved since the last message, the new words of each comment with its number, section, quote and
+ *  earlier words, then the overall note. `unsaved`: the document has edits the file on disk does not. */
+export function commentsMessage(r: Review, take: Take, unsaved: boolean): string {
   const source: QuoteSource = r.subject.kind === 'file' ? { ...r.subject, unsaved } : r.subject
-  const about = r.subject.kind === 'file' ? r.subject.path : r.subject.address
-  const parts = [
-    `Comments on ${about.replace(/\s+/g, ' ')}${unsaved ? ' (with unsaved edits, not in the file on disk yet)' : ''}`
-  ]
+  const round = r.rounds > 0 ? `, round ${r.rounds + 1}` : ''
+  const head = `Comments on ${aboutOf(r)}${round}${unsaved ? ' (with unsaved edits, not in the file on disk yet)' : ''}`
+  const resolved = r.comments.filter((c) => c.resolved && take.resolved.includes(c.n)).map((c) => c.n)
+  const parts = [resolved.length > 0 ? `${head}\nResolved: ${resolved.join(', ')}` : head]
   for (const c of r.comments) {
-    if (!ns.includes(c.n)) continue
+    const i = take.ns.indexOf(c.n)
+    if (i < 0) continue
     const quote = pageQuote({ text: c.quote, heading: c.section ?? '' }, source)
     const text = quote ? cappedText(quote.text, COMMENT_QUOTE_MAX).trimEnd() : ''
     const cut = quote !== null && (quote.cut || text.length < quote.text.length)
-    const said = c.messages.filter((m) => m.sentAt === null).map((m) => m.text.trim())
+    const said = c.messages.slice(0, take.counts[i]).filter((m) => m.sentAt === null).map((m) => m.text.trim())
+    const before = c.messages.filter((m) => m.sentAt !== null).map((m) => `Before: ${m.text.trim()}`)
     parts.push(
       [
         quote?.heading ? `${c.n}. Section: ${quote.heading}` : `${c.n}. Quote:`,
         ...(text ? text.split('\n').map((line) => (line ? `> ${line}` : '>')) : []),
         ...(cut ? [`(The quote is cut at ${COMMENT_QUOTE_MAX.toLocaleString('en-US')} characters.)`] : []),
+        ...before,
         `Comment: ${said.join('\n')}`
       ].join('\n')
     )
   }
-  if (r.note.trim()) parts.push(`Overall note: ${r.note.trim()}`)
+  if (take.note.trim()) parts.push(`Overall note: ${take.note.trim()}`)
   return parts.join('\n\n')
 }
 
@@ -160,6 +248,10 @@ export function commentsMessage(r: Review, ns: readonly number[], unsaved: boole
 
 /** Line breaks, tabs and no-break spaces differ between the views of one text. Keeps every index. */
 const evenSpaces = (text: string): string => text.replace(/\s/g, ' ')
+
+/** The same words, whatever blanks a view puts between them. */
+export const sameWords = (a: string, b: string): boolean => evenSpaces(a) === evenSpaces(b)
+export const holdsWords = (text: string, words: string): boolean => evenSpaces(text).includes(evenSpaces(words))
 
 /** Fewer equal characters than this, the text and what stands around it together, name no place. */
 const EVIDENCE_MIN = 16

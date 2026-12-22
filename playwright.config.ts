@@ -90,6 +90,7 @@ const HEAVY_ZSH_NAMES = [
   'bulk-close-confirm',
   'close-focus',
   'dev-env-isolation',
+  'doc-comments-rounds',
   'doc-comments-send',
   'editor-context-find',
   'font-settings',

@@ -5,7 +5,8 @@
 // Marks and anchors. Each engine moves its marks with the text. A moment after an edit the marks are read
 // back: the anchor and, until it is sent, the quote of each comment follow the document. A mark that is
 // gone (its text deleted, the file reloaded with other text) is looked for by its last anchor, so an undo or
-// a reload brings it back; while it is not found the comment stays with its quote. A new engine (a view
+// a reload brings it back; while it is not found the comment stays with its quote. The mark of a sent comment
+// also goes when other words stand in the place of the quoted ones. A new engine (a view
 // switch, a reload) starts from the anchors.
 
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
@@ -14,9 +15,11 @@ import {
   addComment,
   editComment,
   followText,
+  isEmptyReview,
   openComments,
   removeComment,
   subjectKey,
+  wasSent,
   type DocComment,
   type ReviewSubject
 } from '@shared/doc-comments'
@@ -25,13 +28,14 @@ import { useToast } from '../../hooks/useToast'
 import { CommentBox, CommentButton } from '../comments/CommentBox'
 import { CommentsPanel } from '../comments/CommentsPanel'
 import { DeliveryStrip } from '../comments/DeliveryStrip'
-import { isPending, isWaiting, stripView } from '../comments/delivery'
-import { cancelDelivery, dismissDelivery, openSession, sendComments } from '../comments/delivery-engine'
+import { isClosing, isPending, isWaiting, stripView } from '../comments/delivery'
+import { cancelDelivery, dismissDelivery, keepSessionOpen, openSession, sendComments } from '../comments/delivery-engine'
 import { reviewEntry, updateReview, useReview } from '../comments/review-store'
 import type { Spot } from '../comments/use-beside'
+import { useRounds } from '../comments/use-rounds'
 import { useProjectSessions } from '../comments/use-sessions'
 import type { CommentSurface } from './comment-marks'
-import { describeRange, locateAnchor, type TextRange } from './comment-text'
+import { describeRange, locateAnchor, quoteIsGone, type TextRange } from './comment-text'
 import { useDocPanelStore } from './doc-panel-store'
 import type { EditorController } from './editor-controller'
 
@@ -100,6 +104,8 @@ export function useDocComments(params: {
   const offEditRef = useRef<(() => void) | null>(null)
   const followTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const [surfaceNonce, setSurfaceNonce] = useState(0)
+  /** The sent comments whose text is not here any more as it was quoted. */
+  const [changed, setChanged] = useState<ReadonlySet<number>>(new Set())
   const activeRef = useRef(active)
   activeRef.current = active
 
@@ -111,12 +117,17 @@ export function useDocComments(params: {
     const drawn = surface.marks()
     const wanted = openComments(now.review)
     const missing = wanted.filter((c) => !drawn.ranges.has(c.n))
-    const text = missing.length > 0 ? surface.text() : null
+    const text = missing.length > 0 || wanted.some(wasSent) ? surface.text() : null
     const ranges = new Map<number, TextRange>()
     for (const c of wanted) {
-      const range = drawn.ranges.get(c.n) ?? (text && locateAnchor(text, c.anchor))
-      if (range) ranges.set(c.n, range)
+      let range = drawn.ranges.get(c.n)
+      // A sent comment is on the words it quotes: with other words in their place it has no mark.
+      if (range && text && wasSent(c) && quoteIsGone(text, c, range)) range = undefined
+      range ??= (text && locateAnchor(text, c.anchor)) || undefined
+      if (range && !(text && wasSent(c) && quoteIsGone(text, c, range))) ranges.set(c.n, range)
     }
+    const gone = text ? wanted.filter((c) => wasSent(c) && quoteIsGone(text, c, ranges.get(c.n))).map((c) => c.n) : []
+    setChanged((was) => (was.size === gone.length && gone.every((n) => was.has(n)) ? was : new Set(gone)))
     const same = ranges.size === drawn.ranges.size && [...ranges].every(([n, r]) => drawn.ranges.get(n) === r)
     if (!same || drawn.active !== activeRef.current) surface.draw({ ...drawn, ranges, active: activeRef.current })
   }
@@ -133,6 +144,8 @@ export function useDocComments(params: {
     const text = surface.text()
     const changed = openComments(now.review).flatMap((c): [number, Described][] => {
       const range = ranges.get(c.n)
+      // The anchor of a sent comment stays with the words it quotes, so an undo brings its mark back.
+      if (range && wasSent(c) && quoteIsGone(text, c, range)) return []
       const what = range && describeRange(text, range)
       return what && JSON.stringify(what.anchor) !== JSON.stringify(c.anchor) ? [[c.n, what]] : []
     })
@@ -282,6 +295,7 @@ export function useDocComments(params: {
   const picked = sessions.find((s) => s.tabId === pickedTab && s.state !== 'exited') ?? null
   const delivery = entry?.delivery ?? null
   const strip = stripView(delivery)
+  const rounds = useRounds(subject, entry, sessions, changed)
 
   const activate = (n: number): void => {
     setActive(n)
@@ -310,6 +324,7 @@ export function useDocComments(params: {
         onOpenSession={() => openSession(delivery.tabId)}
         onDontSend={() => cancelDelivery(subject)}
         onDismiss={() => dismissDelivery(subject)}
+        onKeepOpen={() => keepSessionOpen(subject)}
       />
     ),
     panel: open && subject && key !== null && review && (
@@ -319,7 +334,8 @@ export function useDocComments(params: {
         emptyHint="Select text in the document to comment on it."
         sessions={sessions}
         picked={picked}
-        waiting={isWaiting(delivery)}
+        rounds={rounds}
+        waiting={isWaiting(delivery) || (isClosing(delivery) && isEmptyReview(review))}
         sending={isPending(delivery)}
         onActivate={activate}
         onEdit={(n, at) => {

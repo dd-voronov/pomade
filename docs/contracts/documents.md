@@ -247,25 +247,50 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
 
 ## Comments (`shared/doc-comments.ts`, main `comments-store.ts`)
 
-- **`Review`** = `{ subject, lastNumber, comments, note }`, one per subject: `{ kind: 'file', path }` or `{ kind: 'page',
+- **`Review`** = `{ subject, lastNumber, comments, note, rounds, session }`, one per subject: `{ kind: 'file', path }` or `{ kind: 'page',
   address }` (without query and hash). `subjectKey(subject)` names it. A `DocComment` has a stable number `n` (never
-  given twice in a review), an `anchor`, the `quote`, the `section`, `messages: { text, sentAt }[]` (`sentAt` null = not sent) and
-  `resolved`. The anchor is a union by `kind`; `text` holds the words, what stands before and after them, and whether they
+  given twice in a review), an `anchor`, the `quote`, the `section`, `messages: { text, sentAt }[]` (`sentAt` null = not sent),
+  `resolved` and `resolvedTold?` (a message has named it as resolved). `rounds` = the sends that got through; `session:
+  ReviewSession | null` = `{ tabId, sessionId, startedHere }`, where the last one went (null before the first; a stored
+  review without these fields reads as `0` and `null`). The anchor is a union by `kind`; `text` holds the words, what stands before and after them, and whether they
   are the document's words or its source (frontmatter, a link's target).
 - **Storage:** `<userData>/doc-reviews/<key>.json`, one file per workspace and subject, atomic, one queue. Nothing is
   written into the document, the workspace or git. An empty review has no file.
-- `comments.get(subject)` → `Review | null` · `comments.put(review)` · `comments.onMoved(cb)`. A rename or move made in
+- `comments.get(subject)` → `Review | null` · `comments.put(review)` · `comments.closeDelay()` · `comments.sessionDone(id)` · `comments.onMoved(cb)`. A rename or move made in
   Pomade, of the file or a folder above it, moves the reviews (`moveReviews`, called by `fs-service`) and broadcasts
   `comments:moved`; one made outside Pomade does not.
-- **The message** is written only by `commentsMessage(review, ns, unsaved)`: the path or address (with "with unsaved
-  edits, not in the file on disk yet"), per comment its number, section, quote (each line starts with `> `, cleaned by
-  `page-quote.ts`, at most `COMMENT_QUOTE_MAX`) and text, then the overall note.
+- **A `Take`** (`takeOf(review)`) = `{ ns, counts, resolved, note }` is what one send takes, fixed at the press of Send:
+  the comments, how many messages each had, the resolved numbers not named yet, the note. The message and `markSent` both
+  read it, so a reply written while the send waits neither goes nor is marked sent.
+- **The message** is written only by `commentsMessage(review, take, unsaved)`: the path or address, from the second send
+  on `, round <n>` (with "with unsaved
+  edits, not in the file on disk yet"), `Resolved: 1, 3`, per comment its number, section, quote (each line starts with `> `, cleaned by
+  `page-quote.ts`, at most `COMMENT_QUOTE_MAX`), a `Before:` line per message sent earlier, and the new text, then
+  the overall note. `finishMessage(review)` is the one line that ends a review.
 - **Delivery** (renderer `modules/comments/delivery-engine.ts`) goes through the code of `agentTabs.sendText`, with the
   session id when the tab has one. `needs-you` waits and tries again at each change of the tab's state and every 5 s,
   until sent or cancelled; any other refusal keeps the comments unsent and shows its reason. Comments are marked sent
   only after `sent`. `delivery.ts` holds the phases (pure): the end of a turn is "replied" only when that turn is known to
   be the comments' (the session was idle at the send, or a new turn was seen to start after it), otherwise "finished its
   turn".
+- **Rounds** (`use-rounds.ts#useRounds`, one prop of the panel). `Reply` adds a message to a sent comment; `Resolve` drops
+  an unsent reply, takes the mark away and tells the session nothing until the next message; `Open again` undoes it.
+  What a pending delivery took cannot be changed. A sent comment says "This text has changed since you sent it" when
+  its quote is known not to be in the document any more (`comment-text.ts#quoteIsGone`); who changed it is not known. Its
+  mark goes then, and its anchor stays, so the mark is back when the words are.
+- **The end.** With every comment resolved and no note (`isFinishable`), `finish(subject, close)` sends `finishMessage`
+  as a delivery with `end: 'finish' | 'close'`, to the open tab that is still on `review.session` (`sessionTab`). Only
+  `sent` clears the review (`finishReview`: comments opened again or written meanwhile stay). Without such a tab the
+  review is cleared at once and a toast says that nobody was told.
+- **Closing the tab** (`closing.ts`, pure; run by the engine). `replied` starts the delay (`SESSION_CLOSE_DELAY_MS`, 1
+  minute, `comments.closeDelay()`): phase `closing` with `closesAt`. At its start and its end `pty.agentRest` must answer
+  `rests`, and no other review may have a send on its way to the tab. Then the engine calls `tabs-store.closeTab`, as the
+  tab's confirmed × does, and `comments.sessionDone(sessionId)` (the agents app's `sessions.setStatus`, `done`; its
+  failure changes nothing). Phase `stays`, with a reason, ends it for good: `finished` (the answer's end is not known),
+  a session that works, needs the user or ended, a text in its input box (it reads as `needs-you`; `agentRest` tells them
+  apart), background work. The user opening the tab, "Keep
+  open" or another send from the document drops it without a reason. A tab with `startedByApp` is never closed. Nothing of
+  it is stored: after a restart the tab stays.
 
 ## Doc channels and the editor controller (renderer)
 

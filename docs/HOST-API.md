@@ -1691,6 +1691,10 @@ behavior.
   `liveIn` answer, an absent app or one not answering leaves Pomade's terminals alone. A session's `state`
   is optional; any other value refuses the answer whole. Pomade takes no `idle` from a run, and a tab with no
   `state` takes Pomade's own reading of its terminal (`agents.liveIn` above).
+- **A finished review's session — `pomade-agents`' `sessions.setStatus`**, `{ ids: [sessionId], status: "done" }`, asked
+  once when "Finish and close session" (the comments on a document) has closed the session's tab. The app
+  declares the method in its manifest's `api`; any answer but an error counts, and an absent app, an error or no answer
+  within 1500 ms changes nothing: the tab is closed all the same.
 - **Sessions — `pomade-agents`' tab at route `sessions`.** The Session history button in the tab strip opens
   it (`tabs.openApp` semantics, in the active project) when the app is installed and available;
   otherwise Pomade's own Session history.

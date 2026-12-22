@@ -132,7 +132,7 @@ that is gone restores to a notice.
 | Kind | Fields beyond `TabBase` |
 |---|---|
 | `DocTab` (`doc`) | `path` (workspace-relative, or **absolute = outside the workspace**); `mode: 'raw' \| 'rendered' \| 'live'`; `richView?: 'live' \| 'rendered'` (this doc's rich-view target; absent = the app setting); `dirty`; `symlink?`; `pageSuffix?` (an html file's `?query#fragment`, where its page stands); `viewport?: DocViewport` (reading position); `version?: DocVersion` (a version tab — see [documents](./documents.md)) |
-| `TerminalTab` (`terminal` \| `agent`) | `termId`; `agentId?`; `cwd` (live last-known directory); `status: 'live' \| 'dead'`; `lastCommand?` (re-run on Relaunch); `resumeSessionId?`; `lastExec?` (last command the shell ran; pre-typed, never run, on revive); `renamed?`; `cwdAtLaunch?` (the agent CLI's launch directory, realpath); `bindState?: 'bound' \| 'unbound'`; `launchedAt?` (ISO); `appTitled?`; `unnamed?` |
+| `TerminalTab` (`terminal` \| `agent`) | `termId`; `agentId?`; `cwd` (live last-known directory); `status: 'live' \| 'dead'`; `lastCommand?` (re-run on Relaunch); `resumeSessionId?`; `lastExec?` (last command the shell ran; pre-typed, never run, on revive); `renamed?`; `cwdAtLaunch?` (the agent CLI's launch directory, realpath); `bindState?: 'bound' \| 'unbound'`; `launchedAt?` (ISO); `appTitled?`; `unnamed?`; `startedByApp?` (the app that opened it through the Host API) |
 | `AppTab` (`app`) | `appId`; `icon?` (strip icon id it was opened for); `route?` (the route the tab renders: set by Pomade's navigation or the app's `tabs.setRoute`; absent = `""` for the icon-less tab, the icon's route for an icon tab); `renamed?`; T-268: `key?` (a keyed tab: one per app, key, project), `tabKind?` (its app tab kind, kept when the manifest drops it), `appTitled?` (the title came from the app: `title`, `tabs.setTitle`) |
 | `CommitTab` (`commit`) | `repo` (ws-relative root); `hash` (full) |
 | `CompareTab` (`compare`) | `left`, `right: CompareSource` — changed in place by its version chips (T-224; [documents](./documents.md) "Comparison sources") |
@@ -272,7 +272,7 @@ with a workspace waits for the scheduled prune.
 | `AppFrameRequest` | `{ surface, icon?, route?, key?, kind?, project?: ProjectRef }` — `key`/`kind`: a keyed tab's (T-268), carried to its `welcome` |
 | `AppFrameOpen` | `welcome { pomadeVersion, hostApi, target, theme }` \| `reject { reason, hostApi }` \| `unavailable { reason }` |
 | `AppCallOutcome` | `{ ok: true; value } \| { ok: false; error: ErrorPayload }` |
-| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandTab`, the kit's), `notices.withdraw`, `pictures.show`, `agentTabs.*`); see [host-api-frames](./host-api-frames.md) |
+| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandTab`, the kit's), `notices.withdraw`, `pictures.show`, `agentTabs.*`; `agentTabs.launch` / `resume` and `tabs.openTerminal` carry the caller's `appId`); see [host-api-frames](./host-api-frames.md) |
 | `DrainedNotice` | `QueuedNotice & { origin?: CommandTab }` (`CommandTab` of `pomade-kit/protocol`: `{ tabId, projectId? }`, the terminal tab a command runs in, from its socket `hello` or its queued notice; see [events-and-notices](./events-and-notices.md)) — a notice drained from the closed-Pomade queue |
 | `DrainedQueueItem` | `DrainedNotice \| QueuedWithdrawal` (the kit's `{ withdraw: key, source, postedAt }`) — what the queue is drained to, in posting order |
 | `AppCallResult` | `AppCallOutcome \| { delegate: AppDelegatedCall }` — never a rejected promise |
@@ -289,6 +289,7 @@ with a workspace waits for the scheduled prune.
 ```ts
 interface PtyAgentState { termId: string; state: Exclude<AgentTabState, 'exited'> }  // working · needs-you · idle
 type PtySubmitOutcome = 'sent' | 'exited' | 'no-agent' | 'waits' | 'no-input' | 'typing' | 'draft'  // pty.submitMessage
+type AgentRest = 'rests' | 'draft' | 'background' | 'busy'  // pty.agentRest
 interface PtyTabRef { tabId: Id; projectId: Id }
 type AttachedState = { kind: 'connecting' } | { kind: 'attached'; info: SessionInfo }
   | { kind: 'unreachable'; reason: string } | { kind: 'gone' } | { kind: 'rejected'; message: string }

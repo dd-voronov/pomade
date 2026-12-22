@@ -80,6 +80,11 @@ export async function appAgentsLiveIn(folder: string): Promise<LiveSession[] | n
   return checked.ok ? checked.result.sessions : null
 }
 
+/** `sessions.setStatus`: the session becomes Done; false without the app, or when it did not do it. */
+export async function setSessionDone(sessionId: string): Promise<boolean> {
+  return (await ask('sessions.setStatus', { ids: [sessionId], status: 'done' })) !== null
+}
+
 /** `sessions.forRepo`: the session behind a worktree (its folder) or a branch (the repository's
  *  folder and the branch); null without an answer or a session. */
 export async function branchSession(folder: string, branch: string | null): Promise<BranchSession | null> {

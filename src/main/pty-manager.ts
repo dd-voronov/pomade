@@ -26,12 +26,12 @@ import type { AgentExitReason, LiveAgentState } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
 import { readAgentState } from '@shared/git-branches'
-import { EXEC_MARKER_CAP, type PtyAgentState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
+import { EXEC_MARKER_CAP, type AgentRest, type PtyAgentState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
 import { configStore } from './config-store'
 import { commandTerminalEnv } from './app-commands'
 import { defineHandler } from './ipc'
 import { agentProvider, matchAgentCommand } from './agent-service'
-import { SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage } from './agent-submit'
+import { SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage, TYPED_SETTLE_MS } from './agent-submit'
 import { tunedMs } from './test-tuning'
 import { sessionWatcher } from './session-watcher'
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
@@ -1031,6 +1031,22 @@ class PtyManager {
     return outcome
   }
 
+  /** T-389 — whether closing this term's tab would take anything of the agent's or the user's away. */
+  async agentRest(termId: string): Promise<AgentRest> {
+    const term = this.terms.get(termId)
+    const scanner = term?.stateScanner
+    if (!term?.alive || !scanner) return 'busy'
+    await Promise.race([scanner.settled(), new Promise<void>((r) => setTimeout(r, SCANNER_SETTLE_MAX_MS))])
+    if (!term.alive || term.stateScanner !== scanner || term.held) return 'busy'
+    const { state } = scanner
+    const box = state.kind === 'working' ? null : scanner.inputBox()
+    if (box === null) return 'busy'
+    // A turn that ends with a text in the input box reads as a wait, not as idle.
+    if (box.typed || box.stash === 'taken' || Date.now() - term.typedAt < TYPED_SETTLE_MS) return 'draft'
+    if (state.kind !== 'idle') return 'busy'
+    return state.background ? 'background' : 'rests'
+  }
+
   resize(termId: string, cols: number, rows: number): void {
     const term = this.terms.get(termId)
     if (!term?.alive) return
@@ -1179,6 +1195,7 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
     ptyManager.sendExit(termId)
   })
   defineHandler(ipc, CH.pty.submitMessage, (_e, termId, text) => ptyManager.submitMessage(termId, text))
+  defineHandler(ipc, CH.pty.agentRest, (_e, termId) => ptyManager.agentRest(termId))
   defineHandler(ipc, CH.pty.buffer, (_e, termId) => ptyManager.buffer(termId))
   // T-116 (E-022) — the attach paint: restored scrollback + divider + ring buffer, in one call.
   defineHandler(ipc, CH.pty.replay, (_e, termId) => ptyManager.replay(termId))

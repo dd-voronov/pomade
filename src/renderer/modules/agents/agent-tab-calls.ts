@@ -77,7 +77,8 @@ function folderOf(cwd: string | undefined, project: Project): string {
 export async function resumeAgentSession(
   project: Project,
   { agentId, sessionId, cwd, background }: { agentId: string; sessionId: string; cwd?: string; background?: boolean },
-  stayPut = false
+  stayPut = false,
+  startedByApp?: string
 ): Promise<AppCallOutcome> {
   // Before the first await: a row of background tabs stands in the order its calls arrived.
   const place = background ? takeBackgroundPlace() : undefined
@@ -101,7 +102,8 @@ export async function resumeAgentSession(
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
     cwd: folder,
     background,
-    ...(place !== undefined ? { place } : {})
+    ...(place !== undefined ? { place } : {}),
+    ...(startedByApp !== undefined ? { startedByApp } : {})
   })
   return { ok: true, value: { tabId } }
 }
@@ -165,14 +167,15 @@ export async function serveAgentTabs(
         background,
         ...(place !== undefined ? { place } : {}),
         ...(mode !== undefined ? { mode } : {}),
-        ...(prompt !== undefined ? { prompt } : {})
+        ...(prompt !== undefined ? { prompt } : {}),
+        startedByApp: call.appId
       })
       return { ok: true, value: { tabId } }
     }
     case 'agentTabs.resume': {
       const project = targetProject(call.params.projectId, home)
       if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
-      return resumeAgentSession(project, call.params, stayPut)
+      return resumeAgentSession(project, call.params, stayPut, call.appId)
     }
     case 'agentTabs.sendText':
       return sendTextToAgent(call.params)

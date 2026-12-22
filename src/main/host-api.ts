@@ -551,7 +551,7 @@ export async function call(
       case 'agentTabs.resume':
       case 'agentTabs.sendText':
         // E-033 — the agent tabs are renderer-owned (`modules/agents/agent-tabs.ts`).
-        return await callAgentTabs(gate.method, rawParams)
+        return await callAgentTabs(gate.method, rawParams, session.appId)
       case 'overlay.open': {
         // T-236 — the app's own overlay, from its tab or panel frame; the renderer checks the frame
         // is shown and opens it on the shortcut path (`overlay-store.ts`). A backend or a command

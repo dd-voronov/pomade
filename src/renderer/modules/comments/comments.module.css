@@ -31,6 +31,10 @@
   font-weight: var(--fw-semibold);
 }
 
+.group .link {
+  float: right;
+}
+
 .group:first-child {
   margin-top: var(--space-1);
 }
@@ -81,6 +85,62 @@
   font-size: var(--fs-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.words + .words {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px dashed var(--border);
+}
+
+.card[data-resolved] {
+  opacity: 0.65;
+}
+
+.changed {
+  margin: 0 0 var(--space-1);
+  color: var(--git-modified);
+  font-size: var(--fs-xs);
+}
+
+.unsent {
+  white-space: nowrap;
+  color: var(--badge-fg);
+  font-size: var(--fs-xs);
+}
+
+.reply {
+  margin-top: var(--space-2);
+}
+
+.cardRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.cardRow .plain {
+  height: 24px;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.link {
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--badge-fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  cursor: pointer;
+}
+
+.link:hover {
+  background: var(--accent-soft);
 }
 
 .cardActions {
@@ -136,6 +196,12 @@
 .note {
   max-height: calc(7 * var(--lh) * 1em + 2 * var(--space-1) + 2px);
   overflow-y: auto;
+}
+
+.finishText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 .label {
@@ -261,7 +327,12 @@
   font-weight: var(--fw-medium);
 }
 
-.plain:hover {
+.plain:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.plain:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--badge-fg);
@@ -269,6 +340,7 @@
 
 .primary:focus-visible,
 .plain:focus-visible,
+.link:focus-visible,
 .session:focus-visible,
 .closeBtn:focus-visible {
   outline: none;

@@ -296,6 +296,7 @@ export async function serveDelegated(
       const { cwd, command, title } = call.params
       await useTerminalsStore.getState().newCommandTerminal(projectId, {
         cwd,
+        startedByApp: call.appId,
         ...(command !== undefined ? { command } : {}),
         ...(title !== undefined ? { title } : {})
       })

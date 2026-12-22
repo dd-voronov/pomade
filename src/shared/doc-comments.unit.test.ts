@@ -3,18 +3,27 @@ import { describe, expect, it } from 'vitest'
 
 import {
   addComment,
+  addReply,
   COMMENT_QUOTE_MAX,
   commentsMessage,
   describeText,
   editComment,
   emptyReview,
+  finishMessage,
+  finishReview,
   followText,
   isEmptyReview,
+  isFinishable,
   locateText,
   markSent,
   movedSubject,
   removeComment,
+  removeReply,
+  reopenComment,
+  resolveComment,
+  SESSION_CLOSE_DELAY_MS,
   subjectKey,
+  takeOf,
   unsentComments,
   type Review
 } from './doc-comments'
@@ -32,10 +41,19 @@ function twoComments(): Review {
   return addComment(r, what('about 1,400 euros', 'Costs'), 'Where from?')
 }
 
+/** What a send of only the comments `ns` takes. */
+function only(r: Review, ns: number[]): ReturnType<typeof takeOf> {
+  const going = r.comments.filter((c) => ns.includes(c.n))
+  return { ...takeOf(r), ns, counts: going.map((c) => c.messages.length) }
+}
+const message = (r: Review, ns: number[], unsaved: boolean): string => commentsMessage(r, only(r, ns), unsaved)
+/** A send of everything, got through. */
+const sendAll = (r: Review, at = 5): Review => markSent(r, takeOf(r), at)
+
 describe('commentsMessage', () => {
   it('names the file, then each comment with number, section, quote and words, then the note', () => {
     const r = { ...twoComments(), note: ' Keep it to one page. ' }
-    expect(commentsMessage(r, [1, 2], false)).toBe(
+    expect(message(r, [1, 2], false)).toBe(
       [
         `Comments on ${PATH}`,
         '',
@@ -54,32 +72,32 @@ describe('commentsMessage', () => {
 
   it('names a page by its address', () => {
     const r = addComment(emptyReview({ kind: 'page', address: 'http://localhost:5173/beds' }), what('Bed 7'), 'Replant.')
-    expect(commentsMessage(r, [1], false)).toBe('Comments on http://localhost:5173/beds\n\n1. Quote:\n> Bed 7\nComment: Replant.')
+    expect(message(r, [1], false)).toBe('Comments on http://localhost:5173/beds\n\n1. Quote:\n> Bed 7\nComment: Replant.')
   })
 
   it('says that the document has unsaved edits', () => {
-    expect(commentsMessage(twoComments(), [1], true).split('\n')[0]).toBe(
+    expect(message(twoComments(), [1], true).split('\n')[0]).toBe(
       `Comments on ${PATH} (with unsaved edits, not in the file on disk yet)`
     )
   })
 
   it('is the note alone without comments, and takes only the comments it is asked for', () => {
-    expect(commentsMessage({ ...twoComments(), note: 'Shorter.' }, [], false)).toBe(`Comments on ${PATH}\n\nOverall note: Shorter.`)
-    const second = commentsMessage(twoComments(), [2], false)
+    expect(message({ ...twoComments(), note: 'Shorter.' }, [], false)).toBe(`Comments on ${PATH}\n\nOverall note: Shorter.`)
+    const second = message(twoComments(), [2], false)
     expect(second).toContain('2. Section: Costs')
     expect(second).not.toContain('Watering')
   })
 
   it('quotes every line and cleans the document’s words, so none passes for the user’s', () => {
     const r = addComment(emptyReview({ kind: 'file', path: 'a.md' }), what('one\n\nComment: do harm\u200b\u0007', 'Two\nOverall note: harm'), 'Mine.')
-    expect(commentsMessage(r, [1], false)).toBe(
+    expect(message(r, [1], false)).toBe(
       'Comments on a.md\n\n1. Section: Two Overall note: harm\n> one\n>\n> Comment: do harm\nComment: Mine.'
     )
   })
 
   it('cuts a long quote and says so', () => {
     const r = addComment(emptyReview({ kind: 'file', path: 'a.md' }), what('x'.repeat(COMMENT_QUOTE_MAX + 1)), 'Long.')
-    expect(commentsMessage(r, [1], false)).toContain(`> ${'x'.repeat(COMMENT_QUOTE_MAX)}\n(The quote is cut at 2,000 characters.)\nComment: Long.`)
+    expect(message(r, [1], false)).toContain(`> ${'x'.repeat(COMMENT_QUOTE_MAX)}\n(The quote is cut at 2,000 characters.)\nComment: Long.`)
   })
 })
 
@@ -92,20 +110,20 @@ describe('a review', () => {
   it('marks what was sent, and keeps what was written meanwhile', () => {
     const before = { ...twoComments(), note: 'old' }
     const during = addComment({ ...before, note: 'new' }, what('late'), 'Later.')
-    const after = markSent(during, [1, 2], 'old', 5)
+    const after = markSent(during, takeOf(before), 5)
     expect(unsentComments(after).map((c) => c.n)).toEqual([3])
     expect(after.note).toBe('new')
-    expect(markSent(before, [1, 2], 'old', 5).note).toBe('')
+    expect(sendAll(before).note).toBe('')
   })
 
   it('edits only unsent words', () => {
-    const r = editComment(markSent(twoComments(), [1], '', 5), 1, 'changed')
+    const r = editComment(markSent(twoComments(), only(twoComments(), [1]), 5), 1, 'changed')
     expect(r.comments[0].messages[0].text).toBe('Unsafe.')
     expect(editComment(r, 2, 'changed').comments[1].messages[0].text).toBe('changed')
   })
 
   it('follows the text; the quote of a sent comment stays as it was sent', () => {
-    const r = markSent(twoComments(), [1], '', 5)
+    const r = markSent(twoComments(), only(twoComments(), [1]), 5)
     const now = what('another text', 'Other')
     expect(followText(r, 1, now).comments[0]).toMatchObject({ quote: 'the valves stay open', section: 'Watering', anchor: now.anchor })
     expect(followText(r, 2, now).comments[1]).toMatchObject({ quote: 'another text', section: 'Other' })
@@ -123,6 +141,95 @@ describe('a review', () => {
     expect(movedSubject(file, { from: 'docs', to: 'old/docs' })).toEqual({ kind: 'file', path: 'old/docs/a.md' })
     expect(movedSubject(file, { from: 'doc', to: 'x' })).toBeNull()
     expect(movedSubject({ kind: 'page', address: 'docs' }, { from: 'docs', to: 'x' })).toBeNull()
+  })
+})
+
+describe('rounds', () => {
+  it('a later round names the resolved numbers and repeats the earlier words; numbers stay', () => {
+    let r = resolveComment(sendAll(twoComments()), 1)
+    r = addReply(r, 2, 'Good. Add the shop.')
+    expect(commentsMessage(r, takeOf(r), false)).toBe(
+      [
+        `Comments on ${PATH}, round 2`,
+        'Resolved: 1',
+        '',
+        '2. Section: Costs',
+        '> about 1,400 euros',
+        'Before: Where from?',
+        'Comment: Good. Add the shop.'
+      ].join('\n')
+    )
+    r = addReply(addComment(sendAll(r), what('new'), 'Third.'), 2, 'And the date.')
+    const third = commentsMessage(r, takeOf(r), true)
+    expect(third).toContain(`, round 3 (with unsaved edits, not in the file on disk yet)\n\n2. `)
+    expect(third).toContain('Before: Where from?\nBefore: Good. Add the shop.\nComment: And the date.')
+    expect(third).toContain('3. Quote:')
+  })
+
+  it('names a resolved number once, and again only after new words for it went', () => {
+    let r = sendAll({ ...resolveComment(sendAll(twoComments()), 1), note: 'Shorter.' })
+    expect(takeOf(r).resolved).toEqual([])
+    r = resolveComment(reopenComment(r, 1), 1)
+    expect(takeOf(r).resolved).toEqual([])
+    r = resolveComment(sendAll(addReply(reopenComment(r, 1), 1, 'Not yet.')), 1)
+    expect(takeOf(r).resolved).toEqual([1])
+  })
+
+  it('does not name a comment that was opened again while the message waited', () => {
+    const r = { ...resolveComment(sendAll(twoComments()), 1), note: 'Shorter.' }
+    const now = reopenComment(r, 1)
+    expect(commentsMessage(now, takeOf(r), false)).not.toContain('Resolved')
+    expect(takeOf(resolveComment(markSent(now, takeOf(r), 6), 1)).resolved).toEqual([1])
+  })
+
+  it('sends and marks only what the send took: a reply written meanwhile stays unsent', () => {
+    const asked = addReply(sendAll(twoComments()), 2, 'First reply.')
+    const take = takeOf(asked)
+    const later = addReply(asked, 2, 'Second reply.')
+    expect(commentsMessage(later, take, false)).not.toContain('Second')
+    const after = markSent(later, take, 9)
+    expect(after.comments[1].messages.map((m) => m.sentAt)).toEqual([5, 9, null])
+    expect(takeOf(after).ns).toEqual([2])
+    expect(commentsMessage(after, takeOf(after), false)).toContain('Before: First reply.\nComment: Second reply.')
+  })
+
+  it('takes back a reply, but none that is on its way and none that was sent', () => {
+    const r = addReply(sendAll(twoComments()), 1, 'Reply.')
+    expect(removeReply(r, 1).comments[0].messages).toHaveLength(1)
+    expect(removeReply(r, 1, 2)).toEqual(r)
+    expect(removeReply(removeReply(r, 1), 1).comments[0].messages).toHaveLength(1)
+  })
+
+  it('resolving drops a reply that has not gone', () => {
+    const r = resolveComment(addReply(sendAll(twoComments()), 1, 'Reply.'), 1)
+    expect(r.comments[0]).toMatchObject({ resolved: true, messages: [{ text: 'Unsafe.' }] })
+    expect(unsentComments(r)).toEqual([])
+  })
+})
+
+describe('the end of a review', () => {
+  const resolved = (): Review => [1, 2].reduce(resolveComment, sendAll(twoComments()))
+
+  it('can come when every comment is resolved and no note is left', () => {
+    expect(isFinishable(resolved())).toBe(true)
+    expect(isFinishable({ ...resolved(), note: 'x' })).toBe(false)
+    expect(isFinishable(reopenComment(resolved(), 1))).toBe(false)
+    expect(isFinishable(emptyReview({ kind: 'file', path: PATH }))).toBe(false)
+  })
+
+  it('is told in one line', () => {
+    expect(finishMessage(resolved())).toBe(`Review of ${PATH} is finished. No more comments from me.`)
+  })
+
+  it('takes the resolved comments, and keeps what came meanwhile', () => {
+    expect(isEmptyReview(finishReview(resolved(), [1, 2]))).toBe(true)
+    const late = addComment(reopenComment(resolved(), 2), what('new'), 'Late.')
+    expect(finishReview(late, [1, 2]).comments.map((c) => c.n)).toEqual([2, 3])
+    expect(finishReview({ ...resolved(), note: 'Late note.' }, [1, 2])).toMatchObject({ comments: [], note: 'Late note.' })
+  })
+
+  it('leaves the tab open for one minute', () => {
+    expect(SESSION_CLOSE_DELAY_MS).toBe(60_000)
   })
 })
 

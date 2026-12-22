@@ -175,7 +175,7 @@ src/
         ├── side-panels/     # icon strip + panel slot, strip model, built-in panels
         ├── filetree/        # the tree, mounts, file management, go-to-path, symlink popover
         ├── editor/          # EditorPane, raw / live / rendered / CSV engines, picture/ (the picture view and tab), find, links, recovery, save pipeline
-        ├── comments/        # comments on a document: panel, box, session picker, strip, delivery to an agent tab
+        ├── comments/        # comments on a document: panel, box, session picker, strip, delivery to an agent tab, rounds, finishing and closing the session
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
         ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), the page's menu and find, page icons

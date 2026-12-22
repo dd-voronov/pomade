@@ -26,6 +26,7 @@ create(opts: {
 write(termId, data) · resize(termId, cols, rows) · kill(termId)
 sendExit(termId)                       // types '/exit\r'
 submitMessage(termId, text): Promise<PtySubmitOutcome>   // one try at a message to the term's agent
+agentRest(termId): Promise<AgentRest>   // may the agent's tab close without taking anything away?
 list(): Promise<{ termId; alive; busy; cwd }[]>
 buffer(termId): Promise<string>        // this pty's own ring buffer (RING_MAX 200 KB)
 replay(termId): Promise<string>        // the attach paint; '' for an unknown term
@@ -67,6 +68,10 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   runs. It answers at once and queues nothing: `sent`, or why nothing was typed — `exited` (no shell),
   `no-agent`, `waits` (at a prompt), `no-input` (no input box, or the message before is not drawn yet),
   `typing` (input within the last 250 ms), `draft`.
+- **`agentRest`** reads the same scanner once it has settled: `rests` (idle, input box on screen and empty,
+  nothing set aside), `draft` (a text in the box or set aside, or input within the last 250 ms),
+  `background` (the turn is over, work it started is not), `busy` (anything else, an agent that is gone
+  included). "Finish and close session" asks it before it closes a tab ([documents](./documents.md) §"Comments").
 - `setTab` is sent on every change of the tab a term runs in (creation, hydration, relaunch,
   cross-project move); main uses it to name the tab in `agentTab.exited`.
 
@@ -205,6 +210,8 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   unresolved command → `not-found`, unknown mode → `invalid-params`.
 - `resume` — a live tab already bound to that agent and session is focused and returned; else the
   session is validated and resumed in a new tab.
+- A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)
+  until its agent exits.
 - `background: true` on either — neither the project nor the tab is activated
   (`modules/agents/background-start.ts`); the new tabs stand right of the active tab in the order the calls
   reached the renderer (each takes its place before its first await); a bound tab is returned unfocused, and a restored tab that holds

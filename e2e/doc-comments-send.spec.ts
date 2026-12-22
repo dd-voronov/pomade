@@ -184,7 +184,7 @@ test.describe('T-387 comments go to an agent session', () => {
     await expect.poll(comments).toHaveLength(2)
     expect((await comments())[1]).toBe(
       [
-        `Comments on ${PLAN} (with unsaved edits, not in the file on disk yet)`,
+        `Comments on ${PLAN}, round 2 (with unsaved edits, not in the file on disk yet)`,
         '',
         '3. Section: Costs',
         '> Sensors are the largest item',

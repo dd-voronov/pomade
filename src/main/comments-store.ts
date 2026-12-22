@@ -10,14 +10,27 @@ import { app, type IpcMain } from 'electron'
 import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 
-import { isEmptyReview, movedSubject, subjectKey, type Review, type ReviewsMoved, type ReviewSubject } from '@shared/doc-comments'
+import {
+  emptyReview,
+  isEmptyReview,
+  movedSubject,
+  SESSION_CLOSE_DELAY_MS,
+  subjectKey,
+  type Review,
+  type ReviewsMoved,
+  type ReviewSubject
+} from '@shared/doc-comments'
 import { CH, EV } from '@shared/ipc-api'
 import { recoveryFileName } from '@shared/recovery'
 
+import { setSessionDone } from './agent-sessions'
 import { writeJsonAtomic } from './atomic-write'
 import { requireRoot } from './fs-shared'
 import { defineHandler } from './ipc'
+import { tunedMs } from './test-tuning'
 import { safeBroadcast } from './windows'
+
+const CLOSE_DELAY_MS = tunedMs('POMADE_TEST_SESSION_CLOSE_DELAY_MS', SESSION_CLOSE_DELAY_MS)
 
 interface StoredReview extends Review {
   /** Absolute workspace root the subject belongs to. */
@@ -52,7 +65,7 @@ async function getReview(subject: ReviewSubject): Promise<Review | null> {
     const stored = await readReview(fileOf(workspace, subject))
     if (!stored) return null
     const { workspace: _workspace, ...review } = stored
-    return review
+    return { ...emptyReview(subject), ...review }
   })
 }
 
@@ -91,4 +104,6 @@ export async function moveReviews(from: string, to: string): Promise<void> {
 export function registerCommentsStore(ipc: IpcMain): void {
   defineHandler(ipc, CH.comments.get, (_e, subject) => getReview(subject))
   defineHandler(ipc, CH.comments.put, (_e, review) => putReview(review))
+  defineHandler(ipc, CH.comments.closeDelay, () => CLOSE_DELAY_MS)
+  defineHandler(ipc, CH.comments.sessionDone, (_e, sessionId) => (typeof sessionId === 'string' ? setSessionDone(sessionId) : false))
 }

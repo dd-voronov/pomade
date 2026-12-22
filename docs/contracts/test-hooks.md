@@ -83,6 +83,7 @@ opts one app back to production by setting the variable to `''`.
 | `POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS` | 30000 | first local-history prune |
 | `POMADE_TEST_PERF_INTERVAL_MS` | 60000 | performance log line (a quarter of it, at most 5 s, is the window's answer deadline) |
 | `POMADE_TEST_PERF_PROFILE_MS` | 10000 | profile capture length |
+| `POMADE_TEST_SESSION_CLOSE_DELAY_MS` | 60000 | "Finish and close session": from the end of the answering turn to the closed tab |
 | `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` | the setting `localHistoryCapMb` | size cap of the texts' snapshot store (bytes, not ms); set, it overrides the setting |
 | `POMADE_TEST_LOCAL_HISTORY_PICTURES_CAP_BYTES` | the setting `localHistoryPicturesCapMb` | the same for the pictures' store |
 

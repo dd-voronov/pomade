@@ -486,7 +486,7 @@ interface TerminalsState {
    *  else the command, else the shell's numbered title. */
   newCommandTerminal: (
     projectId: Id,
-    opts: { cwd: string; command?: string; title?: string }
+    opts: { cwd: string; command?: string; title?: string; startedByApp?: string }
   ) => Promise<void>
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
@@ -498,7 +498,7 @@ interface TerminalsState {
     project: Project,
     agent: AgentInfo,
     resumeSessionId?: string,
-    opts?: { cwd?: string; mode?: string; prompt?: string; background?: boolean; place?: number }
+    opts?: { cwd?: string; mode?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
   ) => Promise<Id>
   /** E-001 (T-010/T-011) — start an agent, then submit a file-context instruction and,
    *  optionally, type `typeText` into its input WITHOUT submitting it. */
@@ -625,7 +625,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     useTabsStore.getState().openTab(tab, opts)
   },
 
-  newCommandTerminal: async (projectId, { cwd, command, title }) => {
+  newCommandTerminal: async (projectId, { cwd, command, title, startedByApp }) => {
     const seq = tabsOf(projectId).filter((t) => t.kind === 'terminal').length + 1
     const tabId = nanoid()
     const { termId } = await window.pomade.pty.create({
@@ -645,7 +645,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       cwd,
       status: 'live',
       ...(command ? { lastCommand: command } : {}),
-      ...(title ? { renamed: true } : {})
+      ...(title ? { renamed: true } : {}),
+      ...(startedByApp ? { startedByApp } : {})
     }
     useTabsStore.getState().openTab(tab)
   },
@@ -684,7 +685,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       lastCommand: command,
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec
       // marker); a fresh launch enters the (re)bind cycle when its exec marker fires.
-      ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {})
+      ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {}),
+      ...(opts.startedByApp ? { startedByApp: opts.startedByApp } : {})
     }
     if (place !== undefined) openTabInBackground(tab, place)
     else useTabsStore.getState().openTab(tab)
@@ -799,6 +801,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       launchedAt: undefined,
       appTitled: undefined,
       unnamed: undefined,
+      startedByApp: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })
   },

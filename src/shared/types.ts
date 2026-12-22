@@ -221,6 +221,9 @@ export interface TerminalTab extends TabBase {
   // E-033 — an app marked the tab's session unnamed: the tab shows its default title in italics with
   // an "unnamed" dot. Cleared by any title set (the app's or a user rename) and by the agent exiting.
   unnamed?: boolean
+  // T-389 — the app that opened the tab or its agent through the Host API; absent = the user or Pomade.
+  // Cleared by the agent exiting. "Finish and close session" never closes such a tab.
+  startedByApp?: string
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -855,7 +858,8 @@ const TERMINAL_TAB_FIELDS = {
   bindState: 'string',
   launchedAt: 'string',
   appTitled: 'boolean',
-  unnamed: 'boolean'
+  unnamed: 'boolean',
+  startedByApp: 'string'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {
@@ -1085,7 +1089,7 @@ export type AppCallOutcome = { ok: true; value: unknown } | { ok: false; error: 
 export type AppDelegatedCall =
   | { method: 'files.reveal'; params: MethodParams<'files.reveal'> }
   | { method: 'tabs.openFile'; params: MethodParams<'tabs.openFile'> }
-  | { method: 'tabs.openTerminal'; params: MethodParams<'tabs.openTerminal'> }
+  | { method: 'tabs.openTerminal'; params: MethodParams<'tabs.openTerminal'>; appId: string }
   | { method: 'tabs.openAttached'; params: MethodParams<'tabs.openAttached'> }
   | { method: 'project.list'; params: MethodParams<'project.list'> }
   | { method: 'project.getSettings'; params: MethodParams<'project.getSettings'>; appId: string }
@@ -1113,11 +1117,12 @@ export type AppDelegatedCall =
   // T-383 — `appId`: the poster whose notice is taken back, as `notices.post` names it.
   | { method: 'notices.withdraw'; params: MethodParams<'notices.withdraw'>; appId: string }
   // E-033 — agent tabs: renderer-owned tabs; `launch`/`resume` cwds were checked on disk by main.
+  // T-389 — `appId`: the app the new tab is started by.
   | { method: 'agentTabs.list'; params: MethodParams<'agentTabs.list'> }
   | { method: 'agentTabs.setTitle'; params: MethodParams<'agentTabs.setTitle'> }
   | { method: 'agentTabs.focus'; params: MethodParams<'agentTabs.focus'> }
-  | { method: 'agentTabs.launch'; params: MethodParams<'agentTabs.launch'> }
-  | { method: 'agentTabs.resume'; params: MethodParams<'agentTabs.resume'> }
+  | { method: 'agentTabs.launch'; params: MethodParams<'agentTabs.launch'>; appId: string }
+  | { method: 'agentTabs.resume'; params: MethodParams<'agentTabs.resume'>; appId: string }
   | { method: 'agentTabs.sendText'; params: MethodParams<'agentTabs.sendText'> }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
@@ -1188,6 +1193,12 @@ export interface PtyAgentState {
  *  (it starts, redraws, shows a menu, or takes the message before this one). `typing`: the user types
  *  into it right now. `draft`: unsent text in its input box that cannot be set aside. */
 export type PtySubmitOutcome = 'sent' | 'exited' | 'no-agent' | 'waits' | 'no-input' | 'typing' | 'draft'
+
+/** T-389 — `pty.agentRest`: whether closing the tab of the agent in a term would take anything away.
+ *  `rests`: it is idle, with nothing in its input box or set aside from it. `draft`: a text of the user's is
+ *  there. `background`: its turn is over, work it started is not. `busy`: anything else — it works, waits,
+ *  shows a menu, or is gone. */
+export type AgentRest = 'rests' | 'draft' | 'background' | 'busy'
 
 /** `pty.setTab` — the tab a term runs in, as the renderer knows it: `agentTab.exited` names it. */
 export interface PtyTabRef {

@@ -5,7 +5,7 @@
 
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
-import { describeText, locateText, type DocComment, type TextAnchor } from '@shared/doc-comments'
+import { describeText, holdsWords, locateText, sameWords, type DocComment, type TextAnchor } from '@shared/doc-comments'
 import { bodyStartOffset, sourceBlocks, type SourceBlock } from './caret-anchor'
 
 export interface TextRange {
@@ -146,4 +146,15 @@ export function locateAnchor(doc: DocText, anchor: TextAnchor): TextRange | null
   if (anchor.in === 'source') return doc.source === null ? null : locateText(doc.source, anchor)
   const found = locateText(doc.text, anchor)
   return found && found.to > found.from ? { from: doc.at[found.from], to: doc.at[found.to - 1] + 1 } : null
+}
+
+/** Whether the text of comment `c`, marked at `range` or nowhere, is known not to be here as it was quoted.
+ *  False when this view cannot tell: it does not show the source the quote is from. */
+export function quoteIsGone(doc: DocText, c: DocComment, range: TextRange | undefined): boolean {
+  if (range) {
+    const now = describeRange(doc, range)
+    return now === null || !sameWords(now.quote, c.quote)
+  }
+  if (c.anchor.in === 'source' && doc.source === null) return false
+  return !holdsWords(doc.text, c.quote) && !(doc.source !== null && holdsWords(doc.source, c.quote))
 }

@@ -30,6 +30,7 @@ import type {
   WorkspaceConfig,
   HostedApp,
   PtyAgentState,
+  AgentRest,
   PtySubmitOutcome,
   PtyTabRef,
   WorkspaceUiState,
@@ -194,7 +195,9 @@ export const CH = {
   // T-387 — the comments on documents, stored only in user data.
   comments: {
     get: 'comments.get',
-    put: 'comments.put'
+    put: 'comments.put',
+    closeDelay: 'comments.closeDelay',
+    sessionDone: 'comments.sessionDone'
   },
   // E-044 — local history: the snapshots of a project file, stored in the workspace.
   localHistory: {
@@ -216,6 +219,8 @@ export const CH = {
     sendExit: 'pty.sendExit',
     // T-382 — one try at submitting a message to the agent in a term (`agentTabs.sendText`).
     submitMessage: 'pty.submitMessage',
+    // T-389 — whether closing the tab of the agent in a term would take anything away.
+    agentRest: 'pty.agentRest',
     list: 'pty.list',
     buffer: 'pty.buffer', // Wave 2b — recent-output ring for re-attach repaint
     // E-020 (T-086) — the shell's CURRENT working directory, tracked from the zsh shim's
@@ -857,6 +862,8 @@ export interface PomadeApi {
     /** T-382 — one try at submitting `text` as one message to the agent running in this term, only into
      *  its empty input box (`main/agent-submit.ts`). Answers at once: nothing is queued. */
     submitMessage(termId: string, text: string): Promise<PtySubmitOutcome>
+    /** T-389 — whether the agent in this term is at rest, with nothing of the user's in its input box. */
+    agentRest(termId: string): Promise<AgentRest>
     buffer(termId: string): Promise<string>
     /** T-116 (E-022) — everything an attaching xterm must paint, in ONE atomic call: restored
      *  scrollback + the `── session restored ──` divider + this pty's ring buffer (just the ring
@@ -1137,6 +1144,10 @@ export interface PomadeApi {
     get(subject: ReviewSubject): Promise<Review | null>
     /** Store (replace) the subject's review; one with nothing in it is deleted. */
     put(review: Review): Promise<void>
+    /** T-389 — "Finish and close session": how long after the answer the tab closes, in ms. */
+    closeDelay(): Promise<number>
+    /** T-389 — the session becomes Done in the agents app; false without the app, or when it did not do it. */
+    sessionDone(sessionId: string): Promise<boolean>
     /** A rename or move Pomade made took the reviews along. Comes before the rename's own answer. */
     onMoved(cb: (move: ReviewsMoved) => void): () => void
   }

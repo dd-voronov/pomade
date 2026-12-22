@@ -21,7 +21,8 @@ function callFor(notice: Notice): AppDelegatedCall | null {
       const { cwd, command, title } = action
       return {
         method: 'tabs.openTerminal',
-        params: { cwd, ...(command !== undefined ? { command } : {}), ...(title !== undefined ? { title } : {}), ...project }
+        params: { cwd, ...(command !== undefined ? { command } : {}), ...(title !== undefined ? { title } : {}), ...project },
+        appId: notice.source
       }
     }
     case 'openAttached': {

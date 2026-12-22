@@ -1,13 +1,16 @@
 // Pomade — T-387 (E-057): the Comments panel, in the place and width of Document history: the review's
-// comments ("Not sent yet", "Sent"), the overall note, the session and Send. Everything comes as props, so
+// comments ("Not sent yet", "Sent", "Resolved"), the overall note, the session and Send. Everything comes as props, so
 // it serves any view a review belongs to: a document, a page.
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { isUnsent, openComments, unsentComments, type DocComment, type Review } from '@shared/doc-comments'
+import { isFinishable, isUnsent, openComments, unsentComments, wasSent, type DocComment, type Review } from '@shared/doc-comments'
 import { Tooltip } from '../../components/Tooltip'
 import styles from './comments.module.css'
+import { FinishFooter } from './FinishFooter'
+import { ReplyBox } from './ReplyBox'
 import { SessionPicker, type SessionOption } from './SessionPicker'
+import type { ReviewRounds } from './use-rounds'
 
 function sendLabel(count: number): string {
   if (count === 0) return 'Send note'
@@ -17,14 +20,14 @@ function sendLabel(count: number): string {
 function Card({
   comment,
   active,
-  editable,
+  rounds,
   onActivate,
   onEdit,
   onDelete
 }: {
   comment: DocComment
   active: boolean
-  editable: boolean
+  rounds: ReviewRounds
   onActivate: () => void
   onEdit: (at: DOMRect) => void
   onDelete: () => void
@@ -33,6 +36,11 @@ function Card({
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [active])
+  const { n } = comment
+  const sent = wasSent(comment)
+  const taken = rounds.taken.get(n) ?? 0
+  const replied = comment.messages.length > taken && isUnsent(comment)
+  const reply = rounds.reply?.n === n ? rounds.reply.text : null
   return (
     <div
       ref={ref}
@@ -41,18 +49,64 @@ function Card({
       tabIndex={0}
       data-testid={`comment-card-${comment.n}`}
       data-active={active || undefined}
+      data-resolved={comment.resolved || undefined}
       onClick={onActivate}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onActivate()
       }}
     >
       <p className={styles.quote}>{comment.quote}</p>
+      {!comment.resolved && rounds.changed.has(n) && (
+        <p className={styles.changed} data-testid={`comment-changed-${n}`}>
+          This text has changed since you sent it
+        </p>
+      )}
       {comment.messages.map((m, i) => (
         <p key={i} className={styles.words}>
-          {m.text}
+          {m.text} {sent && m.sentAt === null && <span className={styles.unsent}>not sent yet</span>}
         </p>
       ))}
-      {editable && (
+      {reply !== null && (
+        <ReplyBox
+          n={n}
+          text={reply}
+          onText={(text) => rounds.onReply({ n, text })}
+          onAdd={(text) => rounds.onAddReply(n, text)}
+          onCancel={() => rounds.onReply(null)}
+        />
+      )}
+      {sent && reply === null && (
+        <div className={styles.cardRow} onClick={(e) => e.stopPropagation()}>
+          {comment.resolved ? (
+            <button type="button" className={styles.link} data-testid={`comment-reopen-${n}`} onClick={() => rounds.onReopen(n)}>
+              Open again
+            </button>
+          ) : (
+            <>
+              {replied ? (
+                <button type="button" className={styles.link} data-testid={`comment-unreply-${n}`} onClick={() => rounds.onRemoveReply(n)}>
+                  Remove reply
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.plain}
+                  data-testid={`comment-reply-${n}`}
+                  onClick={() => rounds.onReply({ n, text: '' })}
+                >
+                  Reply
+                </button>
+              )}
+              {taken === 0 && (
+                <button type="button" className={styles.plain} data-testid={`comment-resolve-${n}`} onClick={() => rounds.onResolve(n)}>
+                  Resolve
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {!sent && taken === 0 && (
         <span className={styles.cardActions} onClick={(e) => e.stopPropagation()}>
           <Tooltip lines={['Edit']}>
             <button
@@ -92,7 +146,9 @@ export interface CommentsPanelProps {
   emptyHint: string
   sessions: readonly SessionOption[]
   picked: SessionOption | null
-  /** The comments go by themselves later: nothing can be changed or sent meanwhile. */
+  /** Replies, resolved comments and the end of the review (`useRounds`). */
+  rounds: ReviewRounds
+  /** The comments go by themselves later, or the session is about to close: nothing else is sent meanwhile. */
   waiting: boolean
   /** They are being sent. */
   sending: boolean
@@ -107,7 +163,7 @@ export interface CommentsPanelProps {
 }
 
 export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
-  const { review, active, sessions, picked, waiting, sending } = props
+  const { review, active, sessions, picked, rounds, waiting, sending } = props
   const noteRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const field = noteRef.current
@@ -117,27 +173,36 @@ export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
     field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`
   }, [review.note, waiting])
 
+  const [showResolved, setShowResolved] = useState(false)
+  // Emptied while the cursor is in it, the note keeps its field.
+  const [noteFocused, setNoteFocused] = useState(false)
+  const finishing = isFinishable(review) && !noteFocused
+
   const unsent = unsentComments(review)
   const sent = openComments(review).filter((c) => !isUnsent(c))
+  const resolved = review.comments.filter((c) => c.resolved)
   const nothing = unsent.length === 0 && !review.note.trim()
 
+  const cards = (title: string, testId: string, comments: DocComment[]): React.JSX.Element => (
+    <div role="list" aria-label={title} data-testid={testId}>
+      {comments.map((c) => (
+        <Card
+          key={c.n}
+          comment={c}
+          active={c.n === active}
+          rounds={rounds}
+          onActivate={() => props.onActivate(c.n)}
+          onEdit={(at) => props.onEdit(c.n, at)}
+          onDelete={() => props.onDelete(c.n)}
+        />
+      ))}
+    </div>
+  )
   const group = (title: string, testId: string, comments: DocComment[]): React.JSX.Element | null =>
     comments.length === 0 ? null : (
       <>
         <div className={styles.group}>{title}</div>
-        <div role="list" aria-label={title} data-testid={testId}>
-          {comments.map((c) => (
-            <Card
-              key={c.n}
-              comment={c}
-              active={c.n === active}
-              editable={isUnsent(c) && !waiting && !sending}
-              onActivate={() => props.onActivate(c.n)}
-              onEdit={(at) => props.onEdit(c.n, at)}
-              onDelete={() => props.onDelete(c.n)}
-            />
-          ))}
-        </div>
+        {cards(title, testId, comments)}
       </>
     )
 
@@ -154,13 +219,31 @@ export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
       <div className={styles.list}>
         {group('Not sent yet', 'comments-unsent', unsent)}
         {group('Sent', 'comments-sent', sent)}
-        {unsent.length + sent.length === 0 && (
+        {resolved.length > 0 && (
+          <>
+            <div className={styles.group} data-testid="comments-resolved-count">
+              Resolved {resolved.length}
+              <button
+                type="button"
+                className={styles.link}
+                data-testid="comments-resolved-toggle"
+                aria-expanded={showResolved}
+                onClick={() => setShowResolved(!showResolved)}
+              >
+                {showResolved ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {showResolved && cards('Resolved', 'comments-resolved', resolved)}
+          </>
+        )}
+        {review.comments.length === 0 && (
           <div className={styles.empty} data-testid="comments-empty">
             {props.emptyHint}
           </div>
         )}
       </div>
-      {!waiting && (
+      {!waiting && finishing && <FinishFooter end={rounds.end} busy={sending} onFinish={rounds.onFinish} />}
+      {!waiting && !finishing && (
         <div className={styles.footer}>
           <textarea
             ref={noteRef}
@@ -172,6 +255,8 @@ export function CommentsPanel(props: CommentsPanelProps): React.JSX.Element {
             readOnly={sending}
             value={review.note}
             onChange={(e) => props.onNote(e.target.value)}
+            onFocus={() => setNoteFocused(true)}
+            onBlur={() => setNoteFocused(false)}
           />
           <span className={styles.label}>Send to</span>
           <SessionPicker sessions={sessions} picked={picked} onPick={props.onPick} />

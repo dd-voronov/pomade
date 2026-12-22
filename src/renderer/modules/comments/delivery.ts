@@ -11,6 +11,8 @@
 
 import type { AgentTabSendRefusal, AgentTabState } from 'pomade-kit/protocol'
 
+import type { Take } from '@shared/doc-comments'
+
 /** Why comments did not go. */
 export type RefusalReason = Exclude<AgentTabSendRefusal, 'needs-you'> | 'closed' | 'not-ready' | 'too-long' | 'failed'
 
@@ -32,8 +34,16 @@ export type DeliveryPhase =
   /** Sent, and the session ended, or its tab closed or went on to another session. */
   | 'ended'
   | 'refused'
+  /** The review is finished and its session has answered: the tab closes at `closesAt` (`closing.ts`). */
+  | 'closing'
+  /** The review is finished, and the tab that was to close stays open (`stays`). */
+  | 'stays'
 
-export interface Delivery {
+/** Why a tab that was to close stays open. */
+export type StaysReason = 'unsure' | 'needs-you' | 'working' | 'draft' | 'background' | 'ended'
+
+/** One send. What it takes (`Take`) stays as it was at the press of Send. */
+export interface Delivery extends Take {
   id: string
   tabId: string
   /** The session at the press of Send; null = none known yet. */
@@ -41,9 +51,8 @@ export interface Delivery {
   /** The session's title, as last seen. */
   title: string
   phase: DeliveryPhase
-  /** The comments and the note that go. */
-  ns: number[]
-  note: string
+  /** It ends the review: "Finish review", or "Finish and close session"; null = it carries comments. */
+  end: 'finish' | 'close' | null
   /** The turn that runs is known to be the comments'. */
   ours: boolean
   /** Idle for a moment after a send to a working session (`LULL_MS`). */
@@ -55,6 +64,10 @@ export interface Delivery {
   reason?: RefusalReason
   /** What the refusal says more: an error's words, the text's length. */
   detail?: string
+  /** With phase `closing`: when the tab closes, ms. */
+  closesAt?: number
+  /** With phase `stays`. */
+  stays?: StaysReason
 }
 
 /** A pause this long after a send to a working session is no pause between two turns. */
@@ -70,6 +83,9 @@ export const isPending = (d: Delivery | null): boolean => d?.phase === 'sending'
 
 /** It goes by itself once the session does not need the user, also while a try runs. */
 export const isWaiting = (d: Delivery | null): boolean => isPending(d) && !!d?.waited && !d.cancelled
+
+/** The review is finished and its tab is about to close. */
+export const isClosing = (d: Delivery | null): boolean => d?.end === 'close' && (isFollowed(d) || d.phase === 'closing')
 
 /** The text is in; `before` is the session's state as the try began. Only an idle one starts a turn with it. */
 export function sent(d: Delivery, before: AgentTabState): Delivery {
@@ -101,6 +117,30 @@ export interface StripView {
   /** "Don't send". */
   cancel: boolean
   dismiss: boolean
+  /** "Keep open". */
+  keep: boolean
+  /** The time left until then goes between `after` and a full stop. */
+  until: number | null
+}
+
+const STAYS: Record<StaysReason, string> = {
+  unsure: 'Pomade cannot tell whether it has answered',
+  'needs-you': 'it needs you',
+  working: 'it is busy',
+  draft: 'its input box has a text of yours',
+  background: 'work it started is still running',
+  ended: 'it is not on this session any more'
+}
+
+/** The end of a review that did not go. */
+const END_REFUSED: Record<RefusalReason, string> = {
+  exited: ' is not running, so it was not told that the review is finished.',
+  draft: ' has a text of yours in its input box. Send or delete it there, then finish the review again.',
+  'other-session': ' is on another session now, so it was not told that the review is finished.',
+  closed: ' is closed, so it was not told that the review is finished.',
+  'not-ready': ' is still being restored. Finish the review again in a moment.',
+  'too-long': '',
+  failed: ' was not told that the review is finished'
 }
 
 const REFUSED: Record<RefusalReason, string> = {
@@ -125,12 +165,16 @@ export function stripView(d: Delivery | null): StripView | null {
     open: 'plain',
     cancel: false,
     dismiss: false,
+    keep: false,
+    until: null,
     ...rest
   })
+  const finished = (after: string, rest: Partial<StripView>): StripView => view(after, { before: 'Review finished. ', ...rest })
+  if (d.end === 'close' && isFollowed(d)) return finished(' closes after its last answer.', { open: null, keep: true })
   switch (d.phase) {
     case 'sending':
     case 'waiting':
-      return view(' needs you. Your comments go after you answer it.', { tone: 'warning', open: 'main', cancel: true })
+      return view(d.end ? ' needs you. It is told that the review is finished after you answer it.' : ' needs you. Your comments go after you answer it.', { tone: 'warning', open: 'main', cancel: true })
     case 'sent':
       return view('.', { before: 'Your comments are sent to ' })
     case 'queued':
@@ -145,13 +189,22 @@ export function stripView(d: Delivery | null): StripView | null {
       return view(' has your comments and needs you before it goes on.', { tone: 'warning', open: 'main' })
     case 'ended':
       return view(' got your comments, but the session is no longer open in its tab.', { open: null, dismiss: true })
+    case 'closing':
+      return finished(' closes in ', { keep: true, until: d.closesAt ?? null })
+    case 'stays':
+      return finished(` stays open: ${STAYS[d.stays ?? 'unsure']}.`, {
+        tone: d.stays === 'needs-you' ? 'warning' : 'info',
+        open: d.stays === 'needs-you' ? 'main' : 'plain',
+        dismiss: true
+      })
     case 'refused': {
       const reason = d.reason ?? 'failed'
       if (reason === 'too-long') {
         const before = `Your comments are too long for one message (${d.detail ?? ''}). Shorten or delete some. They were not sent to `
         return view('.', { before, tone: 'warning', open: null, dismiss: true })
       }
-      const after = reason === 'failed' ? `${REFUSED.failed}${d.detail ? `: ${d.detail}` : '.'}` : REFUSED[reason]
+      const words = d.end ? END_REFUSED : REFUSED
+      const after = reason === 'failed' ? `${words.failed}${d.detail ? `: ${d.detail}` : '.'}` : words[reason]
       return view(after, { tone: 'warning', open: reason === 'closed' ? null : 'plain', dismiss: true })
     }
   }
