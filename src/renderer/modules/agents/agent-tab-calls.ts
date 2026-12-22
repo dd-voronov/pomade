@@ -93,8 +93,9 @@ function folderOf(cwd: string | undefined, project: Project): string {
  *  `mode` (T-395): one of the agent's modes, whose args go with the resume command; default none.
  *  `model` and `effort` (T-395): as for a launch, on the resume command; default the agent's own.
  *  A tab of an earlier run that the call brings back keeps its own unless the call names them.
- *  `background`: a tab opens, or is found, without coming to the front. `startedByApp`: the calling
- *  app, which may resume only an agent the project offers — a live tab bound to the session too. */
+ *  `background`: a tab opens, or is found, without coming to the front. `crewmate` (T-404): the tab it
+ *  opens is a crewmate, as for a launch; a tab it returns or brings back keeps its own mark. `startedByApp`:
+ *  the calling app, which may resume only an agent the project offers — a live tab bound to the session too. */
 export async function resumeAgentSession(
   project: Project,
   {
@@ -104,8 +105,9 @@ export async function resumeAgentSession(
     mode,
     model,
     effort,
-    background
-  }: { agentId: string; sessionId: string; cwd?: string; mode?: string; model?: string; effort?: string; background?: boolean },
+    background,
+    crewmate
+  }: { agentId: string; sessionId: string; cwd?: string; mode?: string; model?: string; effort?: string; background?: boolean; crewmate?: boolean },
   stayPut = false,
   startedByApp?: string
 ): Promise<AppCallOutcome> {
@@ -142,7 +144,8 @@ export async function resumeAgentSession(
     background,
     ...choice,
     ...(place !== undefined ? { place } : {}),
-    ...(startedByApp !== undefined ? { startedByApp } : {})
+    ...(startedByApp !== undefined ? { startedByApp } : {}),
+    ...(crewmate ? { crewmate } : {})
   })
   return { ok: true, value: { tabId } }
 }

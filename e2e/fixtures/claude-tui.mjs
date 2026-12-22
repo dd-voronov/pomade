@@ -11,6 +11,10 @@
 //   /hang   a turn that shows nothing of its answer, until Esc
 //   /ask    a permission dialog; Enter answers "yes", Esc "no", and the turn is over
 //   /menu   a screen without the composer; Esc leaves it
+//   /bg     background work: a command (sleep) in its own process group that outlives the turn, as claude's
+//           background shell does; its pid is logged (`{ background }`), and the footer counts it
+//           ("· 1 shell") until it ends. A SIGHUP — its tab closing — ends it, as claude 2.1.356 ends its
+//           background shells (pomade-kit's scanner fixture `claude-background-close`), and quits
 //   /exit   quit
 // `--resume <id>` goes on with that session. In a folder with a `.untrusted` file it asks before anything
 // else, like claude's folder-trust dialog. `$CLAUDE_TUI_AGENT` names the agent in its messages' log lines.
@@ -37,6 +41,7 @@
 // session's own folder (a tab's cwd, usually the project's folder): a path relative to the workspace arrives
 // intact and is not found there.
 
+import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -54,6 +59,8 @@ let unanswered = null
 let queued = []
 let worked = false
 let lastEsc = 0
+/** The background work `/bg` started, while it runs. */
+let background = null
 const resumed = process.argv.indexOf('--resume')
 let session = resumed === -1 ? null : process.argv[resumed + 1]
 const transcript = []
@@ -81,7 +88,8 @@ function draw() {
   else if (screen === 'menu') rows.push(' Select model', '', ' ❯ 1. Default', '   2. Other', '', ' enter to save · esc to cancel')
   else {
     const shown = draft === '' ? '\x1b[38;2;95;95;95mTry "fix lint errors"\x1b[39m' : draft.replace(/\n/g, '\r\n  ')
-    rows.push(stash === null ? '' : '          draft stashed', RULE, `❯ ${shown}`, RULE, '  ? for shortcuts')
+    const footer = background === null ? '  ? for shortcuts' : '  ⏵⏵ auto mode on · 1 shell · ↓ to manage'
+    rows.push(stash === null ? '' : '          draft stashed', RULE, `❯ ${shown}`, RULE, footer)
   }
   process.stdout.write(`\x1b]0;${working && screen !== 'ask' ? '◐' : '✳'} Claude\x07\x1b[2J\x1b[H${rows.join('\r\n')}`)
 }
@@ -121,6 +129,14 @@ function submit() {
     working = false
     unanswered = null
     for (const m of queued.splice(0)) got(m)
+  } else if (message === '/bg') {
+    const work = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' })
+    background = work
+    log({ background: work.pid })
+    work.on('exit', () => {
+      if (background === work) background = null
+      draw()
+    })
   } else if (message === '/ask') screen = 'ask'
   else if (message === '/menu') screen = 'menu'
   else if (message !== '') {
@@ -209,6 +225,11 @@ function begin() {
   process.stdout.write('\x1b[?2004h')
   draw()
 }
+
+process.on('SIGHUP', () => {
+  if (background !== null) process.kill(-background.pid, 'SIGKILL')
+  process.exit(129)
+})
 
 log({ started: process.pid })
 const startMs = Number(process.env.CLAUDE_TUI_START_MS ?? 0)

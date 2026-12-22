@@ -199,6 +199,26 @@ test.describe("T-404 a crewmate's tab does not add to its project's unread count
     await run.turn(beta, crewmate)
     await expect(run.counter(beta)).toHaveText('1')
   })
+
+  test('T-406 a session resumed into a new tab with crewmate: true is a crewmate: its dot is not counted', async () => {
+    test.slow()
+    const sessionId = (await run.host.agentTabs.list()).find((t) => t.tabId === own)?.sessionId
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/)
+    // The agent quits, so no live tab holds the session: resume opens a new one.
+    await writePty(run.page, (await run.tab(beta, own)).termId!, '/exit\r')
+    await expect.poll(async () => (await run.tab(beta, own)).kind, { timeout: 15_000 }).toBe('terminal')
+    await setActiveProject(run.page, alpha)
+    const counted = (await run.counter(beta).count()) === 0 ? null : await run.counter(beta).textContent()
+
+    const { tabId } = await run.host.agentTabs.resume({ agentId: AGENT, sessionId: sessionId!, projectId: beta, background: true, crewmate: true })
+    expect(tabId).not.toBe(own)
+    await expect.poll(async () => readBuffer(run.page, (await run.tab(beta, tabId)).termId!), { timeout: 30_000 }).toContain('for shortcuts')
+    await expect.poll(() => run.liveState(beta, tabId), { timeout: 10_000 }).toBe('idle')
+    expect(await run.tab(beta, tabId)).toMatchObject({ kind: 'agent', crewmate: true })
+    await run.turn(beta, tabId)
+    if (counted === null) await expect(run.counter(beta)).toHaveCount(0)
+    else await expect(run.counter(beta)).toHaveText(counted)
+  })
 })
 
 test.describe('T-404 a quit says how many crewmates are at work', () => {
