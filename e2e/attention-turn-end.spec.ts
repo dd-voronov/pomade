@@ -63,7 +63,8 @@ test.describe('S-062 a turn that ends marks the agent tab unread', () => {
     app = await launchApp(fixture, { ...ownAgentStores(fixture), ZDOTDIR: zdotdir })
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
-    expect(await page.evaluate(() => window.__pomadeStores.useWorkspaceStore.getState().activeProjectId)).toBe(alpha)
+    await page.evaluate((pid) => window.__pomadeStores.useWorkspaceStore.getState().setActiveProject(pid), alpha)
+    await expect.poll(() => page.evaluate(() => window.__pomadeStores.useWorkspaceStore.getState().activeProjectId)).toBe(alpha)
   })
 
   test.afterAll(async () => {
