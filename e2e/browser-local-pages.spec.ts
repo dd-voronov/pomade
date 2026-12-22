@@ -300,7 +300,13 @@ test.describe('T-366 html files in the browser tab', () => {
     await expect(addressField(page)).toHaveValue(fileUrl('reports/none.html'))
     await saveShot(SHOTS, page, '04-file-not-found')
     await fs.writeFile(abs('reports/none.html'), '<h1>Here now</h1>')
-    await page.getByTestId('browser-retry').click()
+    // The file appearing may reload the page on its own (a local page follows its files) and take
+    // Retry away before the click lands: Retry is pressed only while it is there (browser-tab.spec.ts
+    // owns Retry itself).
+    await page
+      .getByTestId('browser-retry')
+      .click({ timeout: 3000 })
+      .catch(() => {})
     await expect.poll(() => heading()).toBe('Here now')
     await expect(page.getByTestId('browser-failure')).toHaveCount(0)
     await visible('browser-back').click()
