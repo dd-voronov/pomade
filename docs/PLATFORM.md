@@ -207,7 +207,7 @@ user).
 
 | Block (`seams:` slug) | What it is | Owner | Users | Work | State |
 |---|---|---|---|---|---|
-| `app-hosting` | UI hosting, manifest, install, bundled apps, dev link, Host API protocol and versioning, key forwarding, app shortcuts, an app's screen beside the Projects panel | platform | Board, Planner, Runner, Agents, Crew (screen) | pomade:E-027 | built |
+| `app-hosting` | UI hosting, manifest, install, bundled apps, dev link, Host API protocol and versioning, key forwarding, app shortcuts, an app's screen beside the Projects panel, popups over it (a live terminal, a file) | platform | Board, Planner, Runner, Agents, Crew (screen) | pomade:E-027 | built |
 | `app-backends` | with-Pomade and always-on backends, socket transport, broker, app commands on `PATH`, launching Pomade on request | platform | Agents, Runner, Planner (`today` command) | pomade:E-028 | built |
 | `side-panels` | the icon strip, panel slot, icon actions (fill the panel · open a tab · both), icon badges, app contributions | platform | Files, Git, Board, Planner, Runner, Agents | pomade:E-029 | minimal |
 | `workspace-data` | watched folder reads, frontmatter (a folder's or one file's), field-only writes (a mapping key included), writes only if unchanged since read, create/move/rename, open a file or a terminal-with-command in a tab, active project, groups → projects, stable project ids, per-project app settings, app scope folders (a folder an app puts in a project's scope), project ↔ agent connection, scoped symlink operations | platform | Board, Planner, Runner, Agents | pomade:E-030, pomade:E-047 | built |

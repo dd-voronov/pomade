@@ -13,7 +13,7 @@ kind: reference
 `src/renderer/tokens.css`, `src/renderer/hooks/use-clamped-position.ts` · **e2e:** `smoke.spec.ts`,
 `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`, `layout-scrollbar-gutter.spec.ts`, `tab-hotkeys.spec.ts`, `quit-confirm.spec.ts`,
 `quit-dirty-docs.spec.ts`, `window-recreate.spec.ts`, `density.spec.ts`, `menu-clamp.spec.ts`,
-`app-version-spellcheck.spec.ts`, `app-screen.spec.ts` (the screen over the columns)
+`app-version-spellcheck.spec.ts`, `app-screen.spec.ts` (the screen over the columns), `app-popups.spec.ts` (a pane shown in a popup over a screen)
 
 ## What it does
 
@@ -46,6 +46,11 @@ divider between them and the main area sit in one box (`project-columns`); an ap
 screen is in front the columns are hidden with `visibility: hidden` — laid out, sized and mounted as
 before — so a project brought forward shows them exactly as they were, with no jump. The Projects panel
 and the divider beside it stay.
+
+**A pane may be shown in a popup.** Each pane's content lives in a body element of its own, portalled
+from its `PaneSlot`; while a popup over an app's screen holds the tab ([app hosting](./app-hosting.md)
+"Popups over a screen"), the body is moved into the popup, and moved back after — the same terminal,
+editor or page, never mounted twice, and counted as visible while it shows there.
 
 **A column drag holds the pointer.** A press of the main mouse button on a divider captures the pointer
 on it (`setPointerCapture`), so the drag's moves and its release reach the divider wherever the pointer

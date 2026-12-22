@@ -79,10 +79,12 @@ const PaneSlot = memo(function PaneSlot({
   })
   const paneRef = useRef<HTMLDivElement | null>(null)
   const lentTo = useLentHost(tabId)
+  // The pane div mounts only once the tab exists: the body goes in then.
+  const hasTab = tab !== undefined
   useLayoutEffect(() => {
     const at = lentTo ?? paneRef.current
     if (at && body.parentNode !== at) at.appendChild(body)
-  }, [lentTo, body, tab !== undefined])
+  }, [lentTo, body, hasTab])
   if (!tab) return null
   const Renderer = getPane(tab.kind)
   return (

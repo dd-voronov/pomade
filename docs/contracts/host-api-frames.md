@@ -183,6 +183,12 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   delegated. A screen frame's session: `openFrame` with `request.surface: 'screen'`, target
   `screenTarget(screens, request.screen)` (`{ surface: 'screen', route: '', screen }`), `key` from
   the request; its welcome project is `__workspace__` (`AppPane`'s own project for the surface).
+- **`popups.get` / `open` / `close` / `arrange` / `forget`** (T-402; frame-only; `popups.open` needs
+  `tabs.open`). Main answers `invalid-params` unless the session's target surface is `screen`, checks
+  the params with the kit's `checkOpenPopups` / `checkClosePopups` / `checkArrangePopups` /
+  `checkForgetPopups` (`host-api-core.ts#checkPopupsCall`), stats an opened file
+  (`host-api-data.ts#requirePopupFile`: missing → `not-found`, a folder → `io-error`, `.pomade` →
+  `capability-denied`) and delegates `{ method, params }`. The renderer: see "Delegated calls".
 - **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
   `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
   with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
@@ -287,6 +293,23 @@ app's id on the call, never a param.
   `terminals-store.handleAttention` counts no tab as in front. `AppOverlay` is mounted twice —
   `where="panes"` in `PaneHost`, `where="screen"` in `ScreenHost` — and renders only in the place in
   front; the panes one closes the overlay when the place changes.
+- `popups.*` — refused unless the caller has a `screenId`; `modules/apps/popup-calls.ts#servePopups`
+  checks a terminal item's tab (none → `not-found`; not a terminal or agent tab → `invalid-params`),
+  applies the kit's pure change (`openPopups`, `closePopups`, `arrangePopups`, `forgetPopups`) to the
+  screen frame's `PopupsModel` in `stores/popups-store.ts` (runtime only; one model per screen frame,
+  dropped with it) and answers `popupsState` of it. Every change of a model reaches its screen frame
+  as `popups.changed` (`onPopupsChanged`, registered by `AppFrame` on the screen surface;
+  `FrameBridge.sendPopups`), once per distinct state. `PopupLayer` (one per `ScreenSlot`, over the
+  frame, `pointer-events: none` but on its popups) measures the frame into the store, lays the
+  popups out with the kit's `layoutPopups`, and turns the user's moves into the same kit changes.
+  A popup's body is the tab's own pane: `PaneSlot` renders its pane through a portal into a
+  detached body element and appends it to the host `pane-lend-store` lends (`lend(tabId, el)` /
+  `giveBack`), else to its pane — the same xterm or editor, moved, never remounted; a lent pane
+  counts as visible. A file's tab: `startPopups` keeps one per wanted file — the project's own tab
+  for the path, else `openDocByPath(owner, path, { inPopup: true })`, a hidden **popup's own tab**
+  (`DocTab.inPopup`) — and closes it when no popup wants it (unhides it when dirty). Owner:
+  `ownerProjectOf(path)`, the deepest project whose `rootPath` holds it, else `__workspace__`. A
+  terminal tab that closes leaves every model (`dropGoneTerminals`).
 - `pictures.show` — main refuses an overlay session, runs the kit's `checkShowPictures` and stats each path
   (`host-api-data.ts#requirePictures`: a folder is `io-error`, a missing file passes). The renderer
   refuses a frame that is not visible (`FrameBridge.isShown()`), then calls `showPictures`
