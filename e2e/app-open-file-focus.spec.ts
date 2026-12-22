@@ -96,11 +96,12 @@ test.describe('T-358 a file an app opens takes the keyboard focus', () => {
   const inEditor = (): Promise<boolean> =>
     page.evaluate(() => !!document.activeElement?.closest('.cm-content, .ProseMirror'))
 
-  async function typeAndSave(rel: string, keys: string): Promise<void> {
+  /** Type into the focused editor and save. A save truncates the file before it writes it, so a
+   *  read can see it empty for a moment: callers poll the file for what they expect. */
+  async function typeAndSave(keys: string): Promise<void> {
     await expect.poll(inEditor).toBe(true)
     await page.keyboard.type(keys)
     await page.keyboard.press('Meta+s')
-    await expect.poll(() => onDisk(rel)).not.toBe(NOTE)
   }
 
   test('raw view: the overlay opened by its shortcut from an editor closes; typing goes into the opened note, first body line', async () => {
@@ -112,8 +113,8 @@ test.describe('T-358 a file an app opens takes the keyboard focus', () => {
     const overlay = await connectedFrame(page.getByTestId(`overlay-frame-${APP}`))
     await openFromOverlayAndClose(overlay, 'Projects/alpha/note-raw.md', false)
     await saveShot(SHOTS, page, 'raw-opened-from-overlay.png')
-    await typeAndSave('Projects/alpha/note-raw.md', 'Go ')
-    expect(await onDisk('Projects/alpha/note-raw.md')).toBe(NOTE.replace(TYPED, `Go ${TYPED}`))
+    await typeAndSave('Go ')
+    await expect.poll(() => onDisk('Projects/alpha/note-raw.md')).toBe(NOTE.replace(TYPED, `Go ${TYPED}`))
     expect(await onDisk('Projects/alpha/README.md')).toBe('# Alpha\n\nAlpha project.\n')
   })
 
@@ -125,8 +126,8 @@ test.describe('T-358 a file an app opens takes the keyboard focus', () => {
     const overlay = await connectedFrame(page.getByTestId(`overlay-frame-${APP}`))
     await openFromOverlayAndClose(overlay, 'Projects/alpha/note-live.md', true)
     await saveShot(SHOTS, page, 'live-opened-from-overlay.png')
-    await typeAndSave('Projects/alpha/note-live.md', 'Go ')
-    expect(await onDisk('Projects/alpha/note-live.md')).toBe(NOTE.replace(TYPED, `Go ${TYPED}`))
+    await typeAndSave('Go ')
+    await expect.poll(() => onDisk('Projects/alpha/note-live.md')).toBe(NOTE.replace(TYPED, `Go ${TYPED}`))
   })
 
   test('rendered view: the same', async () => {
@@ -136,8 +137,8 @@ test.describe('T-358 a file an app opens takes the keyboard focus', () => {
     const overlay = await connectedFrame(page.getByTestId(`overlay-frame-${APP}`))
     await openFromOverlayAndClose(overlay, 'Projects/alpha/note-rendered.md', true)
     await saveShot(SHOTS, page, 'rendered-opened-from-overlay.png')
-    await typeAndSave('Projects/alpha/note-rendered.md', 'Go ')
-    expect(await onDisk('Projects/alpha/note-rendered.md')).toContain(`---\nGo ${TYPED}`)
+    await typeAndSave('Go ')
+    await expect.poll(() => onDisk('Projects/alpha/note-rendered.md')).toContain(`---\nGo ${TYPED}`)
   })
 
   test('from an app tab: the opened file takes the focus; brought forward again, it keeps its caret', async () => {
