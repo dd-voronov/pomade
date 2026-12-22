@@ -133,7 +133,7 @@ test.describe('T-387 comments go to an agent session', () => {
     await expect(strip()).toContainText('Your comments are sent to')
     await expect.poll(comments).toEqual([
       [
-        `Comments on ${PLAN}`,
+        `Comments on ${join(fixture.workspaceRoot, PLAN)}`,
         '',
         '1. Section: Watering',
         '> the valves stay in their last position',
@@ -183,7 +183,7 @@ test.describe('T-387 comments go to an agent session', () => {
     await expect.poll(comments).toHaveLength(2)
     expect((await comments())[1]).toBe(
       [
-        `Comments on ${PLAN}, round 2 (with unsaved edits, not in the file on disk yet)`,
+        `Comments on ${join(fixture.workspaceRoot, PLAN)}, round 2 (with unsaved edits, not in the file on disk yet)`,
         '',
         '3. Section: Costs',
         '> Sensors are the largest item',

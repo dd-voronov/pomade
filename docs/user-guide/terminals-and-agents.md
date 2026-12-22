@@ -91,6 +91,11 @@ An app can work with agents without you opening them.
   - A long message can show up in the agent as pasted text.
 - **Starts an agent in a worktree folder** made by **Check out to a worktree**, in the foreground or the background.
 
+## Send comments to an agent
+
+You can comment on a document or a page and send the comments to an agent session, new or existing, without
+leaving it: see [Comments](./editor.md#comments).
+
 ## Working in a tab
 
 - **Type a command, get a tab.** If you type `claude`, `codex` or any listed agent's command into a

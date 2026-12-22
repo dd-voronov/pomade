@@ -32,6 +32,7 @@ import { cleanIpcError } from '../../lib/ipc-errors'
 import { sendTextToAgent } from '../agents/agent-tab-send'
 import { currentAgentTabs } from '../agents/agent-tabs'
 import { findDocChannelsFor } from '../editor/doc-buffers'
+import { docAbsolutePath } from '../editor/doc-io'
 import { closingAfter, restRefusal, stay, whileClosing } from './closing'
 import { follow, isFollowed, isPending, LULL_MS, sent, type Delivery, type RefusalReason } from './delivery'
 import { reviewEntry, setDelivery, updateReview, useReviewStore, type ReviewEntry } from './review-store'
@@ -72,6 +73,13 @@ async function shotPathsOf({ review }: ReviewEntry, { ns }: Take): Promise<Recor
   return ids.length === 0 ? {} : window.pomade.comments.shotPaths(ids).catch(() => ({}))
 }
 
+/** The review as the message names it: a file by its full path, since the session may run in any folder. */
+function named(review: Review): Review {
+  const { subject } = review
+  if (subject.kind !== 'file') return review
+  return { ...review, subject: { ...subject, path: docAbsolutePath(subject.path, useWorkspaceStore.getState().root) } }
+}
+
 /** One try to send the delivery `id`. */
 export async function attempt(id: string): Promise<void> {
   const asked = entryOf(id)
@@ -83,7 +91,8 @@ export async function attempt(id: string): Promise<void> {
   if (!start) return
   const [key, { review }, delivery] = start
   if (delivery.cancelled) return setDelivery(key, null)
-  const text = delivery.end ? finishMessage(review) : commentsMessage(review, delivery, hasUnsavedEdits(review.subject), shots)
+  const about = named(review)
+  const text = delivery.end ? finishMessage(about) : commentsMessage(about, delivery, hasUnsavedEdits(review.subject), shots)
   if (text.length > AGENT_PROMPT_MAX) {
     const count = (n: number): string => n.toLocaleString('en-US')
     setDelivery(key, refuse(delivery, 'too-long', `${count(text.length)} of ${count(AGENT_PROMPT_MAX)} characters`))

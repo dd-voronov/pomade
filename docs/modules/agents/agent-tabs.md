@@ -13,7 +13,8 @@ kind: reference
 `background-start.ts`, `background-prompt.ts`), `src/renderer/stores/agent-live-store.ts`,
 `src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`),
 `src/main/agent-submit.ts` (one try at submitting a message), `src/shared/message-text.ts`,
-`src/main/agent-service.ts` (the app's roster) · **Contract:**
+`src/main/agent-service.ts` (the app's roster), `src/renderer/modules/comments/` (the other caller of launch, resume
+and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
 `app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`
@@ -86,6 +87,17 @@ other platform events; `agentTab.exited` is published by main when the PTY manag
 (`pty.setTab` tells main which tab and project each PTY runs in). `agentTabs.sendText` is served in
 the renderer too (`agent-tab-send.ts`), which asks main for each try at typing (`pty.submitMessage`):
 main alone sees the terminal's process group and screen.
+
+## Pomade's own callers
+
+[Comments](../editor/comments.md) use the same paths as apps, outside the Host API: `launchAgentTab` and
+`resumeAgentSession` (`agent-tab-calls.ts`) with `background: true` and no prompt, `submitInBackground` for the
+message's turn, and `sendTextToAgent`. A `submit` that answers `false` typed nothing, so the folder's next turn
+starts at once.
+
+**Who started a tab.** A tab an app opens (`agentTabs.launch`, `agentTabs.resume` into a new tab,
+`tabs.openTerminal`, a notice's terminal action) carries `startedByApp`, the app's id, cleared when the shell
+takes an agent tab back. Comments never close such a tab.
 
 ## Send text
 

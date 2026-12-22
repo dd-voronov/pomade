@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `browser` · **UI:** the permission row under the bar (`page-permission`), page dialogs over the page (`page-dialog`), `Site permissions…`
 (`site-permissions`), `Clear browser data…` and its confirmation, the sign-in window, Settings ▸ General ▸ Browser · **Code:** `src/main/browser.ts` (the lock, keys),
-`local-pages.ts` (the private scheme), `page-questions.ts`, `site-permissions.ts`, `file-grants.ts`, `page-script.ts`, `page-windows.ts`, `visited-pages.ts`,
+`local-pages.ts` (the private scheme), `page-questions.ts`, `site-permissions.ts`, `file-grants.ts`, `page-script.ts`, `page-comments.ts`, `page-windows.ts`, `visited-pages.ts`,
 `browser-data.ts`; `src/shared/{page-questions,local-pages,visited-pages}.ts`; `src/renderer/modules/browser/` `PageQuestions.tsx`, `SitePermissionsDialog.tsx`,
 `ClearBrowserData.tsx`, `AddressField.tsx` · **e2e:** `browser-tab.spec.ts`, `browser-page-questions.spec.ts`, `browser-file-edits.spec.ts`, `browser-sign-in-window.spec.ts`,
 `browser-visited-pages.spec.ts`, `browser-local-pages.spec.ts` · **Contracts:** [ipc-app](../../contracts/ipc-app.md) "Browser" (the lock, local pages, the session, page questions, Pomade's
@@ -74,6 +74,12 @@ The bar and the right-click menu take the page elsewhere whatever it waits for.
 Pomade's script runs before the page's own through the debugger's `Page` domain (`src/main/page-script.ts`): it puts `prompt()` back, reports an unanswered permission as not asked yet, asks for a refused file, and tells main where a page is
 about to go. It decides nothing. Main keeps that connection open on every page; never detach it.
 
+## The comment script
+
+A local html file and a page of a site on this Mac also get the kit's comment script, in Pomade's isolated world ([page-comments](./page-comments.md)); no
+other website does. The page is given ids and anchors of the comments, never their words. A page's own scripts can see that marks and outlines are drawn and
+where, not what a comment says. What the script reports is the page's word and is checked and cleaned before it is used.
+
 ## Sign-in windows
 
 A new-window request that needs its opener (`wantsOwnWindow`: `window.open` with window features, or a blank window, with no `noopener`) and follows a click or a key within 5 s gets a small window of its own over Pomade's
@@ -116,4 +122,4 @@ outside the session joins `clearBrowserData`.
 - Chromium shows no message from a frame of another site.
 - A question of a tab out of sight waits in that tab until it shows.
 
-Tickets: E-054, T-365, T-366, T-372, T-374.
+Tickets: E-054, E-057, T-365, T-366, T-372, T-374, T-390.

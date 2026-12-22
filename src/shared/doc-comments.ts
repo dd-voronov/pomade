@@ -20,7 +20,7 @@ export const SESSION_CLOSE_DELAY_MS = 60_000
 /** Where a commented text is in its document: the text itself and what stands around it, so the place is
  *  found again in any view and after a change made elsewhere (`locateText`). `in: 'text'` — the
  *  document's words without markup, which every view can produce; `'source'` — the file's characters, for
- *  what has no such words (code, frontmatter, a bare link target). */
+ *  what has no such words (frontmatter, a link's target). */
 export interface TextAnchor {
   kind: 'text'
   in: 'text' | 'source'
@@ -307,7 +307,7 @@ function headOf({ picked }: DocComment, section: string | null): string {
   return section ? `Section: ${section}` : 'Quote:'
 }
 
-/** The text an agent gets for what a send takes: the file's path or the page's address and the round, the
+/** The text an agent gets for what a send takes: the file's path (the caller gives the full one) or the page's address and the round, the
  *  numbers resolved since the last message, the new words of each comment with its number, section, quote and
  *  earlier words, then the overall note. A block is named by its path in the html, an area by its blocks and its
  *  screenshot. `unsaved`: the document has edits the file on disk does not. `shots`: the path of each

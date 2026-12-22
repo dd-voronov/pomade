@@ -25,13 +25,14 @@ projects. This guide describes how to use it. How each feature is built is in
   tabs to another project, renaming and coloring, closing and reopening, the dots and marks on a tab.
 - **[Editor](editor.md)** — editing documents in the Live, Rendered, Raw and Table views: markdown,
   CSV tables, the Properties panel, links, find, spellcheck, saving, files that change on disk,
-  recovering unsaved edits.
+  recovering unsaved edits,
+  commenting and sending the comments to an agent.
 - **[Terminals and agents](terminals-and-agents.md)** — opening terminals and coding agents, which agents
   Pomade knows, unread tabs, copy and paste, clickable links, session history and resuming,
-  attached terminals.
+  sending comments to an agent, attached terminals.
 - **[Browser](browser.md)** — web pages and html files in a tab: opening a website or a local server, opening an html file
   (Rendered and Raw), where web links open, sign-ins and permissions, downloads and saving a page, find and zoom, developer tools,
-  handing part of a page to an agent, clearing browser data.
+  handing part of a page to an agent, commenting on your own pages (text, blocks, areas), clearing browser data.
 - **[Git](git.md)** — reviewing and landing work: marks in the tree, the Git panel, commit and push,
   history and comparisons, branches and worktrees, conflicts, the `pomade-git` command.
 - **[Apps](apps.md)** — apps that run inside Pomade: installing and linking them, app tabs, side panels,

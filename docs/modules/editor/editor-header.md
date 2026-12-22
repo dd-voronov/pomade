@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/editor-header.md
 audience: engineers, product
-holds: the doc pane header — the expandable name/path field, the badges, and the action cluster (mode, History, Save, document actions, close)
+holds: the doc pane header — the expandable name/path field, the badges, and the action cluster (mode, Comments, History, Save, document actions, close)
 kind: reference
 ---
 
@@ -10,7 +10,7 @@ kind: reference
 **Module:** `editor` · **UI:** the header bar atop every doc pane · **Code:**
 `src/renderer/modules/editor/EditorHeader.tsx` (presentational), `EditorPane.tsx` (state, `headerPath`,
 scope, handlers), `EditorContextMenu.tsx` · **e2e:** `editor-header-path.spec.ts`, `scope-header.spec.ts`,
-`editor-save-state.spec.ts`
+`editor-save-state.spec.ts`, `doc-comments.spec.ts`
 
 ## What it does
 
@@ -43,13 +43,16 @@ the right-side controls are never squeezed.
 
 ## The action cluster
 
-Right side, in order: the **mode button**, **History**, **Save / Saved**, the **⋯** document actions, and **×**.
+Right side, in order: the **mode button**, **Comments**, **History**, **Save / Saved**, the **⋯** document actions, and **×**.
 
 - **Mode button** (testid `mode-toggle`): `Live` / `Rendered` / `Table` / `Raw`, present only for files with
   a rich view, an Untitled doc included (markdown by policy). The label names the current view; no tooltip.
   A Raw → Rendered click on text Milkdown cannot parse leaves the pane Raw and shows the note "Can't show
   this file rendered" under the button until the next click, key or scroll.
   See [editing-modes.md](./editing-modes.md).
+- **Comments** (testid `doc-comments-toggle`, tooltip "Comments (Cmd+Shift+M)"): `Comments`, with the number of
+  open comments when there are any; pressed while the panel is open. Only where the view takes
+  [comments](./comments.md): not for an Untitled doc, a version tab, the CSV table, a picture or a refused file.
 - **History** (testid `doc-history-toggle`, tooltip "Document history (Cmd+Shift+H)"): pressed
   while the panel is open; absent for an Untitled doc and for a version tab; present for a picture. See
   [Document history](../git/document-history.md).
@@ -103,4 +106,4 @@ the header ([external-changes.md](./external-changes.md), [unsaved-recovery.md](
   preference, not per-doc state.
 - The setting survives relaunch; there is no way, and no need, to set it outside the click.
 
-Tickets: T-090, T-101, T-139, T-143, T-290, T-376, E-021, E-038, E-055.
+Tickets: T-090, T-101, T-139, T-143, T-290, T-376, E-021, E-038, E-055, E-057.

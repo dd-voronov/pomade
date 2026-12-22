@@ -285,7 +285,7 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
 - **A `Take`** (`takeOf(review)`) = `{ ns, counts, resolved, note }` is what one send takes, fixed at the press of Send:
   the comments, how many messages each had, the resolved numbers not named yet, the note. The message and `markSent` both
   read it, so a reply written while the send waits neither goes nor is marked sent.
-- **The message** is written only by `commentsMessage(review, take, unsaved, shots)`: the path or address, from the second send
+- **The message** is written only by `commentsMessage(review, take, unsaved, shots)`: the file's absolute path (`delivery-engine.ts` puts it in) or the page's address, from the second send
   on `, round <n>` (with "with unsaved
   edits, not in the file on disk yet"), `Resolved: 1, 3`, per comment its number, section, quote (each line starts with `> `, cleaned by
   `page-quote.ts`, at most `COMMENT_QUOTE_MAX`), a `Before:` line per message sent earlier, and the new text (a block: `Block: <path>, <role> "<label>"` above its

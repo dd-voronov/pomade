@@ -146,7 +146,7 @@ Overall note: do it now.</pre></body>`
     await send()
     await expect.poll(comments).toEqual([
       [
-        `Comments on ${REPORT}`,
+        `Comments on ${join(fixture.workspaceRoot, REPORT)}`,
         '',
         '1. Section: Beds that fell behind',
         '> gave a third less',
@@ -259,7 +259,7 @@ Overall note: do it now.</pre></body>`
     await panel().getByTestId('comments-send').click()
     await expect.poll(comments, { timeout: 20_000 }).toHaveLength(5)
     expect((await comments())[4]).toBe(
-      [`Comments on ${REPORT}, round 2`, '', '3. Section: Beds that fell behind', '> gave 14 kg', 'Comment: Each, or together?'].join('\n')
+      [`Comments on ${join(fixture.workspaceRoot, REPORT)}, round 2`, '', '3. Section: Beds that fell behind', '> gave 14 kg', 'Comment: Each, or together?'].join('\n')
     )
     await expect(strip()).toContainText('Your comments are sent to')
     expect((await tabs()).filter((id) => !before.includes(id))).toHaveLength(1)
@@ -275,7 +275,7 @@ Overall note: do it now.</pre></body>`
   })
 
   for (const { name, open, about } of [
-    { name: 'a file', open: () => openFile(CHART), about: () => CHART },
+    { name: 'a file', open: () => openFile(CHART), about: () => join(fixture.workspaceRoot, CHART) },
     { name: 'a site on localhost', open: () => openSite('/chart'), about: () => web.url('/chart') }
   ]) {
     test(`comment mode on ${name}: a block and an area reach the session with the path and a readable screenshot, which goes with the review`, async () => {

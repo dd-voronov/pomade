@@ -36,6 +36,7 @@ There are no shortcuts for switching between tabs.
 | Keys | What it does |
 |---|---|
 | Cmd+S | Save |
+| Cmd+Shift+M | Comment on the selected text; with nothing selected, open or close Comments |
 | Cmd+F | Find in document — Enter / Shift+Enter next / previous, Esc closes |
 | F3 · Shift+F3 | Next · previous match (Raw, Live) |
 | Cmd+Alt+G | Go to line (Raw, Live) |
@@ -89,6 +90,7 @@ In a browser tab. A page that has the keyboard gets its own keys first; Pomade t
 | Enter · Up / Down · Esc | In the address field: go · pick a visited page · close the list, then undo the typing, then back to the page |
 | Cmd+R | Reload the page |
 | Cmd+F | Find on page — Enter / Shift+Enter next / previous, Esc closes |
+| Cmd+Shift+M | On a local html file or a site on this Mac: comment on the selected text, else open or close Comments |
 | Cmd+= · Cmd+- · Cmd+0 | Zoom in · zoom out · back to 100% |
 | Opt+Cmd+I | Open or close the page's developer tools |
 | Cmd+S | On a local html file: save it |

@@ -19,11 +19,11 @@ feature: what it does and its product rules, how it is built, invariants, tests,
 | `projects` | groups and projects — the Projects panel, project and group config, create, delete, reorder, icons | `src/renderer/modules/projects-panel/`, `stores/workspace-store.ts` |
 | `filetree` | the file tree: roots and mounts, live refresh, file management, multi-select, symlinks | `src/renderer/modules/filetree/`, `src/main/fs-*.ts`, `stores/mounts-store.ts` |
 | `tabs` | tab strip, pane host, per-project tab state, preview tabs, closing, scope marks | `src/renderer/layout/{TabStrip,PaneHost,TabDetails}.tsx`, `stores/tabs-store.ts` |
-| `editor` | the document pane: rendered, raw and live view, CSV, pictures, properties, save, recovery | `src/renderer/modules/editor/`, `src/main/{recovery-store,doc-watch,fm-index}.ts` |
+| `editor` | the document pane: rendered, raw and live view, CSV, pictures, properties, save, recovery, comments sent to agents | `src/renderer/modules/{editor,comments}/`, `src/shared/doc-comments.ts`, `src/main/{recovery-store,doc-watch,fm-index,comments-store}.ts` |
 | `terminal` | PTY terminals: panes, lifecycle, links, copy and paste, rendering, attached terminals | `src/renderer/modules/terminal/`, `src/main/{pty-manager,attached-terminals,name-index,path-probe}.ts` |
-| `agents` | agent providers, roster, agent tabs, session history and attribution | `src/renderer/modules/agents/`, `src/main/{agent-*,agents-live,session-watcher,codex-rollout}.ts` |
+| `agents` | agent providers, roster, agent tabs, session history and attribution | `src/renderer/modules/agents/`, `src/shared/project-sessions.ts`, `src/main/{agent-*,agents-live,session-watcher,codex-rollout}.ts` |
 | `git` | git in the tree, Git panel, history, comparison, operations, branches and worktrees, `pomade-git` | `src/git-core/`, `src/main/{git-*,local-history*}.ts`, `src/shared/git-*.ts`, `src/renderer/modules/git/` |
-| `browser` | web pages and local html files in a tab: the browser bar and address field, local html files, the lock and permissions, downloads and Save page as…, page quotes | `src/renderer/modules/browser/`, `src/shared/{browser,page-tab,local-pages,page-questions,page-quote,visited-pages}.ts`, `src/main/{browser,browser-data,local-pages,page-files,file-watch,downloads,download-core,page-questions,page-script,page-windows,site-permissions,file-grants,page-quote,page-save,page-save-core,visited-pages}.ts` |
+| `browser` | web pages and local html files in a tab: the browser bar and address field, local html files, the lock and permissions, downloads and Save page as…, page quotes, comments on pages | `src/renderer/modules/browser/`, `src/shared/{browser,page-tab,local-pages,page-questions,page-quote,page-comments,visited-pages}.ts`, `src/main/{browser,browser-data,local-pages,page-files,file-watch,downloads,download-core,page-questions,page-script,page-windows,site-permissions,file-grants,page-quote,page-comments,page-save,page-save-core,visited-pages}.ts` |
 
 A new area gets its row here first; when one grows its own code folder, the row follows.
 
@@ -86,6 +86,7 @@ the default), Rendered (Milkdown) or the CSV table — and never overwrites a ch
 - [frontmatter-properties](editor/frontmatter-properties.md) — YAML frontmatter as typed rows.
 - [find-in-document](editor/find-in-document.md), [editor-links](editor/editor-links.md), [color-swatches](editor/color-swatches.md), [spellcheck](editor/spellcheck.md), [fonts](editor/fonts.md).
 - [editor-header](editor/editor-header.md), [editor-context-menu](editor/editor-context-menu.md) — the pane's chrome.
+- [comments](editor/comments.md) — comments on a document or page: storage, marks, the panel, rounds, the session picker, delivery, finishing and closing the session, the message.
 - [pictures](editor/pictures.md) — the picture tab (zoom, copying, stepping through a folder, an SVG's two views), the picture popup, image chips.
 - [save-and-file-lifecycle](editor/save-and-file-lifecycle.md) — saving, guards, Untitled, refused and outside-workspace files, version tabs.
 - [external-changes](editor/external-changes.md) — rule 8: detecting other writers, the banner, Compare / Keep mine / Use disk version.
@@ -107,10 +108,10 @@ Coding agents (Claude Code, Codex, folder agents) as first-class tabs: launched,
 sessions, resumable.
 
 - [agent-roster](agents/agent-roster.md) — discovery, per-project visibility, launch, command mapping.
-- [agent-tabs](agents/agent-tabs.md) — agent tabs as apps see and steer them.
+- [agent-tabs](agents/agent-tabs.md) — agent tabs as apps see and steer them; launch, resume and send as comments use them.
 - [agent-providers](agents/agent-providers.md) — how an agent signals attention; the per-provider checklist.
 - [session-attribution](agents/session-attribution.md) — how a tab learns its session id.
-- [session-history](agents/session-history.md) — browsing and resuming past sessions.
+- [session-history](agents/session-history.md) — browsing and resuming past sessions; a project's sessions from the agents app.
 - [session-stores](agents/session-stores.md) — per-provider facts about session stores.
 
 ### git
@@ -124,7 +125,7 @@ rails on every operation.
 - [operator-layer](git/operator-layer.md) — staging, branches, fetch, pull, publish, rebase.
 - [branches-and-worktrees](git/branches-and-worktrees.md) — In progress, the branch tab, merge, cleanup, the agent session link.
 - [conflict-tab](git/conflict-tab.md), [comparison-tab](git/comparison-tab.md), [commit-details](git/commit-details.md), [diff-view](git/diff-view.md).
-- [document-history](git/document-history.md), [local-history](git/local-history.md) — a document's versions.
+- [document-history](git/document-history.md), [local-history](git/local-history.md) — a document's versions; History shares its place with Comments.
 - [pomade-git](git/pomade-git.md) — the command, its run log, scheduled jobs.
 
 ### browser
@@ -136,3 +137,4 @@ Pomade's own browser: a tab shows a web page, or a local html file as its page, 
 - [security-and-permissions](browser/security-and-permissions.md) — the lock on every page, the private scheme and its key, the session, site permissions, page questions, file access, sign-in windows, visited pages, Clear browser data.
 - [downloads-and-saving](browser/downloads-and-saving.md) — downloads and the Save window, `Save page as…` as a complete html.
 - [page-quotes](browser/page-quotes.md) — Copy for agent and New agent chat from a page: what is quoted, how it is cleaned, how an agent gets it.
+- [page-comments](browser/page-comments.md) — comments on a local html page or a site on this Mac: the script in the page, marks, Comment mode, blocks, areas and their screenshots.

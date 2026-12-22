@@ -22,6 +22,8 @@ swaps them, on the bar as `Rendered` and in the Editor's header as `Raw`. Every 
 app's open — goes through `initialDocMode`, which gives an html file `rendered`; a line in the link (`report.html:12`) opens it Raw, since a line is a place
 in the text. The file tree's right-click menu offers the other view, `Open raw` (`otherViewAction`); an open tab of the file swaps to it.
 
+A local html file takes comments, on its page and in Raw, with one review for both ([page-comments](./page-comments.md)).
+
 ## One tab between a file and the web
 
 The tab is a document tab while the page shows a file and a browser tab when it shows the web ([browser-tabs](./browser-tabs.md) "The tab is what its page shows").
@@ -117,4 +119,4 @@ restart on the file), `browser-edit-reload.spec.ts` (unsaved edits in the page, 
 - A page reads nothing outside its rights: a report outside the workspace cannot load a stylesheet from a sibling folder.
 - A page of a local file cannot be saved by Chromium; `Save page as…` assembles it from what it shows ([downloads-and-saving](./downloads-and-saving.md)).
 
-Tickets: E-054, E-055, T-366, T-367, T-368, T-377.
+Tickets: E-054, E-055, E-057, T-366, T-367, T-368, T-377, T-390.

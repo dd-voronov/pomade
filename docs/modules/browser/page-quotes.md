@@ -14,7 +14,7 @@ kind: reference
 
 ## What it does
 
-Right-click on a page (a web page or a local html file) with text selected, or over a block of text, and the menu offers `Copy for agent` and `New agent chat ▸`. Both take the same **quote**: the words, the nearest heading above them and where they come from.
+Right-click on a page (a web page or a local html file) with text selected, or over a block of text, and the menu offers `Copy for agent` and `New agent chat ▸`. A page that takes comments also offers `Comment` over a selection; a comment's quote is cleaned the same way ([page-comments](./page-comments.md)). `Copy for agent` and `New agent chat ▸` take the same **quote**: the words, the nearest heading above them and where they come from.
 `Copy for agent` puts the quote's text on the clipboard and toasts `Copied for agent: “<first 60 characters>…”`. `New agent chat ▸` lists the project's agents (the ones its settings show; `No agents available` when none), starts the one picked in the project's folder
 and hands it the quote ([agent-tabs](../agents/agent-tabs.md)). The same `New agent chat ▸` is in the Editor's right-click menu; both read and act the same.
 

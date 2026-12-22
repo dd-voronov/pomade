@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/editor-context-menu.md
 audience: engineers, product
-holds: the editor's right-click menu — its two variants, the spelling section, the actions (duplicate, copy to, copy path, agent chat, clipboard, find), and the park-and-mount flow
+holds: the editor's right-click menu — its two variants, the spelling section, the actions (duplicate, copy to, copy path, agent chat, clipboard, find, comment), and the park-and-mount flow
 kind: reference
 ---
 
@@ -23,6 +23,7 @@ Esc closes). Which variant depends on whether text is selected at the click.
 - **Cut**, **Copy**, **Paste**: act on the selection captured at the click (see below); Paste replaces it with
   the clipboard text.
 - **Find & replace**: opens find prefilled with the selection's first line ([find-in-document.md](./find-in-document.md)).
+- **Comment**: opens the comment box for the selection; only where the view takes [comments](./comments.md).
 - **New agent chat ▸**: a submenu of the agents the project shows (all, or the project's visible set); an agent
   whose command is not found carries a `!` badge ("Command not found — will report in the terminal"); an empty
   roster reads "No agents available". Picking one starts that agent with the instruction `Read <path>` submitted
@@ -86,4 +87,4 @@ captured range through `EditorController.replaceRange`. The same handler commits
 `preventDefault`: nothing there has spelling data to lose, so no spelling section can appear
 ([editor-header.md](./editor-header.md)).
 
-Tickets: E-001, T-010, T-011, T-043, T-083, T-090, T-371.
+Tickets: E-001, E-057, T-010, T-011, T-043, T-083, T-090, T-371.

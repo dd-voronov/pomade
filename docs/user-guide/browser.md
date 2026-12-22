@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/browser.md
 audience: users
-holds: how to use Pomade's browser — opening a website or a local server, opening an html file, Rendered and Raw, web links and where they open, sign-ins, permissions, downloads, saving a page, find and zoom, developer tools, handing part of a page to an agent, clearing browser data, shortcuts
+holds: how to use Pomade's browser — opening a website or a local server, opening an html file, Rendered and Raw, web links and where they open, sign-ins, permissions, downloads, saving a page, find and zoom, developer tools, handing part of a page to an agent, commenting on a page, clearing browser data, shortcuts
 kind: reference
 ---
 
@@ -23,7 +23,7 @@ Click the **+** button at the right end of the tab strip and choose **New browse
 Addresses that are not web or file addresses (`mailto:` and the like) do nothing and say so. **Cmd+L** puts the keyboard in the address field from anywhere, even while a page has it; **Esc** in the field
 closes the list of suggestions, then undoes what you typed, then hands the keyboard back to the page.
 
-The tab is titled by its page and shows the page's icon. The row above the page is the **browser bar**: **Back**, **Forward**, **Reload** (**Stop loading** while the page loads), the address field,
+The tab is titled by its page and shows the page's icon. The row above the page is the **browser bar**: **Back**, **Forward**, **Reload** (**Stop loading** while the page loads), the address field, on your own pages **Comment mode** and **Comments** ([below](#comment-on-a-page)),
 **Open in default browser** (the page in your Mac's own browser), **Developer tools**, **⋯** and **Close tab**.
 
 **Pages you visited** are suggested while you type: up to eight under the field, matching the address or the title. **Up** and **Down** pick one, **Enter** opens the pick, or what you typed when none is picked, **Esc** closes the list.
@@ -108,7 +108,7 @@ opens a website's source in a new tab beside the page — Chromium's read-only v
 
 ## The page's right-click menu
 
-Right-click on a page: **Cut**, **Copy**, **Paste** in a field, **Copy** over a selection; **Copy for agent** and **New agent chat ▸** (below); on a link **Open link in new tab** (behind the page) and **Copy link address**; on an image **Save image…**; then **View page source** and **Inspect**.
+Right-click on a page: **Cut**, **Copy**, **Paste** in a field, **Copy** over a selection; **Comment** over a selection on your own pages ([below](#comment-on-a-page)); **Copy for agent** and **New agent chat ▸** (below); on a link **Open link in new tab** (behind the page) and **Copy link address**; on an image **Save image…**; then **View page source** and **Inspect**.
 A page that has its own right-click menu keeps it.
 
 ## Hand part of a page to an agent
@@ -119,6 +119,27 @@ Select text on a page, or just right-click over a paragraph, a list item or a ta
 - **New agent chat ▸** — pick an agent; it starts in this project. For a file's page the agent is first told to read the file; for a website nothing is sent. The quote is typed into the agent's input, not sent: add your question and press **Enter**.
 
 A quote is at most 10,000 characters and is plain text. A page whose text you edited but not saved says so in the quote. A page that is still loading may give only the selected text and no heading. A password field and a page's source cannot be quoted.
+
+## Comment on a page
+
+Write comments on a page and send them to an agent. It works on your html files and on sites running on your Mac (`localhost`, `….localhost`, `127.0.0.1`, `[::1]`, any port). Other websites take no comments: they have no **Comment mode** or **Comments** button; use **Copy for agent** there. Comments can be written once the page has finished loading.
+
+**On text.** Select text and press **Comment** beside it, or right-click ▸ **Comment**, or press **Cmd+Shift+M**. Write and press **Enter** (**Shift+Enter** for a new line). The text stays marked and the comment appears in the **Comments** panel beside the page. Click a mark to find its comment, or a comment to find its mark.
+
+**On a section, chart, picture or button.** Press **Comment mode** on the bar (only **▣** in a narrow tab). The page stops reacting to clicks, keys and the pointer, but still scrolls. Point at something to see its outline and name, then:
+
+- **click** to comment on that block;
+- **drag** to draw a rectangle around any part of what you see, and comment on the area. Pomade takes a screenshot of it.
+
+The mode stays on for the next comment. **Esc** or **Leave (Esc)** leaves it (the first **Esc** closes an open menu or comment box); so does sending the comments or switching to **Raw**.
+
+**The panel.** **Comments** on the bar, or **Cmd+Shift+M** with nothing selected, opens and closes it. Nothing reaches an agent until you press Send. Choosing a session, sending, replying and finishing work as for documents: [Comments](./editor.md#comments).
+
+**What the agent gets.** The file's full path or the page's address, and each comment with its quoted text; for a block, where it is in the html and its text; for an area, the blocks in it and the path of the screenshot.
+
+**After a reload or a change.** Marks and block outlines come back where Pomade can tell it is the same place; an area loses its outline. A comment whose place is gone stays in the panel and says so. A site that switches pages without reloading shows each page's own comments.
+
+**Rendered and Raw** of an html file share the comments. A comment is marked in the other view when its words are there too; comments on blocks and areas have no mark in **Raw**.
 
 ## Clear browser data
 
@@ -135,6 +156,8 @@ ask again when they load next. It cannot be undone, and a toast says `Browser da
 | Cmd+= · Cmd+- · Cmd+0 | zoom in · out · reset |
 | Opt+Cmd+I | developer tools |
 | Cmd+S | on a local html file, save it |
+| Cmd+Shift+M | on your own pages: comment on the selection; with none, open or close **Comments** |
+| Esc | leave **Comment mode** |
 | Cmd+click on a link | open it in a new tab behind |
 | Cmd+T · Cmd+W · Cmd+Shift+T | new terminal · close the tab · reopen the closed tab — they work while a page has the keyboard |
 

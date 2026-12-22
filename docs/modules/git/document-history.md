@@ -10,8 +10,8 @@ kind: reference
 **Module:** `git` · **UI:** the **History** button in the editor header (short for Document history), **Show history** in the tree's
 right-click menu, **Cmd+Shift+H** (Ctrl+Shift+H elsewhere) · **Code:**
 `src/renderer/modules/git/history/` (`DocHistoryPanel.tsx`, `use-doc-history.ts`, `history-actions.ts`,
-`doc-history-store.ts`, `HistoryShortcut.tsx`, `open-version.ts`, `version-text.ts`), `src/shared/doc-history.ts`,
-`src/shared/doc-version.ts`, `src/main/picture-restore.ts` (Restore of a picture), `readFileLog` in
+`open-doc-history.ts`, `HistoryShortcut.tsx`, `open-version.ts`, `version-text.ts`), `src/shared/doc-history.ts`,
+`src/shared/doc-version.ts`, `src/renderer/modules/editor/doc-panel-store.ts` (which panel is open), `src/main/picture-restore.ts` (Restore of a picture), `readFileLog` in
 `src/main/git-history.ts`, `RefChips.tsx` + `refs-store.ts` (chips and the `on` note), `restoreVersion` in `EditorPane.tsx` · **e2e:** `doc-history.spec.ts`, `doc-history-groups.spec.ts`, `doc-history-rename.spec.ts`,
 `doc-history-version-tab.spec.ts`, `git-history-refs.spec.ts`, `picture-versions.spec.ts`, `picture-local-versions.spec.ts` ·
 **Contract:** [contracts/documents](../../contracts/documents.md) "Document history model", "Version tabs", [contracts/git-state-and-history](../../contracts/git-state-and-history.md) "History"
@@ -20,7 +20,7 @@ right-click menu, **Cmd+Shift+H** (Ctrl+Shift+H elsewhere) · **Code:**
 
 One list per document, in groups, answering "why does this doc look different?" and "give me
 yesterday's version back" — with or without git. The panel docks at the right of the doc pane (300 px) and
-stays open per tab until closed (the ×, the History button — tooltip *Document history (Cmd+Shift+H)*, aria `Document history` —, Cmd+Shift+H, Escape inside it). An Untitled doc has no History button: nothing was saved yet. A
+stays open per tab until closed (the ×, the History button — tooltip *Document history (Cmd+Shift+H)*, aria `Document history` —, Cmd+Shift+H, Escape inside it). It shares its place with the [Comments](../editor/comments.md) panel: opening one closes the other. An Untitled doc has no History button: nothing was saved yet. A
 [version tab](#a-version-in-its-own-tab) has none either.
 
 | Group | Row | Shown when | Click compares | Restore |

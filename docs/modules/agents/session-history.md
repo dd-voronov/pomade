@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/session-history.md
 audience: engineers, product
-holds: the Session history dialog — browsing and resuming past agent sessions by scanning each agent's own session store; how it is built
+holds: the Session history dialog — browsing and resuming past agent sessions by scanning each agent's own session store; a project's sessions from the agents app; how it is built
 kind: reference
 ---
 
@@ -76,6 +76,14 @@ ambiguous case is REFUSED (the tab shows a clickable ⚠️ with a manual-entry 
 same encodings, same read-only rule as the scan above — the file layouts are in [session-stores](./session-stores.md),
 the full attribution design in [session-attribution](./session-attribution.md).
 
+## A project's sessions for the comments' picker
+
+The [comments](../editor/comments.md) picker takes a project's sessions from the agents app:
+`agents.projectSessions` (`src/main/agent-sessions.ts`, `src/shared/project-sessions.ts`) asks `sessions.list`,
+keeps the copy and asks only for changes after that, and leaves out Runner's sessions
+([ipc-terminal](../../contracts/ipc-terminal.md)). Without an answer it falls back to the store scan above, per
+visible agent.
+
 ## Boundaries worth knowing
 
 - **Exact-cwd matching.** Sessions are keyed by the directory the agent ran in (a symlinked folder
@@ -83,7 +91,7 @@ the full attribution design in [session-attribution](./session-attribution.md).
   agents at the project root, so those match; a session someone started in a *subfolder* of the
   project is stored under a different cwd and is not listed.
 - **Scan cost.** Claude-style scans read one directory per project. The codex scan walks all of the
-  codex sessions folder and reads every rollout in full; with a very large codex session store the
+  codex sessions folder, reading each rollout's first line and, for this folder's, the whole file; with a very large codex session store the
   "Scanning agent storage…" phase is the visible cost.
 - **Every transcript is a session.** The scan lists each `.jsonl` of the store, so the background
   copy Claude's `/fork` starts shows up as a session of its own (its first message is the copied
@@ -91,4 +99,4 @@ the full attribution design in [session-attribution](./session-attribution.md).
   ([session-attribution](./session-attribution.md) "Disambiguation").
 - **Read-only.** Pomade never writes to, renames, or deletes agent session files.
 
-Tickets: E-025, T-113.
+Tickets: E-025, E-057, T-113.

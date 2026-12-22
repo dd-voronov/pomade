@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/editor.md
 audience: users
-holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views (and an html file's page), markdown, CSV tables, pictures (the picture tab, zoom, copying, the popup over a document), the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, shortcuts
+holds: how to edit documents in Pomade — opening, the Live, Rendered, Raw and Table views (and an html file's page), markdown, CSV tables, pictures (the picture tab, zoom, copying, the popup over a document), the Properties panel, links, find, spellcheck, colors, saving, files that change on disk, recovery of unsaved edits, comments sent to an agent, shortcuts
 kind: reference
 ---
 
@@ -211,8 +211,8 @@ sets terminals and agent panes.
 
 ## Right-click menu
 
-Right-click in the document. With text selected: **Cut**, **Copy**, **Paste**, **Find & replace**, **New agent
-chat**. With nothing selected: **Duplicate file**, **Copy file to…**, **New agent chat with this file in
+Right-click in the document. With text selected: **Cut**, **Copy**, **Paste**, **Find & replace**, **Comment**,
+**New agent chat**. With nothing selected: **Duplicate file**, **Copy file to…**, **New agent chat with this file in
 context**, **Copy path**, **Copy full path**. The agent submenu starts the agent you pick with the file
 (and your selection typed in, not sent). Right-click the file name in the header for the second menu.
 Misspelled words add suggestions at the top.
@@ -223,7 +223,7 @@ The file name sits on the left; **click it** to show the file's path instead (al
 `<folder>/…` for a file in a folder added to the project scope; the full `~` path for a file outside the project.
 Next to it: a dot while there are unsaved changes, a triangle when the file lives outside this project or the
 workspace, a badge with the file type (`Markdown`, `CSV`, `TypeScript`, …) and a chain link for a symbolic link.
-On the right: the view button, **History**, **Save**, **⋯**, **×**.
+On the right: the view button, **Comments**, **History**, **Save**, **⋯**, **×**.
 
 **⋯ Document actions**: **Close saved docs** (closes only tabs without unsaved changes), **Close all docs**,
 **New md opens: …**, **Rich view: …**, **Add properties**.
@@ -286,6 +286,65 @@ drafts, versions Pomade kept, commits. Open one in its own tab, compare, restore
 [Document history](./git.md#document-history). **Cmd+Shift+G** shows a quick peek of what changed since the
 last save or commit.
 
+## Comments
+
+Comment on the places of a document, send the comments to an agent as one message, and go on in rounds until
+you are done. Comments work in Live, Rendered and Raw, not in a CSV table, a picture, an Untitled document or a
+version tab. For html pages and sites on this Mac see the [browser guide](./browser.md).
+
+### Write a comment
+
+1. Select text and click **Comment** beside it, choose **Comment** in the right-click menu, or press
+   **Cmd+Shift+M**.
+2. Type in **Your comment** and press **Enter** (**Shift+Enter** is a new line). **Esc** or **Cancel** drops it.
+
+The text stays marked. Click a mark to find its comment, or a comment to find its text. **Comments** in the
+header opens the panel and shows how many comments are open; it takes the place of **History**. Before sending,
+a comment has **Edit** and **Delete**. Nothing is written into your file.
+
+### Send them to an agent
+
+1. Add an **Overall note (optional)** if you like. A note can also go alone (**Send note**).
+2. Under **Send to**, pick the session:
+   - **New session**, with the agent beside it;
+   - one of the **Open tabs**;
+   - one of the **Other active sessions** (the 10 newest), or find any with **Search all sessions**.
+     Without the Agents app the group is **Other sessions**, from the agents' own history.
+3. Press **Send N comments**. You stay in your document; a new or closed session opens in a tab behind.
+
+The strip above the document says what happens:
+
+- **… is starting**, **… is working on your comments**: wait, or **Open session**.
+- **… needs you. Your comments go after you answer it.**: answer in the session and they go by themselves.
+  **Don't send** calls it off.
+- **… replied** (or **finished its turn**): read the answer with **Open session**; it may hold questions.
+- **… were not sent** or another reason: your comments are kept. Fix what it says and send again.
+
+### Answer in rounds
+
+- **Reply** adds words to a sent comment; they go with the next Send (**Remove reply** takes them back).
+- **Resolve** closes a comment. **Show** beside **Resolved** lists them; **Open again** brings one back.
+- **This text has changed since you sent it** means the quoted words are no longer there as you sent them.
+
+The agent gets the file's full path, each comment's number, section, quoted text and your words, and the note.
+Later rounds also name what you resolved.
+
+### Finish
+
+When every comment is resolved, choose:
+
+- **Finish review**: tells the session there are no more comments and clears them.
+- **Finish and close session**: the same, then the session's tab closes 1 minute after its answer. **Keep
+  open**, or opening the tab, stops it. The tab also stays, and the strip says why, when the agent is busy,
+  needs you, has text of yours in its input, or Pomade cannot tell whether it answered. With the Agents app the
+  session is marked Done; you can resume it. Not available for a session an app started.
+
+If the session is no longer open, it is not told and **Finish review** just clears the comments.
+
+Comments survive closing the tab and restarting Pomade, and follow a rename or move made in Pomade (not one
+made in Finder or by another program). A message over 16,384 characters is not sent (the strip says so);
+a quote over 2,000 characters is cut.
+
 ## Shortcuts
 
 | Keys | Does |
@@ -293,6 +352,7 @@ last save or commit.
 | Cmd+S | save the document |
 | Cmd+F | find in the document |
 | Cmd+Shift+H | open or close Document history |
+| Cmd+Shift+M | comment on the selection; without one, open or close Comments |
 | Cmd+Shift+G | quick peek of what changed |
 | Cmd+click | open the link under the pointer; open a picture's chip in a tab |
 | Left, Right | previous, next picture of the folder (in a picture tab) |

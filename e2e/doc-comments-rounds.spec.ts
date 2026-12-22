@@ -256,7 +256,7 @@ test.describe('T-389 rounds and the end of a review', () => {
     await expect.poll(async () => (await messages()).length).toBe(2)
     expect((await messages())[1]).toBe(
       [
-        `Comments on ${PLAN}, round 2`,
+        `Comments on ${join(fixture.workspaceRoot, PLAN)}, round 2`,
         'Resolved: 1',
         '',
         '2. Section: Costs',
@@ -297,7 +297,7 @@ test.describe('T-389 rounds and the end of a review', () => {
     await saveShot(SHOTS, page, '03-finish')
     expect(await reviews()).toHaveLength(1)
     await panel().getByTestId('comments-finish').click()
-    await expect.poll(async () => (await messages()).at(-1)).toBe(`Review of ${PLAN} is finished. No more comments from me.`)
+    await expect.poll(async () => (await messages()).at(-1)).toBe(`Review of ${join(fixture.workspaceRoot, PLAN)} is finished. No more comments from me.`)
     await expect(toasts('Review finished. The session was told.')).toBeVisible()
     await expect.poll(reviews).toEqual([])
     await expect(panel().getByTestId('comments-empty')).toBeVisible()
@@ -339,7 +339,7 @@ test.describe('T-389 rounds and the end of a review', () => {
   const finishAndClose = async (startedHere = false): Promise<void> => {
     const path = await resolvedDoc(startedHere)
     await panel().getByTestId('comments-finish-close').click()
-    await expect.poll(async () => (await messages()).at(-1)).toBe(`Review of ${path} is finished. No more comments from me.`)
+    await expect.poll(async () => (await messages()).at(-1)).toBe(`Review of ${join(fixture.workspaceRoot, path)} is finished. No more comments from me.`)
     await expect(strip()).toContainText('Review finished.')
     await expect(strip()).toContainText('closes after its last answer.')
   }

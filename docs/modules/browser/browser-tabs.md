@@ -12,7 +12,7 @@ of visited pages (`browser-suggestions`), the ⋯ menu (`browser-more-menu`), th
 (`page-menu`), the find panel (`find-panel`), `New browser tab` in the tab strip's + menu · **Code:**
 `src/renderer/modules/browser/` — `PagePane.tsx` (the pane), `BrowserPane.tsx` (the tab: bar, page, dialogs),
 `BrowserBar.tsx`, `AddressField.tsx`, `PageView.tsx` (the only code that touches the `<webview>` tag),
-`page-menu.ts`, `usePageFind.ts`, `open-browser.ts`, `web-links.ts`, `PageIcon.tsx`, `page-icons-store.ts`;
+`page-menu.ts`, `usePageFind.ts`, `usePageComments.tsx` ([page-comments](./page-comments.md)), `open-browser.ts`, `web-links.ts`, `PageIcon.tsx`, `page-icons-store.ts`;
 `src/shared/{browser,page-tab}.ts` (the pure rules); `src/main/browser.ts` (the lock, zoom, keys, the
 page icon fetch), `src/main/index.ts` (the application menu items that act on a page) · **e2e:**
 `browser-tab.spec.ts`, `browser-restore.spec.ts`, `browser-page-tools.spec.ts`, `browser-visited-pages.spec.ts`,
@@ -52,10 +52,12 @@ draft first and toasts `The unsaved edits of <title> are kept in its History.`
 ## The bar
 
 One row at the Editor header's height (`BrowserBar.tsx`): `Back`, `Forward`, `Reload` (`Reload (Cmd+R)`; `Stop loading`
-while the page loads), the address field in all the free space, then `Rendered` (a local html file only), `Open in default
+while the page loads), the address field in all the free space, then `Comment mode` (▣) and `Comments` with the number of open ones (on a page that takes
+comments, [page-comments](./page-comments.md)), `Rendered` (a local html file only), `Open in default
 browser`, `Developer tools`, `More` (⋯) and `Close tab`. `Open in default browser` opens the page in the application
 registered for web addresses; for a local file it asks main (`browser.openFileOutside`) because the application for html
-files is not the one meant. The ⋯ menu holds, in order: `Find on page` (Cmd+F), `Zoom in`, `Zoom out`, `Reset zoom (N%)`,
+files is not the one meant. In a pane 600 px wide or less `Comment mode` is its sign ▣ alone, and at 440 px or less the
+bar's spacing is tighter, so the address field keeps its room. The ⋯ menu holds, in order: `Find on page` (Cmd+F), `Zoom in`, `Zoom out`, `Reset zoom (N%)`,
 `Copy address` (toasts `Copied address`), `Save page as…` ([downloads-and-saving](./downloads-and-saving.md)),
 `Site permissions…` and `Clear browser data…` ([security-and-permissions](./security-and-permissions.md)). Items that need a page
 are disabled on a blank tab; `Save page as…` also on a failed load and a source (`canSave`).
@@ -103,6 +105,7 @@ keyboard to the page. Down with no list asks again. What is kept and for how lon
   `<host>'s certificate can't be trusted`, `That address isn't valid`, `Pomade's browser can't open this address`, and `Couldn't
   load <host>` for the rest. A load cut short (a new navigation, `Stop loading`) says nothing. A page whose process ended says
   `This page stopped working`; `Retry` loads it again.
+- A link loads its page once, also a link to a file that is not there.
 - A blank tab shows `Type an address, search words or a file path.`
 
 ## Keys: what a page gets first
@@ -110,7 +113,8 @@ keyboard to the page. Down with no list asks again. What is kept and for how lon
 A focused page gets its keys itself, so Pomade's chords are taken before it, in the guest's `before-input-event`
 (`src/main/browser.ts`, `pageKeyAction` in `src/shared/browser.ts`). Taken from the page: `Cmd+L` (focus the address
 field), `Cmd+T` / `Cmd+W` / `Cmd+Shift+T` (the menu items run, as in any browser), `Cmd+Shift+B`, `Cmd+Shift+G`,
-`Cmd+Shift+H`, the apps' live shortcuts, and `Cmd+S` on a local page (saves the file, [local-html-files](./local-html-files.md)).
+`Cmd+Shift+H`, the apps' live shortcuts, `Cmd+S` on a local page (saves the file, [local-html-files](./local-html-files.md)) and `Cmd+Shift+M` on a page that takes
+comments ([page-comments](./page-comments.md)).
 Every other menu accelerator (`Cmd+B`, `Cmd+F`, `Cmd+R`, `Opt+Cmd+I`, `Cmd+0`, `Cmd+=`, `Cmd+-`) reaches the menu only
 once the page left it unhandled, so a site's own use of a key works. The window reports which page's tab has
 keyboard focus (`browser.pageFocus`: in the page or its bar), and the menu's Reload, zoom and Toggle Developer Tools act on that page,
@@ -152,7 +156,8 @@ under the pointer. Chromium cannot dock them in a `<webview>`, so they open in a
 ## Right-click menu
 
 `pageMenuItems` (`page-menu.ts`) builds it in groups from a `PageSpot` PageView reports (selection, field, link, image — each already
-limited to what this page may lead to): in a field `Cut` / `Copy` / `Paste`, else `Copy` over a selection; `Copy for agent` and
+limited to what this page may lead to): in a field `Cut` / `Copy` / `Paste`, else `Copy` over a selection; `Comment` over a selection on a page
+that takes comments ([page-comments](./page-comments.md)); `Copy for agent` and
 `New agent chat ▸` ([page-quotes](./page-quotes.md)); on a link `Open link in new tab` (behind the page) and `Copy link address` (toasts
 `Copied link address`); on an image `Save image…` ([downloads-and-saving](./downloads-and-saving.md)); then `View page source` (a web page, or a
 local file) and `Inspect`. A page with its own context menu keeps it. The menu opens once `browser.spot` has answered, 300 ms at most.
@@ -187,4 +192,4 @@ developer tools), `browser-visited-pages.spec.ts` (the address list), `web-links
 - A page's developer tools open in a separate window.
 - A saved site zoom is Chromium's preference, not part of Clear browser data ([security-and-permissions](./security-and-permissions.md)).
 
-Tickets: E-054, E-055, T-365, T-369, T-370, T-374, T-377.
+Tickets: E-054, E-055, E-057, T-365, T-369, T-370, T-374, T-377.
