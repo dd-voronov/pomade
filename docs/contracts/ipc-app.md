@@ -367,7 +367,8 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
 1. `window.on('close')` and `app.on('before-quit')` are intercepted while the gate is closed and
    forwarded as `app:confirm-quit` to the focused window (fallback: first window).
    `liveTermIds` comes from `ptyManager.list()` — main is the authority on liveness; the renderer
-   splits the count into agents and terminals by tab kind. Main keeps no dialog state: a repeat
+   splits the count into agents and terminals by tab kind, and counts the crewmates among the agents
+   whose live state is `working` (`agent-live-store`). Main keeps no dialog state: a repeat
    attempt re-sends and the renderer ignores it while its dialog is open.
 2. Never unquittable: with no window, a page that has not finished its first load, or a crashed
    renderer, `requestQuitConfirm()` returns false and the quit proceeds unconfirmed.

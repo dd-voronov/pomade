@@ -1009,7 +1009,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.list` | `agentTabs.read` | `{ projectId?: string }` | `{ tabs: AgentTabInfo[] }` |
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
-| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
@@ -1077,6 +1077,14 @@ interface AgentTabInfo {
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
+- **`crewmate: true`** (`launch`; default `false`, anything but a boolean is `invalid-params`) marks the
+  tab a crewmate: an agent the app runs on the person's behalf, as a first mate runs its crew. Its tab
+  keeps its own unread dot, but the dot does not add to its project's unread count in the Projects panel,
+  nor to a folded group's. When the person quits Pomade and the second quit confirmation (sessions still
+  running) shows, it also says how many crewmates are working (`state: "working"`) at that moment —
+  `2 crewmates are at work.`; with none working the quit is as for any other tab. The tab keeps the mark
+  while its agent runs, through a restart and the revive that follows it; when the agent hands the shell
+  back the tab is a terminal again and the mark goes.
 - **Only an agent the project offers** (`launch`, `resume`). An app starts only an agent the project's
   visible agents list (`project.getAgents`; `["*"]` offers every agent, and so does the Workspace
   project). Another is `capability-denied`, with a message that names the project and the agent: `The
