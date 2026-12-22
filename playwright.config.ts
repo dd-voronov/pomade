@@ -89,6 +89,7 @@ const HEAVY_ZSH_NAMES = [
   'attention-active-interaction',
   'attention-dedupe-counter',
   'attention-derived-counter',
+  'attention-turn-end',
   'browser-comments-send',
   'browser-page-quote',
   'bulk-close-confirm',

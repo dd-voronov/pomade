@@ -402,13 +402,24 @@ class PtyManager {
   }
 
   /** E-033 — start reading what the agent `agentId` in `term` is doing; it starts idle. Skipped
-   *  when the agent already ended (its end disposes the scanner). */
+   *  when the agent already ended (its end disposes the scanner).
+   *
+   *  A turn that ends — working, then idle at its prompt or waiting for the person — raises
+   *  ptyAttention. This is the turn-end signal Pomade reads itself: the agent's own notification
+   *  byte (claude's idle BEL) is not something to count on, and recent claude releases do not
+   *  emit it. */
   private async watchAgentState(term: Term, agentId: string): Promise<void> {
     const provider = await agentProvider(agentId)
     if (!term.alive || term.agentId !== agentId) return
     term.stateScanner?.dispose()
+    let previous: AgentState['kind'] = 'unknown'
     const scanner = new AgentStateScanner({ agent: provider, cols: term.cols, rows: term.rows }, (state) => {
-      if (term.stateScanner === scanner) this.broadcast(EV.ptyAgentState, { termId: term.id, state: liveState(state) })
+      if (term.stateScanner !== scanner) return
+      this.broadcast(EV.ptyAgentState, { termId: term.id, state: liveState(state) })
+      if (previous === 'working' && (state.kind === 'idle' || state.kind === 'waiting')) {
+        this.broadcast(EV.ptyAttention, { termId: term.id })
+      }
+      previous = state.kind
     })
     term.stateScanner = scanner
     term.agentGroup = undefined
