@@ -178,7 +178,7 @@ A backend or a command — Runner's keeper overnight, `pomade-git` after a faile
 posts with `pomade-kit/node`'s `postNotice`, whether Pomade is running or not. The notice is a small
 file in Pomade's user data (`notices/queue/`); Pomade shows every waiting notice at its next launch,
 oldest first, each keeping the time it was posted, and while it runs shows a new one within moments
-(the queue folder is watched, drains debounced 100 ms). Each file is removed once shown; a
+(the queue folder is watched, drains debounced 100 ms, and is read again every 2 s while watched, since macOS can lose a watch event). Each file is removed once shown; a
 file that is neither a valid notice nor a valid withdrawal is renamed `.invalid` and never shown.
 `withdrawNotice` writes a withdrawal (`{ withdraw: key, source, postedAt }`) into the same folder; the
 files are applied in name order, which is posting order, so a notice posted and then withdrawn before
