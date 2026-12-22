@@ -108,6 +108,7 @@ export interface TabSnap {
   renamed?: boolean
   cwdAtLaunch?: string
   bindState?: string
+  crewmate?: boolean
   // app fields
   appId?: string
   icon?: string
