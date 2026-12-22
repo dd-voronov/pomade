@@ -31,6 +31,7 @@ import type {
   HostedApp,
   PtyAgentState,
   AgentRest,
+  PtyInputState,
   PtySubmitOutcome,
   PtyTabRef,
   WorkspaceUiState,
@@ -224,6 +225,8 @@ export const CH = {
     sendExit: 'pty.sendExit',
     // T-382 — one try at submitting a message to the agent in a term (`agentTabs.sendText`).
     submitMessage: 'pty.submitMessage',
+    // T-396 — whether the agent in a term takes text now (an agent's first message waits for it).
+    inputState: 'pty.inputState',
     // T-389 — whether closing the tab of the agent in a term would take anything away.
     agentRest: 'pty.agentRest',
     list: 'pty.list',
@@ -872,7 +875,9 @@ export interface PomadeApi {
     sendExit(termId: string): Promise<void>
     /** T-382 — one try at submitting `text` as one message to the agent running in this term, only into
      *  its empty input box (`main/agent-submit.ts`). Answers at once: nothing is queued. */
-    submitMessage(termId: string, text: string): Promise<PtySubmitOutcome>
+    submitMessage(termId: string, text: string, how?: 'send' | 'type'): Promise<PtySubmitOutcome>
+    /** T-396 — whether a try at `submitMessage` would get through now; types nothing. */
+    inputState(termId: string): Promise<PtyInputState>
     /** T-389 — whether the agent in this term is at rest, with nothing of the user's in its input box. */
     agentRest(termId: string): Promise<AgentRest>
     buffer(termId: string): Promise<string>

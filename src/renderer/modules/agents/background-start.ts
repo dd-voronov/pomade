@@ -4,9 +4,9 @@
 // The pane of a tab that was never shown is mounted all the same, and its PTY runs at the spawn size
 // (80×24) until the tab is first shown, so the agent starts and draws as in a tab in front. What a
 // background start needs of its own:
-//   • the first prompt waits for the AGENT's input, not for the shell's first output: several agents
-//     starting at once are slow to come up, and nobody is there to see a prompt that got lost. A
-//     folder-trust or permission dialog holds it back — its Enter would answer the dialog.
+//   • the first prompt waits for the agent's input box (`awaitAgentInput`, first-message.ts), as one in
+//     front does; nobody is there to see a prompt that got lost. A folder-trust or permission dialog
+//     holds it back — its Enter would answer the dialog.
 //   • prompts in one folder are submitted one after another, each once the one before has its
 //     session: the session watcher tells sessions of one folder apart only by the order in which they
 //     were prompted (docs/modules/agents/session-attribution.md "Disambiguation").
@@ -16,54 +16,17 @@ import type { Id, TerminalTab } from '@shared/types'
 import { useAgentLiveStore } from '../../stores/agent-live-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
-import { agentOutput, inTurn, takesPrompt } from './background-prompt'
+import { inTurn } from './background-prompt'
+import { agentTabOf, awaitAgentInput } from './first-message'
 
 /** How often a starting agent is looked at. */
 const POLL_MS = 150
-/** How long the agent's input must have been ready before the prompt goes in. */
-const SETTLE_MS = 700
 /** How long the next prompt in a folder waits for the session of the one before. */
 const SESSION_WAIT_MS = 10_000
 
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-/** The tab of `termId` while its agent is there, or null: the tab was closed, or the agent ended. */
-function agentTabOf(termId: string): TerminalTab | null {
-  for (const tabs of Object.values(useTabsStore.getState().tabsByProject)) {
-    const tab = tabs.find((t) => t.kind === 'agent' && t.termId === termId)
-    if (tab) return tab.kind === 'agent' && tab.status === 'live' ? tab : null
-  }
-  return null
-}
-
 const needsYou = (termId: string): boolean => useAgentLiveStore.getState().states[termId] === 'needs-you'
-
-/** Wait until the agent in `termId` takes a prompt; null when its tab closed or it ended first. */
-async function awaitInput(termId: string): Promise<TerminalTab | null> {
-  let launchedAt: number | null = null
-  let outputAt: number | null = null
-  let readyAt: number | null = null
-  for (;;) {
-    const tab = agentTabOf(termId)
-    if (!tab) return null
-    // `launchedAt` is stamped when the shell runs the agent's command: from then on the tab can be bound.
-    if (tab.launchedAt) {
-      launchedAt ??= Date.now()
-      const output = agentOutput(await window.pomade.pty.buffer(termId))
-      const now = Date.now()
-      if (output.trim() !== '') outputAt ??= now
-      const ready = takesPrompt({
-        output,
-        sinceLaunch: now - launchedAt,
-        sinceOutput: outputAt === null ? null : now - outputAt,
-        needsYou: needsYou(termId)
-      })
-      readyAt = ready ? (readyAt ?? now) : null
-      if (readyAt !== null && now - readyAt >= SETTLE_MS) return tab
-    }
-    await delay(POLL_MS)
-  }
-}
 
 /** Wait until the tab's session is known, or known to be unsure, or its agent is gone. */
 async function awaitSession(termId: string): Promise<void> {
@@ -76,12 +39,12 @@ async function awaitSession(termId: string): Promise<void> {
 }
 
 /** Submit a background agent's first prompt with `submit`, when the agent takes it and it is its
- *  folder's turn. Nothing is typed when the agent never started or ended first: its shell would run it.
+ *  folder's turn. Nothing is typed when the agent did not start or ended first: its shell would run it.
  *  A `submit` that typed nothing answers false: no session follows, so the folder's next turn is due. */
 export async function submitInBackground(termId: string, submit: () => Promise<boolean | void>): Promise<void> {
   for (;;) {
-    const tab = await awaitInput(termId)
-    if (!tab) return
+    const tab = await awaitAgentInput(termId)
+    if (typeof tab === 'string') return
     const settled = await inTurn(tab.cwdAtLaunch ?? tab.cwd, async () => {
       if (!agentTabOf(termId)) return true
       if (needsYou(termId)) return false // a dialog came up while others had their turn

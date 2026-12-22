@@ -26,12 +26,12 @@ import type { AgentExitReason, LiveAgentState } from 'pomade-kit/protocol'
 
 import { CH, EV } from '@shared/ipc-api'
 import { readAgentState } from '@shared/git-branches'
-import { EXEC_MARKER_CAP, type AgentRest, type PtyAgentState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
+import { EXEC_MARKER_CAP, type AgentRest, type PtyAgentState, type PtyInputState, type PtySubmitOutcome, type PtyTabRef } from '@shared/types'
 import { configStore } from './config-store'
 import { commandTerminalEnv } from './app-commands'
 import { defineHandler } from './ipc'
 import { agentProvider, matchAgentCommand } from './agent-service'
-import { SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage, TYPED_SETTLE_MS } from './agent-submit'
+import { inputState, SENT_SETTLE_MAX_MS, SENT_SETTLE_MS, submitMessage, TYPED_SETTLE_MS, type SubmitTerm } from './agent-submit'
 import { tunedMs } from './test-tuning'
 import { sessionWatcher } from './session-watcher'
 import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
@@ -989,46 +989,57 @@ class PtyManager {
     else term.pty.write(data)
   }
 
-  /** T-382 — one try at submitting `text` to the agent in `termId` as one message (`agent-submit.ts`). */
-  async submitMessage(termId: string, text: string): Promise<PtySubmitOutcome> {
+  /** T-382 — the terminal as a try at handing its agent text sees it (`agent-submit.ts`). */
+  private submitTerm(term: Term): SubmitTerm {
+    return {
+      alive: () => term.alive,
+      agentRuns: () => term.busy && term.agentId !== undefined && term.stateScanner !== undefined,
+      agentInFront: async () => {
+        const group = await foregroundGroup(term.pty.pid)
+        return group !== null && group === term.agentGroup
+      },
+      // A scanner disposed meanwhile (the agent ended) never settles.
+      settled: () =>
+        Promise.race([term.stateScanner?.settled() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, SCANNER_SETTLE_MAX_MS))]),
+      inputBox: () => term.stateScanner?.inputBox() ?? null,
+      waits: () => term.stateScanner?.state.kind === 'waiting',
+      sinceTyped: () => Date.now() - term.typedAt,
+      sending: () => {
+        const now = Date.now()
+        return now - term.sentAt < SENT_SETTLE_MAX_MS && (term.sentAnsweredAt === null || now - term.sentAnsweredAt < SENT_SETTLE_MS)
+      },
+      write: (data) => term.pty.write(data),
+      hold: () => {
+        const held: string[] = []
+        term.held = held
+        return () => {
+          term.held = null
+          if (held.length > 0 && term.alive) term.pty.write(held.join(''))
+        }
+      }
+    }
+  }
+
+  /** T-382 — one try at handing `text` to the agent in `termId`: submitted as one message (`send`), or
+   *  typed into its input box unsent (`type`). */
+  async submitMessage(termId: string, text: string, how: 'send' | 'type' = 'send'): Promise<PtySubmitOutcome> {
     const term = this.terms.get(termId)
     if (!term) return 'exited'
-    if (term.held) return 'no-input' // another message is on its way
-    const outcome = await submitMessage(
-      {
-        alive: () => term.alive,
-        agentRuns: () => term.busy && term.agentId !== undefined && term.stateScanner !== undefined,
-        agentInFront: async () => {
-          const group = await foregroundGroup(term.pty.pid)
-          return group !== null && group === term.agentGroup
-        },
-        // A scanner disposed meanwhile (the agent ended) never settles.
-        settled: () =>
-          Promise.race([term.stateScanner?.settled() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, SCANNER_SETTLE_MAX_MS))]),
-        inputBox: () => term.stateScanner?.inputBox() ?? null,
-        waits: () => term.stateScanner?.state.kind === 'waiting',
-        sinceTyped: () => Date.now() - term.typedAt,
-        sending: () => {
-          const now = Date.now()
-          return now - term.sentAt < SENT_SETTLE_MAX_MS && (term.sentAnsweredAt === null || now - term.sentAnsweredAt < SENT_SETTLE_MS)
-        },
-        write: (data) => term.pty.write(data),
-        hold: () => {
-          const held: string[] = []
-          term.held = held
-          return () => {
-            term.held = null
-            if (held.length > 0 && term.alive) term.pty.write(held.join(''))
-          }
-        }
-      },
-      text
-    )
+    if (term.held) return 'no-input' // another text is on its way
+    const outcome = await submitMessage(this.submitTerm(term), text, how)
     if (outcome === 'sent') {
       term.sentAt = Date.now()
       term.sentAnsweredAt = null
     }
     return outcome
+  }
+
+  /** T-396 — whether a try at `submitMessage` would get through now; types nothing. */
+  async inputState(termId: string): Promise<PtyInputState> {
+    const term = this.terms.get(termId)
+    if (!term) return 'exited'
+    if (term.held) return 'no-input'
+    return inputState(this.submitTerm(term))
   }
 
   /** T-389 — whether closing this term's tab would take anything of the agent's or the user's away. */
@@ -1194,7 +1205,8 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.pty.sendExit, (_e, termId) => {
     ptyManager.sendExit(termId)
   })
-  defineHandler(ipc, CH.pty.submitMessage, (_e, termId, text) => ptyManager.submitMessage(termId, text))
+  defineHandler(ipc, CH.pty.submitMessage, (_e, termId, text, how) => ptyManager.submitMessage(termId, text, how))
+  defineHandler(ipc, CH.pty.inputState, (_e, termId) => ptyManager.inputState(termId))
   defineHandler(ipc, CH.pty.agentRest, (_e, termId) => ptyManager.agentRest(termId))
   defineHandler(ipc, CH.pty.buffer, (_e, termId) => ptyManager.buffer(termId))
   // T-116 (E-022) — the attach paint: restored scrollback + divider + ring buffer, in one call.

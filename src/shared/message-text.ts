@@ -1,5 +1,5 @@
-// Pomade — text that goes into an agent's input box as if typed. Pure; main submits messages with it,
-// the renderer types unsent text with it.
+// Pomade — text that goes into an agent's input box as if typed. Pure; main writes it, a message to submit
+// and text to leave unsent alike (`main/agent-submit.ts`).
 
 /** `text` with `\n` line breaks and no other control characters: one could end a paste, or act as a key. */
 export function plainText(text: string): string {
@@ -14,4 +14,11 @@ export function plainText(text: string): string {
 export function messageKeys(text: string): string {
   const message = plainText(text).trim()
   return `\x1b[200~${message.startsWith('!') ? ' ' : ''}${message}${message.endsWith('\\') ? ' ' : ''}\x1b[201~\r`
+}
+
+/** What to write to an agent's terminal to type `text` into its input box without submitting it: one
+ *  bracketed paste, its line breaks and its blanks kept. A space before a leading "!" keeps it text. */
+export function draftKeys(text: string): string {
+  const draft = plainText(text)
+  return `\x1b[200~${draft.startsWith('!') ? ' ' : ''}${draft}\x1b[201~`
 }

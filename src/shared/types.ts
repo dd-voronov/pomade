@@ -1205,6 +1205,10 @@ export interface PtyAgentState {
  *  into it right now. `draft`: unsent text in its input box that cannot be set aside. */
 export type PtySubmitOutcome = 'sent' | 'exited' | 'no-agent' | 'waits' | 'no-input' | 'typing' | 'draft'
 
+/** T-396 — `pty.inputState`: whether a try would get through now, typing nothing. `ready`: the agent's input
+ *  box is on screen, empty or with a draft it can set aside; else why not, as `PtySubmitOutcome` says. */
+export type PtyInputState = 'ready' | Exclude<PtySubmitOutcome, 'sent'>
+
 /** T-389 — `pty.agentRest`: whether closing the tab of the agent in a term would take anything away.
  *  `rests`: it is idle, with nothing in its input box or set aside from it. `draft`: a text of the user's is
  *  there. `background`: its turn is over, work it started is not. `busy`: anything else — it works, waits,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentInputBox } from 'pomade-kit/scanners'
 
-import { submitMessage, TYPED_SETTLE_MS, type SubmitTerm } from './agent-submit'
+import { inputState, submitMessage, TYPED_SETTLE_MS, type SubmitTerm } from './agent-submit'
 
 const EMPTY: AgentInputBox = { typed: false, stash: 'free' }
 const DRAFT: AgentInputBox = { typed: true, stash: 'free' }
@@ -112,5 +112,44 @@ describe('submitMessage', () => {
     }
     expect(await run(term)).toBe('no-agent')
     expect(t.written).toEqual([])
+  })
+})
+
+describe('submitMessage, typed and left unsent', () => {
+  it('writes the text as one paste without an Enter', async () => {
+    const { t, term } = terminal()
+    const outcome = submitMessage(term, 'Quote\n> one\n\n', 'type')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await outcome).toBe('sent')
+    expect(t.written).toEqual(['\x1b[200~Quote\n> one\n\n\x1b[201~'])
+  })
+
+  it('never sets a draft aside: the draft is the user\'s, and nothing would bring it back', async () => {
+    const { t, term } = terminal({ box: DRAFT })
+    const outcome = submitMessage(term, 'Go', 'type')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await outcome).toBe('draft')
+    expect(t.written).toEqual([])
+  })
+})
+
+describe('inputState — what a try would come to, typing nothing', () => {
+  it.each<[string, Partial<SubmitTerm> & { box?: AgentInputBox | null }]>([
+    ['ready', {}],
+    ['ready', { box: DRAFT }],
+    ['draft', { box: { typed: true, stash: 'none' } }],
+    ['exited', { alive: () => false }],
+    ['no-agent', { agentRuns: () => false }],
+    ['waits', { box: null, waits: () => true }],
+    ['no-input', { box: null }],
+    ['no-input', { sending: () => true }],
+    ['typing', { sinceTyped: () => TYPED_SETTLE_MS - 1 }]
+  ])('%s', async (state, over) => {
+    const { t, term } = terminal(over)
+    const read = inputState(term)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await read).toBe(state)
+    expect(t.written).toEqual([])
+    expect(t.held).toBe(false)
   })
 })

@@ -7,7 +7,8 @@
 // one that waits for the user is reported at once. Sends to one tab go one after another.
 //
 // A sent text is the tab's prompt like one the user submits: it opens the session binding when one is
-// due (`handleSubmit`).
+// due (`handleSubmit`). An agent's first message and the text left in its input box for the user go
+// the same way (`typeTextToAgent`, `first-message.ts`).
 
 import type { AgentTabSendRefusal, MethodParams } from 'pomade-kit/protocol'
 
@@ -64,7 +65,9 @@ export async function tabsLoaded(until: number): Promise<boolean> {
 
 const refused = (reason: AgentTabSendRefusal): AppCallOutcome => ({ ok: true, value: { sent: false, reason } })
 
-async function send({ tabId, text, sessionId }: MethodParams<'agentTabs.sendText'>, callUntil: number): Promise<AppCallOutcome> {
+type How = 'send' | 'type'
+
+async function send({ tabId, text, sessionId }: MethodParams<'agentTabs.sendText'>, callUntil: number, how: How): Promise<AppCallOutcome> {
   if (!(await tabsLoaded(callUntil))) return { ok: false, error: { code: 'not-ready', message: 'The tabs are still being restored' } }
   const until = Math.min(Date.now() + READY_WAIT_MS, callUntil)
   let last: Exclude<PtySubmitOutcome, 'sent'> = 'no-input'
@@ -77,9 +80,9 @@ async function send({ tabId, text, sessionId }: MethodParams<'agentTabs.sendText
       return refused('other-session')
     }
     if (Date.now() >= until) return refused(REFUSAL[last])
-    const outcome = await window.pomade.pty.submitMessage(tab.termId, text)
+    const outcome = await window.pomade.pty.submitMessage(tab.termId, text, how)
     if (outcome === 'sent') {
-      useTerminalsStore.getState().handleSubmit(projectId, tabId, text.trim().split(/\r?\n/)[0].trim())
+      if (how === 'send') useTerminalsStore.getState().handleSubmit(projectId, tabId, text.trim().split(/\r?\n/)[0].trim())
       return { ok: true, value: { sent: true } }
     }
     if (!PASSING.includes(outcome)) return refused(REFUSAL[outcome])
@@ -88,14 +91,24 @@ async function send({ tabId, text, sessionId }: MethodParams<'agentTabs.sendText
   }
 }
 
-/** Serve `agentTabs.sendText`. */
-export function sendTextToAgent(params: MethodParams<'agentTabs.sendText'>): Promise<AppCallOutcome> {
+function queued(params: MethodParams<'agentTabs.sendText'>, how: How): Promise<AppCallOutcome> {
   const callUntil = Date.now() + CALL_MAX_MS
-  const run = (queues.get(params.tabId) ?? Promise.resolve()).then(() => send(params, callUntil))
+  const run = (queues.get(params.tabId) ?? Promise.resolve()).then(() => send(params, callUntil, how))
   const settled = run.catch(() => undefined)
   queues.set(params.tabId, settled)
   void settled.then(() => {
     if (queues.get(params.tabId) === settled) queues.delete(params.tabId)
   })
   return run
+}
+
+/** Serve `agentTabs.sendText`. */
+export function sendTextToAgent(params: MethodParams<'agentTabs.sendText'>): Promise<AppCallOutcome> {
+  return queued(params, 'send')
+}
+
+/** Type `text` into the input box of the agent in the tab and leave it unsent, for the user to edit and send;
+ *  waits and refuses as `sendTextToAgent` does. */
+export function typeTextToAgent(tabId: Id, text: string): Promise<AppCallOutcome> {
+  return queued({ tabId, text }, 'type')
 }

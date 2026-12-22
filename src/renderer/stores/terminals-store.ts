@@ -30,7 +30,7 @@ import { useToastStore } from '../hooks/useToast'
 import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
 import { buildAgentCommand, matchSessionCommand, parseResumeId } from '../modules/terminal/agent-commands'
-import { takesBracketedPaste, typedText } from '../modules/terminal/typed-text'
+import { handOver, submitFirst } from '../modules/agents/first-message'
 import { openTabInBackground, submitInBackground, takeBackgroundPlace } from '../modules/agents/background-start'
 import {
   bindCause,
@@ -225,8 +225,6 @@ async function exitLiveAgents(projectId: Id): Promise<void> {
 const runBulkClose = (action: BulkCloseRequest['action'], projectId: Id): Promise<void> =>
   action === 'stop-terminals' ? killAllTerminals(projectId) : exitLiveAgents(projectId)
 
-const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
 /** T-114 — where a revived tab's fresh PTY starts.
  *
  *  `TerminalTab.cwd` is the tab's LAST KNOWN working directory: workspace-relative at creation
@@ -373,79 +371,6 @@ async function reviveTab(
     // Spawn refused (no shell, unreadable cwd chain, …) — the tab is honestly dead.
     markDead()
   }
-}
-
-// E-001 (T-010/T-011) — after launching an agent pty, wait until the agent runs and has had a beat to grab
-// stdin, then SUBMIT the file-context instruction, if any. When `typeText` is given, TYPE it into
-// the agent's input so it sits there unsubmitted (the selection the user can then edit and send).
-// Best-effort timing — the marker-based readiness signals are agent-specific; a fixed settle is robust
-// enough for this hand-off.
-//
-// Nothing goes into the shell under an agent that did not start: the text may be a website's, and at a
-// prompt it would be one Enter from running as commands.
-async function sendAgentContext(
-  termId: string,
-  instruction: string | undefined,
-  typeText?: string
-): Promise<void> {
-  const running = async (): Promise<boolean> =>
-    !!(await window.pomade.pty.list()).find((t) => t.termId === termId && t.alive && t.busy)
-  /** The agent has run without a break for `ms`: a command that is not found runs for a moment too. */
-  const settled = async (ms: number): Promise<boolean> => {
-    const start = Date.now()
-    let since: number | null = null
-    while (Date.now() - start < 15000) {
-      since = (await running()) ? (since ?? Date.now()) : null
-      if (since !== null && Date.now() - since >= ms) return true
-      await delay(100)
-    }
-    return false
-  }
-  const refused = (): void =>
-    useToastStore.getState().push('The agent did not start, so nothing was handed over to it.', 'error')
-
-  if (!(await settled(700))) return refused()
-  if (instruction) {
-    await window.pomade.pty.write(termId, `${instruction}\r`)
-    await delay(250)
-  }
-  if (!typeText) return
-  // An agent turns pastes on as it draws its input; one that has not in 4 s takes none.
-  let bracketed = false
-  if (/[\r\n]/.test(typeText)) {
-    const start = Date.now()
-    while (!(bracketed = takesBracketedPaste(await window.pomade.pty.buffer(termId))) && Date.now() - start < 4000) {
-      await delay(150)
-    }
-  }
-  // Asked last: the shell's own prompt takes pastes as well.
-  if (!(await running())) return refused()
-  await window.pomade.pty.write(termId, typedText(typeText, bracketed))
-}
-
-/** E-033 — submit a launch prompt as the agent's first prompt, once it is accepting input (the
- *  same readiness wait as `sendAgentContext`). A multi-line prompt is sent as one bracketed paste,
- *  so its line breaks do not submit it early. Pomade typed it into this tab, so it arms the tab's
- *  session binding exactly like a prompt the user submits (`handleSubmit`). */
-async function sendAgentPrompt(termId: string, prompt: string): Promise<void> {
-  const start = Date.now()
-  while (Date.now() - start < 15000) {
-    const buf = await window.pomade.pty.buffer(termId)
-    if (buf && buf.length > 0) break
-    await delay(150)
-  }
-  await delay(700)
-  await submitPrompt(termId, prompt)
-}
-
-/** Type a launch prompt into the agent in `termId` and submit it. */
-async function submitPrompt(termId: string, prompt: string): Promise<void> {
-  const multiline = /[\r\n]/.test(prompt)
-  await window.pomade.pty.write(termId, multiline ? `\x1b[200~${prompt}\x1b[201~` : prompt)
-  if (multiline) await delay(100)
-  await window.pomade.pty.write(termId, '\r')
-  const loc = tabLocByTermId(termId)
-  if (loc) useTerminalsStore.getState().handleSubmit(loc.projectId, loc.tabId, prompt.split(/\r?\n/)[0].trim())
 }
 
 /** E-033 — true for a term this run created (a launch, relaunch or revive): its agent tab is live
@@ -690,10 +615,10 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     }
     if (place !== undefined) openTabInBackground(tab, place)
     else useTabsStore.getState().openTab(tab)
-    // E-033 — a launch prompt is submitted once the agent is ready, as the tab's first prompt.
+    // E-033 — a launch prompt is submitted once the agent's input box takes it, as the tab's first prompt.
     const { prompt } = opts
-    if (prompt && opts.background) void submitInBackground(termId, () => submitPrompt(termId, prompt))
-    else if (prompt) void sendAgentPrompt(termId, prompt)
+    if (prompt && opts.background) void submitInBackground(termId, () => submitFirst(tabId, prompt))
+    else if (prompt) void handOver(termId, { send: prompt })
     return tabId
   },
 
@@ -721,7 +646,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       lastCommand: command
     }
     useTabsStore.getState().openTab(tab)
-    void sendAgentContext(termId, opts.instruction, opts.typeText)
+    void handOver(termId, { send: opts.instruction, type: opts.typeText })
   },
 
   relaunch: async (projectId, tabId) => {
