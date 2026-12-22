@@ -183,6 +183,7 @@ const api: PomadeApi = {
     findByStem: invoke(CH.fs.findByStem),
     findDirsBySuffix: invoke(CH.fs.findDirsBySuffix),
     findFilesBySuffix: invoke(CH.fs.findFilesBySuffix),
+    findWords: invoke(CH.fs.findWords),
     // T-102 (E-021) — outside-workspace read / write / stat for one absolute path.
     readOutside: invoke(CH.fs.readOutside),
     writeOutside: invoke(CH.fs.writeOutside),

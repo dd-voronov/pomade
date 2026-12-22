@@ -537,6 +537,7 @@ async function run(method: DataMethod, params: MethodParams<DataMethod>, caller:
     case 'git.unwatch':
     case 'git.reveal':
     case 'project.activate':
+    case 'files.findByName':
       throw new Error(`${method} is served by the renderer`)
     case 'files.pickFile': {
       const p = params as MethodParams<'files.pickFile'>
@@ -582,6 +583,10 @@ export async function callData(method: DataMethod, rawParams: unknown, caller: D
       return { delegate: { method, params: p.params as MethodParams<typeof method> } }
     case 'project.list':
       return { delegate: { method, params: {} } }
+    // T-400 — projects and groups are renderer-owned: the renderer builds the levels and asks the
+    // name index (`fs.findWords`).
+    case 'files.findByName':
+      return { delegate: { method, params: p.params as MethodParams<typeof method> } }
     // An app's settings are its own: the app id comes from the calling frame, never from params.
     case 'project.getSettings':
       return { delegate: { method, params: p.params as MethodParams<typeof method>, appId } }

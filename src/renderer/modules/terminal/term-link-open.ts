@@ -11,6 +11,8 @@
 // that resolves against no probe base falls back to the workspace suffix indexes: FILES by full
 // segment-aligned suffix (`findFilesBySuffix`, Fix A) then DIRECTORIES (`findDirsBySuffix`, r4).
 
+import type { NameScope } from 'pomade-kit/protocol'
+
 import type { LinkGesture } from '@shared/browser'
 import type { PathProbe } from '@shared/types'
 import { treePathUnderRoot } from '@shared/paths'
@@ -31,6 +33,9 @@ export interface LinkContext {
   projectRootAbs: string
   /** The workspace root (absolute). */
   wsRootAbs: string
+  /** T-400 — the levels the index answers in, nearest first: the project, its group, the workspace
+   *  (`stores/name-scope.ts`). */
+  scope: NameScope
 }
 
 export type ResolvedLink =
@@ -58,9 +63,11 @@ const cache = new Map<string, { at: number; value: ResolvedLink | null }>()
 // legitimately produce different orderings (each leads with its own casing). Folding the key would
 // serve one case's ranking to the other and defeat the exact-case tiebreak this ticket introduces;
 // the only cost of not folding is one extra probe when both casings appear on screen — negligible.
-// `projectRootAbs` is already in the key, so the ranking's project bias is cached correctly too.
+// The scope is in the key too (T-400), so a regroup or a project switch is never answered in the old
+// order.
 function cacheKey(cand: LinkCandidate, ctx: LinkContext): string {
-  return `${ctx.cwdAbs}\u0000${ctx.projectRootAbs}\u0000${ctx.wsRootAbs}\u0000${cand.kind}\u0000${cand.target}`
+  const scope = `${ctx.scope.project ?? ''}\u0001${ctx.scope.group.join('\u0001')}`
+  return `${ctx.cwdAbs}\u0000${ctx.projectRootAbs}\u0000${ctx.wsRootAbs}\u0000${scope}\u0000${cand.kind}\u0000${cand.target}`
 }
 
 function withLine<T extends object>(value: T, line?: number): T & { line?: number } {
@@ -132,10 +139,10 @@ async function resolveUncached(
   if (probe) return withLine({ kind: 'path' as const, probe }, cand.line)
 
   // A BARE filename gets one more chance: the workspace basename index (folded case-insensitively
-  // since T-188 — `Northwind` finds `northwind.md`). `projectRootAbs` lets main rank matches
-  // current-project-first (after exact-case), so the picker leads with the file the user is in.
+  // since T-188 — `Northwind` finds `northwind.md`). `scope` lets main answer nearest first (T-400):
+  // the project, its group, the workspace — so the picker leads with the file the user is in.
   if (!target.includes('/')) {
-    const matches = await window.pomade.fs.findByName(target, ctx.projectRootAbs)
+    const matches = await window.pomade.fs.findByName(target, ctx.scope)
     if (matches.length === 0) return null
     if (matches.length === 1) {
       const only = await window.pomade.fs.probePath(matches[0], ctx.wsRootAbs)
@@ -162,7 +169,7 @@ async function resolveUncached(
   // on segment boundaries, re-confirmed on disk by `probePath`, is ever linked (no dead links).
   const endsWithSlash = target.endsWith('/')
   if (!endsWithSlash) {
-    const fileMatches = await window.pomade.fs.findFilesBySuffix(target, ctx.projectRootAbs)
+    const fileMatches = await window.pomade.fs.findFilesBySuffix(target, ctx.scope)
     if (fileMatches.length === 1) {
       const only = await window.pomade.fs.probePath(fileMatches[0], ctx.wsRootAbs)
       if (only) return withLine({ kind: 'path' as const, probe: only }, cand.line)
@@ -170,7 +177,7 @@ async function resolveUncached(
       return withLine({ kind: 'ambiguous' as const, name: target, matches: fileMatches }, cand.line)
     }
   }
-  const dirMatches = await window.pomade.fs.findDirsBySuffix(target, ctx.projectRootAbs)
+  const dirMatches = await window.pomade.fs.findDirsBySuffix(target, ctx.scope)
   if (dirMatches.length === 0) return null
   if (dirMatches.length === 1) {
     const only = await window.pomade.fs.probePath(dirMatches[0], ctx.wsRootAbs)
@@ -203,7 +210,7 @@ async function resolveStem(cand: LinkCandidate, ctx: LinkContext): Promise<Resol
     // prose word that names nothing on disk is never underlined (no dead links holds).
     if (probe) return withLine({ kind: 'path' as const, probe }, cand.line)
   }
-  const matches = await window.pomade.fs.findByStem(word, ctx.projectRootAbs)
+  const matches = await window.pomade.fs.findByStem(word, ctx.scope)
   if (matches.length === 0) return null
   if (matches.length === 1) {
     const only = await window.pomade.fs.probePath(matches[0], ctx.wsRootAbs)

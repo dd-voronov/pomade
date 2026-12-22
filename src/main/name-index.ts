@@ -1,9 +1,17 @@
 // Pomade — E-020 (T-086) terminal file links: the basename / stem / directory index that backs
-// `fs.findByName` / `fs.findByStem` / `fs.findDirsBySuffix` / `fs.findFilesBySuffix`.
+// `fs.findByName` / `fs.findByStem` / `fs.findDirsBySuffix` / `fs.findFilesBySuffix` and, for apps,
+// `fs.findWords` (the Host API's `files.findByName`, T-400).
 //
 //   findByName(name)   a BARE filename → ws-relative paths of every match
 //   findByStem(word)   an extension-LESS word → matches on basename-minus-extension
 //                      (`VISION` → docs/VISION.md) or on the exact basename (`LICENSE`)
+//   findWords(words)   a list of names or partial paths → each word's matches with their level
+//
+// Every lookup answers nearest first (T-400): the project the search starts from, then its group (the
+// top-level group with its sub-groups), then the workspace — `NameScope` carries those folders, the
+// caller (the renderer, which owns projects and groups) builds it. The order and the cut are
+// `pomade-kit/protocol`'s `rankNameMatches`, so the buckets hold EVERY match: a bucket cut at build
+// time could drop the one match in the project in front of the user.
 //
 // The index lives in MAIN (it walks the workspace and compares ws-relative paths). Its per-token
 // existence check — the "no dead links" guarantee — is `path-probe.ts`, a sibling. All lifecycle
@@ -14,6 +22,18 @@
 import { promises as fs, watch as fsWatch, type Dirent, type FSWatcher } from 'node:fs'
 import { join, sep, dirname, basename } from 'node:path'
 
+import {
+  FIND_BY_NAME_MAX,
+  WORKSPACE_NAME_SCOPE,
+  foldName,
+  nameWordMatcher,
+  parseNameWord,
+  rankNameMatches,
+  type NameScope,
+  type NameWord,
+  type WordMatches
+} from 'pomade-kit/protocol'
+
 import { configStore } from './config-store'
 import {
   INDEX_IGNORE_NAMES,
@@ -23,23 +43,7 @@ import {
   toRel,
   walkWorkspace
 } from './fs-shared'
-import { foldKey, rankMatches } from './name-index-rank'
 import { isSkippedRel, onUnwatchedChanged } from './skipped-paths'
-
-/** Per-name result cap RETURNED to a caller. A name with more matches than this is still
- *  "ambiguous" — the picker shows the first few — but we never hand back an unbounded list for,
- *  say, `index.js`. */
-const FIND_BY_NAME_MAX = 20
-
-/** Per-key STORED-bucket cap. Larger than the return cap on purpose (T-188): keys fold to
- *  lowercase, so `README.md`/`readme.md`/`ReadMe.md` share one bucket, and ranking (exact-case-
- *  first, then current-project) must run at LOOKUP time — the query's case and the active project
- *  are both unknown at build time. If the bucket were truncated to the return cap in walk order,
- *  ranking could never see a rank-worthy candidate the walk truncated. Storing a wider bucket lets
- *  the lookup rank real candidates and then slice to FIND_BY_NAME_MAX. The extra memory is bounded
- *  and only ever spent on pathologically common basenames (`index.js`), which live in the vendored
- *  trees the index already refuses to walk. */
-const STORE_CAP = 40
 
 // T-091 — the index is EAGER and WATCHED, not lazy with a TTL.
 //
@@ -79,14 +83,13 @@ interface NameIndex {
   /** Stamped AFTER the walk finishes (T-091 — it used to be stamped before, which silently
    *  shortened the old TTL by the build's own duration). */
   builtAt: number
-  /** LOWERCASED basename → ws-relative paths (`contracts.md` → `docs/CONTRACTS.md`). Case-folded
-   *  (T-188): a link token matches its file whatever case either was typed in, and the exact case is
-   *  recovered from the stored ws-relative path at lookup time (which is also where results rank
-   *  exact-case-first). Holds files AND directories (a bare folder token is a link target too). */
+  /** LOWERCASED basename → ws-relative paths of EVERY entry with that name, in walk order
+   *  (`contracts.md` → `docs/CONTRACTS.md`). Case-folded (T-188): a link token matches its file
+   *  whatever case either was typed in, and the exact case is recovered from the stored ws-relative
+   *  path at lookup time. Holds files AND directories (a bare folder token is a link target too). */
   map: Map<string, string[]>
   /** LOWERCASED basename MINUS its last extension → ws-relative paths (`contracts` → `docs/
-   *  CONTRACTS.md`). Same walk, same fold, same per-key cap as `map`: an extension-less word costs
-   *  no extra I/O. */
+   *  CONTRACTS.md`). Same walk, same fold as `map`: an extension-less word costs no extra I/O. */
   stems: Map<string, string[]>
   /** absolute directory → its entry names, so a watcher event can be resolved into an exact
    *  add/remove diff by re-reading one directory instead of re-walking the workspace. */
@@ -107,19 +110,19 @@ interface NameIndexStats {
   dirs: number
 }
 
-/** Append `rel` under `key`, honoring the per-key result cap. Idempotent (T-091): a patch may
- *  legitimately re-visit a directory the index already knows — e.g. `mkdir -p a/b` reported as
- *  two events whose dirty dirs are processed deepest-first, so `a`'s subtree walk re-reads `a/b`.
- *  A duplicated path would make a UNIQUE file look ambiguous and pop the link picker. The
- *  membership scan is on a ≤20-element array, so it costs nothing on the build path. */
-function pushCapped(map: Map<string, string[]>, key: string, rel: string): void {
+/** Append `rel` under `key`. A patch passes `dedupe` (T-091): it may legitimately re-visit a
+ *  directory the index already knows — e.g. `mkdir -p a/b` reported as two events whose dirty dirs
+ *  are processed deepest-first, so `a`'s subtree walk re-reads `a/b` — and a duplicated path would
+ *  make a UNIQUE file look ambiguous and pop the link picker. The full walk visits every entry once
+ *  and skips the scan, which would be quadratic on a name like `index.ts` that has thousands of
+ *  matches. */
+function pushEntry(map: Map<string, string[]>, key: string, rel: string, dedupe: boolean): void {
   const existing = map.get(key)
   if (!existing) map.set(key, [rel])
-  else if (!existing.includes(rel) && existing.length < STORE_CAP) existing.push(rel)
+  else if (!dedupe || !existing.includes(rel)) existing.push(rel)
 }
 
-/** Drop `rel` from `key`'s list (and the key itself once empty). A key that was at the cap can
- *  end up under-filled — the periodic full rebuild is what repairs that. */
+/** Drop `rel` from `key`'s list (and the key itself once empty). */
 function dropFrom(map: Map<string, string[]>, key: string, rel: string): void {
   const existing = map.get(key)
   if (!existing) return
@@ -136,20 +139,20 @@ function dropFrom(map: Map<string, string[]>, key: string, rel: string): void {
 //
 // T-188 — keys are FOLDED to lowercase. A prose `Northwind` links its `northwind.md` (and
 // `[[Northwind]]` resolves like `[[northwind]]`, Obsidian parity); the exact case is recovered from
-// the stored ws-relative path at lookup, where results rank exact-case-first. No parallel
-// case-preserving map: the fold is one `toLowerCase()` per entry on the build/patch path.
-function addNameEntry(index: NameIndex, dirAbs: string, name: string): void {
+// the stored ws-relative path at lookup, where results rank exact-case-first within a level. No
+// parallel case-preserving map: the fold is one `toLowerCase()` per entry on the build/patch path.
+function addNameEntry(index: NameIndex, dirAbs: string, name: string, dedupe = true): void {
   const rel = toRel(index.root, join(dirAbs, name))
-  pushCapped(index.map, foldKey(name), rel)
+  pushEntry(index.map, foldName(name), rel, dedupe)
   const { stem } = splitName(name)
-  if (stem !== name) pushCapped(index.stems, foldKey(stem), rel)
+  if (stem !== name) pushEntry(index.stems, foldName(stem), rel, dedupe)
 }
 
 function removeNameEntry(index: NameIndex, dirAbs: string, name: string): void {
   const rel = toRel(index.root, join(dirAbs, name))
-  dropFrom(index.map, foldKey(name), rel)
+  dropFrom(index.map, foldName(name), rel)
   const { stem } = splitName(name)
-  if (stem !== name) dropFrom(index.stems, foldKey(stem), rel)
+  if (stem !== name) dropFrom(index.stems, foldName(stem), rel)
 }
 
 /** Index everything under a newly appeared directory (a `mkdir -p a/b/c` arrives as one event). */
@@ -191,16 +194,28 @@ function isDirRel(index: NameIndex, rel: string): boolean {
   return index.dirs.has(join(index.root, rel))
 }
 
-/** T-188 — the ws-relative form of the active project's root, for current-project ranking. The
- *  resolver threads the absolute `projectRootAbs` (it already carries it through `LinkContext`);
- *  here it becomes the ws-relative prefix `rankMatches` compares against. `''` (no project, or a
- *  project rooted AT the workspace root — the Workspace project (`__workspace__`)) means "no project
- *  bias". A path that somehow escapes the workspace also folds to `''` rather than a `..`-prefixed
- *  string that could never match a stored ws-relative path. */
-function projectRelOf(index: NameIndex, projectRootAbs?: string): string {
-  if (!projectRootAbs) return ''
-  const rel = toRel(index.root, projectRootAbs)
-  return rel === '' || rel.startsWith('..') ? '' : rel
+/** A one-name word for the index's own lookups: `stem` for an extension-less word (`findByStem`). */
+function nameWord(name: string, stem: boolean): NameWord {
+  return { segments: [name], dirOnly: false, stem }
+}
+
+/** The paths of `matches` answered nearest first and cut to FIND_BY_NAME_MAX. */
+function ranked(matches: readonly string[], word: NameWord, scope: NameScope): string[] {
+  return rankNameMatches(matches, word, scope).matches.map((m) => m.path)
+}
+
+/** `a` then every path of `b` not in `a` — a Set, as both may hold thousands of paths. */
+function union(a: readonly string[], b: readonly string[]): readonly string[] {
+  if (b.length === 0) return a
+  const seen = new Set(a)
+  const out = [...a]
+  for (const rel of b) if (!seen.has(rel)) out.push(rel)
+  return out
+}
+
+/** Is `rel` inside one of `roots` (ws-relative; `''` = the workspace)? */
+function insideAny(rel: string, roots: readonly string[]): boolean {
+  return roots.some((r) => r === '' || rel === r || rel.startsWith(r + '/'))
 }
 
 class NameIndexService {
@@ -269,7 +284,7 @@ class NameIndexService {
         // target too). A symlink is indexed by NAME but never descended into (cycle-safe, mirroring
         // buildTree); probePath resolves what it actually points at when the link is clicked.
         const isDir = entry.isDirectory()
-        addNameEntry(index, dirAbs, entry.name)
+        addNameEntry(index, dirAbs, entry.name, false) // the walk visits each entry once
         if (isDir) {
           names.subdirs.add(entry.name)
           continue
@@ -541,139 +556,126 @@ class NameIndexService {
   }
 
   /** E-020 (T-086) — ws-relative paths of every file/dir whose BASENAME folds to `name` (T-188:
-   *  case-insensitive — `Northwind` finds `northwind.md`). `projectRootAbs` biases ranking toward the
-   *  active project. Ranked exact-case-first, then current-project, then walk order; sliced to the
-   *  return cap (the stored bucket holds up to STORE_CAP so ranking sees real candidates). */
-  async findByName(root: string, name: string, projectRootAbs?: string): Promise<string[]> {
+   *  case-insensitive — `Northwind` finds `northwind.md`), nearest first from `scope` (T-400), then
+   *  exact case, then walk order; cut to FIND_BY_NAME_MAX. */
+  async findByName(root: string, name: string, scope: NameScope = WORKSPACE_NAME_SCOPE): Promise<string[]> {
     const base = basename(name.trim())
     if (!base || base === '.' || base === '..') return []
     const index = await this.ensureNameIndex(root)
     if (!index) return []
-    const matches = index.map.get(foldKey(base)) ?? []
-    return rankMatches(matches, { query: base, projectRel: projectRelOf(index, projectRootAbs) }).slice(
-      0,
-      FIND_BY_NAME_MAX
-    )
+    return ranked(index.map.get(foldName(base)) ?? [], nameWord(base, false), scope)
   }
 
   /** E-020 round 2 — an extension-less word: files whose basename-minus-extension folds to `word`,
    *  plus files named exactly `word` (LICENSE, Makefile). Stem hits come before exact-basename hits
    *  in the pre-rank order (`VISION` means `VISION.md` far more often than a file literally called
-   *  `VISION`); the stable exact-case/current-project rank (T-188) preserves that within ties. */
-  async findByStem(root: string, word: string, projectRootAbs?: string): Promise<string[]> {
+   *  `VISION`); the stable rank (level, then exact case) preserves that within ties. */
+  async findByStem(root: string, word: string, scope: NameScope = WORKSPACE_NAME_SCOPE): Promise<string[]> {
     const base = basename(word.trim())
     if (!base || base === '.' || base === '..') return []
     const index = await this.ensureNameIndex(root)
     if (!index) return []
-    const key = foldKey(base)
-    const out = [...(index.stems.get(key) ?? [])]
-    for (const rel of index.map.get(key) ?? []) {
-      if (!out.includes(rel)) out.push(rel)
-    }
-    return rankMatches(out, {
-      query: base,
-      projectRel: projectRelOf(index, projectRootAbs),
-      byStem: true
-    }).slice(0, FIND_BY_NAME_MAX)
+    const key = foldName(base)
+    return ranked(union(index.stems.get(key) ?? [], index.map.get(key) ?? []), nameWord(base, true), scope)
   }
 
   /** E-020 round 4 — DIRECTORIES whose ws-relative path ENDS WITH the token's full segment sequence
    *  (case-insensitively). Backs the fallback for a slashed folder token that resolves against no
    *  probe base — `Docs/`, `_templates/`, `docs/superpowers/specs/` printed as a bare "statement of
    *  the folder". The whole suffix must match (so `docs/superpowers/specs` needs all three trailing
-   *  segments, not just `specs`). The token's last segment is looked up in the FOLDED shared `map`
-   *  (T-188 removed the separate lowercased dir map — the fold made it redundant), candidates are
-   *  narrowed to real directories via `isDirRel`, then each is suffix-filtered case-insensitively.
-   *  Ranked exact-case-first, then current-project (T-188). Zero ⇒ not a link; one ⇒ open; many ⇒
-   *  the picker. Capped at FIND_BY_NAME_MAX. */
-  async findDirsBySuffix(root: string, token: string, projectRootAbs?: string): Promise<string[]> {
+   *  segments, not just `specs`): the token's last segment is looked up in the folded `map`, and each
+   *  candidate is kept when it is a real directory (`isDirRel`) whose trailing segments match
+   *  (`nameWordMatches`). Nearest first from `scope`. Zero ⇒ not a link; one ⇒ open; many ⇒ the
+   *  picker. Cut to FIND_BY_NAME_MAX. */
+  async findDirsBySuffix(root: string, token: string, scope: NameScope = WORKSPACE_NAME_SCOPE): Promise<string[]> {
     const index = await this.ensureNameIndex(root)
     if (!index) return []
-    // Strip a leading `./` or `/`, a leading `~`, and any trailing slashes, then split into segments.
-    const clean = token.trim().replace(/^~/, '').replace(/^\.?\/+/, '').replace(/\/+$/, '')
-    const segs = clean.split('/').filter((s) => s.length > 0 && s !== '.' && s !== '..')
-    if (segs.length === 0) return []
-    const wantLower = segs.map(foldKey)
-    const lastLower = wantLower[wantLower.length - 1]
+    const parsed = parseNameWord(token)
+    if (!parsed) return []
+    const word: NameWord = { ...parsed, dirOnly: true, stem: false }
+    const matches = nameWordMatcher(word)
     const out: string[] = []
-    for (const rel of index.map.get(lastLower) ?? []) {
-      if (!isDirRel(index, rel)) continue // directories only — the FILE fallback owns files
-      const relSegs = rel.split('/')
-      if (relSegs.length < wantLower.length) continue
-      const from = relSegs.length - wantLower.length
-      let matches = true
-      for (let i = 0; i < wantLower.length; i++) {
-        if (foldKey(relSegs[from + i]) !== wantLower[i]) {
-          matches = false
-          break
-        }
-      }
-      if (matches) {
-        out.push(rel)
-        if (out.length >= STORE_CAP) break
-      }
+    for (const rel of index.map.get(foldName(word.segments[word.segments.length - 1])) ?? []) {
+      // The segment check first: it is the cheaper one and rules out most candidates.
+      if (matches(rel, 'dir') && isDirRel(index, rel)) out.push(rel)
     }
-    return rankMatches(out, {
-      query: segs[segs.length - 1],
-      projectRel: projectRelOf(index, projectRootAbs)
-    }).slice(0, FIND_BY_NAME_MAX)
+    return ranked(out, word, scope)
   }
 
   /** T-086 (Fix A) — the FILE counterpart of `findDirsBySuffix`: FILES whose ws-relative path ENDS
    *  WITH the token's full segment sequence, matched on SEGMENT BOUNDARIES. Backs the fallback for a
    *  slashed FILE token that resolves against no probe base — a path printed relative to some deep
    *  folder (`session-docs-reviewed/4f75f0a0-…-reviewed.md`) whose base is neither the cwd, the
-   *  project root, nor the workspace root. The token's BASENAME (its last segment) is looked up in the
-   *  FOLDED basename map (`map`), then each candidate is kept only when its trailing segments EQUAL
-   *  the token's segments case-INSENSITIVELY (so `docs-reviewed/x.md` must NOT match a path ending
-   *  `session-docs-reviewed/x.md` — the boundary is a full path segment, never a substring).
+   *  project root, nor the workspace root. The token's BASENAME is looked up in the folded `map`, then
+   *  each candidate is kept only when its trailing segments EQUAL the token's case-INSENSITIVELY (so
+   *  `docs-reviewed/x.md` must NOT match a path ending `session-docs-reviewed/x.md` — the boundary is
+   *  a full path segment, never a substring).
    *
    *  Case sensitivity — case-insensitive (the Owner's explicit call: explicit paths fold
    *  too, so an agent that prints a path in a different case than disk still resolves it; an
-   *  exact-case file wins when both exist, via the exact-case-first rank). The lookup and the segment
-   *  compare both fold; ranking recovers the exact case from the stored ws-relative path. Directory
-   *  entries in `map` are excluded here (the DIR fallback owns those); a trailing slash means "this is
-   *  a directory reference" and is left entirely to `findDirsBySuffix`.
+   *  exact-case file wins within its level). Directory entries in `map` are excluded here (the DIR
+   *  fallback owns those); a trailing slash means "this is a directory reference" and is left
+   *  entirely to `findDirsBySuffix`.
    *
-   *  Performance: NO new walk, NO new I/O — one `map` lookup + a suffix filter over the stored bucket,
-   *  run only after every probe base missed. Zero ⇒ not a link; one ⇒ open; many ⇒ the picker; capped
-   *  at `FIND_BY_NAME_MAX`. Existence is re-confirmed by `probePath` before anything is linked. */
-  async findFilesBySuffix(root: string, token: string, projectRootAbs?: string): Promise<string[]> {
+   *  Performance: NO new walk, NO new I/O — one `map` lookup + a suffix filter over the bucket, run
+   *  only after every probe base missed. Zero ⇒ not a link; one ⇒ open; many ⇒ the picker; cut at
+   *  `FIND_BY_NAME_MAX`. Existence is re-confirmed by `probePath` before anything is linked. */
+  async findFilesBySuffix(root: string, token: string, scope: NameScope = WORKSPACE_NAME_SCOPE): Promise<string[]> {
     const index = await this.ensureNameIndex(root)
     if (!index) return []
-    const raw = token.trim()
     // A trailing slash is a DIRECTORY reference — leave it to findDirsBySuffix entirely.
-    if (raw.endsWith('/')) return []
-    // Strip a leading `./`, `/`, or `~`, then split into segments (dropping `.`/`..`).
-    const clean = raw.replace(/^~/, '').replace(/^\.?\/+/, '')
-    const segs = clean.split('/').filter((s) => s.length > 0 && s !== '.' && s !== '..')
-    if (segs.length < 2) return [] // a bare basename is served by findByName, not here
-    const base = segs[segs.length - 1]
-    const wantLower = segs.map(foldKey)
+    if (token.trim().endsWith('/')) return []
+    const parsed = parseNameWord(token)
+    if (!parsed || parsed.segments.length < 2) return [] // a bare basename is served by findByName
+    const matches = nameWordMatcher(parsed)
     const out: string[] = []
-    for (const rel of index.map.get(foldKey(base)) ?? []) {
-      if (isDirRel(index, rel)) continue // files only — the DIR fallback owns directories
-      const relSegs = rel.split('/')
-      if (relSegs.length < segs.length) continue
-      const from = relSegs.length - segs.length
-      let matches = true
-      for (let i = 0; i < segs.length; i++) {
-        if (foldKey(relSegs[from + i]) !== wantLower[i]) {
-          matches = false
-          break
-        }
-      }
-      if (matches) {
-        out.push(rel)
-        if (out.length >= STORE_CAP) break
-      }
+    for (const rel of index.map.get(foldName(parsed.segments[parsed.segments.length - 1])) ?? []) {
+      if (matches(rel, 'file') && !isDirRel(index, rel)) out.push(rel)
     }
-    return rankMatches(out, {
-      query: base,
-      projectRel: projectRelOf(index, projectRootAbs)
-    }).slice(0, FIND_BY_NAME_MAX)
+    return ranked(out, parsed, scope)
   }
 
+  /** T-400 — the Host API's `files.findByName`: each word answered on its own, by the rules of
+   *  `pomade-kit/protocol` (`parseNameWord`, `nameWordMatches`): a name, an extension-less name, or a
+   *  path's last segments; a trailing `/` asks for folders only. `within` (ws-relative project folders)
+   *  keeps only the matches inside them. Each word's matches come nearest first from `scope`, at most
+   *  FIND_BY_NAME_MAX, with their level and kind; `more` says the word had more. */
+  async findWords(root: string, words: readonly string[], scope: NameScope, within?: readonly string[]): Promise<WordMatches[]> {
+    const index = await this.ensureNameIndex(root)
+    const answered = new Map<string, WordMatches>() // a word asked twice is looked up once
+    return words.map((raw) => {
+      const known = answered.get(raw)
+      if (known) return { ...known, matches: known.matches.map((m) => ({ ...m })) }
+      const answer = this.findWord(index, raw, scope, within)
+      answered.set(raw, answer)
+      return answer
+    })
+  }
+
+  private findWord(index: NameIndex | null, raw: string, scope: NameScope, within?: readonly string[]): WordMatches {
+    const word = parseNameWord(raw)
+    if (!index || !word) return { word: raw, matches: [], more: false }
+    const key = foldName(word.segments[word.segments.length - 1])
+    const bucket = index.map.get(key) ?? []
+    // Stem hits first, as `findByStem` lists them.
+    const candidates = word.stem ? union(index.stems.get(key) ?? [], bucket) : bucket
+    // A one-segment word's candidates all match already (their folded name or stem is the key);
+    // a path's are checked segment by segment. The kind is checked apart, and only for a
+    // folders-only word: it costs a path join.
+    const matches = word.segments.length > 1 ? nameWordMatcher(word) : null
+    const hits =
+      !within && !matches && !word.dirOnly
+        ? candidates
+        : candidates.filter(
+            (rel) => (!within || insideAny(rel, within)) && (!matches || matches(rel, 'dir')) && (!word.dirOnly || isDirRel(index, rel))
+          )
+    const ranked = rankNameMatches(hits, word, scope, FIND_BY_NAME_MAX)
+    return {
+      word: raw,
+      more: ranked.more,
+      matches: ranked.matches.map((m) => ({ path: m.path, kind: isDirRel(index, m.path) ? 'dir' : 'file', level: m.level }))
+    }
+  }
 }
 
 export const nameIndexService = new NameIndexService()

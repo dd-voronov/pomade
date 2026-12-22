@@ -537,7 +537,7 @@ ones above; what differs:
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
-  a call's project is optional — `files.reveal`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
+  a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
   (`"__workspace__"`), not the project in front. The one exception: a notice from a command that
   named its terminal tab (above). `project.getActive` and `welcome.project` still
@@ -840,6 +840,46 @@ interface FileChange {
   Pomade's own `.pomade` folder is refused in the dialog's own message and the dialog opens again at
   `under`, until the user picks a fitting file or cancels. The answer is the file's real path.
 
+| Method | Params | Result |
+|---|---|---|
+| `files.findByName` | `{ words: string[], projectId?: string, within?: string[] }` | `{ results: WordMatches[] }` |
+
+```ts
+interface WordMatches {
+  word: string;                 // as asked
+  matches: NameMatch[];         // nearest first, at most FIND_BY_NAME_MAX (20)
+  more: boolean;                // the word had more matches than `matches` holds
+}
+interface NameMatch {
+  path: string;                 // workspace-relative
+  kind: "file" | "dir";
+  level: "project" | "group" | "workspace";
+}
+```
+
+- Looks a list of words up in Pomade's name index, the one behind Cmd+hover in a terminal and the
+  Editor, and answers each word on its own, in the order asked. A word is a file or folder name
+  (`VISION.md`), a name without its extension (`VISION` finds `VISION.md`; `LICENSE` finds `LICENSE`),
+  or a path — whole from the workspace root or its last segments (`docs/VISION.md`); a trailing `/`
+  asks for folders only. Matching ignores case and goes by whole segments (`docs-reviewed/x.md` does
+  not match `session-docs-reviewed/x.md`). The index skips the workspace's ignored items, `.pomade`
+  and the build and vendor folders (`node_modules`, `dist`, `build`, …); a symlink is listed by its
+  name as a file. An empty word, or one of only `.` and `/`, answers no matches.
+- **Levels, nearest first.** `projectId` is the project the search starts from — default the frame's
+  own project (§4 "tabs.open"), the Workspace project for a backend or a command. A match inside its
+  folder is at the `project` level; inside the folder of a project in its group — the top-level group
+  with all its sub-groups — at the `group` level; anywhere else at the `workspace` level. The
+  Workspace project has only the `workspace` level, an ungrouped project no `group` level. Matches
+  come by level, then a name in the word's exact case, then the index's walk order. The cut at
+  `FIND_BY_NAME_MAX` fills the nearest level first, so it never hides a nearer match: a caller that
+  stops at the first level with matches sees that level whole whenever it holds 20 or fewer.
+- `within` (project ids, `"__workspace__"` = the whole workspace) keeps only matches inside those
+  projects' folders. At most `FIND_BY_NAME_WORDS_MAX` (200) words per call; more, a non-string word,
+  or an empty `within` is `invalid-params`. An unknown `projectId` or `within` id is `not-found`.
+- The groups are read when the call is served: a project moved to another group changes the levels of
+  the next call. `pomade-kit/protocol` holds the rules both hosts apply (`nameScope`, `parseNameWord`,
+  `nameWordMatches`, `rankNameMatches`, `checkFindByNameParams`).
+
 ### `files.write`
 
 | Method | Params | Result |
@@ -953,7 +993,7 @@ other.
 - **A frame's own project.** A call that names no project acts in the project of the frame that made
   it ([[PLATFORM]] rule 9): a **tab** frame's is the project whose tab strip holds its tab (the
   `welcome` project), even while another project is in front; a **panel** or **overlay** frame's is the
-  active project. The same default holds for every call whose `projectId` is optional (`files.reveal`,
+  active project. The same default holds for every call whose `projectId` is optional (`files.reveal`, `files.findByName`,
   `git.reveal`, `tabs.openApp`, `agentTabs.launch` / `resume`). A tab frame's call that names no
   project is a background act of a tab the user may not be looking at: when its project is not the one
   in front, the tab opens there and the project in front **stays in front** (Pomade does not switch).

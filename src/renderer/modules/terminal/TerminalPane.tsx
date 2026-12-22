@@ -23,6 +23,7 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { TerminalTab } from '@shared/types'
 import type { PaneProps } from '../../panes/registry'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { nameScopeOf } from '../../stores/name-scope'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { useCloseGuard } from '../../hooks/useCloseGuard'
@@ -180,7 +181,8 @@ export function TerminalPane({ tab }: PaneProps): React.JSX.Element {
     return {
       cwdAbs: cwdRef.current || staticCwd,
       projectRootAbs: rootPath ? `${wsRootAbs}/${rootPath}` : wsRootAbs,
-      wsRootAbs
+      wsRootAbs,
+      scope: nameScopeOf(ws.activeProjectId)
     }
   }
   const buildLinkContextRef = useRef(buildLinkContext)

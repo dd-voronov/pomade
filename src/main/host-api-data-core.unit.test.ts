@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { gateMethod } from './host-api-core'
-import { FILES_DELETE_MAX_PATHS } from 'pomade-kit/protocol'
+import { FILES_DELETE_MAX_PATHS, FIND_BY_NAME_WORDS_MAX } from 'pomade-kit/protocol'
 
 import { DATA_METHODS, deletePath, fieldWriteError, hasExtension, isSelfOrInside, parseDataParams, pickStart, revealRepoRoot } from './host-api-data-core'
 
@@ -245,6 +245,37 @@ describe('tabs params', () => {
     expect(DATA_METHODS).toContain('tabs.openLink')
     expect(gateMethod('tabs.openLink', ['files.read', 'project.read']).ok).toBe(false)
     expect(gateMethod('tabs.openLink', ['tabs.open']).ok).toBe(true)
+  })
+})
+
+describe('files.findByName params (T-400)', () => {
+  it('keeps the words, projectId and within as given', () => {
+    expect(parseDataParams('files.findByName', { words: ['VISION.md', 'docs/'], projectId: 'p1', within: ['p1', 'p2'] })).toEqual({
+      ok: true,
+      params: { words: ['VISION.md', 'docs/'], projectId: 'p1', within: ['p1', 'p2'] }
+    })
+    expect(parseDataParams('files.findByName', { words: [] })).toEqual({ ok: true, params: { words: [] } })
+  })
+
+  it('refuses what the kit rule refuses', () => {
+    for (const params of [
+      undefined,
+      {},
+      { words: 'a.md' },
+      { words: [1] },
+      { words: Array(FIND_BY_NAME_WORDS_MAX + 1).fill('a') },
+      { words: [], projectId: 3 },
+      { words: [], within: [] }
+    ]) {
+      const r = parseDataParams('files.findByName', params)
+      expect(!r.ok && r.error.code, JSON.stringify(params)).toBe('invalid-params')
+    }
+  })
+
+  it('is a data method that needs files.read', () => {
+    expect(DATA_METHODS).toContain('files.findByName')
+    expect(gateMethod('files.findByName', ['tabs.open', 'project.read']).ok).toBe(false)
+    expect(gateMethod('files.findByName', ['files.read']).ok).toBe(true)
   })
 })
 

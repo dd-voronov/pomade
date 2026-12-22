@@ -58,7 +58,7 @@ import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, Draf
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
 import type { HostMessage } from 'pomade-kit/page-comments'
-import type { ProjectRef, RepoJob, SessionRef } from 'pomade-kit/protocol'
+import type { NameScope, ProjectRef, RepoJob, SessionRef, WordMatches } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
@@ -149,9 +149,12 @@ export const CH = {
     // slashed folder token (`Docs/`, `_templates/`) that resolves against no probe base.
     findDirsBySuffix: 'fs.findDirsBySuffix',
     // T-086 (Fix A) — the FILE counterpart: FILES matched by full trailing-segment suffix
-    // (case-SENSITIVE), for a slashed FILE token printed relative to a deep folder
+    // (case-INSENSITIVE), for a slashed FILE token printed relative to a deep folder
     // (`session-docs-reviewed/…-reviewed.md`) that resolves against no probe base.
     findFilesBySuffix: 'fs.findFilesBySuffix',
+    // T-400 — a list of words (names, partial paths) looked up in one call, each match with its
+    // level: the Host API's `files.findByName`, served for the renderer's delegated call.
+    findWords: 'fs.findWords',
     // T-102 (E-021) — the sanctioned outside-workspace door: read / write / stat ONE absolute
     // path resolving OUTSIDE the workspace (the doc object class for outside files). Every other
     // fs.* channel keeps the workspace escape-guard; these three require an absolute path.
@@ -710,31 +713,39 @@ export interface PomadeApi {
      *  `toLowerCase()` fold). Backed by the eager, watcher-fresh basename index (T-091): built at
      *  boot / workspace switch via `warmNameIndex()`, kept fresh by one index-owned recursive
      *  `fs.watch` (~200 ms staleness; degrades to lazy + 30 s TTL only if `fs.watch` fails). Ignore
-     *  rules = `fs.tree`'s list plus the hardcoded INDEX_IGNORE_NAMES. `projectRootAbs` (the active
-     *  project's absolute root, when known) biases ranking toward the current project. Results are
-     *  ranked EXACT-CASE-first, then current-project, then walk order. Zero matches ⇒ not a link;
-     *  one ⇒ open it; many ⇒ the disambiguation picker. Capped at FIND_BY_NAME_MAX results. */
-    findByName(name: string, projectRootAbs?: string): Promise<string[]>
+     *  rules = `fs.tree`'s list plus the hardcoded INDEX_IGNORE_NAMES. Results come nearest first
+     *  (T-400): inside `scope.project`, then inside `scope.group` (its group's project folders), then
+     *  the rest of the workspace (`pomade-kit/protocol` `nameScope`; absent = the Workspace project,
+     *  one level); within a level EXACT-CASE first, then walk order. Zero matches ⇒ not a link; one ⇒
+     *  open it; many ⇒ the disambiguation picker. Cut at FIND_BY_NAME_MAX results — the nearest level
+     *  fills first. */
+    findByName(name: string, scope?: NameScope): Promise<string[]>
     /** E-020 round 2 — workspace-relative paths of every file whose basename MINUS its last
      *  extension folds to `word` (`VISION` → `docs/VISION.md`), followed by files named exactly
      *  `word` (`LICENSE`, `Makefile`). Case-INSENSITIVE (T-188); same index/cap/ranking as
      *  `findByName` (stem hits before exact-basename hits within a rank tie); same 0 / 1 / many
      *  contract (no match ⇒ not a link). */
-    findByStem(word: string, projectRootAbs?: string): Promise<string[]>
+    findByStem(word: string, scope?: NameScope): Promise<string[]>
     /** E-020 round 4 — workspace-relative paths of DIRECTORIES whose path ends with `token`'s full
      *  trailing segment sequence, matched case-insensitively (`Docs/` → `docs`, `docs/superpowers/
      *  specs/` needs the whole suffix). The fallback for a slashed folder token that resolves
-     *  against no probe base. Ranked exact-case-first, then current-project (T-188). Same 0 / 1 /
-     *  many contract and cap as `findByName`. */
-    findDirsBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
+     *  against no probe base. Same ranking, 0 / 1 / many contract and cap as `findByName`. */
+    findDirsBySuffix(token: string, scope?: NameScope): Promise<string[]>
     /** T-086 (Fix A) — workspace-relative paths of FILES whose path ends with `token`'s full
      *  trailing segment sequence, matched case-INSENSITIVELY on segment boundaries (T-188:
      *  `session-docs-reviewed/…-reviewed.md`; `docs-reviewed/x.md` does NOT match a path ending
      *  `session-docs-reviewed/x.md` — the boundary is a whole segment, never a substring). The
      *  fallback for a slashed FILE token that resolves against no probe base. Files only (directories
-     *  are `findDirsBySuffix`'s job; a trailing slash returns none). Ranked exact-case-first, then
-     *  current-project. Same 0 / 1 / many contract and cap as `findByName`. */
-    findFilesBySuffix(token: string, projectRootAbs?: string): Promise<string[]>
+     *  are `findDirsBySuffix`'s job; a trailing slash returns none). Same ranking, 0 / 1 / many
+     *  contract and cap as `findByName`. */
+    findFilesBySuffix(token: string, scope?: NameScope): Promise<string[]>
+    /** T-400 — the Host API's `files.findByName`: each of `words` answered on its own, in order, by
+     *  `pomade-kit/protocol`'s word rules (a name, an extension-less name, a path's last segments; a
+     *  trailing `/` = folders only), from the same index. Each match carries its kind and its level
+     *  in `scope`; nearest first, at most FIND_BY_NAME_MAX per word (`more` = there were more).
+     *  `within` (workspace-relative project folders, `''` = everything) keeps only the matches
+     *  inside them. */
+    findWords(words: string[], scope: NameScope, within?: string[]): Promise<WordMatches[]>
     /** T-102 (E-021) — read ONE absolute path OUTSIDE the workspace as UTF-8. Rejects a
      *  relative path (the workspace escape-guard covers those). Backs the outside-workspace doc
      *  object class in the editor. */

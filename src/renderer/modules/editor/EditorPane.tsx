@@ -257,7 +257,7 @@ export function EditorPane({
   // T-184 — link-resolution bases (doc dir → project root → ws root), the Cmd+click ambiguity
   // picker, and the deterministic e2e resolve probe; handed to whichever editor is mounted.
   const { linkNav, linkPicker, setLinkPicker, linkPopover, setLinkPopover, linkNote, setLinkNote } =
-    useEditorLinkNav(pathRef, wsRoot, rootPath, tabId)
+    useEditorLinkNav(pathRef, wsRoot, rootPath, tabId, projectId)
 
   // Rendered (Milkdown) AND live (E-024) edits carry only the body; re-attach the hidden
   // frontmatter so it survives on save byte-verbatim. Everything the rendered view can't

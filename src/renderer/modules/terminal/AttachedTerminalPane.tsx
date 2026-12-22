@@ -12,6 +12,7 @@ import type { SessionExit, SessionInfo } from 'pomade-kit/protocol'
 import type { AttachedState, AttachedTab } from '@shared/types'
 import type { PaneProps } from '../../panes/registry'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { nameScopeOf } from '../../stores/name-scope'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { fontStackFor, areBundledFontsReady, bundledFontsReady } from '../../font-catalog'
@@ -96,7 +97,8 @@ export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
     return {
       cwdAbs: cwdRef.current || wsRootAbs,
       projectRootAbs: rootPath ? `${wsRootAbs}/${rootPath}` : wsRootAbs,
-      wsRootAbs
+      wsRootAbs,
+      scope: nameScopeOf(projectIdRef.current)
     }
   }
   const buildLinkContextRef = useRef(buildLinkContext)

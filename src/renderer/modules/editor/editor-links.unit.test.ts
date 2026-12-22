@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { WORKSPACE_NAME_SCOPE } from 'pomade-kit/protocol'
 
 import {
   globFolder,
@@ -151,7 +152,7 @@ describe('opensPopoverOnClick — which links a plain click opens', () => {
 })
 
 describe('resolveRegionOutcome — one lookup chain for every kind', () => {
-  const ctx = { cwdAbs: '/ws/p/docs', projectRootAbs: '/ws/p', wsRootAbs: '/ws' }
+  const ctx = { cwdAbs: '/ws/p/docs', projectRootAbs: '/ws/p', wsRootAbs: '/ws', scope: WORKSPACE_NAME_SCOPE }
   /** A fake disk: the absolute paths that exist, folders marked by a trailing `/`. */
   function disk(entries: string[]): void {
     const at = (target: string, base?: string): string => {

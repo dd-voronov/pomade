@@ -136,6 +136,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-link-folders',
   'terminal-link-hidden-pane',
   'terminal-link-jump',
+  'terminal-link-levels',
   'terminal-link-line-range',
   'terminal-link-meta',
   'terminal-link-picker-line',

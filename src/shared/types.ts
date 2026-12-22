@@ -1150,6 +1150,8 @@ export type AppDelegatedCall =
   | { method: 'agentTabs.close'; params: MethodParams<'agentTabs.close'>; appId: string }
   // T-399 — `appId`: the caller, who may interrupt only a tab it opened (`startedByApp`).
   | { method: 'agentTabs.interrupt'; params: MethodParams<'agentTabs.interrupt'>; appId: string }
+  // T-400 — the renderer turns the projects into the search's levels and folders, main's index answers.
+  | { method: 'files.findByName'; params: MethodParams<'files.findByName'> }
   // T-325 — `icon` is resolved by main: the strip icon whose panel to show.
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.

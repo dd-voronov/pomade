@@ -100,8 +100,10 @@ A candidate resolves to nothing (not a link), one target (opens directly) or sev
 
 **Matching is case-insensitive** everywhere: prose `Northwind` links `northwind.md`, and a path printed
 in a different case than on disk still resolves. The index keys fold to lowercase and the exact case
-is recovered from the stored path. Results **rank** exact-case first, then the current project, then
-the rest.
+is recovered from the stored path. Results come **nearest first**: the project in front, then its
+group (the top-level group with all its sub-groups), then the rest of the workspace; within each, a
+name in the exact case first. The Editor ranks the same way, from its document's project; apps get the
+same search as `files.findByName` (HOST-API §4 "files.read").
 
 - **exactly one match** → opens directly;
 - **several** → a picker at the pointer: *"N files named "x""*, each row showing name and parent

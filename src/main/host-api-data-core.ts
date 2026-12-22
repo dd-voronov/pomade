@@ -7,6 +7,7 @@ import { isAbsolute, relative, sep } from 'node:path'
 import type { FieldWriteError } from 'pomade-kit/frontmatter'
 import {
   FILES_DELETE_MAX_PATHS,
+  checkFindByNameParams,
   checkSessionRef,
   checkWebLink,
   isInside,
@@ -63,7 +64,8 @@ export const DATA_METHODS = [
   'project.removeScopeFolder',
   'git.reveal',
   'project.activate',
-  'tabs.openLink'
+  'tabs.openLink',
+  'files.findByName'
 ] as const satisfies readonly MethodName[]
 export type DataMethod = (typeof DATA_METHODS)[number]
 
@@ -219,6 +221,11 @@ export function parseDataParams<M extends DataMethod>(method: M, params: unknown
         }
         case 'project.list':
           return {}
+        case 'files.findByName': {
+          const checked = checkFindByNameParams(o)
+          if (!checked.ok) fail('invalid-params', checked.message)
+          return checked.value
+        }
         case 'project.getSettings':
         case 'project.getAgents':
         case 'project.activate':

@@ -14,6 +14,9 @@
 //   tabs.openAttached  — E-034: a terminal tab attached to an app's session, same placement and switch
 //   tabs.openLink      — T-394: a web link opens as Pomade's own links open (`web-links.ts`): a browser
 //                        tab, same placement and switch, or the default browser, where nothing moves
+//   files.findByName   — T-400: the words looked up in main's name index (`fs.findWords`), nearest first
+//                        from the target project: its folder, its group's project folders
+//                        (`stores/name-scope.ts`), the workspace; `within` resolved to project folders
 //   project.list       — the Projects panel's groups → projects tree (`project-list.ts`), answered
 //                        once the workspace's projects are loaded: a backend may ask before Pomade
 //                        is ready, and an empty store there is not an empty workspace
@@ -70,6 +73,7 @@ import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { nameScopeOf } from '../../stores/name-scope'
 import { isDocTabOf } from '@shared/doc-version'
 import { reposInScope, type GitSnapshot } from '@shared/git-state'
 import { loadGitState } from '../git/git-state-store'
@@ -208,6 +212,24 @@ export async function serveDelegated(
         rootId === WORKSPACE_PROJECT_ID ? '' : useWorkspaceStore.getState().projects.find((p) => p.id === rootId)?.rootPath
       if (root === undefined) return notFound(`No project ${JSON.stringify(rootId)}`)
       return window.pomade.apps.pickFolder(frameId, root, call.params.initial)
+    }
+    case 'files.findByName': {
+      await workspaceLoaded()
+      const target = targetProject(call.params.projectId, home)
+      if (target === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
+      const projects = useWorkspaceStore.getState().projects
+      const within: string[] = []
+      for (const id of call.params.within ?? []) {
+        const root = id === WORKSPACE_PROJECT_ID ? '' : projects.find((p) => p.id === id)?.rootPath
+        if (root === undefined) return notFound(`No project ${JSON.stringify(id)}`)
+        within.push(root)
+      }
+      const results = await window.pomade.fs.findWords(
+        call.params.words,
+        nameScopeOf(target),
+        call.params.within ? within : undefined
+      )
+      return { ok: true, value: { results } }
     }
     case 'project.list': {
       await workspaceLoaded()
