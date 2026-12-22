@@ -189,7 +189,8 @@ test.describe('T-268 keyed app tabs', () => {
     const b = await tabByKey('b')
     await page.getByTestId(`tab-${b.id}`).click()
     const frame = await frameOf(b.id)
-    expect(await callIn(frame, 'tabs.close')).toEqual({ ok: true, value: {} })
+    // Not awaited: closing takes this very frame away, often before its answer gets back to the test.
+    await frame.evaluate(() => void window.__hello.call('tabs.close'))
     await expect.poll(async () => (await keyedTabs()).map((t) => t.key)).toEqual(['a'])
     await expect(page.getByTestId(`tab-${b.id}`)).toHaveCount(0)
     await expect(page.getByTestId(`app-pane-${b.id}`)).toHaveCount(0)
