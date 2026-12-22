@@ -22,6 +22,10 @@
 //                        is ready, and an empty store there is not an empty workspace
 //   project.get/setSettings — the calling app's entry in `Project.appSettings` (merge; null removes)
 //   project.get/setAgents   — `Project.visibleAgents` (the Workspace project: every agent, read-only)
+//   project.create     — T-407: the name, the folder and the group checked against the projects
+//                        (`projectCreateRefusal`), then the dialog's steps (`new-project.ts`): a new
+//                        folder created, the project added (not made active), its repository started
+//                        when asked; a failed first commit is the answer's `gitProblem`
 //   project.activate   — T-324: the project becomes active, its tabs as they are; the Projects panel
 //                        reveals its row (T-311)
 //   files.pickFolder   — resolves the root project to its folder, then main's native picker
@@ -62,7 +66,13 @@
 // command (`socket-bridge.ts`). A call that shows a project (`showProject`) brings it in front of an
 // app's screen too. An id that names no project (nor the Workspace project) is `not-found`.
 
-import { mergeProjectSettings, settingsSizeProblem, type JsonValue, type ProjectRef } from 'pomade-kit/protocol'
+import {
+  mergeProjectSettings,
+  projectCreateRefusal,
+  settingsSizeProblem,
+  type JsonValue,
+  type ProjectRef
+} from 'pomade-kit/protocol'
 
 import {
   WORKSPACE_PROJECT_ID,
@@ -100,6 +110,7 @@ import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { appStripKey } from '../side-panels/strip-model'
 import { setGroupRowCount } from '../projects-panel/group-rows'
+import { newProject, startRepository } from '../projects-panel/new-project'
 
 /** Resolves once the workspace's config (groups, projects) is in the store. With no workspace open
  *  (the folder picker) it waits for one; main's delegate timeout bounds a socket client's wait. */
@@ -274,6 +285,22 @@ export async function serveDelegated(
       if (isOutcome(project)) return project
       useWorkspaceStore.getState().updateProject(project.id, { visibleAgents: [...call.params.visibleAgents] })
       return { ok: true, value: {} }
+    }
+    case 'project.create': {
+      await workspaceLoaded()
+      const { name, groupId, folder } = call.params
+      const ws = useWorkspaceStore.getState()
+      const refusal = projectCreateRefusal(call.params, {
+        projects: ws.projects.map((p) => ({ name: p.name, root: p.rootPath })),
+        hasGroup: (id) => ws.groups.some((g) => g.id === id)
+      })
+      if (refusal) return { ok: false, error: refusal }
+      if (folder.kind === 'new') await window.pomade.fs.createDir(folder.path)
+      const project = newProject({ name, groupId: groupId ?? undefined, rootPath: folder.path }, useWorkspaceStore.getState().projects)
+      useWorkspaceStore.getState().addProject(project)
+      const failure = folder.git ? await startRepository(folder.path, name) : null
+      const ref: ProjectRef = { id: project.id, kind: 'project', name: project.name, root: project.rootPath }
+      return { ok: true, value: failure ? { project: ref, gitProblem: failure.message } : { project: ref } }
     }
     case 'project.activate': {
       const projectId = targetProject(call.params.projectId, home)

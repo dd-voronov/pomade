@@ -12,6 +12,7 @@ import type {
   BackendMode,
   CommandTab,
   FileChange,
+  CheckedProjectCreate,
   FrameTarget,
   JsonValue,
   MethodParams,
@@ -1207,6 +1208,8 @@ export type AppDelegatedCall =
   | { method: 'popups.close'; params: MethodParams<'popups.close'> }
   | { method: 'popups.arrange'; params: MethodParams<'popups.arrange'> }
   | { method: 'popups.forget'; params: MethodParams<'popups.forget'> }
+  // T-407 — main checked the params and the folder on disk; the name, the folder and the group are checked here.
+  | { method: 'project.create'; params: CheckedProjectCreate }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

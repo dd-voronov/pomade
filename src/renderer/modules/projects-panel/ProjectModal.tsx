@@ -10,7 +10,6 @@
 // who you are), the project is still created and the dialog says why, with what to run.
 
 import { useEffect, useMemo, useState } from 'react'
-import { nanoid } from 'nanoid'
 
 import type { Group, Project } from '@shared/types'
 import { normalizeWorkspaceRelPath } from '@shared/paths'
@@ -29,6 +28,7 @@ import type { GitFailure } from '@shared/git-ops'
 import { OpNote } from '../git/ops/OpParts'
 import { TrackWithGitRow, useTrackWithGit } from '../git/ops/TrackWithGit'
 import { IconPicker } from './IconPicker'
+import { newProject, startRepository } from './new-project'
 import { useAgentRoster } from './agents-detect'
 import styles from './ProjectModal.module.css'
 
@@ -133,9 +133,7 @@ export function ProjectModal({
       } else if (!editing && git.info?.kind === 'missing') {
         await window.pomade.fs.createDir(finalRoot)
       }
-      const nextOrder = projects.reduce((m, p) => Math.max(m, p.order), -1) + 1
-      const result: Project = {
-        id: project?.id ?? nanoid(),
+      const fields = {
         name: name.trim(),
         groupId: groupId || undefined,
         rootPath: finalRoot,
@@ -143,16 +141,14 @@ export function ProjectModal({
         description: description.trim() || undefined,
         image: image.trim() || undefined,
         icon: icon.trim() || undefined,
-        visibleAgents,
-        order: project?.order ?? nextOrder
+        visibleAgents
       }
+      const result: Project = project ? { ...fields, id: project.id, order: project.order } : newProject(fields, projects)
       onSave(result)
       if (git.track) {
-        const init = await window.pomade.git
-          .initRepo(finalRoot, `Start ${result.name}`)
-          .catch((err: unknown) => ({ commit: null, failure: { kind: 'other' as const, message: cleanIpcError(err) } }))
-        if (init.failure) {
-          setInitFailure({ name: result.name, failure: init.failure })
+        const failure = await startRepository(finalRoot, result.name)
+        if (failure) {
+          setInitFailure({ name: result.name, failure })
           setBusy(false)
           return
         }

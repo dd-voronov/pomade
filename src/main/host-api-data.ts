@@ -20,6 +20,7 @@ import { shell } from 'electron'
 
 import { removeField, setBody, setField, setKeyLines, type FieldWriteResult } from 'pomade-kit/frontmatter'
 import {
+  checkProjectCreateParams,
   isMarkdownPath,
   isPomadeFolderPath,
   readFrontmatter,
@@ -33,6 +34,7 @@ import {
 
 import type { AppCallResult } from '@shared/types'
 import { callScopeFolders } from './app-scope-folders'
+import { folderInfo } from './git-ops'
 import { ChangedOnDiskError, createFileAtomic, writeFileAtomic } from './atomic-write'
 import { deletePath, fieldWriteError, hasExtension, isSelfOrInside, parseDataParams, pickStart, revealRepoRoot, type DataMethod } from './host-api-data-core'
 import { absOf, CallError, fsError, requireAgentFolder, requireNotPomadeFolder, requireRealAllowed } from './host-api-fs'
@@ -623,6 +625,45 @@ export async function callData(method: DataMethod, rawParams: unknown, caller: D
     default:
       return { ok: true, value: await run(method, p.params, caller) }
   }
+}
+
+/** T-407 — `project.create` (capability already gated): the params by the kit's rule, then the folder
+ *  on disk — a new one must not exist and lies, by its nearest existing folder's real path, inside the
+ *  workspace and outside `.pomade`; an existing one must be a folder there, symlinks followed; `git` on
+ *  an existing folder another repository tracks is refused, as the dialog does not offer it. Then it is
+ *  handed to the renderer, which owns the projects: it checks the name, the folder and the group
+ *  against them before anything is written. Throws CallError for protocol errors. */
+export async function callProjectCreate(rawParams: unknown): Promise<AppCallResult> {
+  const p = checkProjectCreateParams(rawParams)
+  if (!p.ok) return p
+  const { folder } = p.value
+  const absPath = absOf(folder.path)
+  if (folder.kind === 'new') {
+    const taken = await fs.lstat(absPath).then(
+      () => true,
+      () => false
+    )
+    if (taken) throw new CallError('already-exists', `${JSON.stringify(folder.path)} already exists`)
+    await requireRealAllowed(absPath, folder.path)
+    for (let dir = dirname(absPath); ; dir = dirname(dir)) {
+      const st = await fs.stat(dir).catch(() => null)
+      if (st === null) continue
+      if (!st.isDirectory()) throw new CallError('io-error', `${JSON.stringify(folder.path)}: ${JSON.stringify(toRel(requireRoot(), dir))} is not a folder`)
+      break
+    }
+  } else {
+    await requireKind(folder.path, true, requireRealAllowed)
+    if (folder.git) {
+      const info = await folderInfo(folder.path)
+      if (info.kind === 'inside') {
+        throw new CallError(
+          'invalid-params',
+          `${JSON.stringify(folder.path)} is tracked by the repository ${info.repoName}; add it without git`
+        )
+      }
+    }
+  }
+  return { delegate: { method: 'project.create', params: p.value } }
 }
 
 /** E-033 — an `agentTabs.*` call (capability already gated): params checked by the kit's rule, a

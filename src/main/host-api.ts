@@ -76,7 +76,7 @@ import { hasIgnoredSegment } from './fs-shared'
 import { diffReadings, readScope, readSignature, type ScopeReading } from './watch-scope'
 import { defineHandler } from './ipc'
 import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder } from './host-api-fs'
-import { callAgentTabs, callData, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
+import { callAgentTabs, callData, callProjectCreate, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
@@ -604,6 +604,10 @@ export async function call(
         if (!p.ok) return p
         return { delegate: { method: 'screen.open', params: p.params, appId: session.appId } }
       }
+      case 'project.create':
+        // T-407 — main checks the params and the folder on disk; the renderer, which owns the
+        // projects, checks the name, the folder and the group against them, then creates.
+        return await callProjectCreate(rawParams)
       case 'groupRow.setCount': {
         // T-405 — the number on the app's own group row, from a frame or a socket client: the row is
         // checked against ITS manifest here; the renderer checks the group and sets the mark.

@@ -39,6 +39,12 @@ describe('validateManifest', () => {
     expect(r.unsupportedKeys).toEqual([])
   })
 
+  it('T-407 — project.create is a capability of its own, listed in the install summary', () => {
+    const r = validateManifest({ ...VALID, capabilities: ['project.read', 'project.create'] })
+    expect(r.ok && r.manifest.capabilities).toEqual(['project.read', 'project.create'])
+    expect(r.ok && manifestSummary(r.manifest, [])).toContain('  Capabilities:  project.read, project.create')
+  })
+
   it('keeps entry and icon, and dedupes capabilities', () => {
     const r = validateManifest({ ...VALID, entry: 'app/main.html', icon: 'icon.svg', capabilities: ['files.read', 'files.read'] })
     expect(r.ok && r.manifest).toMatchObject({ entry: 'app/main.html', icon: 'icon.svg', capabilities: ['files.read'] })
