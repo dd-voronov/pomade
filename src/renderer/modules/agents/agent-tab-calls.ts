@@ -14,8 +14,6 @@
 //
 // T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
 // not the tab, not a tab already bound to the session (`background-start.ts`).
-// S-071 — a resume of a session that a tab of an earlier run holds while it waits to come back brings
-// that tab back (`reviveSessionTab`), in front unless `background`: never a second tab on the session.
 //   agentTabs.sendText — a text to the running agent as one message (`agent-tab-send.ts`)
 //   agentTabs.close    — end the agent of a tab the caller opened and close the tab (`agent-tab-close.ts`)
 //   agentTabs.interrupt — end the current turn of the agent of a tab the caller opened (`agent-tab-interrupt.ts`)
