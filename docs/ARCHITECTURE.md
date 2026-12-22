@@ -82,7 +82,8 @@ their scrollback survive. PTYs live in main and are untouched by what the render
 projects is flipping `activeProjectId`.
 
 **App restart.** PTY processes are gone; tab metadata is restored from `.pomade/state/`. When a
-project is opened, its terminals that were live at quit are revived: a plain terminal gets a fresh
+project is opened, its terminals that were live at quit are revived (a group's session at once, a tab
+an app's popup shows when the popup shows it): a plain terminal gets a fresh
 shell at its last directory with its scrollback replayed above a "session restored" divider and its
 last command pre-typed (not run); an agent with a bound session id is resumed (`--resume <id>`). An
 agent without a session, or one the disk cannot back, shows a dead pane with **Relaunch**. A project

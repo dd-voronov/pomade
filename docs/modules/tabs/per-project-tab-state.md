@@ -69,7 +69,8 @@ overwrite a state file.
   while its tab is hidden. A restored html file in Rendered is a doc tab like any other: its file is read when
   its pane opens. Sign-ins and cookies are not tab state: they live in the browser's own session
   ([security and permissions](../browser/security-and-permissions.md)).
-- **Terminal and agent tabs** are revived when their project is opened: a terminal reopens where it
+- **Terminal and agent tabs** are revived when their project is opened (one an app's popup shows,
+  when the popup shows it): a terminal reopens where it
   was, an agent resumes its session through `resumeSessionId`; only tabs that were already dead, and
   agents whose session cannot be backed, show the dead pane — see
   [panes and lifecycle](../terminal/panes-and-lifecycle.md) § "Restore & revive".

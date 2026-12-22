@@ -12,7 +12,7 @@ kind: reference
 still running" stage · **Code:** `src/main/pty-manager.ts`, `src/main/pty-spawn-leftovers.ts`, `src/renderer/stores/terminals-store.ts`,
 `src/renderer/modules/terminal/TerminalPane.tsx`, `TerminalActions.tsx`, `BulkCloseConfirm.tsx`
 (mounted by `src/renderer/layout/PaneHost.tsx`), `useXtermSession.ts`,
-`src/renderer/layout/QuitConfirm.tsx` · **e2e:** `terminals.spec.ts`, `revive.spec.ts`,
+`src/renderer/layout/QuitConfirm.tsx` · **e2e:** `terminals.spec.ts`, `revive.spec.ts`, `app-popup-revive.spec.ts`,
 `terminal-last-exec.spec.ts`, `terminal-scrollback.spec.ts`, `terminal-scrollback-command.spec.ts`,
 `scrollback-orphan-gc.spec.ts`, `bulk-close-confirm.spec.ts`, `attention.spec.ts`,
 `reopen-closed-tab.spec.ts`
@@ -66,7 +66,10 @@ Because every project is mounted, **revive is triggered by opening a project, no
 pane**. A pane mount only *notices* that a restored tab's PTY is gone; it records that as a pending
 revive **in memory only** and touches nothing on disk. Until you open the project, its tabs sit in
 that pending state — showing an empty pane rather than a dead one, so a tab about to come back live
-never flashes Relaunch/Resume buttons. The marks are per-run: they are dropped on a workspace
+never flashes Relaunch/Resume buttons. Two other things bring a pending tab back: a group's session
+comes back at once (it has no project to wait for), and a tab an app's popup shows comes back when the
+popup shows it, alone — the rest of its project still waits for the project to be opened
+([app hosting](../core/app-hosting.md) "Popups over a screen"). The marks are per-run: they are dropped on a workspace
 switch, and a project never opened simply round-trips its restore state byte for byte, however many
 times you restart.
 

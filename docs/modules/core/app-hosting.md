@@ -273,13 +273,16 @@ hides its "Waiting on you" there; Pomade draws nothing of the app's.
 
 A popup's body is the tab's own pane, moved into the popup while it shows there and moved back after
 (`pane-lend-store`): the terminal keeps running, and its scrollback, the editor's undo and scroll
-position stay. "Open in project" (not shown for a group's session, which has no project — T-403) brings that tab's project forward with the tab active; back on the
+position stay. A terminal restored from the previous run and not brought back yet comes back when a
+popup shows it, even if its project has not been opened since the restart: an agent resumes on its
+session, a plain terminal gets its fresh shell. Only that tab: the project's other tabs still wait for
+the project to be opened. "Open in project" (not shown for a group's session, which has no project — T-403) brings that tab's project forward with the tab active; back on the
 screen, the popup holds it again. A file's popup is a tab of the project that owns it (else the
 Workspace project): the open tab for the path when there is one, else a **popup's own tab**, in no
 tab strip and never restored, closed with the popup — kept, in the strip, when it has unsaved
 changes; "Open in project" puts it in the strip. Contract: [HOST-API](../../HOST-API.md) §4
-`popups`; [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec:
-`app-popups.spec.ts`.
+`popups`; [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Specs:
+`app-popups.spec.ts`, `app-popup-revive.spec.ts`.
 
 ## Calls are always answered
 
