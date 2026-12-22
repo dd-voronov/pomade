@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-tabs.md
 audience: engineers, product
-holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, closing a tab the app opened, events, tab environment variables; how it is built
+holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, interrupting a turn, closing a tab the app opened, events, tab environment variables; how it is built
 kind: reference
 ---
 
@@ -9,15 +9,16 @@ kind: reference
 
 **Module:** `agents` · **UI:** the unnamed mark on an agent tab (italic default title + hollow dot,
 `tab-unnamed-<tabId>`, tooltip "Unnamed session") · **Code:** `src/renderer/modules/agents/`
-(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`, `agent-tab-close.ts`,
+(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`, `agent-tab-close.ts`, `agent-tab-interrupt.ts`,
 `background-start.ts`, `background-prompt.ts`, `first-message.ts`), `src/renderer/stores/agent-live-store.ts`,
 `src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`, `inputState`),
-`src/main/agent-submit.ts` (one try at handing an agent text), `src/shared/message-text.ts`,
+`src/main/agent-submit.ts` (one try at handing an agent text), `src/main/agent-interrupt.ts` (ending a turn),
+`src/shared/message-text.ts`,
 `src/main/agent-service.ts` (the app's roster), `src/renderer/modules/comments/` (the other caller of launch, resume
 and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
-`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`,
+`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`, `app-agent-interrupt.spec.ts`,
 `app-agent-offered.spec.ts`, `agent-first-message.spec.ts`
 
 ## What it does
@@ -79,6 +80,9 @@ the Host API:
 - **Close.** An app ends the agent of a tab it opened and closes the tab, with no dialog; a tab the user
   or another app opened, an agent that is busy, waits for the user or holds their unsent text, and an
   unknown tab are refused with a reason ([Close](#close)).
+- **Interrupt.** An app ends the current turn of an agent it started — Esc, as the user would press it — and
+  the agent and its tab stay; an idle agent answers that there was nothing to interrupt
+  ([Interrupt](#interrupt)).
 - **Events.** Every change is one `agentTab.changed` naming what changed (`opened`, `closed`,
   `session`, `title`, `state`, `project`), from the moment the workspace's tabs are restored; a
   workspace load takes a fresh baseline, so the tabs it brings are not "opened". A change in launch
@@ -114,7 +118,8 @@ starts at once. "New agent chat" (a document's or a page's menu) starts the agen
 
 **Who started a tab.** A tab an app opens (`agentTabs.launch`, `agentTabs.resume` into a new tab,
 `tabs.openTerminal`, a notice's terminal action) carries `startedByApp`, the app's id, cleared when the shell
-takes an agent tab back. Comments never close such a tab; the app that opened it may (`agentTabs.close`).
+takes an agent tab back. Comments never close such a tab; the app that opened it may (`agentTabs.close`), and interrupt its agent's
+turn (`agentTabs.interrupt`).
 
 ## Close
 
@@ -129,6 +134,23 @@ once. One that runs is read the way "Finish and close session" reads it, `pty.ag
 nothing in or set aside from its input box closes; a draft, background work, a turn, a wait or a menu keeps
 it, with the reason. Right after a launch the agent shows idle before its screen reads as resting, so an
 idle agent read busy gets up to 2 s.
+
+## Interrupt
+
+`agentTabs.interrupt { tabId }` — [HOST-API](../../HOST-API.md) §4 `agentTabs` `interrupt` holds the call, what
+the CLIs do with the key and the `reason` table. A stop — Crew's, say — is an interrupt, then `close`.
+
+**The renderer** (`agent-tab-interrupt.ts`) checks the tab as Close does, then asks main to end the turn
+(`pty.interruptAgent`) and waits for the tab's state to follow. **Main** (`agent-interrupt.ts`) presses Esc only
+while the agent's screen reads a turn: working, or at a permission or question prompt. Never at its prompt —
+there a second Esc opens Claude Code's rewind or Codex's transcript editor — and never at a screen outside a
+turn, where Esc answers it (Claude Code quits at its trust or consent screen). Presses are at least 1.6 s
+apart, longer than the CLIs' double-press window, so a queued message that becomes the next turn gets its own
+press. Claude Code puts a message it has not begun to answer back into its input box: main clears it when the
+box was empty before the press and Pomade, not the user, last handed the agent a message.
+
+The evidence is pomade-kit's scanner captures `*-interrupt-*` (Claude Code 2.1.356 and codex-cli 0.153.2, run
+against a stand-in API); the e2e's stand-in agent (`e2e/fixtures/claude-tui.mjs`) interrupts the same way.
 
 ## Send text
 

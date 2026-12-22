@@ -1002,7 +1002,7 @@ other.
 
 The agent tabs Pomade runs: which session each one is bound to, its title, what the agent is doing
 — and the calls that focus one, launch an agent, resume a session in a tab, send a text to an
-agent that runs, or close a tab the app opened.
+agent that runs, interrupt the turn of an agent the app started, or close a tab the app opened.
 
 | Method | Capability | Params | Result |
 |---|---|---|---|
@@ -1013,6 +1013,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
+| `agentTabs.interrupt` | `agentTabs.write` | `{ tabId }` | `{ interrupted: true }` or `{ interrupted: false, reason }` |
 
 ```ts
 interface AgentTabInfo {
@@ -1206,6 +1207,40 @@ interface AgentTabInfo {
     the order `unknown-tab`, `not-yours`, then the agent.
   - **What cannot be ruled out:** the agent is read right before the tab closes; a key the user presses
     in the few milliseconds between is lost with the tab.
+- **`interrupt`** ends the current turn of the agent in a tab the calling app opened; the agent, its
+  session and its tab stay. Pomade presses the key the agent's CLI takes for it — Esc, for Claude Code and
+  Codex alike, the key their footers name ("esc to interrupt") — and answers once the turn has ended and
+  the tab's `state` shows it: the agent rests at its prompt, ready for `sendText` or `close`. A stop is
+  `interrupt`, then `close`. For frames, backends and commands alike; nothing comes to the front. The app's
+  own tabs are those it may `close`.
+  - **What the agent does with the Esc** (Claude Code 2.1.356, codex-cli 0.153.2): working, the turn ends
+    at the empty prompt — Claude "Interrupted · What should Claude do instead?", Codex "■ Conversation
+    interrupted"; a running tool call ends with it (Codex leaves its command running as a background
+    terminal). At a permission or question prompt — part of a turn — the Esc answers it No and the turn
+    ends. Text the user typed into the input box stays.
+  - **A message the agent had not begun to answer.** Claude Code takes such a message back: it leaves the
+    transcript and comes back into the input box (Codex does not). A message queued meanwhile becomes the
+    next turn at once; Pomade presses again, no sooner than 1.6 s after the last press (so the CLI never
+    reads two presses as its double press), at most three presses in all. The message back in the box is
+    cleared, with Claude's own double Esc ("esc again to clear"), when Pomade handed it over (`launch`'s
+    `prompt`, `sendText`, a comment) and the user has typed nothing into the tab since; otherwise it is the
+    user's and stays — the tab's `state` is then `needs-you`, and `close` answers `draft`.
+  - **`interrupted: false`** — nothing was pressed, except for `working`.
+
+    | `reason` | Why |
+    |---|---|
+    | `unknown-tab` | no agent tab has the id: it is closed already, it is a plain terminal now, or it never was one |
+    | `not-yours` | the user opened the tab, or another app did |
+    | `idle` | the agent is on no turn: nothing to interrupt. Work its turn started (a shell left running) may still go; `close` then answers `working` |
+    | `needs-you` | the agent waits for the user at a prompt outside a turn — folder trust, consent, or a screen no rule names (a menu) — where the Esc would answer it (at Claude Code's trust or consent screen, quit it) |
+    | `exited` | no agent runs in the tab (the tab was restored and not revived) |
+    | `working` | the Esc went in, and the turn had not ended within 5 s; `state` → `idle` tells when it does |
+
+    The tabs are waited for as for `close` (`not-ready` after 7 s). The checks run in the order
+    `unknown-tab`, `not-yours`, `exited`, then the agent. A message handed over in the last 1.5 s is let
+    show first.
+  - **What cannot be ruled out:** an agent that ends its turn by itself in the few milliseconds before the
+    Esc gets it at its empty prompt, which one press leaves as it was.
 - A `tabId` is a tab's lasting id: it survives restarts, revives and moves between projects, and
   is the `POMADE_TAB_ID` of its terminal (§2 "Commands").
 
@@ -1891,7 +1926,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
-`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId)`; the
+`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId)` / `.interrupt(tabId)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.
 

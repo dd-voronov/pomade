@@ -28,6 +28,7 @@ sendExit(termId)                       // types '/exit\r'
 submitMessage(termId, text, how?: 'send' | 'type'): Promise<PtySubmitOutcome>   // one try at text for the term's agent
 inputState(termId): Promise<PtyInputState>   // whether such a try would get through now; types nothing
 agentRest(termId): Promise<AgentRest>   // may the agent's tab close without taking anything away?
+interruptAgent(termId): Promise<PtyInterruptOutcome>   // end the turn of the term's agent with Esc
 list(): Promise<{ termId; alive; busy; cwd }[]>
 buffer(termId): Promise<string>        // this pty's own ring buffer (RING_MAX 200 KB)
 replay(termId): Promise<string>        // the attach paint; '' for an unknown term
@@ -77,6 +78,17 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   nothing set aside), `draft` (a text in the box or set aside, or input within the last 250 ms),
   `background` (the turn is over, work it started is not), `busy` (anything else, an agent that is gone
   included). "Finish and close session" asks it before it closes a tab ([documents](./documents.md) §"Comments").
+- **`interruptAgent`** (`main/agent-interrupt.ts`) ends the turn of the agent in front with Esc
+  (`INTERRUPT_KEY`), only while the scanner reads a turn — `working`, or waiting at a `permission` or
+  `question` prompt — after a message handed over within 1.5 s has shown (`sending`). It answers once the
+  scanner reads the agent at its prompt: `interrupted`. A turn still read after 1.6 s (`REPRESS_MS`) gets
+  another press, at most `MAX_PRESSES` (3) in all; after 5 s (`INTERRUPT_WAIT_MS`) the answer is
+  `working`. Nothing pressed: `idle` (idle, or the input box under the idle title), `waits` (any other
+  wait, or a turn that turned into one), `exited`, `no-agent`. Text in the box afterwards that was not
+  there before (Claude Code's unanswered message, put back) is cleared with two presses 150 ms apart, the
+  user's input held, when the box was empty and on screen before the first press and Pomade's last
+  `submitMessage` of `send` came after the user's last input to the term; the call then waits up to 1.5 s
+  for the scanner's idle.
 - `setTab` is sent on every change of the tab a term runs in (creation, hydration, relaunch,
   cross-project move); main uses it to name the tab in `agentTab.exited`.
 
@@ -209,7 +221,7 @@ projectSessions(projectId: Id): Promise<ProjectSession[] | null>
 
 ## Agent tabs on the Host API
 
-`agentTabs.list · setTitle · focus · launch · resume · sendText · close` (capabilities `agentTabs.read`,
+`agentTabs.list · setTitle · focus · launch · resume · sendText · close · interrupt` (capabilities `agentTabs.read`,
 `agentTabs.write`, `tabs.open`; app-facing contract: `docs/HOST-API.md` §4 `agentTabs`). Main
 (`host-api-data.ts#callAgentTabs`) parses with the kit's `parseAgentTabsParams`, checks a launch or
 resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktree under
@@ -250,6 +262,11 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   `rests` closes, `draft` → `draft`, `background` → `working`, `busy` → `needs-you` in that state, else
   `working`); an idle tab read `busy` is read again every 100 ms for up to 2 s. The tab is read again after
   each await. The close is `tabsStore.closeTab`, the path of the user's confirmed ×: the reaper kills the PTY.
+- `interrupt` (`modules/agents/agent-tab-interrupt.ts`; main delegates it with the caller's `appId`) — the checks
+  of `close` up to the agent; a tab whose agent does not run → `exited`. Then `pty.interruptAgent` (`idle` →
+  `idle`, `waits` → `needs-you`, `exited` and `no-agent` → `exited`, `working` → `working`); after
+  `interrupted` it waits up to 1 s for the tab's state to follow — `idle`, or `needs-you` while `pty.agentRest`
+  reads a draft.
 
 `agentTab.changed` is published from the renderer (`events.platform`) for every change of the tab
 set, a session, title, state or project ([events-and-notices](./events-and-notices.md)). A
