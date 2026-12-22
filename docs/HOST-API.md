@@ -991,8 +991,8 @@ other.
 ### `agentTabs`
 
 The agent tabs Pomade runs: which session each one is bound to, its title, what the agent is doing
-— and the calls that focus one, launch an agent, resume a session in a tab, or send a text to an
-agent that runs.
+— and the calls that focus one, launch an agent, resume a session in a tab, send a text to an
+agent that runs, or close a tab the app opened.
 
 | Method | Capability | Params | Result |
 |---|---|---|---|
@@ -1002,6 +1002,7 @@ agent that runs.
 | `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, prompt?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
+| `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
 
 ```ts
 interface AgentTabInfo {
@@ -1131,6 +1132,32 @@ interface AgentTabInfo {
     "No, exit".
   - Tested with Claude Code 2.1.354: idle, working, several lines, 16376 characters, a draft, the
     three prompts. Codex goes by the same rules and is not tested.
+- **`close`** ends the agent in a tab the calling app opened and closes the tab, as the user's own close
+  does once confirmed: the agent's process and its shell end, the tab leaves its strip (the user can
+  reopen it like any closed tab), `agentTab.changed` says `closed`. No dialog asks the user. Nothing
+  comes to the front; closing the tab in front shows the tab the user had before it. For frames,
+  backends and commands alike.
+  - **The app's own tabs.** A tab is the app's when its `launch` opened it, or its `resume` opened it as a
+    new tab; a tab that `resume` only returned or focused (already bound to the session) is not. A
+    terminal the app opened (`tabs.openTerminal`, a notice's terminal action) counts too once an agent
+    starts in it. Pomade keeps who opened a tab with the tab, across restarts and revives; the record goes
+    when the agent quits and the tab becomes a plain terminal.
+  - **`closed: false`** — the tab is as it was. There is no way to force a close.
+
+    | `reason` | Why | What tells that it may work now |
+    |---|---|---|
+    | `unknown-tab` | no agent tab has the id: it is closed already, it is a plain terminal now, or it never was one | — |
+    | `not-yours` | the user opened the tab, or another app did | — |
+    | `working` | the agent is busy: on a turn, with work its turn started still running, or not settled within 2 s of the call (starting, redrawing, a menu) | `state` → `idle` |
+    | `needs-you` | the agent waits for the user: a permission, folder-trust or question prompt | `state` → `idle` |
+    | `draft` | the user has unsent text in the agent's input box | none; try again later |
+
+    An agent that does not run any more (it quit, or the tab was restored and not revived) closes at
+    once, whatever it showed last. While Pomade is still restoring the tabs of its last run, the call
+    waits for them, and answers the error `not-ready` when that takes longer than 7 s. The checks run in
+    the order `unknown-tab`, `not-yours`, then the agent.
+  - **What cannot be ruled out:** the agent is read right before the tab closes; a key the user presses
+    in the few milliseconds between is lost with the tab.
 - A `tabId` is a tab's lasting id: it survives restarts, revives and moves between projects, and
   is the `POMADE_TAB_ID` of its terminal (§2 "Commands").
 
@@ -1813,7 +1840,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
-`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)`; the
+`host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.
 

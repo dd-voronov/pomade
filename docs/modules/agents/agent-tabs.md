@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-tabs.md
 audience: engineers, product
-holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, events, tab environment variables; how it is built
+holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, closing a tab the app opened, events, tab environment variables; how it is built
 kind: reference
 ---
 
@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `agents` · **UI:** the unnamed mark on an agent tab (italic default title + hollow dot,
 `tab-unnamed-<tabId>`, tooltip "Unnamed session") · **Code:** `src/renderer/modules/agents/`
-(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`,
+(`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`, `agent-tab-close.ts`,
 `background-start.ts`, `background-prompt.ts`), `src/renderer/stores/agent-live-store.ts`,
 `src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`),
 `src/main/agent-submit.ts` (one try at submitting a message), `src/shared/message-text.ts`,
@@ -17,7 +17,7 @@ kind: reference
 and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
-`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`
+`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`
 
 ## What it does
 
@@ -63,6 +63,9 @@ the Host API:
   ([Worktree as the agent's folder](#worktree-as-the-agents-folder)).
 - **Send text.** An app submits a text to the agent running in a tab, in any project, without
   switching anything ([Send text](#send-text)).
+- **Close.** An app ends the agent of a tab it opened and closes the tab, with no dialog; a tab the user
+  or another app opened, an agent that is busy, waits for the user or holds their unsent text, and an
+  unknown tab are refused with a reason ([Close](#close)).
 - **Events.** Every change is one `agentTab.changed` naming what changed (`opened`, `closed`,
   `session`, `title`, `state`, `project`), from the moment the workspace's tabs are restored; a
   workspace load takes a fresh baseline, so the tabs it brings are not "opened". A change in launch
@@ -97,7 +100,21 @@ starts at once.
 
 **Who started a tab.** A tab an app opens (`agentTabs.launch`, `agentTabs.resume` into a new tab,
 `tabs.openTerminal`, a notice's terminal action) carries `startedByApp`, the app's id, cleared when the shell
-takes an agent tab back. Comments never close such a tab.
+takes an agent tab back. Comments never close such a tab; the app that opened it may (`agentTabs.close`).
+
+## Close
+
+`agentTabs.close { tabId }` — [HOST-API](../../HOST-API.md) §4 `agentTabs` `close` holds the call and its
+`reason` table. An app ends an agent it opened and closes the tab, without the user's confirmation: one way
+to close, shared with the user's ×, comments' "Finish and close session" and every other close —
+`tabsStore.closeTab`, after which the PTY reaper kills the shell and the agent in it.
+
+**The renderer** (`agent-tab-close.ts`) checks, in order: the tabs are restored (as for Send text); the id is an
+agent tab (`unknown-tab`); its `startedByApp` is the caller (`not-yours`). An agent that no longer runs closes at
+once. One that runs is read the way "Finish and close session" reads it, `pty.agentRest` in main: idle with
+nothing in or set aside from its input box closes; a draft, background work, a turn, a wait or a menu keeps
+it, with the reason. Right after a launch the agent shows idle before its screen reads as resting, so an
+idle agent read busy gets up to 2 s.
 
 ## Send text
 

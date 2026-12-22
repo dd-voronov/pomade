@@ -202,7 +202,7 @@ projectSessions(projectId: Id): Promise<ProjectSession[] | null>
 
 ## Agent tabs on the Host API
 
-`agentTabs.list · setTitle · focus · launch · resume · sendText` (capabilities `agentTabs.read`,
+`agentTabs.list · setTitle · focus · launch · resume · sendText · close` (capabilities `agentTabs.read`,
 `agentTabs.write`, `tabs.open`; app-facing contract: `docs/HOST-API.md` §4 `agentTabs`). Main
 (`host-api-data.ts#callAgentTabs`) parses with the kit's `parseAgentTabsParams`, checks a launch or
 resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktree under
@@ -231,6 +231,12 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   → `exited`) and the named session (`resumeSessionId`, not `unbound`, and not `isSessionUnsure`:
   a clear, fork or resume not bound yet → `other-session`). One queue per tab. A sent text goes through
   `handleSubmit` like the user's prompt.
+- `close` (`modules/agents/agent-tab-close.ts`; main delegates it with the caller's `appId`) — waits for the tabs
+  to be restored like `sendText`; no agent tab by that id → `unknown-tab`; `startedByApp` ≠ the caller →
+  `not-yours`. A tab whose agent runs (live, state not `exited`) is read with `pty.agentRest` (`closeRefusal`:
+  `rests` closes, `draft` → `draft`, `background` → `working`, `busy` → `needs-you` in that state, else
+  `working`); an idle tab read `busy` is read again every 100 ms for up to 2 s. The tab is read again after
+  each await. The close is `tabsStore.closeTab`, the path of the user's confirmed ×: the reaper kills the PTY.
 
 `agentTab.changed` is published from the renderer (`events.platform`) for every change of the tab
 set, a session, title, state or project ([events-and-notices](./events-and-notices.md)). A
