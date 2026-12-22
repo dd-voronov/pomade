@@ -1213,9 +1213,12 @@ interface AgentTabInfo {
 - **`crewmate: true`** (`launch`, `resume`; default `false`, anything but a boolean is `invalid-params`) marks the
   tab a crewmate: an agent the app runs on the person's behalf, as a first mate runs its crew. Its tab
   keeps its own unread dot, but the dot does not add to its project's unread count in the Projects panel,
-  nor to a folded group's. When the person quits Pomade and the second quit confirmation (sessions still
-  running) shows, it also says how many crewmates are working (`state: "working"`) at that moment —
-  `2 crewmates are at work.`; with none working the quit is as for any other tab. The tab keeps the mark
+  nor to a folded group's. When the person quits Pomade, the confirmation names the crewmates working
+  (`state: "working"`) on a bound session at that moment, per project — `2 crewmates are in the middle of
+  work: 2 in QuizLab. They are cut off, and you can continue them after the next start.` — and asks with a
+  plain `Quit`; only sessions the quit would lose (terminals, agents with no bound session) bring the red
+  `Quit anyway`. A group's session (`groupId`) on a turn is named the same way, as `the first mate of
+  <group>`. The tab keeps the mark
   while its agent runs, through a restart and the revive that follows it; when the agent hands the shell
   back the tab is a terminal again and the mark goes. A `resume` marks the tab it opens, so a crewmate whose
   session is resumed in a new tab stays one; a live tab it returns, or a tab of an earlier run it brings

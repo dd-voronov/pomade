@@ -205,9 +205,11 @@ The dialog shows only while its project is the active one; a pending ask waits w
 elsewhere. The toasts (`Stopped all terminals`, `Sent /exit to all agents`) are raised by the action
 itself, so a cancelled ask shows none.
 
-Quitting with live sessions raises the app-level dialog `Quit Pomade?`, then `Sessions still running`
-("N agents and M terminals are still running. Quitting ends them and loses their context.") with
-**Quit anyway**; the tabs revive at the next start.
+Quitting raises the app-level dialog `Quit Pomade?`; when a live session would be lost — a terminal, or an
+agent with no bound session — it is followed by `Sessions still running` ("N agents and M terminals are
+still running. Quitting ends them and loses their context.") with **Quit anyway**. An agent on a bound
+session is not counted: it is revived on its session at the next start. Crewmates at work are named in
+either dialog ([app shell](../core/app-shell.md) "Quit protection"). The tabs revive at the next start.
 
 ## Agent ⇄ terminal tab transitions
 

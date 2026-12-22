@@ -252,8 +252,8 @@ export interface TerminalTab extends TabBase {
   // agent hands the shell back. Agent tabs only.
   agentMode?: string
   // T-404 — an app launched the agent as a crewmate (`agentTabs.launch` `crewmate`): the tab keeps its
-  // unread dot, but the dot does not add to its project's unread count, and a quit says how many
-  // crewmates are at work. Survives a restart and a revive; cleared when the agent hands the shell back.
+  // unread dot, but the dot does not add to its project's unread count, and a quit names it while it
+  // works on a bound session (S-066: it is cut off and can be continued). Survives a restart and a revive; cleared when the agent hands the shell back.
   // Agent tabs only.
   crewmate?: boolean
 }
