@@ -273,7 +273,7 @@ hides its "Waiting on you" there; Pomade draws nothing of the app's.
 
 A popup's body is the tab's own pane, moved into the popup while it shows there and moved back after
 (`pane-lend-store`): the terminal keeps running, and its scrollback, the editor's undo and scroll
-position stay. "Open in project" brings that tab's project forward with the tab active; back on the
+position stay. "Open in project" (not shown for a group's session, which has no project — T-403) brings that tab's project forward with the tab active; back on the
 screen, the popup holds it again. A file's popup is a tab of the project that owns it (else the
 Workspace project): the open tab for the path when there is one, else a **popup's own tab**, in no
 tab strip and never restored, closed with the popup — kept, in the strip, when it has unsaved

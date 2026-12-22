@@ -247,6 +247,10 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `crewmate: true` on `launch` — the tab is stored with `TerminalTab.crewmate` (`startAgent(…, { crewmate })`), kept
   through a restart and a revive, cleared when its agent exits: its dot is left out of the project's count
   (`tabAttentionCounts`), and the quit confirmation counts it while its agent's live state is `working`.
+- `groupId` on either (T-403) — the tab is opened under the group's tabs key (`groupTabsKey`) in a
+  project-shaped home (the workspace root, every agent offered), always in the background and never active;
+  `pty.create` and `pty.setTab` get `__workspace__` as its project (`publicProjectId`). A restored one is
+  revived at its pane's `reconcile`; its agent's exit or its shell's end closes the tab.
 - `background: true` on either — neither the project nor the tab is activated
   (`modules/agents/background-start.ts`); the new tabs stand right of the active tab in the order the calls
   reached the renderer (each takes its place before its first await); a bound tab is returned unfocused, and a restored tab that holds
