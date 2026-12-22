@@ -373,6 +373,79 @@ test.describe('E-033 agent tabs API', () => {
     await expect.poll(() => readBuffer(page, tab.termId!), { timeout: 20_000 }).toContain('AGENT_READY')
   })
 
+  test('T-395 launch on a named model: --model <model> on the command, for Claude and Codex agents; the agent gets it as one argument', async () => {
+    // A stand-in that prints the arguments it got, one bracket each, so the spec sees exactly what
+    // the shell handed the CLI.
+    const argsScript = await seedFakeAgentScript(fixture.workspaceRoot, {
+      name: 'fake-agent-args.sh',
+      script: `#!/bin/zsh\nprint -r -- "ARGV=[\${(j:][:)@}]"\necho AGENT_READY\nwhile IFS= read -r line; do echo "AGENT_GOT: $line"; done\n`
+    })
+    const roster = await agents.evaluate(() => window.__agents.roster)
+    await agents.evaluate(
+      ([cmd, s]) => {
+        // Every agent keeps its sessions in the isolated store, never the real ~/.claude or ~/.codex.
+        window.__agents.roster = [
+          ...(window.__agents.roster ?? []),
+          {
+            id: 'claude-args',
+            name: 'Claude args',
+            command: cmd,
+            provider: 'claude',
+            configDir: s,
+            modes: [
+              { id: 'normal', name: 'Normal', args: [] },
+              { id: 'pinned', name: 'Pinned', args: ['--model', 'sonnet', '--verbose'] }
+            ]
+          },
+          { id: 'codex-args', name: 'Codex args', command: cmd, provider: 'codex', configDir: s },
+          { id: 'codex-pinned', name: 'Codex pinned', command: `${cmd} -m o3`, provider: 'codex', configDir: s }
+        ]
+      },
+      [argsScript, store] as const
+    )
+    const launchArgv = async (params: Record<string, unknown>): Promise<{ command: string | undefined; argv: string }> => {
+      const r = await callIn(agents, 'agentTabs.launch', { projectId: fixture.projects.beta, background: true, ...params })
+      expect(r.ok, JSON.stringify(r.error)).toBe(true)
+      const tabId = (r.value as { tabId: string }).tabId
+      const tab = (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === tabId)!
+      await expect.poll(() => readBuffer(page, tab.termId!), { timeout: 20_000 }).toContain('AGENT_READY')
+      const argv = /ARGV=(\[.*\])/.exec(await readBuffer(page, tab.termId!))?.[1] ?? ''
+      return { command: tab.lastCommand, argv }
+    }
+
+    expect(await launchArgv({ agentId: 'claude-args', model: 'claude-opus-5-5' })).toEqual({
+      command: `${argsScript} --model claude-opus-5-5`,
+      argv: '[--model][claude-opus-5-5]'
+    })
+    expect(await launchArgv({ agentId: 'codex-args', mode: 'full-autonomy', model: ' gpt-5.5 ' })).toEqual({
+      command: `${argsScript} --dangerously-bypass-approvals-and-sandbox --model gpt-5.5`,
+      argv: '[--dangerously-bypass-approvals-and-sandbox][--model][gpt-5.5]'
+    })
+    // Quoted for the shell: the CLI gets the name exactly, as one argument.
+    expect((await launchArgv({ agentId: 'claude-args', model: "it's$(echo-x)" })).argv).toBe("[--model][it's$(echo-x)]")
+    // The named model wins over the mode's own.
+    expect(await launchArgv({ agentId: 'claude-args', mode: 'pinned', model: 'opus' })).toEqual({
+      command: `${argsScript} --verbose --model opus`,
+      argv: '[--verbose][--model][opus]'
+    })
+    // Without a model, the command is as before.
+    expect((await launchArgv({ agentId: 'claude-args', mode: 'pinned' })).argv).toBe('[--model][sonnet][--verbose]')
+    expect((await launchArgv({ agentId: 'codex-pinned' })).argv).toBe('[-m][o3]')
+
+    const opened = (await tabsOf(page, fixture.projects.beta)).length
+    // Codex refuses a second model flag: a codex command that names one cannot launch on another.
+    const pinned = await callIn(agents, 'agentTabs.launch', { agentId: 'codex-pinned', projectId: fixture.projects.beta, model: 'gpt-5.5' })
+    expect(pinned.error?.code).toBe('invalid-params')
+    expect(pinned.error?.message).toContain('names its own model')
+    for (const model of ['', 'two words', 'a\nb', '--dangerously-skip-permissions', 5]) {
+      expect((await callIn(agents, 'agentTabs.launch', { agentId: 'claude-args', projectId: fixture.projects.beta, model })).error?.code).toBe('invalid-params')
+    }
+    expect(await tabsOf(page, fixture.projects.beta)).toHaveLength(opened)
+    await agents.evaluate((r) => {
+      window.__agents.roster = r
+    }, roster)
+  })
+
   test('the "+" menu lists the app\'s roster; the Session history button opens the app\'s Sessions view', async () => {
     await page.getByTestId('tab-add').click()
     await expect(page.getByTestId('tab-add-agent-app-only')).toHaveText('App-only agent')

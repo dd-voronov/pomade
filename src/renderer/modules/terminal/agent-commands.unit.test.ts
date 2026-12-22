@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { AGENT_SESSION_COMMANDS, type AgentInfo } from '@shared/types'
-import { buildAgentCommand, matchSessionCommand, parseResumeId, shellArg } from './agent-commands'
+import { buildAgentCommand, commandNamesModel, matchSessionCommand, parseResumeId, shellArg, withoutModelFlag } from './agent-commands'
 
 function agent(kind: AgentInfo['kind'], command: string): AgentInfo {
   return { id: kind, name: kind, kind, command, resolved: true, modes: [] }
@@ -85,5 +85,66 @@ describe('matchSessionCommand (T-327)', () => {
     expect(matchSessionCommand(claude, 'clear the cache')).toBeNull()
     expect(matchSessionCommand(claude, '/clearly not')).toBeNull()
     expect(matchSessionCommand(claude, '/branches')).toBeNull()
+  })
+})
+
+describe('T-395 launch on a named model', () => {
+  it('--model <model> follows the command and the mode args, for claude, codex and folder agents alike', () => {
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, [], 'opus')).toBe('claude --model opus')
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, ['--dangerously-bypass-approvals-and-sandbox'], 'gpt-5.5')).toBe(
+      'codex --dangerously-bypass-approvals-and-sandbox --model gpt-5.5'
+    )
+    expect(buildAgentCommand(agent('custom', 'claude-pm'), undefined, ['--dangerously-skip-permissions'], 'claude-opus-5-5')).toBe(
+      'claude-pm --dangerously-skip-permissions --model claude-opus-5-5'
+    )
+  })
+
+  it('no model: the command is as before', () => {
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, ['--model', 'sonnet'])).toBe('claude --model sonnet')
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, ['-m', 'o3'])).toBe('codex -m o3')
+  })
+
+  it('the model is one shell word, quoted when it is not plain', () => {
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, [], "it's$(rm)")).toBe("claude --model 'it'\\''s$(rm)'")
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'ollama/llama3:8b')).toBe('codex --model ollama/llama3:8b')
+  })
+
+  it('a resume takes no model and stays parseable', () => {
+    const cmd = buildAgentCommand(agent('codex', 'codex'), 'sess-1', [], 'gpt-5.5')
+    expect(cmd).toBe('codex resume sess-1')
+    expect(buildAgentCommand(agent('claude', 'claude'), 'sess-2', [], 'opus')).toBe('claude --resume sess-2')
+    expect(parseResumeId(buildAgentCommand(agent('claude', 'claude'), undefined, [], 'resume'))).toBeUndefined()
+    expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'resume'))).toBeUndefined()
+  })
+
+  it("the named model wins: the mode's own model flag and its value are left out", () => {
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, ['--model', 'sonnet', '--verbose'], 'opus')).toBe('claude --verbose --model opus')
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, ['--model=sonnet'], 'opus')).toBe('claude --model opus')
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, ['-m', 'o3', '--search'], 'gpt-5.5')).toBe('codex --search --model gpt-5.5')
+    expect(buildAgentCommand(agent('codex', 'codex'), undefined, ['-mo3', '--model=o4'], 'gpt-5.5')).toBe('codex --model gpt-5.5')
+    // `-m` is codex's alone: claude has no such short flag, so the arg stays.
+    expect(buildAgentCommand(agent('claude', 'claude'), undefined, ['-m', 'x'], 'opus')).toBe('claude -m x --model opus')
+  })
+
+  it('withoutModelFlag keeps every other arg in order', () => {
+    expect(withoutModelFlag('codex', ['-c', 'model=o3', '--model', 'a', '--search', '-mb', '--fallback-model', 'c'])).toEqual([
+      '-c',
+      'model=o3',
+      '--search',
+      '--fallback-model',
+      'c'
+    ])
+    expect(withoutModelFlag('claude', ['--model'])).toEqual([])
+  })
+
+  it('commandNamesModel: a codex command with its own model flag; never a claude one', () => {
+    for (const command of ['codex --model o3', 'codex -m o3', 'codex -mo3', 'codex  --model=o3 --search', '/opt/codex -m o3']) {
+      expect(commandNamesModel(agent('codex', command))).toBe(true)
+    }
+    for (const command of ['codex', 'codex --search', 'codex -c model=o3', 'codex-model', '/opt/models/codex']) {
+      expect(commandNamesModel(agent('codex', command))).toBe(false)
+    }
+    expect(commandNamesModel(agent('claude', 'claude --model sonnet'))).toBe(false)
+    expect(commandNamesModel(agent('custom', 'claude-pm --model sonnet'))).toBe(false)
   })
 })

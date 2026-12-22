@@ -18,13 +18,49 @@ export function shellArg(arg: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`
 }
 
-/** Build a launch command: the roster command, then a launch mode's args, or the resume args when
- *  resuming a session. No notification flags: the pty's Apple_Terminal masquerade makes agents
- *  notify on their own (docs/modules/agents/agent-providers.md). */
-export function buildAgentCommand(agent: AgentInfo, resumeSessionId?: string, modeArgs: readonly string[] = []): string {
-  const base = [agent.command, ...modeArgs.map(shellArg)].join(' ')
-  if (!resumeSessionId) return base
-  return agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
+/** Build a launch command: the roster command, then a launch mode's args and `--model <model>`, or
+ *  the resume args when resuming a session (a resume takes no mode and no model). A named model wins
+ *  over a model flag in the mode's args, which is left out: codex refuses the flag twice. No
+ *  notification flags: the pty's Apple_Terminal masquerade makes agents notify on their own
+ *  (docs/modules/agents/agent-providers.md). */
+export function buildAgentCommand(
+  agent: AgentInfo,
+  resumeSessionId?: string,
+  modeArgs: readonly string[] = [],
+  model?: string
+): string {
+  if (resumeSessionId) {
+    const base = [agent.command, ...modeArgs.map(shellArg)].join(' ')
+    return agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
+  }
+  const args = model === undefined ? modeArgs : [...withoutModelFlag(agent.kind, modeArgs), '--model', model]
+  return [agent.command, ...args.map(shellArg)].join(' ')
+}
+
+/** How an argument names the model, in the agent's CLI: `--model` for every provider, and codex's
+ *  short `-m`. `split`: the value is the next argument; `joined`: it is in this one (`--model=x`, `-mx`). */
+function modelFlag(kind: AgentInfo['kind'], arg: string): 'split' | 'joined' | null {
+  if (arg === '--model' || (kind === 'codex' && arg === '-m')) return 'split'
+  if (arg.startsWith('--model=') || (kind === 'codex' && arg.startsWith('-m'))) return 'joined'
+  return null
+}
+
+/** The args without a model flag and its value. */
+export function withoutModelFlag(kind: AgentInfo['kind'], args: readonly string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const flag = modelFlag(kind, args[i])
+    if (flag === 'split') i++
+    else if (flag === null) out.push(args[i])
+  }
+  return out
+}
+
+/** True when a codex agent's command itself names a model: codex refuses `--model` twice, so a launch
+ *  on a named model cannot run. A claude command may name one: the later flag, the launch's, wins.
+ *  Words only — a shell alias that hides a model flag is not seen. */
+export function commandNamesModel(agent: AgentInfo): boolean {
+  return agent.kind === 'codex' && agent.command.split(/\s+/).some((word) => modelFlag(agent.kind, word) !== null)
 }
 
 // Matches the two shapes `buildAgentCommand` can produce: `<cmd> resume <id>` (codex) or anything

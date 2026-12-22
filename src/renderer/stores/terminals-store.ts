@@ -415,7 +415,8 @@ interface TerminalsState {
   ) => Promise<void>
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
-   *  normal; a resume runs normal), and a first `prompt` submitted once the agent is ready.
+   *  normal; a resume runs normal), a `model` (T-395: `--model <model>`; a resume takes none), and a
+   *  first `prompt` submitted once the agent is ready.
    *  T-385 — `background`: the tab opens without coming to the front (`background-start.ts`), at
    *  `place` in its row (`takeBackgroundPlace`, taken where the call arrived; default: taken now,
    *  before the PTY is awaited). Resolves with the new tab's id. */
@@ -423,7 +424,7 @@ interface TerminalsState {
     project: Project,
     agent: AgentInfo,
     resumeSessionId?: string,
-    opts?: { cwd?: string; mode?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
+    opts?: { cwd?: string; mode?: string; model?: string; prompt?: string; background?: boolean; place?: number; startedByApp?: string }
   ) => Promise<Id>
   /** E-001 (T-010/T-011) — start an agent, then submit a file-context instruction and,
    *  optionally, type `typeText` into its input WITHOUT submitting it. */
@@ -578,7 +579,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
 
   startAgent: async (project, agent, resumeSessionId, opts = {}) => {
     const mode = agent.modes.find((m) => m.id === (opts.mode ?? DEFAULT_AGENT_MODE))
-    const command = buildAgentCommand(agent, resumeSessionId, resumeSessionId ? [] : (mode?.args ?? []))
+    const command = buildAgentCommand(agent, resumeSessionId, resumeSessionId ? [] : (mode?.args ?? []), opts.model)
     const cwd = opts.cwd ?? project.rootPath
     const place = opts.background ? (opts.place ?? takeBackgroundPlace()) : undefined
     // T-128 — a BUTTON-launched agent tab hands over its `snapshotKey` too (tab id minted first,

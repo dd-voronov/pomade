@@ -6,7 +6,7 @@
 //   agentTabs.setTitle — an app's title (`appTitled`), or `null`: the session is unnamed — the
 //                        default title (the agent's name) with the unnamed mark
 //   agentTabs.focus    — the tab's project becomes active, the tab its active tab
-//   agentTabs.launch   — a roster agent in a new tab: its mode's args, a folder, a first prompt
+//   agentTabs.launch   — a roster agent in a new tab: its mode's args, a model, a folder, a first prompt
 //   agentTabs.resume   — the session in a new tab; a live tab already bound to it is focused instead
 //                        (two CLIs on one transcript would interleave it) — `resumeAgentSession`,
 //                        which the Git panel's session link (E-043) uses too
@@ -33,6 +33,7 @@ import { useWorkspaceStore } from '../../stores/workspace-store'
 import { closeAgentTabForApp } from './agent-tab-close'
 import { sendTextToAgent } from './agent-tab-send'
 import { takeBackgroundPlace } from './background-start'
+import { commandNamesModel } from '../terminal/agent-commands'
 import { currentAgentTabs } from './agent-tabs'
 
 type AgentTabsCall = Extract<AppDelegatedCall, { method: `agentTabs.${string}` }>
@@ -114,7 +115,7 @@ export async function resumeAgentSession(
  *  `resumeAgentSession`. The agent must be in the roster and its command found. */
 export async function launchAgentTab(
   project: Project,
-  { agentId, mode, prompt, cwd, background }: { agentId: string; mode?: string; prompt?: string; cwd?: string; background?: boolean },
+  { agentId, mode, model, prompt, cwd, background }: { agentId: string; mode?: string; model?: string; prompt?: string; cwd?: string; background?: boolean },
   stayPut = false,
   startedByApp?: string
 ): Promise<AppCallOutcome> {
@@ -125,6 +126,9 @@ export async function launchAgentTab(
   if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
     return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
   }
+  if (model !== undefined && commandNamesModel(agent)) {
+    return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
+  }
   if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
@@ -132,6 +136,7 @@ export async function launchAgentTab(
     background,
     ...(place !== undefined ? { place } : {}),
     ...(mode !== undefined ? { mode } : {}),
+    ...(model !== undefined ? { model } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
     ...(startedByApp !== undefined ? { startedByApp } : {})
   })
