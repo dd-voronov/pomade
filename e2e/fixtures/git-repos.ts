@@ -29,9 +29,41 @@ export function commitAt(cwd: string, date: string, ...args: string[]): void {
   })
 }
 
+/** The fixture repos' author and committer. */
+const AUTHOR = { name: 'Pomade Test', email: 't@pomade.test' }
+
+/** A commit for `importHistory`: at `date` (local time, as `commitAt` takes it), the full content
+ *  of each file it changes. */
+export interface ImportedCommit {
+  date: string
+  message: string
+  files: Record<string, string>
+}
+
+/** `commits`, in order, as a first-parent line on the current branch of `cwd` (a configured repo
+ *  with no commits), its last commit checked out: what a `commitAt` per commit would make, in three
+ *  git processes. A long history is mostly process start-up — a few seconds per hundred spawns on
+ *  a loaded machine, out of a spec's `beforeAll` budget. */
+export function importHistory(cwd: string, commits: readonly ImportedCommit[]): void {
+  const branch = git(cwd, 'symbolic-ref', 'HEAD').trim()
+  const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`
+  const stream = commits
+    .map((c) => {
+      const at = new Date(c.date)
+      const offset = -at.getTimezoneOffset()
+      const zone = `${offset < 0 ? '-' : '+'}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}${String(Math.abs(offset) % 60).padStart(2, '0')}`
+      const who = `${AUTHOR.name} <${AUTHOR.email}> ${at.getTime() / 1000} ${zone}`
+      const files = Object.entries(c.files).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`)
+      return `commit ${branch}\nauthor ${who}\ncommitter ${who}\n${data(`${c.message}\n`)}${files.join('')}`
+    })
+    .join('')
+  execFileSync('git', ['fast-import', '--quiet'], { cwd, input: stream })
+  git(cwd, 'reset', '-q', '--hard')
+}
+
 export function configRepo(dir: string): void {
-  git(dir, 'config', 'user.email', 't@pomade.test')
-  git(dir, 'config', 'user.name', 'Pomade Test')
+  git(dir, 'config', 'user.email', AUTHOR.email)
+  git(dir, 'config', 'user.name', AUTHOR.name)
   git(dir, 'config', 'commit.gpgsign', 'false')
 }
 
@@ -151,17 +183,18 @@ export async function createGitFixture(): Promise<GitFixture> {
 
   // ── Projects/beta: two repos, the first with a long first-parent line ──
   const one = join(root, 'Projects/beta/one')
-  await write(join(one, 'log.md'), '0\n')
+  await fs.mkdir(one, { recursive: true })
   git(one, 'init', '-q', '-b', 'main')
   configRepo(one)
-  git(one, 'add', '-A')
-  commitAt(one, '2026-09-01T09:00:00', '-m', 'one: commit 0')
-  for (let i = 1; i < 60; i++) {
-    await fs.appendFile(join(one, 'log.md'), `${i}\n`)
-    git(one, 'add', '-A')
+  // Commit i appends line i to log.md, three commits a day from Sep 1.
+  let log = ''
+  const commits: ImportedCommit[] = []
+  for (let i = 0; i < 60; i++) {
+    log += `${i}\n`
     const day = String(1 + Math.floor(i / 3)).padStart(2, '0')
-    commitAt(one, `2026-09-${day}T${String(9 + (i % 3)).padStart(2, '0')}:00:00`, '-m', `one: commit ${i}`)
+    commits.push({ date: `2026-09-${day}T${String(9 + (i % 3)).padStart(2, '0')}:00:00`, message: `one: commit ${i}`, files: { 'log.md': log } })
   }
+  importHistory(one, commits)
   const two = join(root, 'Projects/beta/two')
   await write(join(two, 'notes.md'), 'two\n')
   git(two, 'init', '-q', '-b', 'main')
