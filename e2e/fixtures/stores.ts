@@ -78,6 +78,8 @@ export interface PomadeStores {
   useAgentLiveStore: StoreHandle<AgentLiveState>
   useNoticesStore: StoreHandle<NoticesState>
   showPictures: (pictures: { path: string }[], options?: { start?: number }) => void
+  /** A tab of an earlier run that has not come back yet (terminals-store). */
+  waitsToComeBack: (tabId: string) => boolean
 }
 
 /** A flat, all-optional projection over the `Tab` union (DocTab ∪ TerminalTab), so a spec can

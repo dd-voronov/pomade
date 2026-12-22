@@ -1186,7 +1186,9 @@ interface AgentTabInfo {
   (`titleSource: "user"`) — ends the mark, and so does the agent quitting. An unknown tab is
   `not-found`.
 - **`focus`** — the tab's project becomes active and the tab its active tab. A group's session is in no
-  tab strip: `invalid-params`.
+  tab strip: `invalid-params`. A tab of an earlier run still waiting to come back (its project not
+  opened since the restart, state `exited`) comes back as a click on it would: with its project, its
+  agent resumed on its session in the tab.
 - **`launch`** starts a roster agent (§4 "Platform reads of app APIs") in a new tab, right of the
   project's active tab, and switches to it (unless `background`, below). The project of `launch` and `resume` is `projectId`,
   default as for `tabs.open` (the frame's own project, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
@@ -1316,14 +1318,16 @@ interface AgentTabInfo {
     | `reason` | Why | What tells that it may work now |
     |---|---|---|
     | `needs-you` | the agent waits for the user — a permission, folder-trust or question prompt, where the Enter would answer it — or its input box is not on screen (a menu is open; it has not drawn it within 3 s of the call) | `state` (`needs-you` → `idle` or `working`) |
-    | `exited` | no agent runs in the tab: it quit and the tab is a plain terminal, or the tab was restored and not revived yet | `opened` or `state`, when an agent runs in it again |
+    | `exited` | no agent runs in the tab: it quit and the tab is a plain terminal, or the tab was restored and not revived yet (it waits for its project to be opened) | `opened` or `state`, when an agent runs in it again |
     | `other-session` | the tab is not known to be on the session `sessionId` names | `session` |
     | `draft` | the user has unsent text in the agent's input box and it cannot be set aside | `state`, when they submit it; none when they delete it |
 
     While Pomade is still restoring the tabs of its last run, the call waits for them, and answers the
     error `not-ready` when that takes longer than the call may (7 s); try again.
     A tab that is closed or unknown is the error `not-found`. The checks run in the order `not-found`,
-    `exited`, `other-session`, then the screen.
+    `exited`, `other-session`, then the screen. A text never brings back a tab that waits to come back
+    and never starts an agent; `focus`, or a `resume` of its session with `background`, brings it back,
+    and the text sent again then goes to the resumed session.
   - **`sessionId`** makes the call for that session only. It is refused as `other-session` also when
     Pomade is not sure: the tab's `sessionId` is `null`, or the user cleared, forked or resumed in the
     tab and the new session is not bound yet — meanwhile the list still shows the session before it.

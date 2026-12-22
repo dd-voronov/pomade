@@ -89,6 +89,7 @@ const HEAVY_ZSH_NAMES = [
   'app-agent-crewmates',
   'app-agent-group-session',
   'app-agent-offered',
+  'app-agent-tab-waiting',
   'attached-terminals',
   'attention',
   'attention-active-interaction',
