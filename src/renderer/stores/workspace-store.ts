@@ -241,12 +241,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       commit({ groups: get().groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) }),
     deleteGroup: (id) => {
       const removed = get().groups.find((g) => g.id === id)
-      // T-403 — the group's sessions go with it, as a deleted project's tabs do: each closes silently
-      // (the PTY reaper ends its agent), then its tabs key and state file are dropped.
+      // T-403 — the group's sessions go with it: their tabs key is dropped (the PTY reaper ends each
+      // agent as its tab leaves the store; a group's session is never reopened), then its state file.
       const key = groupTabsKey(id)
-      const tabsStore = useTabsStore.getState()
-      for (const tab of tabsStore.tabsFor(key)) tabsStore.closeTab(key, tab.id)
-      tabsStore.dropProject(key)
+      useTabsStore.getState().dropProject(key)
       void window.pomade.state.remove(key)
       commit({
         groups: get()
