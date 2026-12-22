@@ -39,7 +39,8 @@ export function useSessionChoice({ projectId, tabId, open }: { projectId: Id; ta
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectById` reads `projects`
   const project = useMemo(() => useWorkspaceStore.getState().projectById(projectId), [projectId, projects])
   const all = useAgentTabs()
-  const tabs = useMemo(() => all.filter((t) => t.projectId === projectId), [all, projectId])
+  // T-403 — a group's session (shown as the Workspace project's) is no session of this project.
+  const tabs = useMemo(() => all.filter((t) => t.projectId === projectId && t.groupId === undefined), [all, projectId])
   const choice = useTabsStore((s) => {
     const tab = s.tabsByProject[projectId]?.find((t) => t.id === tabId)
     return ((tab?.kind === 'doc' || tab?.kind === 'browser') && tab.commentsTo) || null

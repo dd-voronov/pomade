@@ -29,6 +29,7 @@ import type {
 } from 'pomade-kit/protocol'
 
 import { WORKSPACE_PROJECT_ID, type Group, type Id, type Project } from '@shared/types'
+import { groupTabsKey } from '@shared/group-sessions'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { buildProjectList } from './project-list'
@@ -129,9 +130,14 @@ export function projectUpdates(prev: ReadonlyMap<Id, ProjectFacts>, next: Readon
   return out
 }
 
-/** Every project's tab state (the Workspace project's included) is loaded: the tabs are restored. */
-export function tabsRestored(projects: readonly Project[], hydrated: Readonly<Record<Id, boolean>>): boolean {
-  return hydrated[WORKSPACE_PROJECT_ID] === true && projects.every((p) => hydrated[p.id] === true)
+/** Every project's tab state (the Workspace project's included) is loaded, and every group's sessions
+ *  (T-403): the tabs are restored. */
+export function tabsRestored(projects: readonly Project[], groups: readonly Group[], hydrated: Readonly<Record<Id, boolean>>): boolean {
+  return (
+    hydrated[WORKSPACE_PROJECT_ID] === true &&
+    projects.every((p) => hydrated[p.id] === true) &&
+    groups.every((g) => hydrated[groupTabsKey(g.id)] === true)
+  )
 }
 
 function emit(event: PlatformEvent): void {
@@ -162,7 +168,7 @@ export function startPlatformEvents(): () => void {
   const checkReady = (): void => {
     const ws = useWorkspaceStore.getState()
     if (ready || !ws.hydrated || ws.root !== root) return
-    if (!tabsRestored(ws.projects, useTabsStore.getState().hydratedProjects)) return
+    if (!tabsRestored(ws.projects, ws.groups, useTabsStore.getState().hydratedProjects)) return
     ready = true
     void window.pomade.events.platform('pomade.ready', {})
     if (active) open(active)

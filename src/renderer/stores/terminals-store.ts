@@ -22,6 +22,7 @@ import {
   type Project,
   type TerminalTab
 } from '@shared/types'
+import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
 import { useTabsStore } from './tabs-store'
 import { useWorkspaceStore } from './workspace-store'
 import { useScreenStore } from './screen-store'
@@ -358,7 +359,7 @@ async function reviveTab(
     const { termId } = await window.pomade.pty.create({
       cwd,
       tabId: tab.id,
-      projectId,
+      projectId: publicProjectId(projectId),
       ...(command ? { command } : {}),
       ...(presetInput ? { presetInput } : {}),
       // T-116 (E-022) — this is THE replay moment: a revived plain terminal repaints its persisted
@@ -626,7 +627,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     const { termId } = await window.pomade.pty.create({
       cwd,
       tabId,
-      projectId: project.id,
+      projectId: publicProjectId(project.id),
       command,
       snapshotKey: tabId
     })
@@ -651,7 +652,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       ...(opts.startedByApp ? { startedByApp: opts.startedByApp } : {}),
       ...(opts.crewmate ? { crewmate: true } : {})
     }
-    if (place !== undefined) openTabInBackground(tab, place)
+    // T-403 — a group's session is in no strip: it is never the active tab, nor placed among others.
+    if (groupOfTabsKey(project.id) !== null) useTabsStore.getState().openTab(tab, { background: true })
+    else if (place !== undefined) openTabInBackground(tab, place)
     else useTabsStore.getState().openTab(tab)
     // E-033 — a launch prompt is submitted once the agent's input box takes it, as the tab's first prompt.
     const { prompt } = opts
@@ -734,6 +737,12 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
   cancelBulkClose: () => set({ bulkClose: null }),
 
   handlePtyExit: (projectId, tabId, termId) => {
+    // T-403 — a group's session has no strip to show a dead pane in: it closes.
+    if (groupOfTabsKey(projectId) !== null) {
+      closeOnExit.delete(termId)
+      useTabsStore.getState().closeTab(projectId, tabId)
+      return
+    }
     useTabsStore.getState().updateTab(projectId, tabId, { status: 'dead' })
     if (closeOnExit.has(termId)) {
       closeOnExit.delete(termId)
@@ -758,6 +767,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     windowTrigger.delete(tabId)
     forgetSessionCause(tabId)
     useUnboundStore.getState().unsilence(tabId)
+    // T-403 — a group's session is its agent: when the agent hands the shell back, the tab closes.
+    if (groupOfTabsKey(projectId) !== null) {
+      useTabsStore.getState().closeTab(projectId, tabId)
+      return
+    }
     useTabsStore.getState().updateTab(projectId, tabId, {
       kind: 'terminal',
       agentId: undefined,
@@ -969,6 +983,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     // a dot; opening a project alone doesn't set it), and a repeat on an already-dotted tab stays
     // a single unread. Guarded here (not in a pane effect) so a hidden — or, under an invariant
     // violation, never-mounted — project's terminal still records its attention.
+    // T-403 — a group's session is in no strip: no dot to read, none to count.
+    if (groupOfTabsKey(projectId) !== null) return
     const activeProject = useWorkspaceStore.getState().activeProjectId
     const tabs = useTabsStore.getState()
     // T-401 — behind an app's screen the active tab is not in front either.
@@ -993,8 +1009,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     pendingRevive.add(tab.id)
     // The project may ALREADY be open — at boot the active project's panes mount while it is
     // active, and a project opened before its panes mounted takes this path too. The activation
-    // subscription at the bottom of this file covers the opposite order.
-    if (useWorkspaceStore.getState().activeProjectId === projectId) {
+    // subscription at the bottom of this file covers the opposite order. T-403 — a group's session
+    // has no project to wait for: it comes back at once.
+    if (useWorkspaceStore.getState().activeProjectId === projectId || groupOfTabsKey(projectId) !== null) {
       await useTerminalsStore.getState().reviveProject(projectId)
     }
   },

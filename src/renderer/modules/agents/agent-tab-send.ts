@@ -54,7 +54,7 @@ function terminalTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
 export async function tabsLoaded(until: number): Promise<boolean> {
   const loaded = (): boolean => {
     const ws = useWorkspaceStore.getState()
-    return ws.hydrated && tabsRestored(ws.projects, useTabsStore.getState().hydratedProjects)
+    return ws.hydrated && tabsRestored(ws.projects, ws.groups, useTabsStore.getState().hydratedProjects)
   }
   while (!loaded()) {
     if (Date.now() >= until) return false

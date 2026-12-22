@@ -52,7 +52,7 @@ export function startAgentTabEvents(): () => void {
       baseline = null
     }
     if (baseline === null) {
-      if (!ws.hydrated || !tabsRestored(ws.projects, useTabsStore.getState().hydratedProjects)) return
+      if (!ws.hydrated || !tabsRestored(ws.projects, ws.groups, useTabsStore.getState().hydratedProjects)) return
       baseline = new Map(currentAgentTabs().map((t) => [t.tabId, t]))
       return
     }

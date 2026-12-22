@@ -123,6 +123,10 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   activation **edge** (`setActive` to a different tab) and by `clearTabAttention` (a keystroke or
   paste into the pane, or a dirtying edit). A project's Projects panel counter is the number of its dotted
   tabs, a crewmate's agent tab (`crewmate`) left out, derived (`tabAttentionCounts`) — no counter state exists.
+- **A group's session** (T-403): `tabsByProject` (and every per-project map, and the state file) also holds
+  keys `__group__<groupId>` (`groupTabsKey`, `@shared/group-sessions`) for the agent sessions an app started
+  for a top-level group. Such a key is no project: nothing that works on a project's tabs uses it, `closeTab`
+  pushes nothing onto its reopen stack, and `dropProject(key)` is how a deleted group's sessions go.
 - **Cross-project.** `moveTabToProject(from, tabId, to)` and `openDocInProject(from, tabId, to)`
   (a copy: new id, clean) both hydrate the target first, then change both projects in **one atomic
   `set()`** (a remove-then-add would let the reaper kill the live PTY). Tab id and `termId` are

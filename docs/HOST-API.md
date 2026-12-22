@@ -1082,8 +1082,8 @@ agent that runs, interrupt the turn of an agent the app started, or close a tab 
 | `agentTabs.list` | `agentTabs.read` | `{ projectId?: string }` | `{ tabs: AgentTabInfo[] }` |
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
-| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
-| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
+| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, groupId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
+| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, groupId?, cwd?, mode?, model?, effort?, background?: boolean, crewmate?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId, endBackgroundWork?: boolean }` | `{ closed: true }` or `{ closed: false, reason }` |
 | `agentTabs.interrupt` | `agentTabs.write` | `{ tabId }` | `{ interrupted: true }` or `{ interrupted: false, reason }` |
@@ -1091,7 +1091,8 @@ agent that runs, interrupt the turn of an agent the app started, or close a tab 
 ```ts
 interface AgentTabInfo {
   tabId: string;
-  projectId: string;           // "__workspace__" for the Workspace project
+  projectId: string;           // "__workspace__" for the Workspace project, and for a group's session
+  groupId?: string;            // a group's session only (`groupId` below): the top-level group it belongs to
   agentId: string;             // the roster id
   cwd: string | null;          // the folder the agent was launched in: absolute, symlinks resolved — the key of
                                // the agent's own session store; null until the launch has been seen
@@ -1105,7 +1106,8 @@ interface AgentTabInfo {
 ```
 
 - **`list`** — every agent tab, also the ones with no session yet (launched, not prompted), in
-  Projects panel order (the Workspace project first), each project's in tab order; with `projectId`, that
+  Projects panel order (the Workspace project first), each project's in tab order, the groups' sessions
+  last; with `projectId`, that
   project's only (`not-found` for an unknown id). A tab is an agent tab while an agent runs in it,
   or ran in it and the tab was not handed back: when the agent quits and its shell takes over, the
   tab is a terminal again and leaves the list.
@@ -1127,7 +1129,8 @@ interface AgentTabInfo {
   name) in italics with an "unnamed" dot. Any later title — the app's, or the user renaming the tab
   (`titleSource: "user"`) — ends the mark, and so does the agent quitting. An unknown tab is
   `not-found`.
-- **`focus`** — the tab's project becomes active and the tab its active tab.
+- **`focus`** — the tab's project becomes active and the tab its active tab. A group's session is in no
+  tab strip: `invalid-params`.
 - **`launch`** starts a roster agent (§4 "Platform reads of app APIs") in a new tab, right of the
   project's active tab, and switches to it (unless `background`, below). The project of `launch` and `resume` is `projectId`,
   default as for `tabs.open` (the frame's own project, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
@@ -1161,6 +1164,29 @@ interface AgentTabInfo {
   back the tab is a terminal again and the mark goes. A `resume` marks the tab it opens, so a crewmate whose
   session is resumed in a new tab stays one; a live tab it returns, or a tab of an earlier run it brings
   back, keeps the mark it has.
+- **`groupId`** (`launch`, `resume`) starts a **group's session**: an agent session that belongs to a
+  top-level group (`project.list` `groups`, `parentId: null`), not to a project — Crew's first mate. A
+  sub-group is `invalid-params`, an unknown group `not-found`; `groupId` with `projectId`, or with
+  `crewmate: true`, is `invalid-params`. `pomade-kit`'s `groupSessionProblem` is the group check.
+  - **No tab strip.** The session's tab is in no project's strip and never comes to the front, whatever
+    `background` says: no project or tab is switched, and nothing is focused. The app shows it in its
+    screen's popups (§4 `popups`, `{ kind: "terminal", tabId }`), which offer no "Open in project" for it.
+    `focus` is `invalid-params`; `setTitle`, `sendText`, `interrupt` and `close` work as for any tab, and
+    `resume` of a session a group's session holds returns that tab as it runs.
+  - **Folder and agent.** `cwd` is the app's choice, by the same rules; default the workspace root. Every
+    roster agent may run there: the session has no project, so no project's agents list applies (as for
+    the Workspace project). The agent's terminal gets `POMADE_PROJECT_ID=__workspace__`.
+  - **In the list** it is the Workspace project's (`projectId: "__workspace__"`), with its `groupId`; a
+    `list` with `projectId: "__workspace__"` includes it. `agentTab.promptDropped` and `agentTab.exited`
+    name the Workspace project too, and a notice a command queues from its terminal is a Workspace notice.
+    Its dot adds to no unread count, and none is set; the person's comments are never sent to it.
+  - **Quit and restart.** A quit counts it among the agents still running. It is kept across a restart:
+    Pomade revives it as soon as the workspace's tabs are restored — no project to wait for — in its mode,
+    on its model and at its effort.
+  - **Its end.** When its agent hands the shell back, or its shell ends, the tab closes
+    (`agentTab.changed` `closed`); `resume` with `groupId` brings the session back. Deleting the group ends
+    its sessions without asking beyond the group's own confirmation, which says so. A group that becomes a
+    sub-group keeps its sessions.
 - **Only an agent the project offers** (`launch`, `resume`). An app starts only an agent the project's
   visible agents list (`project.getAgents`; `["*"]` offers every agent, and so does the Workspace
   project). Another is `capability-denied`, with a message that names the project and the agent: `The
@@ -1617,7 +1643,8 @@ interface PopupsState {
   popup (in a terminal Esc is the agent's) — reach the app as `popups.changed`; the app reacts there
   (Crew hides its "Waiting on you" when something opens beside a card). The card's own controls are
   the app's: its header dragged, its ⤢, its "put aside" call `popups.arrange` / `popups.close`.
-- **"Open in project"** goes to the very tab, in its project: the screen gives way to the project's
+- **"Open in project"** (not for a group's session, which has no project, §4 `agentTabs` `groupId`)
+  goes to the very tab, in its project: the screen gives way to the project's
   columns with the tab active; back on the screen, the popup holds it again. A file's popup is a tab
   of the project that owns it — the deepest project whose folder holds it, else the Workspace
   project. While only a popup shows it, it is a **popup's own tab**: in no tab strip, never restored,

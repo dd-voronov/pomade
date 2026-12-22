@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-tabs.md
 audience: engineers, product
-holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, interrupting a turn, closing a tab the app opened, events, tab environment variables; how it is built
+holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, interrupting a turn, closing a tab the app opened, a group's session, events, tab environment variables; how it is built
 kind: reference
 ---
 
@@ -13,13 +13,13 @@ kind: reference
 `background-start.ts`, `background-prompt.ts`, `first-message.ts`), `src/renderer/stores/agent-live-store.ts`,
 `src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`, `inputState`),
 `src/main/agent-submit.ts` (one try at handing an agent text), `src/main/agent-interrupt.ts` (ending a turn),
-`src/shared/message-text.ts`,
+`src/shared/message-text.ts`, `src/shared/group-sessions.ts` (a group's session),
 `src/main/agent-service.ts` (the app's roster), `src/renderer/modules/comments/` (the other caller of launch, resume
 and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
 `app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`, `app-agent-interrupt.spec.ts`,
-`app-agent-offered.spec.ts`, `agent-first-message.spec.ts`
+`app-agent-offered.spec.ts`, `app-agent-group-session.spec.ts`, `agent-first-message.spec.ts`
 
 ## What it does
 
@@ -309,6 +309,38 @@ tab or the keyboard. `serveAgentTabs` loads the target project's tabs without ac
 Tests: `background-prompt.unit.test.ts` (`inTurn`),
 `app-agent-tabs-background.spec.ts` (agents started in other projects while the user types, several in one
 folder, a trust dialog, resume cases, the 80 × 24 start, the first view).
+
+## A group's session
+
+`groupId` on `agentTabs.launch` / `agentTabs.resume` ([HOST-API](../../HOST-API.md) §4 `agentTabs`
+"`groupId`") starts an agent session that belongs to a top-level group, not to a project — Crew's first mate.
+The app shows it in its screen's popups; it has no tab strip.
+
+- **Where it is kept.** The tabs store holds its tab under the group's own key, `__group__<groupId>`
+  (`groupTabsKey`, `src/shared/group-sessions.ts`), beside the projects' keys. Everything that holds tabs as
+  such takes it as any tab: PaneHost mounts its pane (hidden; a popup lends its body), the PTY reaper, the
+  session binding, persistence (`.pomade/state/__group__<groupId>.json`, hydrated for every group at
+  launch, and part of "tabs restored" — `tabsRestored(projects, groups, …)`), the agent tabs' list and
+  events, the quit count. Nothing that works on a project's tabs sees it: no strip, counter, bulk close,
+  reopen stack, Cmd+W or comments picker. `agent-tab-calls.ts` (`groupHome`) starts it in a project-shaped
+  home — the key as its id, the workspace root, every agent offered — always in the background, opened with
+  `openTab(tab, { background: true })` (never active).
+- **To the outside it is the Workspace project's.** `publicProjectId` maps the key to `__workspace__`: in
+  `AgentTabInfo` (with `groupId`), in `pty.create` (`POMADE_PROJECT_ID`) and `pty.setTab` (so
+  `agentTab.exited` names it), in `agentTab.promptDropped`, and for a notice a command in its terminal
+  queues (`commandProject`).
+- **Its life.** `handleAttention` sets no dot on it. A restored one is revived by `reconcile` at once, with
+  no project to wait for (`reviveTab`, its stored mode, model and effort). When its agent hands the shell
+  back (`handleAgentExit`) or its shell ends (`handlePtyExit`), the tab closes instead of turning into a
+  terminal or a dead pane. Deleting the group (`workspace-store.deleteGroup`) drops the key with its tabs
+  (`dropProject`, the reaper ends each agent) and removes its state file; the group's confirmation says
+  "Its agent session ends." when it has one. `focus` is refused; `resume` of a session it holds returns it
+  unshown; the prompt-dropped toast has no "Show tab" for it; the popup has no "Open in project".
+
+Tests: `group-sessions.unit.test.ts`, `agent-tab-info.unit.test.ts` (its list entry),
+`platform-events.unit.test.ts` (`tabsRestored`), `app-agent-group-session.spec.ts` (launched from a screen,
+in no strip, in a popup, no count, counted at quit, refusals, revived after a restart with no project
+opened, closed when its agent quits and when its group is deleted).
 
 ## Worktree as the agent's folder
 
