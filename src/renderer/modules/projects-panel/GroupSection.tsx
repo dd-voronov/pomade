@@ -7,7 +7,6 @@
 import type { Group } from '@shared/types'
 import { childGroups, MAX_GROUP_DEPTH } from './reorder'
 import {
-  AttentionCounter,
   colorMenuItem,
   GroupIcon,
   IconBtn,
@@ -19,6 +18,9 @@ import {
 } from './projects-panel-parts'
 import { ChevronIcon } from '../filetree/icons'
 import { ProjectRow } from './ProjectRow'
+import { FoldedGroupCount, GroupRows } from './GroupRows'
+import { groupRowToggleLabel, takesGroupRows } from './group-rows'
+import { AppIcon } from '../apps/AppIcon'
 import type { ProjectsPanelCtx } from './tree-context'
 import styles from './ProjectsPanel.module.css'
 
@@ -130,12 +132,8 @@ export function GroupSection({
         </span>
         {/* T-186 — collapsed only: the subtree's summed unread-tab count stands in for the
             now-hidden per-project badges. Expanded shows none (the members' own badges do). */}
-        {collapsed && (
-          <AttentionCounter
-            count={ctx.groupAttentionCounts[group.id] ?? 0}
-            testId={`group-attention-${group.id}`}
-          />
-        )}
+        {/* T-405 — with apps' group rows, the rows' numbers in red and the rest beside them. */}
+        {collapsed && <FoldedGroupCount group={group} rest={ctx.groupAttentionCounts[group.id] ?? 0} ctx={ctx} />}
         {/* E-015 — "+" is a menu: New project / New sub-group (sub-group hidden at max depth). */}
         <span className={styles.rowActions}>
           <IconBtn
@@ -194,6 +192,22 @@ export function GroupSection({
                   testId: `group-highlight-${group.id}`,
                   onClick: () => ctx.updateGroup(group.id, { highlighted: !group.highlighted })
                 },
+                // T-405 — a top-level group shows or hides each app's row; nothing else changes.
+                ...(takesGroupRows(group)
+                  ? ctx.groupRowApps.map((app): KebabItem => {
+                      const hidden = (group.hiddenAppRows ?? []).includes(app.id)
+                      return {
+                        label: groupRowToggleLabel(app.groupRow.title, hidden),
+                        glyph: <AppIcon appId={app.id} groupRow />,
+                        testId: `group-row-toggle-${group.id}-${app.id}`,
+                        onClick: () => {
+                          const rest = (group.hiddenAppRows ?? []).filter((id) => id !== app.id)
+                          const next = hidden ? rest : [...rest, app.id]
+                          ctx.updateGroup(group.id, { hiddenAppRows: next.length > 0 ? next : undefined })
+                        }
+                      }
+                    })
+                  : []),
                 // T-190 — "Change color" on groups & sub-groups (depth-agnostic, same kebab).
                 colorMenuItem(
                   group.color,
@@ -217,6 +231,7 @@ export function GroupSection({
           parent expands again (their ids persist regardless of ancestor collapse). */}
       {!collapsed && (
         <>
+          {takesGroupRows(group) && <GroupRows group={group} ctx={ctx} />}
           {members.length > 0 ? (
             <ul className={styles.list} data-testid={`group-list-${group.id}`}>
               {members.map((p) => (

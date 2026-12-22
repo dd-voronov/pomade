@@ -7,6 +7,7 @@ import type {
   AppShortcut,
   AppTabKind,
   AppScreen,
+  AppGroupRow,
   ErrorPayload,
   BackendMode,
   CommandTab,
@@ -58,6 +59,10 @@ export interface Group {
   // (soft→medium fill). Absent = no color. Additive & optional; persisted via workspace.saveConfig
   // exactly like `highlighted`.
   color?: TabColor
+  // T-405 — the apps whose group row (manifest `groupRow`, Crew's first mate) the user hid in this
+  // top-level group from its menu; absent = every row shown. Persisted via workspace.saveConfig like
+  // `highlighted`. Only the row hides: its number still counts in the folded group's bubble.
+  hiddenAppRows?: string[]
 }
 
 export interface Project {
@@ -1044,6 +1049,8 @@ export interface HostedApp {
   tabKinds: Record<string, HostedTabKind>
   /** T-401 — the app's screens (manifest `screens`) by id; `{}` when none or unavailable. */
   screens: Record<string, AppScreen>
+  /** T-405 — the app's row first in every top-level group (manifest `groupRow`), with its image; null when none or unavailable. */
+  groupRow: HostedGroupRow | null
   /** E-027 — the strip icon whose panel frame loads hidden at launch (`startOnLaunch`); null = none. */
   launchPanel: string | null
   /** E-027 — the app's live Pomade-wide shortcuts (conflicting ones removed); `[]` when unavailable. */
@@ -1079,6 +1086,14 @@ export interface HostedStripIcon extends StripIcon {
 export interface HostedTabKind extends AppTabKind {
   iconUrl: string | null
   /** As `HostedApp.iconTint`, for this kind's image. */
+  iconTint: boolean
+}
+
+/** T-405 — an app's group row as the renderer sees it: the manifest entry plus its image URL (the
+ *  row's own image, else the app's icon, else null for the generic glyph). */
+export interface HostedGroupRow extends AppGroupRow {
+  iconUrl: string | null
+  /** As `HostedApp.iconTint`, for this row's image. */
   iconTint: boolean
 }
 
@@ -1172,6 +1187,8 @@ export type AppDelegatedCall =
   // T-401 — `screen` is resolved by main: a screen the calling app's manifest declares.
   | { method: 'screen.open'; params: { screen: string; key?: string; route?: string }; appId: string }
   | { method: 'screen.close'; params: Record<string, never> }
+  // T-405 — the calling app declares a group row (main checked); the group is checked here.
+  | { method: 'groupRow.setCount'; params: MethodParams<'groupRow.setCount'>; appId: string }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

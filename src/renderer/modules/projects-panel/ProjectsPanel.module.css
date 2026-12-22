@@ -551,10 +551,107 @@
    actually have a next sibling in THIS section (an expanded list, "No projects", or a nested
    sub-group) — a collapsed header has none of those, so it stays flush against the next section's
    `.gap` strip instead of doubling it. Shared by group headers and the Ungrouped header alike. */
+.groupHeader:has(+ .groupRows),
 .groupHeader:has(+ .list),
 .groupHeader:has(+ .groupEmpty),
 .groupHeader:has(+ .group) {
   margin-bottom: 2px;
+}
+
+/* T-405 — apps' rows first in a top-level group (Crew's first mate): set apart from the projects by
+   a line under them; the text bold in the accent; an accent border (inset, so nothing moves) and a
+   raised fill while the app's screen for the group is in front. Hiding the rows takes away exactly
+   their own height and margin — nothing else in the group moves or changes. */
+.groupRows {
+  margin: 0 var(--space-2) 5px;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.groupRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--badge-fg);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-bold);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.groupRow:hover {
+  background: var(--hover-bg);
+}
+
+.groupRowActive,
+.groupRowActive:hover {
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-1);
+}
+
+.groupRowIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.groupRowIcon > span,
+.groupRowIcon > img,
+.groupRowIcon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* T-405 — a folded group with apps' rows: their numbers in the red bubble, the rest as a small "+N"
+   at the bubble's upper right corner. */
+.foldedCount {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-1);
+}
+
+.foldedCount > .counter {
+  margin-left: 0;
+}
+
+.foldedRest {
+  flex: none;
+  align-self: flex-start;
+  position: relative;
+  top: -6px;
+  height: 12px;
+  margin-left: 1.5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+}
+
+/* T-405 — the rest alone, with no row number beside it: a quiet grey pill. */
+.restPill {
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  margin-left: var(--space-1);
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--active-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
 }
 
 .groupName {

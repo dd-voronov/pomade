@@ -23,6 +23,7 @@ function app(
     strip: strip.map((s) => ({ ...s, route: '', iconUrl: null, iconTint: false })),
     tabKinds: {},
     screens: {},
+    groupRow: null,
     launchPanel: null,
     shortcuts: [],
     shortcutConflicts: [],

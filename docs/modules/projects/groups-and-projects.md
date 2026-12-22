@@ -10,12 +10,12 @@ kind: reference
 **Module:** `projects` · **UI:** the Projects panel (`Projects`) · **Code:**
 `src/renderer/modules/projects-panel/` (`ProjectsPanel.tsx` orchestrator, `GroupSection.tsx`, `ProjectRow.tsx`,
 `UngroupedSection.tsx`, `ProjectsPanelRail.tsx`, `useProjectsPanelDnd.ts`, `drop-resolver.ts`, `reorder.ts`, `GroupModal.tsx`,
-`ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
+`ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`, `GroupRows.tsx` + `group-rows.ts` — apps' group rows), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
 · **e2e:** `projects-panel-tree.spec.ts`, `projects-panel-nesting.spec.ts`, `projects-panel-actions.spec.ts`,
 `projects-panel-highlight.spec.ts`, `projects-panel-reveal.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`, `projects-panel-drop-snap.spec.ts`,
 `group-attention-aggregate.spec.ts`, `project-creation.spec.ts`, `project-teardown.spec.ts`,
 `project-visible-agents.spec.ts`, `start-project-from-folder.spec.ts`, `git-ops-new-project.spec.ts`,
-`tab-drag-to-projects-panel.spec.ts`
+`tab-drag-to-projects-panel.spec.ts`, `app-group-row.spec.ts`
 
 ## What it does
 
@@ -33,7 +33,8 @@ position, a drop zone filling the remaining space, and the footer (**Settings**,
 
 Groups and projects are stored in `.pomade/workspace.json` (`groups`, `projects`, `ungroupedOrder`,
 `identity`); `workspace-store` persists on every mutation. A `Group` carries `name`, `description`,
-`icon` / `image`, `parentId`, `order`, `highlighted`, `color`. A `Project` carries `name`, `groupId`,
+`icon` / `image`, `parentId`, `order`, `highlighted`, `color`, `hiddenAppRows` (the apps whose group row the
+user hid in it). A `Project` carries `name`, `groupId`,
 `rootPath` (workspace-relative; `''` = the workspace root), `area`, `description`, `icon` /
 `image`, `visibleAgents` (`['*']` = all, `[]` = none), `order`, `highlighted`, `color`. `order`
 is scoped to a sibling list; every drag renumbers the affected lists densely, so repeated drags never
@@ -75,12 +76,33 @@ A group's header shows its icon, name (tooltip: its description) and, on hover, 
 - **`+` menu**: `New project` (the New project dialog with this group preselected) and
   `New sub-group` (hidden at depth 4).
 - **Kebab menu**: `Move up`, `Move down` (among siblings; disabled at the ends), `Edit`, `Highlight` /
-  `Remove highlight`, `Change color ▸` (`None`, `Red`, `Amber`, `Green`, `Teal`, `Blue`, `Purple`),
+  `Remove highlight`, on a top-level group `Hide <row>` / `Show <row>` for each app's group row (below),
+  `Change color ▸` (`None`, `Red`, `Amber`, `Green`, `Teal`, `Blue`, `Purple`),
   `Delete`.
 - **Dialogs**: `New group` / `New sub-group` / `Edit group` with Name, Description, Icon; the
   buttons are `Create group` / `Save`.
 - **Delete** asks `Delete group?`: its projects move to Ungrouped and its sub-groups move up one
   level; nothing on disk changes.
+
+## Apps' group rows
+
+An app that declares a group row (Host API `groupRow` — Crew's first mate) gets a row **first in every
+top-level group**, above its projects and sub-groups; sub-groups, Ungrouped and the Workspace get none,
+and groups added, moved, renamed or removed show it or drop it at once. The row is the app's icon and
+title in bold accent text (`--badge-fg`), its number (the app's `groupRow.setCount`) in the red counter,
+and a 1px `--border-strong` line under the rows, 5px above the projects. A click opens the app's screen
+keyed by the group's id; while that screen is in front the row is raised (`--panel-raised`, `--shadow-1`)
+with a 2px inset accent border, and no project row is active. The group's kebab hides or shows each app's
+row in that group (`Hide first mate` / `Show first mate`, kept in `hiddenAppRows`): hiding takes away
+exactly the rows' own height and margin, and nothing else in the panel moves or changes. Several apps'
+rows stand in the apps' order. The numbers are marks from the app (`row:group-app:<groupId>/<appId>`),
+cleared when the app reloads and when a group stops being top-level.
+
+A **folded** top-level group with group rows shows two numbers: the rows' numbers — a hidden row's too —
+in the red bubble, and the rest of its unread count (below) as a small `+N` (10px, semibold,
+`--text-muted`) at the bubble's upper right corner, its top 6px above the bubble's. With no row number
+the rest alone is a grey pill (`--active-bg`); with neither, nothing. Without an app that declares a
+group row a folded group shows its unread count as below.
 
 ## Projects
 
@@ -212,7 +234,7 @@ operation, an unseen failed `pomade-git` run), none replacing another. A project
 panel lists; the Workspace row holds every repo, and one repo raises the count of every project that
 holds it. Opening a project does not reset the tab part; it ticks down as each unread tab is
 activated. Because the unread flag is persisted, counts survive a restart. A collapsed group shows
-the sum of its subtree. Details: [agent providers](../agents/agent-providers.md); the marks:
+the sum of its subtree (beside its group rows' numbers when it has any — "Apps' group rows"). Details: [agent providers](../agents/agent-providers.md); the marks:
 [events and notices](../../contracts/events-and-notices.md) "Marks and badges".
 
 ## Git badge
@@ -247,4 +269,6 @@ workspace's collapsed groups.
 - Ordering is per sibling list; the Ungrouped section's position is shared with the top-level
   groups' order space.
 
-Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190.
+- The collapsed rail draws no group rows; their numbers show only in the expanded panel.
+
+Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190, T-405.

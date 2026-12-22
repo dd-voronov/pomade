@@ -17,8 +17,8 @@ kind: reference
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen) ·
-**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
+`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row) ·
+**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
 
@@ -224,8 +224,8 @@ Crew's first mate of a group. The app declares its screens in the manifest (`scr
 with a title) and brings one in front with `screen.open { screen?, key?, route? }` from a visible
 frame of its own (its active tab, shown panel, overlay or screen in front; a hidden frame's call is
 refused): the icon strip, the side panel, the tab strip and the panes give way, the Projects panel
-stays and draws no project row active. `key` gives a frame per key (a screen per group). Pomade does
-not open a screen by itself; the app's frames do — Crew's from the first mate's row.
+stays and draws no project row active. `key` gives a frame per key (a screen per group). Pomade opens
+a screen itself only on a click on the app's group row (below); otherwise the app's frames do.
 
 The columns sit in one box (`App`'s `project-columns`), and `ScreenHost` lies exactly over it, so
 neither moves: nothing jumps when the screen comes or goes. Both sides are hidden with
@@ -244,6 +244,19 @@ scrim dimming the screen's area, and closes when a project comes forward. `scree
 screen frame, answers and then removes the frame; the project comes back. Screens are not kept
 across a restart. Contract: [HOST-API](../../HOST-API.md) §1 "Screens", §4 `screen`;
 [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec: `app-screen.spec.ts`.
+
+## An app's group row
+
+An app with a screen per group declares a `groupRow` (`title`, `icon?`, `screen?` — default the first
+screen; one without a screen makes the manifest invalid). Pomade draws it first in every top-level
+group of the Projects panel ([groups and projects](../projects/groups-and-projects.md) "Apps' group
+rows"); a click opens the app's screen keyed by the group's id (`screen-store.open`), and the row is
+active while that screen is in front. `groupRow.setCount { groupId, count }` — from any frame, shown or
+hidden, or a backend or command — sets the row's number in one top-level group: main checks the
+manifest declares a row, the renderer checks the group (none → `not-found`, a sub-group →
+`invalid-params`) and sets a mark from `app:<appId>`, so the numbers clear when the app reloads, as its
+badges do. Contract: [HOST-API](../../HOST-API.md) §1 "Group row", §4 `groupRow`. Spec:
+`app-group-row.spec.ts`.
 
 ## Calls are always answered
 

@@ -6,6 +6,7 @@
 import type { Group, Id, Project } from '@shared/types'
 import type { KebabItem } from './projects-panel-parts'
 import type { ProjectsPanelDnd } from './useProjectsPanelDnd'
+import type { GroupRowApp } from './group-rows'
 
 export type ModalState =
   | { kind: 'none' }
@@ -31,6 +32,12 @@ export interface ProjectsPanelCtx {
   shownProjectId: Id | null
   attentionCounts: Record<Id, number>
   groupAttentionCounts: Record<Id, number>
+  /** T-405 — the apps whose row every top-level group shows first (Crew's first mate). */
+  groupRowApps: GroupRowApp[]
+  /** T-405 — the numbers on the group rows, `groupId → appId → count`. */
+  groupRowCounts: Record<Id, Record<string, number>>
+  /** T-405 — the app screen frame in front (`screen-store.ts`), or null: its group row is drawn active. */
+  shownScreenId: string | null
   /** T-311 — the project whose row flashes after Pomade switched to it, or null. */
   flashProjectId: Id | null
   setActiveProject: (id: Id) => void

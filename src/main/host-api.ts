@@ -65,6 +65,7 @@ import {
   parseOpenAppParams,
   parseOpenScreenParams,
   parseParams,
+  parseSetGroupRowCountParams,
   screenTarget,
   watchCovers,
   workspacePath,
@@ -601,6 +602,13 @@ export async function call(
         const p = parseOpenScreenParams(rawParams, manifest.screens)
         if (!p.ok) return p
         return { delegate: { method: 'screen.open', params: p.params, appId: session.appId } }
+      }
+      case 'groupRow.setCount': {
+        // T-405 — the number on the app's own group row, from a frame or a socket client: the row is
+        // checked against ITS manifest here; the renderer checks the group and sets the mark.
+        const p = parseSetGroupRowCountParams(rawParams, manifest.groupRow)
+        if (!p.ok) return p
+        return { delegate: { method: 'groupRow.setCount', params: p.params, appId: session.appId } }
       }
       case 'screen.close':
         if (session.target.surface !== 'screen') {

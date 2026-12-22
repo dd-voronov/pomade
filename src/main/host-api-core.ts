@@ -7,6 +7,7 @@ import {
   METHOD_CAPABILITY,
   checkOpenAppParams,
   checkOpenScreenParams,
+  checkSetGroupRowCountParams,
   checkOverlayAnchor,
   checkShowPanelParams,
   checkTabRoute,
@@ -18,6 +19,7 @@ import {
   normalizeWorkspacePath,
   pomadeFolderMessage,
   type AppScreen,
+  type AppGroupRow,
   type AppTabKind,
   type Capability,
   type ErrorPayload,
@@ -210,6 +212,16 @@ export function parseOpenScreenParams(
   screens: Readonly<Record<string, AppScreen>>
 ): { ok: true; params: { screen: string; key?: string; route?: string } } | { ok: false; error: ErrorPayload } {
   const r = checkOpenScreenParams(params, screens)
+  return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
+}
+
+/** T-405 — `groupRow.setCount` params, checked against the calling app's manifest `groupRow`: an app that
+ *  declares none is `not-found`. The group is the renderer's to check (it holds the tree). */
+export function parseSetGroupRowCountParams(
+  params: unknown,
+  groupRow: AppGroupRow | null
+): { ok: true; params: { groupId: string; count: number } } | { ok: false; error: ErrorPayload } {
+  const r = checkSetGroupRowCountParams(params, groupRow)
   return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
 }
 
