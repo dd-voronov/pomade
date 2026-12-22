@@ -16,6 +16,7 @@ import {
   type AppSkill,
   type AppTabKind,
   type AppScreen,
+  type AppGroupRow,
   type Capability,
   type ManifestEvents,
   type StripIcon
@@ -67,6 +68,8 @@ export interface AppManifest {
   outsideWorkspace: string[]
   /** T-401 — the app's screens by id, in manifest order (`screen.open`); `{}` when the manifest declares none. */
   screens: Record<string, AppScreen>
+  /** T-405 — the app's row first in every top-level group (`groupRow.setCount`), its screen resolved; null when none. */
+  groupRow: AppGroupRow | null
 }
 
 export type ManifestResult =
@@ -106,7 +109,8 @@ export function validateManifest(raw: unknown): ManifestResult {
       calls: m.calls ?? [],
       commands: m.commands ?? [],
       outsideWorkspace: m.outsideWorkspace ?? [],
-      screens: m.screens ?? {}
+      screens: m.screens ?? {},
+      groupRow: m.groupRow ?? null
     },
     unsupportedKeys: r.unsupportedKeys
   }
@@ -140,6 +144,10 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
   if (kinds.length > 0) lines.push(`  Tab kinds:     ${kinds.map((k) => k.title).join(', ')}`)
   const screens = Object.values(manifest.screens)
   if (screens.length > 0) lines.push(`  Screens:       ${screens.map((k) => k.title).join(', ')}`)
+  if (manifest.groupRow !== null) {
+    const opens = manifest.screens[manifest.groupRow.screen]?.title ?? manifest.groupRow.screen
+    lines.push(`  Group row:     ${manifest.groupRow.title} (opens ${opens})`)
+  }
   if (manifest.symlinks.length > 0) lines.push(`  Symlinks in:   ${manifest.symlinks.join(', ')}`)
   if (manifest.launchPanel !== null) {
     const icon = manifest.strip.find((s) => s.id === manifest.launchPanel)

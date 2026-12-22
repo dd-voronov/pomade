@@ -46,6 +46,8 @@
 //                        front of the project's columns (`screen-store.ts`) — only while the calling
 //                        frame is shown; the screen frame takes the keyboard (`ScreenHost`)
 //   screen.close       — T-401: the calling screen frame goes away, after the answer
+//   groupRow.setCount  — T-405: the number on the app's group row in a top-level group (a mark,
+//                        `group-rows.ts`), once the workspace's groups are loaded
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
 //   git.reveal         — T-320: the Git panel of the target project (the Workspace project when the
 //                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
@@ -96,6 +98,7 @@ import { buildProjectList } from './project-list'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { appStripKey } from '../side-panels/strip-model'
+import { setGroupRowCount } from '../projects-panel/group-rows'
 
 /** Resolves once the workspace's config (groups, projects) is in the store. With no workspace open
  *  (the folder picker) it waits for one; main's delegate timeout bounds a socket client's wait. */
@@ -433,6 +436,10 @@ export async function serveDelegated(
       const { screen, key, route } = call.params
       useScreenStore.getState().open(app.id, screen, key, route)
       return { ok: true, value: {} }
+    }
+    case 'groupRow.setCount': {
+      await workspaceLoaded()
+      return setGroupRowCount(call.appId, call.params.groupId, call.params.count)
     }
     case 'screen.close': {
       const id = caller?.screenId

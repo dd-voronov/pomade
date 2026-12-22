@@ -5,6 +5,7 @@
 //   strip:<stripKey>     — a strip icon (`files`, `git`, `notices`, `app:<appId>/<iconId>`)
 //   row:project:<id>     — a project's row in the Projects panel (and its rail launcher)
 //   row:repo:<root>      — a repository's row in the Git panel's lists (E-039)
+//   row:group-app:<groupId>/<appId> — an app's group row in a top-level group (T-405, `groupRow.setCount`)
 // Sources: `app:<appId>` (`strip.setBadge`), `notices` / `notices-muted` (unread notices of unmuted /
 // muted sources; the latter quiet), and the platform's own
 // producers: `git:<root>` / `git-run:<root>` — a failed git operation / `pomade-git` run in that
@@ -37,6 +38,7 @@ export type Marks = Readonly<Record<string, Readonly<Record<string, Mark>>>>
 export const stripTarget = (stripKey: string): string => `strip:${stripKey}`
 export const projectRowTarget = (projectId: Id): string => `row:project:${projectId}`
 export const repoRowTarget = (root: string): string => `row:repo:${root}`
+export const groupRowTarget = (groupId: Id, appId: string): string => `row:group-app:${groupId}/${appId}`
 
 /** `marks` with `source`'s mark on `target` set (a count ≤ 0, or null, removes it). Unchanged → the same object. */
 export function withMark(marks: Marks, target: string, source: string, mark: Mark | null): Marks {

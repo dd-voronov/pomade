@@ -148,7 +148,9 @@ async function readIcon(target: DevTarget, rel: string): Promise<string | null> 
 async function iconTints(target: DevTarget, m: AppManifest): Promise<Record<string, boolean>> {
   const paths = [
     ...new Set(
-      [m.icon, ...m.strip.map((s) => s.icon), ...Object.values(m.tabKinds).map((k) => k.icon)].filter((p): p is string => !!p)
+      [m.icon, ...m.strip.map((s) => s.icon), ...Object.values(m.tabKinds).map((k) => k.icon), m.groupRow?.icon].filter(
+        (p): p is string => !!p
+      )
     )
   ]
   const out: Record<string, boolean> = {}
@@ -371,6 +373,13 @@ export function listApps(): HostedApp[] {
               )
             : {},
         screens: m && !r.error ? m.screens : {},
+        groupRow:
+          m && !r.error && m.groupRow
+            ? (() => {
+                const img = m.groupRow.icon ?? m.icon
+                return { ...m.groupRow, iconUrl: img ? `${base}/${img}` : null, iconTint: img ? r.tints[img] === true : false }
+              })()
+            : null,
         launchPanel: m && !r.error ? m.launchPanel : null,
         shortcuts: keys?.active ?? [],
         shortcutConflicts: keys?.conflicts ?? [],

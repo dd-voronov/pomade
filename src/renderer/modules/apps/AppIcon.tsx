@@ -3,7 +3,8 @@
 // leaves an empty slot. T-244 — a one-colour SVG (`iconTint`) is drawn as a CSS mask filled with
 // `currentColor`, so it takes its button's colour — hover, selected, theme — exactly like a
 // built-in glyph; any other image is shown as it is. T-268 — a keyed tab of an app tab kind shows
-// the kind's image (else the app's icon), like a strip icon's tab.
+// the kind's image (else the app's icon), like a strip icon's tab. T-405 — an app's group row shows the
+// row's image (else the app's icon).
 
 import { useState } from 'react'
 
@@ -32,13 +33,25 @@ function cssUrl(href: string): string {
   return `url(${JSON.stringify(href)})`
 }
 
-export function AppIcon({ appId, icon, tabKind }: { appId: string; icon?: string; tabKind?: string }): React.JSX.Element {
+export function AppIcon({
+  appId,
+  icon,
+  tabKind,
+  groupRow = false
+}: {
+  appId: string
+  icon?: string
+  tabKind?: string
+  /** T-405 — the image of the app's group row. */
+  groupRow?: boolean
+}): React.JSX.Element {
   const { iconUrl, iconTint } = useAppsStore(
     useShallow((s) => {
       const app = s.apps.find((a) => a.id === appId)
       const stripIcon = icon === undefined ? undefined : app?.strip.find((x) => x.id === icon)
       const kind = app ? tabKindOf(app, tabKind) : undefined
-      const own = stripIcon?.iconUrl ? stripIcon : kind?.iconUrl ? kind : app?.iconUrl ? app : null
+      const row = groupRow ? app?.groupRow : undefined
+      const own = row?.iconUrl ? row : stripIcon?.iconUrl ? stripIcon : kind?.iconUrl ? kind : app?.iconUrl ? app : null
       return { iconUrl: own?.iconUrl ?? null, iconTint: own?.iconTint ?? false }
     })
   )

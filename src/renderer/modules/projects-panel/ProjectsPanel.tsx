@@ -25,6 +25,8 @@ import { useProjectRowCounts } from '../../stores/marks-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
 import { useScreenStore } from '../../stores/screen-store'
+import { useGroupRowApps, useGroupRowCounts, withoutStaleGroupRows } from './group-rows'
+import { useMarksStore } from '../../stores/marks-store'
 import { UNGROUPED_ID, childGroups, subtreeAttentionSum, topLevelTokens } from './reorder'
 import { GroupModal } from './GroupModal'
 import { ProjectModal } from './ProjectModal'
@@ -113,8 +115,8 @@ export function ProjectsPanel(): React.JSX.Element {
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   // T-401 — while an app's screen is in front no project row is drawn active; a click on any row,
   // the active project's included, brings that project in front again.
-  const screenShown = useScreenStore((s) => s.shown !== null)
-  const shownProjectId = screenShown ? null : activeProjectId
+  const shownScreenId = useScreenStore((s) => s.shown)
+  const shownProjectId = shownScreenId !== null ? null : activeProjectId
   const addGroup = useWorkspaceStore((s) => s.addGroup)
   const updateGroup = useWorkspaceStore((s) => s.updateGroup)
   const deleteGroup = useWorkspaceStore((s) => s.deleteGroup)
@@ -161,6 +163,16 @@ export function ProjectsPanel(): React.JSX.Element {
     for (const g of groups) out[g.id] = subtreeAttentionSum(groups, projects, g.id, attentionCounts)
     return out
   }, [groups, projects, attentionCounts])
+
+  // T-405 — apps' group rows (Crew's first mate): the apps that declare one, and their numbers. A group
+  // that stops taking rows (removed, or moved under another) drops its numbers, so none comes back stale.
+  const groupRowApps = useGroupRowApps()
+  const groupRowCounts = useGroupRowCounts(groups, groupRowApps)
+  useEffect(() => {
+    const { marks } = useMarksStore.getState()
+    const next = withoutStaleGroupRows(marks, groups)
+    if (next !== marks) useMarksStore.setState({ marks: next })
+  }, [groups])
 
   const [modal, setModal] = useState<ModalState>({ kind: 'none' })
   const close = (): void => setModal({ kind: 'none' })
@@ -276,6 +288,9 @@ export function ProjectsPanel(): React.JSX.Element {
     shownProjectId,
     attentionCounts,
     groupAttentionCounts,
+    groupRowApps,
+    groupRowCounts,
+    shownScreenId,
     flashProjectId,
     setActiveProject: pickProject,
     toggleGroupCollapsed,
