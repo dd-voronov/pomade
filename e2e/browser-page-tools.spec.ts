@@ -30,7 +30,11 @@ const ALMANAC = `<!doctype html><title>Almanac</title><style>
 <a id="local" style="top: 230px" href="file:///etc/hosts">A local file</a>
 <img id="image" style="top: 270px; width: 40px; height: 40px" src="/icon.png" alt="">
 <input id="note" style="top: 340px" value="sow in May">
-<script>document.title = 'Almanac ran'</script>`
+<script>document.title = 'Almanac ran'; addEventListener('contextmenu', (e) => (window.menuAt = e.timeStamp), true)</script>`
+
+/** The comment script in a page takes a change of the selection this soon after a right-click for the word macOS
+ *  selects as the menu opens, and does not tell Pomade of it (the kit's \`MENU_WORD_MS\`). */
+const MENU_WORD_MS = 500
 
 test.describe('T-370 page tools', () => {
   let fixture: Fixture
@@ -267,10 +271,6 @@ test.describe('T-370 page tools', () => {
       Object.assign(globalThis, { pageEdits: asked })
       for (const name of ['cut', 'copy', 'paste'] as const) wc[name] = () => void asked.push(name)
     }, id)
-    await inPage("getSelection().selectAllChildren(document.getElementById('text'))")
-    expect(await rightClick('#text')).toEqual(['Copy', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
-    await saveShot(SHOTS, page, '03-menu-selection')
-    await page.getByTestId('page-menu-copy').click()
     await inPage("document.getElementById('note').focus(); document.getElementById('note').select()")
     expect(await rightClick('#note')).toEqual(['Cut', 'Copy', 'Paste', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
     await page.getByTestId('page-menu-cut').click()
@@ -279,9 +279,18 @@ test.describe('T-370 page tools', () => {
     await rightClick('#note')
     await expect(page.getByTestId('page-menu-paste')).toBeEnabled({ enabled: canPaste })
     await closeMenu()
+
+    // A selection made right after the menus above would pass for the word a menu selects, and reach Pomade or not by
+    // the clock. Made once that time is over, it reaches Pomade: the button beside it says so, and the menu has Comment.
+    await expect.poll(() => inPage<number>('performance.now() - menuAt')).toBeGreaterThan(MENU_WORD_MS)
+    await inPage("getSelection().selectAllChildren(document.getElementById('text'))")
+    await expect(page.getByTestId('comment-selection')).toBeVisible()
+    expect(await rightClick('#text')).toEqual(['Copy', 'Comment', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
+    await saveShot(SHOTS, page, '03-menu-selection')
+    await page.getByTestId('page-menu-copy').click()
     await expect
       .poll(() => app.evaluate(() => (globalThis as unknown as { pageEdits: string[] }).pageEdits.join()))
-      .toBe('copy,cut')
+      .toBe('cut,copy')
     await expect(page.getByTestId(`browser-page-${tab}`)).toBeFocused()
   })
 
