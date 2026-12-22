@@ -260,7 +260,9 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
     await fs.writeFile(configPath, JSON.stringify(config, null, 2))
     run = new Run(fixture, { ...prepared.env, POMADE_TEST_QUIT_CONFIRM: '1' }, prepared.log)
     await run.start()
-    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 1000))
+    // The screenshots' size; every Mac screen holds it (macOS clamps a window to its screen).
+    await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
+    await expect.poll(() => run.page.evaluate(() => window.innerWidth)).toBe(1440)
     await setActiveProject(run.page, beta)
   })
 

@@ -66,8 +66,9 @@ test.describe("T-403 a group's session", () => {
   async function launch(): Promise<void> {
     app = await launchApp(fixture, env)
     page = await firstAppWindow(app)
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 1000))
-    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1600)
+    // A size every Mac screen holds: macOS clamps a window to its screen (a 1512-wide laptop one included).
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1440)
     await expect(page.getByTestId('app-shell')).toBeVisible()
   }
 
