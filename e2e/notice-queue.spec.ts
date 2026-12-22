@@ -2,7 +2,8 @@
 // E-032 e2e — the closed-Pomade notice queue (`<userData>/notices/queue/`): a notice a backend or a
 // command posted while Pomade was closed shows at the next launch (toast + Notices panel), one
 // posted while Pomade runs shows within moments, both through pomade-kit/node's `postNotice` — the
-// same helper backends and commands use — and a file that is not a notice is set aside, never shown.
+// same helper backends and commands use — and a file that is not a notice is set aside, never shown;
+// a notice whose watch event was lost still shows, from the folder's re-read (S-061).
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -68,5 +69,31 @@ test.describe('E-032 the closed-Pomade notice queue', () => {
       'Morning summary',
       'Commit & push failed'
     ])
+  })
+})
+
+test.describe('S-061 a queued notice whose watch event is lost', () => {
+  let fixture: Fixture
+  let app: ElectronApplication
+  let page: Page
+
+  test.beforeAll(async () => {
+    fixture = await createFixtureWorkspace()
+    // The queue's watcher hears nothing for the whole run: on macOS a watch added or closed anywhere
+    // in Pomade rebuilds the process's one FSEvents stream, and an event in between is lost.
+    app = await launchApp(fixture, { POMADE_TEST_WATCH_LOSS_MS: '600000' })
+    page = await firstAppWindow(app)
+    await expect(page.getByTestId('app-shell')).toBeVisible()
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    await fixture?.cleanup()
+  })
+
+  test('still shows: Pomade re-reads the queue folder while it runs', async () => {
+    await postNotice({ title: 'Backup done' }, { source: 'pomade-runner', userData: fixture.userDataDir })
+    await expect(page.getByTestId('notice-toast').getByTestId('notice-toast-title').filter({ hasText: 'Backup done' })).toHaveCount(1)
+    await expect.poll(async () => (await fs.readdir(join(fixture.userDataDir, 'notices', 'queue'))).filter((n) => n.endsWith('.json'))).toEqual([])
   })
 })

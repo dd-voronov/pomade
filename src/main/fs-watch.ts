@@ -86,13 +86,14 @@ const WATCH_IGNORE = new RegExp(
 )
 
 // Test hook (docs/contracts/test-hooks.md): POMADE_TEST_WATCH_LOSS_MS simulates the native
-// watcher's event loss that the watchers' settle (`@shared/settle`) exists for, so e2e can prove
-// it deterministically — an in-workspace descriptor hears nothing for its first N ms (the stream
-// is not live yet), and an event for a path that had one less than N ms before is dropped (the
-// second change FSEvents coalesces or drops). Unset: no loss, and no bookkeeping.
+// watcher's event loss that the watchers' settle (`@shared/settle`) and the notice queue's re-read
+// (`notice-queue.ts`) exist for, so e2e can prove them deterministically — a descriptor hears
+// nothing for its first N ms (the stream is not live yet), and an event for a path that had one
+// less than N ms before is dropped (the second change FSEvents coalesces or drops). Unset: no
+// loss, and no bookkeeping.
 const SIMULATED_LOSS_MS = tunedMs('POMADE_TEST_WATCH_LOSS_MS', 0)
 
-function simulatedLoss(): ((filename: string | Buffer | null) => boolean) | null {
+export function simulatedLoss(): ((filename: string | Buffer | null) => boolean) | null {
   if (SIMULATED_LOSS_MS <= 0) return null
   const deafUntil = Date.now() + SIMULATED_LOSS_MS
   const lastHeard = new Map<string, number>()

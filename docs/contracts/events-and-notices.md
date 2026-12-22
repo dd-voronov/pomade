@@ -154,7 +154,8 @@ type DrainedQueueItem = DrainedNotice | QueuedWithdrawal      // { withdraw: key
   `postNotice` delivers over the socket while Pomade runs and queues otherwise
   (`{ delivered: 'pomade' | 'queue', path }`).
 - Main `notice-queue.ts`: `attach` creates and watches the folder, drains debounced 100 ms and
-  serialized: a valid file (`parseQueueFile`: a withdrawal when it has `withdraw`, else a notice) is read and deleted, an invalid one renamed `<name>.invalid`.
+  serialized, and re-reads it every 2 s while watched — on macOS a watch added or closed anywhere in
+  Pomade rebuilds the process's one FSEvents stream and loses the events in between: a valid file (`parseQueueFile`: a withdrawal when it has `withdraw`, else a notice) is read and deleted, an invalid one renamed `<name>.invalid`.
 - Main reads `tabId` / `projectId` off the file itself with the kit's `commandTabOf` (the
   kit's `parseQueuedNotice` keeps only the notice) into `origin`.
 - The renderer (`startNoticeQueue()`) posts each with its `source` and `postedAt`, project =
