@@ -33,6 +33,7 @@
       <div class="screen-head">
         <strong id="screen-title"></strong>
         <span class="muted" id="screen-meta">2 working · 3 waiting on you</span>
+        <button id="screen-list" type="button" aria-pressed="true">Waiting on you</button>
         <button id="screen-close" type="button">Close</button>
       </div>
       <div class="screen-body">
@@ -47,6 +48,21 @@
           <ol id="waiting"></ol>
         </aside>
       </div>
+      <div id="popup-scrim" hidden></div>
+      <section id="card" hidden>
+        <header class="card-head">
+          <span class="chip">Decision</span>
+          <span class="card-meta">AGNT-31 · Pm-Agents</span>
+          <button id="card-terminal" type="button">Open terminal</button>
+          <button id="card-aside" type="button" title="Put aside" aria-label="Put aside">–</button>
+        </header>
+        <div class="card-title">How should the roster page show limits?</div>
+        <div class="card-body">
+          <p>The page needs one line for the limits. The design is in <a href="#" id="card-file">limits.md</a>.</p>
+        </div>
+        <footer class="card-foot"><button type="button">Not now</button><button type="button" class="primary">Choose</button></footer>
+      </section>
+      <div id="popup-nav" hidden><button id="popup-clear" type="button">Clear</button></div>
       <form id="screen-message" class="screen-foot">
         <input id="message" autocomplete="off" placeholder="Message the first mate" />
         <button type="submit">Send</button>

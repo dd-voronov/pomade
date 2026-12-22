@@ -85,6 +85,10 @@ export interface HelloState {
   copyResult: string | null
   lastOverlayOpen?: unknown
   lastScreenOpen?: unknown
+  // T-402 — the popups as the screen frame last heard them (`popups.changed`).
+  popups?: unknown
+  cardTerminal?: string
+  cardFile?: string
   call: (method: string, params?: unknown) => Promise<CallResult>
 }
 
