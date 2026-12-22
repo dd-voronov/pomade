@@ -8,6 +8,7 @@ import type { FieldWriteError } from 'pomade-kit/frontmatter'
 import {
   FILES_DELETE_MAX_PATHS,
   checkSessionRef,
+  checkWebLink,
   isInside,
   jsonProblem,
   normalizeVisibleAgents,
@@ -61,7 +62,8 @@ export const DATA_METHODS = [
   'project.addScopeFolder',
   'project.removeScopeFolder',
   'git.reveal',
-  'project.activate'
+  'project.activate',
+  'tabs.openLink'
 ] as const satisfies readonly MethodName[]
 export type DataMethod = (typeof DATA_METHODS)[number]
 
@@ -209,6 +211,11 @@ export function parseDataParams<M extends DataMethod>(method: M, params: unknown
             title.title = title.title.trim()
           }
           return { session: ref.value, ...title, ...optional(o, 'projectId') }
+        }
+        case 'tabs.openLink': {
+          const url = checkWebLink(o.url)
+          if (!url.ok) fail('invalid-params', url.message)
+          return { url: url.value, ...optional(o, 'projectId') }
         }
         case 'project.list':
           return {}

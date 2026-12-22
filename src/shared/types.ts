@@ -1138,6 +1138,7 @@ export type AppDelegatedCall =
   | { method: 'panel.show'; params: { icon: string; route?: string }; appId: string }
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.
   | { method: 'pictures.show'; params: Required<MethodParams<'pictures.show'>> }
+  | { method: 'tabs.openLink'; params: MethodParams<'tabs.openLink'> }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

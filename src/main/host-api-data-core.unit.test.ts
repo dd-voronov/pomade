@@ -216,9 +216,35 @@ describe('tabs params', () => {
     expect(!out.ok && out.error.code).toBe('outside-workspace')
   })
 
+  it('openLink (T-394): an http(s) address, normalized; any other scheme is invalid-params', () => {
+    expect(parseDataParams('tabs.openLink', { url: 'HTTPS://Example.com/a b', projectId: 'p1' })).toEqual({
+      ok: true,
+      params: { url: 'https://example.com/a%20b', projectId: 'p1' }
+    })
+    expect(parseDataParams('tabs.openLink', { url: 'http://localhost:5173/' })).toEqual({ ok: true, params: { url: 'http://localhost:5173/' } })
+    for (const params of [
+      {},
+      { url: 'file:///etc/hosts' },
+      { url: 'javascript:alert(1)' },
+      { url: 'mailto:user@example.com' },
+      { url: 'example.com' },
+      { url: 7 },
+      { url: 'https://example.com', projectId: 3 }
+    ]) {
+      const r = parseDataParams('tabs.openLink', params)
+      expect(!r.ok && r.error.code, JSON.stringify(params)).toBe('invalid-params')
+    }
+  })
+
   it('tabs.* need tabs.open', () => {
     expect(gateMethod('tabs.openFile', ['files.read', 'files.write', 'project.read']).ok).toBe(false)
     expect(gateMethod('tabs.openTerminal', ['tabs.open']).ok).toBe(true)
+  })
+
+  it('openLink is a data method that needs tabs.open', () => {
+    expect(DATA_METHODS).toContain('tabs.openLink')
+    expect(gateMethod('tabs.openLink', ['files.read', 'project.read']).ok).toBe(false)
+    expect(gateMethod('tabs.openLink', ['tabs.open']).ok).toBe(true)
   })
 })
 

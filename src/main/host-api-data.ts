@@ -525,6 +525,7 @@ async function run(method: DataMethod, params: MethodParams<DataMethod>, caller:
     case 'tabs.openFile':
     case 'tabs.openTerminal':
     case 'tabs.openAttached':
+    case 'tabs.openLink':
     case 'project.list':
     case 'project.getSettings':
     case 'project.setSettings':
@@ -575,6 +576,9 @@ export async function callData(method: DataMethod, rawParams: unknown, caller: D
     }
     // E-034 — any app's session, by reference: the owner is not asked (PLATFORM rule 4).
     case 'tabs.openAttached':
+      return { delegate: { method, params: p.params as MethodParams<typeof method> } }
+    // T-394 — a web address only (`checkWebLink`): the renderer opens it as Pomade's own links open.
+    case 'tabs.openLink':
       return { delegate: { method, params: p.params as MethodParams<typeof method> } }
     case 'project.list':
       return { delegate: { method, params: {} } }

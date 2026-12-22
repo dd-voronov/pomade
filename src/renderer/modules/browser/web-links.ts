@@ -1,9 +1,10 @@
-// Pomade — E-054: opening a web address. Every web link in Pomade opens through `openWebLink`: the
-// "Web links open in" setting and the two gestures live here and nowhere else.
+// Pomade — E-054: opening a web address. Every web link in Pomade opens through `openWebLink`, and an
+// app's through `tabs.openLink` (T-394, `delegated-calls.ts`): the "Web links open in" setting and the
+// two gestures live here and nowhere else.
 
 import { nanoid } from 'nanoid'
 
-import { isWebAddress, pageTitle, webLinkPlace, type LinkGesture } from '@shared/browser'
+import { isWebAddress, pageTitle, webLinkPlace, type LinkGesture, type WebLinkPlace } from '@shared/browser'
 import type { BrowserTab, Id } from '@shared/types'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -32,13 +33,25 @@ export function openBrowserTab(projectId: Id, opts: { url?: string } & OpenAt = 
   return tab.id
 }
 
-/** Open the link `url` the way `gesture` asks (none = a plain click): in a new browser tab of the
- *  current project, or in the default browser. An address that is not the web's goes to the system's
- *  door, which has its own rules (`app.openExternal`). */
-export function openWebLink(url: string, gesture?: LinkGesture): void {
-  if (isWebAddress(url) && webLinkPlace(useAppSettingsStore.getState().webLinksOpenIn, gesture) === 'pomade') {
-    openBrowserTab(useWorkspaceStore.getState().activeProjectId, { url })
-    return
+/** Where the link `url` opens for `gesture` (none = a plain click, or an app's `tabs.openLink`): a web
+ *  address goes where the "Web links open in" setting and the gesture say; any other goes to the
+ *  system's door, which has its own rules (`app.openExternal`). */
+export function linkPlace(url: string, gesture?: LinkGesture): WebLinkPlace {
+  return isWebAddress(url) ? webLinkPlace(useAppSettingsStore.getState().webLinksOpenIn, gesture) : 'default-browser'
+}
+
+/** Open the link `url` at `place` (`linkPlace`): in a new browser tab of `projectId` (default the
+ *  current project), or through the system's door. Resolves once it is handed over. */
+export function openLinkAt(url: string, place: WebLinkPlace, projectId?: Id): Promise<void> {
+  if (place === 'pomade') {
+    openBrowserTab(projectId ?? useWorkspaceStore.getState().activeProjectId, { url })
+    return Promise.resolve()
   }
-  void window.pomade.app.openExternal(url)
+  return window.pomade.app.openExternal(url)
+}
+
+/** Open the link `url` the way `gesture` asks (none = a plain click): in a new browser tab of the
+ *  current project, or in the default browser. */
+export function openWebLink(url: string, gesture?: LinkGesture): void {
+  void openLinkAt(url, linkPlace(url, gesture))
 }

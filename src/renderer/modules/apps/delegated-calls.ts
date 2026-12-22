@@ -12,6 +12,8 @@
 //                        closes when one is open
 //   tabs.openTerminal  — a terminal tab in `cwd` running `command`, same placement and switch
 //   tabs.openAttached  — E-034: a terminal tab attached to an app's session, same placement and switch
+//   tabs.openLink      — T-394: a web link opens as Pomade's own links open (`web-links.ts`): a browser
+//                        tab, same placement and switch, or the default browser, where nothing moves
 //   project.list       — the Projects panel's groups → projects tree (`project-list.ts`), answered
 //                        once the workspace's projects are loaded: a backend may ask before Pomade
 //                        is ready, and an empty store there is not an empty workspace
@@ -79,6 +81,7 @@ import { showPictures } from '../editor/picture/picture-popup-store'
 import { openAppRoute } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
+import { linkPlace, openLinkAt } from '../browser/web-links'
 import { buildProjectList } from './project-list'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
@@ -307,6 +310,14 @@ export async function serveDelegated(
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       await showProject(projectId, stayPut)
       openAttachedTab(projectId, call.params.session, call.params.title)
+      return { ok: true, value: {} }
+    }
+    case 'tabs.openLink': {
+      const projectId = targetProject(call.params.projectId, home)
+      if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
+      const place = linkPlace(call.params.url)
+      if (place === 'pomade') await showProject(projectId, stayPut)
+      await openLinkAt(call.params.url, place, projectId)
       return { ok: true, value: {} }
     }
     case 'tabs.openApp': {
