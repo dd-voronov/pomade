@@ -174,6 +174,5 @@ export function openAppRoute(
     const icon = iconForRoute(app, route)
     openAppTab(projectId, app, icon, route)
   }
-  const ws = useWorkspaceStore.getState()
-  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
 }

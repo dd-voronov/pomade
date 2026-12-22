@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { classifyChanges, gateMethod, negotiate, parseOpenAppParams, parseParams, watchCovers, workspacePath } from './host-api-core'
+import {
+  classifyChanges,
+  gateMethod,
+  negotiate,
+  parseOpenAppParams,
+  parseOpenScreenParams,
+  parseParams,
+  screenTarget,
+  watchCovers,
+  workspacePath
+} from './host-api-core'
 
 describe('negotiate', () => {
   it('welcomes an exact match and rejects both directions', () => {
@@ -219,5 +229,27 @@ describe('workspacePath', () => {
   })
   it.each([undefined, 3, null, 'a\0b'])('refuses %j as invalid-params', (input) => {
     expect(workspacePath(input)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+  })
+})
+
+describe('screens (T-401)', () => {
+  const screens = { 'first-mate': { title: 'First mate' }, board: { title: 'Board' } }
+
+  it('parseOpenScreenParams: the first screen by default; key and route kept; refusals coded', () => {
+    expect(parseOpenScreenParams(undefined, screens)).toEqual({ ok: true, params: { screen: 'first-mate' } })
+    expect(parseOpenScreenParams({ screen: 'board', key: 'g1', route: 'r', x: 1 }, screens)).toEqual({
+      ok: true,
+      params: { screen: 'board', key: 'g1', route: 'r' }
+    })
+    expect(parseOpenScreenParams({ screen: 'nope' }, screens)).toMatchObject({ ok: false, error: { code: 'not-found' } })
+    expect(parseOpenScreenParams({}, {})).toMatchObject({ ok: false, error: { code: 'not-found' } })
+    expect(parseOpenScreenParams({ key: '' }, screens)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+    expect(parseOpenScreenParams({ route: 3 }, screens)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+  })
+
+  it('screenTarget: the requested screen, else the first declared, else none', () => {
+    expect(screenTarget(screens, 'board')).toEqual({ surface: 'screen', route: '', screen: 'board' })
+    expect(screenTarget(screens, 'gone')).toEqual({ surface: 'screen', route: '', screen: 'first-mate' })
+    expect(screenTarget({}, 'board')).toEqual({ surface: 'screen', route: '' })
   })
 })

@@ -68,8 +68,7 @@ function findAgentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
  *  — unless `stayPut`: the project in front stays in front. */
 async function showProject(projectId: Id, stayPut = false): Promise<void> {
   await useTabsStore.getState().hydrateProject(projectId)
-  const ws = useWorkspaceStore.getState()
-  if (!stayPut && ws.activeProjectId !== projectId) ws.setActiveProject(projectId)
+  if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
 }
 
 /** An app's start of an agent its project does not offer: the refusal; else null. */

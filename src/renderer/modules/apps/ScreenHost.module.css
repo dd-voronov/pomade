@@ -1,0 +1,29 @@
+/* T-401 — apps' screens, laid over the project's columns in the area beside the Projects panel.
+ * Hidden, the host and its slots stay in layout (`visibility`, never `display: none`), so a frame
+ * keeps its size and scroll position, and the pointer passes through to the columns. */
+
+.host {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--panel-raised);
+}
+
+.hostShown {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  visibility: hidden;
+  background: var(--panel-raised);
+}
+
+.hostShown .shown {
+  visibility: visible;
+}

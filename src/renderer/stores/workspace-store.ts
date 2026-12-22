@@ -25,6 +25,7 @@ import {
   resetAllProjectStateForWorkspaceSwitch
 } from './project-state-persistence'
 import { useWorkspaceUiStore } from './workspace-ui-store'
+import { useScreenStore } from './screen-store'
 import { useAppSettingsStore } from './app-settings-store'
 import {
   normalizeGroupTree,
@@ -112,6 +113,8 @@ interface WorkspaceState {
   // position). `ungroupedOrder` omitted keeps the current value; callers pass a number only
   // when a top-level move actually repositioned Ungrouped.
   reorder: (groups: Group[], projects: Project[], ungroupedOrder?: number) => void
+  // Brings project `id` forward: it becomes the active project and, T-401, an app's screen in front
+  // gives way to it — also when `id` is already the active project.
   setActiveProject: (id: Id) => void
   // E-010 (round-3) — set (or clear, with undefined) the workspace identity icon; persists
   // via the normal workspace.saveConfig like any other config mutation.
@@ -299,6 +302,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     // T-141 — persist the newly-active project as the last-active one (written on EVERY switch,
     // not only at quit) so the next app boot reopens it. Workspace-scoped, machine-local file.
     setActiveProject: (id) => {
+      useScreenStore.getState().leave()
       set({ activeProjectId: id })
       useWorkspaceUiStore.getState().setLastActiveProject(id)
     },

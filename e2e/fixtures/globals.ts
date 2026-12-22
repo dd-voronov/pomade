@@ -52,6 +52,8 @@ export interface HelloWelcome {
   icon?: string
   key?: string
   kind?: string
+  /** T-401 — a screen frame's screen. */
+  screen?: string
   route: string
 }
 
@@ -82,6 +84,7 @@ export interface HelloState {
   requests: unknown[]
   copyResult: string | null
   lastOverlayOpen?: unknown
+  lastScreenOpen?: unknown
   call: (method: string, params?: unknown) => Promise<CallResult>
 }
 

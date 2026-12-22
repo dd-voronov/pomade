@@ -13,7 +13,7 @@ kind: reference
 `src/renderer/tokens.css`, `src/renderer/hooks/use-clamped-position.ts` · **e2e:** `smoke.spec.ts`,
 `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`, `layout-scrollbar-gutter.spec.ts`, `tab-hotkeys.spec.ts`, `quit-confirm.spec.ts`,
 `quit-dirty-docs.spec.ts`, `window-recreate.spec.ts`, `density.spec.ts`, `menu-clamp.spec.ts`,
-`app-version-spellcheck.spec.ts`
+`app-version-spellcheck.spec.ts`, `app-screen.spec.ts` (the screen over the columns)
 
 ## What it does
 
@@ -39,6 +39,13 @@ A 30 px title bar above the body (a window drag region) carries only the word "P
 `←`/`→` in 16 px steps while focused. Each divider clamps against its own limits **and** against the
 other columns so the main area keeps its 320 px (`clampProjectsPanel` / `clampFileTree` in `App.tsx`).
 Widths change through CSS variables only, so a resize never remounts a pane.
+
+**An app's screen covers the columns beside the Projects panel.** The icon strip, the side panel, the
+divider between them and the main area sit in one box (`project-columns`); an app's screen
+(`ScreenHost`, [app hosting](./app-hosting.md) "An app's screen") lies exactly over that box. While a
+screen is in front the columns are hidden with `visibility: hidden` — laid out, sized and mounted as
+before — so a project brought forward shows them exactly as they were, with no jump. The Projects panel
+and the divider beside it stay.
 
 **A column drag holds the pointer.** A press of the main mouse button on a divider captures the pointer
 on it (`setPointerCapture`), so the drag's moves and its release reach the divider wherever the pointer

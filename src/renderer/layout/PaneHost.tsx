@@ -136,7 +136,7 @@ export function PaneHost(): React.JSX.Element {
         </div>
       )}
       {/* E-027 — an app shortcut's overlay frame, centred over the active tab. */}
-      <AppOverlay />
+      <AppOverlay where="panes" />
       {/* T-299 — Stop all terminals / Exit all agents ask once here when a target is busy. */}
       <BulkCloseConfirm />
     </div>

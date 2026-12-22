@@ -101,7 +101,7 @@ build. Pomade works with zero apps installed.
    in front. A notice or a tab opened by an app's backend or a command, and an agent session
    recorded without a project or with one since removed, go to the Workspace project. A surface that
    knows its project keeps it: an app tab's frame, a panel or overlay shown in the active
-   project, a terminal or editor the user clicks in — and so does a command run in a project's
+   project (an app's screen belongs to no project: it acts in the Workspace project), a terminal or editor the user clicks in — and so does a command run in a project's
    terminal tab, whose notice belongs to the project that holds that tab (anything running in the
    background — an app's attached terminal, a keeper, a backend — posts a Workspace notice, even when
    its folder sits inside a project). A click on a notice's toast never leaves the project in front:
@@ -207,7 +207,7 @@ user).
 
 | Block (`seams:` slug) | What it is | Owner | Users | Work | State |
 |---|---|---|---|---|---|
-| `app-hosting` | UI hosting, manifest, install, bundled apps, dev link, Host API protocol and versioning, key forwarding, app shortcuts | platform | Board, Planner, Runner, Agents | pomade:E-027 | built |
+| `app-hosting` | UI hosting, manifest, install, bundled apps, dev link, Host API protocol and versioning, key forwarding, app shortcuts, an app's screen beside the Projects panel | platform | Board, Planner, Runner, Agents, Crew (screen) | pomade:E-027 | built |
 | `app-backends` | with-Pomade and always-on backends, socket transport, broker, app commands on `PATH`, launching Pomade on request | platform | Agents, Runner, Planner (`today` command) | pomade:E-028 | built |
 | `side-panels` | the icon strip, panel slot, icon actions (fill the panel · open a tab · both), icon badges, app contributions | platform | Files, Git, Board, Planner, Runner, Agents | pomade:E-029 | minimal |
 | `workspace-data` | watched folder reads, frontmatter (a folder's or one file's), field-only writes (a mapping key included), writes only if unchanged since read, create/move/rename, open a file or a terminal-with-command in a tab, active project, groups → projects, stable project ids, per-project app settings, app scope folders (a folder an app puts in a project's scope), project ↔ agent connection, scoped symlink operations | platform | Board, Planner, Runner, Agents | pomade:E-030, pomade:E-047 | built |

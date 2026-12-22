@@ -117,7 +117,9 @@ export class FrameBridge {
     /** The frame's own project now — a tab frame's tab's project; none = the active project. */
     private readonly ownProject: () => Id | undefined = () => undefined,
     /** T-268 — a tab frame's tab: what `tabs.setTitle` / `tabs.close` act on. */
-    private readonly tabId?: Id
+    private readonly tabId?: Id,
+    /** T-401 — a screen frame's id: what `screen.close` acts on. */
+    private readonly screenId?: string
   ) {}
 
   private post(msg: HostToAppMessage): void {
@@ -207,7 +209,8 @@ export class FrameBridge {
     if (route !== undefined && route !== asked) this.setRoute(route)
   }
 
-  /** The welcome's project: a tab frame's own project, else (panel, overlay) the active one. */
+  /** The welcome's project: a tab frame's own project, a screen frame's (the Workspace project), else
+   *  (panel, overlay) the active one. */
   private welcomeProject(active: ProjectRef): ProjectRef {
     const own = this.ownProject()
     return own === undefined ? active : projectRefOf(own)
@@ -248,6 +251,7 @@ export class FrameBridge {
           isShown: () => this.isShown(),
           element: this.iframe,
           ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
+          ...(this.screenId !== undefined ? { screenId: this.screenId } : {}),
           atRoute: (route) => this.atRoute(frameId, route)
         })
         // E-027 — after the answer: closing takes this very frame away.
@@ -275,9 +279,10 @@ export class FrameBridge {
   }
 
   /** T-236 — the frame is on screen: no hidden ancestor (an inactive tab's pane, a panel not shown,
-   *  the collapsed side panel, a project in the background). */
+   *  the collapsed side panel, a project in the background, T-401 — the project's columns behind an
+   *  app's screen, a screen not in front). */
   private isShown(): boolean {
-    return this.iframe.isConnected && this.iframe.checkVisibility()
+    return this.iframe.isConnected && this.iframe.checkVisibility({ visibilityProperty: true })
   }
 
   /** E-028 — the frame answers a broker request; main checks it was this frame's. */

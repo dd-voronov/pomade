@@ -14,6 +14,10 @@
   "tabKinds": {
     "output": { "title": "Output", "icon": "output.svg" }
   },
+  "screens": {
+    "crew": { "title": "First mate" },
+    "board": { "title": "Hello board" }
+  },
   "shortcuts": [
     { "id": "board", "title": "Open the board", "key": "Cmd+Shift+Y", "action": "tab", "route": "board" },
     { "id": "roadmap", "title": "Open the roadmap", "key": "Cmd+Alt+P", "action": "tab", "route": "roadmap/T-001" },

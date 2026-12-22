@@ -47,6 +47,8 @@ Every store that owns a slice of `.pomade/state/<projectId>.json` builds one
 // pure exports: buildAllProjects(projects), buildProjectsPanelOrderedProjects(groups, projects, ungroupedOrder)
 ```
 
+- `setActiveProject(id)` first takes an app's screen out of front (`screen-store.leave()`), the same
+  project included: a project shown is always in front.
 - Every config mutation persists via `workspace.saveConfig` at once. `hydrate` normalizes the group
   tree and writes a repaired tree back; the boot-time active project is the Workspace project until
   `workspace-ui-store`'s `lastActiveProjectId` restores.
@@ -218,6 +220,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/comments/review-store` | the open reviews and their deliveries by `subjectKey` ([documents](./documents.md) §"Comments"); `useReview(subject)`, `updateReview(key, step, soon)` is the only way to change one, `flushReviews()` runs in the quit flush; a delivery is never stored |
 | `modules/comments/session-sources` | `{ byProject: Record<projectId, { agents, sessions }> }`: what the session picker offers, as last read; `readSessionSources(project)`; session-only |
 | `modules/git/compare/version-chip-store` | `{ open: Record<tabId, 'left' \| 'right'>, show(tabId, side), hide(tabId) }` — the comparison tab whose version chip's list is open, session-only; Cmd+Shift+H shows `left` on the active comparison tab |
+| `screen-store` | `{ frames: ScreenFrame[], shown: string \| null, open(appId, screen, key?, route?), leave(), close(id) }`; `ScreenFrame { id, appId, screen, key?, route }`, `screenFrameId(appId, screen, key)` = `<appId>/<screen>/<key>` — apps' screens opened this run and the one in front; runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
 | `modules/apps/overlay-store` | the one open overlay ([host-api-frames](./host-api-frames.md) §"Overlays") |
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |
 | `modules/browser/page-questions-store` | the questions pages wait on (`questions`, oldest first), as main raises and drops them |

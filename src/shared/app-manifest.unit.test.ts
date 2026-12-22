@@ -115,6 +115,15 @@ describe('validateManifest', () => {
     expect(manifestSummary({ ...r.manifest, strip: [] }, [])).toContain('  Strip icons:   (none)')
   })
 
+  it('T-401: keeps the declared screens and lists them in the install summary', () => {
+    const r = validateManifest({ ...VALID, screens: { 'first-mate': { title: 'First mate' }, board: { title: 'Board' } } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.screens).toEqual({ 'first-mate': { title: 'First mate' }, board: { title: 'Board' } })
+    expect(manifestSummary(r.manifest, [])).toContain('  Screens:       First mate, Board')
+    expect(validateManifest(VALID).ok && manifestSummary({ ...r.manifest, screens: {} }, []).some((l) => l.startsWith('  Screens:'))).toBe(false)
+    expect(errorsOf({ ...VALID, screens: { 'First mate': { title: 'x' } } })).toHaveLength(1)
+  })
+
   it('E-030: keeps the symlink folders and lists them in the install summary', () => {
     const r = validateManifest({ ...VALID, symlinks: ['Agents/*/skills'] })
     if (!r.ok) throw new Error('invalid')

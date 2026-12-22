@@ -24,6 +24,7 @@ import { useNewProjectStore } from '../../stores/new-project-store'
 import { useProjectRowCounts } from '../../stores/marks-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
+import { useScreenStore } from '../../stores/screen-store'
 import { UNGROUPED_ID, childGroups, subtreeAttentionSum, topLevelTokens } from './reorder'
 import { GroupModal } from './GroupModal'
 import { ProjectModal } from './ProjectModal'
@@ -110,6 +111,10 @@ export function ProjectsPanel(): React.JSX.Element {
   const projects = useWorkspaceStore((s) => s.projects)
   const ungroupedOrder = useWorkspaceStore((s) => s.ungroupedOrder)
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
+  // T-401 — while an app's screen is in front no project row is drawn active; a click on any row,
+  // the active project's included, brings that project in front again.
+  const screenShown = useScreenStore((s) => s.shown !== null)
+  const shownProjectId = screenShown ? null : activeProjectId
   const addGroup = useWorkspaceStore((s) => s.addGroup)
   const updateGroup = useWorkspaceStore((s) => s.updateGroup)
   const deleteGroup = useWorkspaceStore((s) => s.deleteGroup)
@@ -268,7 +273,7 @@ export function ProjectsPanel(): React.JSX.Element {
     groups,
     projectsByGroup,
     collapsedGroupSet,
-    activeProjectId,
+    shownProjectId,
     attentionCounts,
     groupAttentionCounts,
     flashProjectId,
@@ -294,7 +299,7 @@ export function ProjectsPanel(): React.JSX.Element {
         collapsedGroupSet={collapsedGroupSet}
         topTokens={topTokens}
         ungrouped={ungrouped}
-        activeProjectId={activeProjectId}
+        shownProjectId={shownProjectId}
         attentionCounts={attentionCounts}
         flashProjectId={flashProjectId}
         identity={identity}
@@ -347,14 +352,14 @@ export function ProjectsPanel(): React.JSX.Element {
         <li>
           <div
             className={`${styles.item} ${styles.workspaceItem} ${
-              activeProjectId === WORKSPACE_PROJECT_ID ? styles.active : ''
+              shownProjectId === WORKSPACE_PROJECT_ID ? styles.active : ''
             } ${dnd.tabDropTargetId === WORKSPACE_PROJECT_ID ? styles.tabDropTarget : ''} ${
               flashProjectId === WORKSPACE_PROJECT_ID ? styles.revealFlash : ''
             }`}
             data-testid={`project-${WORKSPACE_PROJECT_ID}`}
             data-project-row={WORKSPACE_PROJECT_ID}
             data-reveal-flash={flashProjectId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
-            data-active={activeProjectId === WORKSPACE_PROJECT_ID}
+            data-active={shownProjectId === WORKSPACE_PROJECT_ID}
             data-tab-drop-target={dnd.tabDropTargetId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
             role="button"
             tabIndex={0}

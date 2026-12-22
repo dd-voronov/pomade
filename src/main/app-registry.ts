@@ -370,6 +370,7 @@ export function listApps(): HostedApp[] {
                 })
               )
             : {},
+        screens: m && !r.error ? m.screens : {},
         launchPanel: m && !r.error ? m.launchPanel : null,
         shortcuts: keys?.active ?? [],
         shortcutConflicts: keys?.conflicts ?? [],

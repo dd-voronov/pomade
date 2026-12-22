@@ -24,6 +24,7 @@ import {
 } from '@shared/types'
 import { useTabsStore } from './tabs-store'
 import { useWorkspaceStore } from './workspace-store'
+import { useScreenStore } from './screen-store'
 import { useUnboundStore } from './unbound-store'
 import { useAgentLiveStore } from './agent-live-store'
 import { useToastStore } from '../hooks/useToast'
@@ -958,8 +959,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     // violation, never-mounted — project's terminal still records its attention.
     const activeProject = useWorkspaceStore.getState().activeProjectId
     const tabs = useTabsStore.getState()
+    // T-401 — behind an app's screen the active tab is not in front either.
     const isActiveTab =
-      activeProject === projectId && tabs.activeTabByProject[projectId] === tabId
+      useScreenStore.getState().shown === null &&
+      activeProject === projectId &&
+      tabs.activeTabByProject[projectId] === tabId
     const current = (tabs.tabsByProject[projectId] ?? []).find((t) => t.id === tabId)
     const already = current && current.kind !== 'doc' ? current.attention : false
     if (!isActiveTab && !already) {

@@ -6,6 +6,7 @@ import type {
   AgentTabState,
   AppShortcut,
   AppTabKind,
+  AppScreen,
   ErrorPayload,
   BackendMode,
   CommandTab,
@@ -1035,6 +1036,8 @@ export interface HostedApp {
   strip: HostedStripIcon[]
   /** T-268 — the app's tab kinds (manifest `tabKinds`) by id, with their images; `{}` when none or unavailable. */
   tabKinds: Record<string, HostedTabKind>
+  /** T-401 — the app's screens (manifest `screens`) by id; `{}` when none or unavailable. */
+  screens: Record<string, AppScreen>
   /** E-027 — the strip icon whose panel frame loads hidden at launch (`startOnLaunch`); null = none. */
   launchPanel: string | null
   /** E-027 — the app's live Pomade-wide shortcuts (conflicting ones removed); `[]` when unavailable. */
@@ -1088,9 +1091,12 @@ export interface AppFrameRequest {
   icon?: string
   /** E-027 — the route the frame opens at, over the icon's (an icon-less tab's `AppTab.route`). */
   route?: string
-  /** T-268 — a keyed tab's key and app tab kind (`AppTab.key` / `.tabKind`), for its `welcome`. */
+  /** T-268 — a keyed tab's key and app tab kind (`AppTab.key` / `.tabKind`), for its `welcome`;
+   *  T-401 — a screen frame's key. */
   key?: string
   kind?: string
+  /** T-401 — a screen frame's screen (a manifest `screens` id). */
+  screen?: string
   /** E-031 — the active project when the frame handshakes; main delivers `project.changed` only
    *  when the active project differs from what the frame last saw. */
   project?: ProjectRef
@@ -1157,6 +1163,9 @@ export type AppDelegatedCall =
   // T-384 — pictures over the window; main checked the paths, `start` is filled in.
   | { method: 'pictures.show'; params: Required<MethodParams<'pictures.show'>> }
   | { method: 'tabs.openLink'; params: MethodParams<'tabs.openLink'> }
+  // T-401 — `screen` is resolved by main: a screen the calling app's manifest declares.
+  | { method: 'screen.open'; params: { screen: string; key?: string; route?: string }; appId: string }
+  | { method: 'screen.close'; params: Record<string, never> }
 
 /** `apps.call` — one Host API call's outcome, or (E-030) the validated call for the renderer to
  *  serve; never a rejected promise. */

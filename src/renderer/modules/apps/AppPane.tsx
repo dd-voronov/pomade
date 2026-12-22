@@ -9,7 +9,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import type { AppFrameRequest, HostedApp, Id } from '@shared/types'
+import { WORKSPACE_PROJECT_ID, type AppFrameRequest, type HostedApp, type Id } from '@shared/types'
 import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import type { PaneProps } from '../../panes/registry'
@@ -43,7 +43,8 @@ export function AppFrame({
   testId,
   onCloseRequest,
   autoFocus = false,
-  tabId
+  tabId,
+  screenId
 }: {
   app: HostedApp
   request: AppFrameRequest
@@ -54,10 +55,12 @@ export function AppFrame({
   autoFocus?: boolean
   /** A tab frame's tab: the frame belongs to that tab's project (wherever the tab is now). */
   tabId?: string
+  /** T-401 — a screen frame's id (`screen-store.ts`): what its `screen.close` closes. */
+  screenId?: string
 }): React.JSX.Element {
   const ref = useRef<HTMLIFrameElement | null>(null)
   const bridgeRef = useRef<FrameBridge | null>(null)
-  const { surface, icon, route, key, kind } = request
+  const { surface, icon, route, key, kind, screen } = request
   // The route a NEW bridge opens at; a route change on a live frame is a navigation, not a new frame.
   const routeRef = useRef(route)
   routeRef.current = route
@@ -78,12 +81,15 @@ export function AppFrame({
         ...(icon ? { icon } : {}),
         ...(initialRoute !== undefined ? { route: initialRoute } : {}),
         ...(key !== undefined ? { key } : {}),
-        ...(kind !== undefined ? { kind } : {})
+        ...(kind !== undefined ? { kind } : {}),
+        ...(screen !== undefined ? { screen } : {})
       },
       activeProjectRef,
       () => onCloseRef.current?.(),
-      () => (tabId === undefined ? undefined : projectOfTab(tabId)),
-      tabId
+      // A screen frame belongs to no project: it acts in the Workspace project (PLATFORM rule 9).
+      () => (surface === 'screen' ? WORKSPACE_PROJECT_ID : tabId === undefined ? undefined : projectOfTab(tabId)),
+      tabId,
+      screenId
     )
     bridgeRef.current = bridge
     window.addEventListener('message', bridge.handleMessage)
@@ -92,7 +98,7 @@ export function AppFrame({
       bridge.dispose()
       bridgeRef.current = null
     }
-  }, [app.id, surface, icon, key, kind, tabId])
+  }, [app.id, surface, icon, key, kind, screen, tabId, screenId])
 
   useEffect(() => {
     if (route !== undefined) bridgeRef.current?.setRoute(route)

@@ -63,7 +63,9 @@ import {
   gateMethod,
   negotiate,
   parseOpenAppParams,
+  parseOpenScreenParams,
   parseParams,
+  screenTarget,
   watchCovers,
   workspacePath,
   type ObservedChange
@@ -592,6 +594,19 @@ export async function call(
         await requirePictures(p.value.paths)
         return { delegate: { method: 'pictures.show', params: p.value } }
       }
+      case 'screen.open': {
+        // T-401 — one of the app's own screens, from its frame: the screen is checked against ITS
+        // manifest here; the renderer checks the frame is shown and brings the screen in front
+        // (`screen-store.ts`). A backend or a command never gets here: the method is frame-only.
+        const p = parseOpenScreenParams(rawParams, manifest.screens)
+        if (!p.ok) return p
+        return { delegate: { method: 'screen.open', params: p.params, appId: session.appId } }
+      }
+      case 'screen.close':
+        if (session.target.surface !== 'screen') {
+          return { ok: false, error: { code: 'invalid-params', message: 'screen.close is only for a screen frame' } }
+        }
+        return { delegate: { method: 'screen.close', params: {} } }
       case 'overlay.resize': {
         if (session.target.surface !== 'overlay') {
           return { ok: false, error: { code: 'invalid-params', message: 'overlay.resize is only for an overlay frame' } }
@@ -711,16 +726,24 @@ function openFrame(
   const verdict = negotiate(appHostApi)
   if (verdict === 'ignore') return { status: 'unavailable', reason: 'Not a hello: "hostApi" is not an integer' }
   if (verdict !== 'welcome') return { status: 'reject', reason: verdict, hostApi: HOST_API_VERSION }
-  const surface = request.surface === 'panel' || request.surface === 'overlay' ? request.surface : 'tab'
+  const surface =
+    request.surface === 'panel' || request.surface === 'overlay' || request.surface === 'screen' ? request.surface : 'tab'
   // An overlay has no strip icon: it renders the route of the shortcut that opened it (request.route).
+  // T-401 — a screen frame renders a screen its manifest declares (the renderer opened it for one).
   const target: FrameTarget =
-    surface === 'overlay' ? { surface, route: '' } : resolveFrameTarget(manifest.strip, surface, request.icon)
+    surface === 'overlay'
+      ? { surface, route: '' }
+      : surface === 'screen'
+        ? screenTarget(manifest.screens, request.screen)
+        : resolveFrameTarget(manifest.strip, surface, request.icon)
   if (typeof request.route === 'string') target.route = request.route
   // T-268 — a keyed tab's frame knows its key and kind (as its tab recorded them).
   if (surface === 'tab' && typeof request.key === 'string') {
     target.key = request.key
     if (typeof request.kind === 'string') target.kind = request.kind
   }
+  // T-401 — a keyed screen frame knows its key.
+  if (surface === 'screen' && typeof request.key === 'string') target.key = request.key
   const session: Session = {
     appId,
     target,

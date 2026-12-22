@@ -175,6 +175,14 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   (`panelShowIcon`: the named icon with action `panel` / `both`, else the first such icon; none →
   `not-found`), then delegates `{ icon, route?, appId }` with the resolved icon id. The renderer:
   see "Delegated calls".
+- **`screen.open { screen?, key?, route? }`, `screen.close`** (T-401; no capability, frame-only:
+  socket → `capability-denied`). Main parses `screen.open` against the calling app's manifest
+  `screens` (`parseOpenScreenParams` → the kit's `checkOpenScreenParams`: the screen defaults to the
+  first declared; none / unknown → `not-found`) and delegates `{ screen, key?, route?, appId }`.
+  `screen.close` is answered `invalid-params` unless the session's target surface is `screen`, then
+  delegated. A screen frame's session: `openFrame` with `request.surface: 'screen'`, target
+  `screenTarget(screens, request.screen)` (`{ surface: 'screen', route: '', screen }`), `key` from
+  the request; its welcome project is `__workspace__` (`AppPane`'s own project for the surface).
 - **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
   `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
   with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
@@ -232,7 +240,7 @@ Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTe
 normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `notices.post` and `notices.withdraw` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `screen.open`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target
@@ -257,7 +265,28 @@ app's id on the call, never a param.
   passes the recorded route in its `AppFrameRequest`: a frame mounted by the call opens at it (main's
   `openFrame` lets `request.route` override the icon's panel route), a mounted one is navigated
   (`FrameBridge.setRoute` → `route.changed` when it differs from the route Pomade last sent). No
-  focus moves: nothing is focused, and a hidden element never had it.
+  focus moves: nothing is focused, and a hidden element never had it. Then the project comes in front
+  of an app's screen (`setActiveProject(active)`).
+- `screen.open` — refused (`invalid-params`) unless the caller `isShown()` (a hidden frame never takes
+  the window); an unavailable app → `not-found`. `useScreenStore.open(appId, screen, key, route)`
+  (`stores/screen-store.ts`, runtime only): one `ScreenFrame` per `screenFrameId` =
+  `<appId>/<screen>/<key>`, created at `route ?? ''`, else kept and its `route` set only when given and
+  different; it becomes `shown`. `ScreenHost` (inside `App`'s `project-columns`, absolutely over the
+  icon strip, side panel and main) mounts a frame per `ScreenFrame` and keeps it, hidden with
+  `visibility: hidden` when not shown — the columns under a shown screen are hidden the same way, so
+  neither side loses size or scroll position — and focuses the shown frame (`focusAppFrame`). A kept
+  frame's new route goes through `FrameBridge.setRoute`. `FrameBridge.isShown` reads
+  `checkVisibility({ visibilityProperty: true })`.
+- `screen.close` — refused unless the caller has a `screenId`; answered, then
+  `useScreenStore.close(id)` on the next task (the frame unmounts; `shown` clears when it was in front).
+- **Leaving a screen.** `useWorkspaceStore.setActiveProject` always calls `useScreenStore.leave()`
+  first, the same project included — so every "show the project" path (a project row, Cmd+T,
+  Cmd+Shift+T, `showProject`, `panel.show`, `agentTabs.show`, comment delivery, a background agent's
+  "Show tab") calls it unless it stays put. While a screen is `shown`, Cmd+W does nothing, the
+  Projects panel draws no active row (`tree-context` `shownProjectId: null`), and
+  `terminals-store.handleAttention` counts no tab as in front. `AppOverlay` is mounted twice —
+  `where="panes"` in `PaneHost`, `where="screen"` in `ScreenHost` — and renders only in the place in
+  front; the panes one closes the overlay when the place changes.
 - `pictures.show` — main refuses an overlay session, runs the kit's `checkShowPictures` and stats each path
   (`host-api-data.ts#requirePictures`: a folder is `io-error`, a missing file passes). The renderer
   refuses a frame that is not visible (`FrameBridge.isShown()`), then calls `showPictures`
