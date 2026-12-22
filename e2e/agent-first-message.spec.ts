@@ -4,7 +4,8 @@
 // for claude and codex. The agents are the stand-in for their full-screen interfaces
 // (fixtures/claude-tui.mjs) started slowly — for 3 s their terminals stay cooked, where an Enter is a new
 // line — and the stand-in's log is the oracle: what each agent got as a message. An agent that never shows
-// its input box, or ends at once, gets nothing, and a toast says so.
+// its input box, or ends at once, gets nothing, and a toast says so; for a launch in the background, the
+// launching app hears it too (`agentTab.promptDropped`), and the toast shows the tab.
 //
 // State chains within the describe (one app): append, never insert.
 
@@ -12,6 +13,7 @@ import { promises as fs } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import type { AgentTabPromptDroppedPayload } from 'pomade-kit/protocol'
 import type { HostClient } from 'pomade-kit/sdk'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
@@ -19,6 +21,7 @@ import { seedClaudeTui, tuiLog, tuiMessages } from './fixtures/claude-tui'
 import { ownAgentStores } from './fixtures/comments'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { clientAs, waitForSocket } from './fixtures/socket-client'
+import { activeProjectOf, activeTabOf } from './fixtures/hello-app'
 import { readBuffer, tabsOf } from './fixtures/stores'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -144,6 +147,28 @@ test.describe('T-396 an agent’s first words wait for its input box', () => {
     expect(Date.now() - started).toBeGreaterThan(25_000)
     await saveShot(SHOTS, page, '02-not-started')
     expect(await readBuffer(page, termId)).not.toMatch(/Read Projects|a quote/)
+    expect((await tuiLog(log)).slice(before).filter((e) => e.message !== undefined)).toEqual([])
+  })
+
+  test('a launch prompt in the background that the agent never takes: the launching app hears it, a toast shows the tab', async () => {
+    test.setTimeout(90_000)
+    const heard: AgentTabPromptDroppedPayload[] = []
+    await host.events.subscribe('agentTab.promptDropped', (p) => heard.push(p))
+    const before = (await tuiLog(log)).length
+    const started = Date.now()
+    const { tabId } = await host.agentTabs.launch({ agentId: 'claude-stuck', projectId: beta, prompt: 'Water bed 9.', background: true })
+    const toast = page.getByTestId('prompt-dropped-toast')
+    await expect(toast).toBeVisible({ timeout: 45_000 })
+    expect(Date.now() - started).toBeGreaterThan(25_000)
+    await expect(toast).toContainText('The agent in the background tab “claude-stuck” did not start, so nothing was handed over to it.')
+    await saveShot(SHOTS, page, '03-background-not-started')
+    await page.getByTestId('prompt-dropped-show').click()
+    await expect.poll(() => activeTabOf(page, beta)).toBe(tabId)
+    await expect.poll(() => activeProjectOf(page)).toBe(beta)
+    await expect.poll(() => heard, { timeout: 5_000 }).toEqual([{ tabId, projectId: beta, agentId: 'claude-stuck' }])
+    // The tab stays, and nothing was typed into it.
+    expect((await host.agentTabs.list()).map((t) => t.tabId)).toContain(tabId)
+    expect(await readBuffer(page, await termOf(beta, tabId))).not.toContain('Water bed 9.')
     expect((await tuiLog(log)).slice(before).filter((e) => e.message !== undefined)).toEqual([])
   })
 })

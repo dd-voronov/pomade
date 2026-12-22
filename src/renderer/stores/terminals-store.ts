@@ -30,8 +30,8 @@ import { useToastStore } from '../hooks/useToast'
 import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
 import { buildAgentCommand, matchSessionCommand, modeOfCommand, parseResumeId } from '../modules/terminal/agent-commands'
-import { handOver, submitFirst } from '../modules/agents/first-message'
-import { openTabInBackground, submitInBackground, takeBackgroundPlace } from '../modules/agents/background-start'
+import { agentTabOf, handOver, submitFirst } from '../modules/agents/first-message'
+import { openTabInBackground, submitInBackground, takeBackgroundPlace, tellPromptDropped } from '../modules/agents/background-start'
 import {
   bindCause,
   forgetSessionCause,
@@ -643,7 +643,12 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     else useTabsStore.getState().openTab(tab)
     // E-033 — a launch prompt is submitted once the agent's input box takes it, as the tab's first prompt.
     const { prompt } = opts
-    if (prompt && opts.background) void submitInBackground(termId, () => submitFirst(tabId, prompt))
+    if (prompt && opts.background) {
+      void submitInBackground(termId, () => submitFirst(tabId, prompt)).then((end) => {
+        const now = end === 'late' ? agentTabOf(termId) : null
+        if (now) tellPromptDropped(now)
+      })
+    }
     else if (prompt) void handOver(termId, { send: prompt })
     return tabId
   },

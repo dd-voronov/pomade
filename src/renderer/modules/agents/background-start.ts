@@ -6,13 +6,18 @@
 // background start needs of its own:
 //   • the first prompt waits for the agent's input box (`awaitAgentInput`, first-message.ts), as one in
 //     front does; nobody is there to see a prompt that got lost. A folder-trust or permission dialog
-//     holds it back — its Enter would answer the dialog.
+//     holds it back — its Enter would answer the dialog. A prompt dropped because the agent showed
+//     neither within the bound (`late`) is told: to the person by a toast that can show the tab, and
+//     to the app whose launch opened the tab by `agentTab.promptDropped` (`tellPromptDropped`). One
+//     dropped because the agent ended needs no word: the tab leaves the list (`agentTab.changed`
+//     `closed`).
 //   • prompts in one folder are submitted one after another, each once the one before has its
 //     session: the session watcher tells sessions of one folder apart only by the order in which they
 //     were prompted (docs/modules/agents/session-attribution.md "Disambiguation").
 
 import type { Id, TerminalTab } from '@shared/types'
 
+import { useToastStore } from '../../hooks/useToast'
 import { useAgentLiveStore } from '../../stores/agent-live-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
@@ -40,19 +45,45 @@ async function awaitSession(termId: string): Promise<void> {
 
 /** Submit a background agent's first prompt with `submit`, when the agent takes it and it is its
  *  folder's turn. Nothing is typed when the agent did not start or ended first: its shell would run it.
- *  A `submit` that typed nothing answers false: no session follows, so the folder's next turn is due. */
-export async function submitInBackground(termId: string, submit: () => Promise<boolean | void>): Promise<void> {
+ *  A `submit` that typed nothing answers false: no session follows, so the folder's next turn is due.
+ *  Answers how it ended: `submit` ran (`asked`), the agent is `gone`, or it showed neither its input box
+ *  nor a dialog within `START_MAX_MS` (`late`). */
+export async function submitInBackground(termId: string, submit: () => Promise<boolean | void>): Promise<'asked' | 'gone' | 'late'> {
   for (;;) {
     const tab = await awaitAgentInput(termId)
-    if (typeof tab === 'string') return
+    if (typeof tab === 'string') return tab
+    let asked = false
     const settled = await inTurn(tab.cwdAtLaunch ?? tab.cwd, async () => {
       if (!agentTabOf(termId)) return true
       if (needsYou(termId)) return false // a dialog came up while others had their turn
+      asked = true
       if ((await submit()) !== false) await awaitSession(termId)
       return true
     })
-    if (settled) return
+    if (settled) return asked ? 'asked' : 'gone'
   }
+}
+
+/** The toast's words for a background tab's prompt that was dropped as late. */
+export const promptDroppedMessage = (title: string): string =>
+  `The agent in the background tab “${title}” did not start, so nothing was handed over to it.`
+
+/** The launch prompt of `tab`, an agent tab opened in the background, was dropped as late: a toast tells the
+ *  person, with a button that shows the tab, and the app whose launch opened it hears `agentTab.promptDropped`. */
+export function tellPromptDropped(tab: TerminalTab): void {
+  useToastStore.getState().push(promptDroppedMessage(tab.title), 'error', {
+    testId: 'prompt-dropped-toast',
+    action: {
+      label: 'Show tab',
+      testId: 'prompt-dropped-show',
+      run: () => {
+        if (useWorkspaceStore.getState().activeProjectId !== tab.projectId) useWorkspaceStore.getState().setActiveProject(tab.projectId)
+        useTabsStore.getState().setActive(tab.projectId, tab.id)
+      }
+    }
+  })
+  if (tab.startedByApp === undefined || tab.agentId === undefined) return
+  void window.pomade.events.platform('agentTab.promptDropped', { tabId: tab.id, projectId: tab.projectId, agentId: tab.agentId }, tab.startedByApp)
 }
 
 /** The places background tabs take, in the order their calls arrived: the counter is read

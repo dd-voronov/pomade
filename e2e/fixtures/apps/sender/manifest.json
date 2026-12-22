@@ -5,5 +5,5 @@
   "hostApi": 0,
   "capabilities": ["project.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
-  "events": { "subscribe": ["pomade.ready", "agentTab.changed"] }
+  "events": { "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.promptDropped"] }
 }
