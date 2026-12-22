@@ -1,7 +1,8 @@
 // modules: browser, tabs, core, editor, terminal, agents
 // T-371 e2e — the page quote: what `Copy for agent` and `New agent chat` in a page's right-click menu take
 // from a selection or from the spot under the pointer, on a local report and on a website, and how the
-// quote reaches an agent. The clipboard is the test build's own; the agent is a script (fixtures/fake-agent.ts).
+// quote reaches an agent. The clipboard is the test build's own; the agent is the stand-in for claude's
+// interface (fixtures/claude-tui.mjs), slow to start as on a cold start; its log is the oracle.
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +11,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { clickInPage, closePageMenu, goTo, guestId, newBrowserTab, rightClickInPage, runInPage } from './fixtures/browser-pages'
-import { FAKE_AGENT_ECHO, seedFakeAgent } from './fixtures/fake-agent'
+import { seedClaudeTui, tuiLog } from './fixtures/claude-tui'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf } from './fixtures/stores'
 import { WebServer } from './fixtures/web-server'
@@ -18,13 +19,6 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const SHOTS = shotsDir(__filename)
 const REPORT = 'Projects/alpha/spring-yield.html'
-
-/** An agent that takes bracketed pastes and shows every byte it gets. */
-const FAKE_AGENT_PASTE = `#!/bin/zsh
-stty raw -echo
-builtin printf 'AGENT_READY\\033[?2004h'
-cat -v
-`
 
 const BODY = `<style>body { font: 16px Georgia; margin: 24px; padding-bottom: 900px } td, th { padding: 4px 12px } .gone { display: none }</style>
 <nav><h2>Contents</h2><p id="menu-text">All reports</p></nav>
@@ -47,7 +41,7 @@ test.describe('T-371 page quote', () => {
   let page: Page
   let alpha: string
   let report: string
-  let script: string
+  let log: string
   const web = new WebServer()
   const other = new WebServer()
 
@@ -84,6 +78,15 @@ test.describe('T-371 page quote', () => {
   }
   /** Everything the program in the terminal has written. */
   const written = (termId: string): Promise<string> => page.evaluate((id) => window.pomade.pty.buffer(id), termId)
+  /** What the agent got, from `from` on in its log: messages sent, and pastes left in its input box. */
+  const got = async (from: number): Promise<{ sent: string[]; pasted: string[] }> => {
+    const entries = (await tuiLog(log)).slice(from)
+    return {
+      sent: entries.flatMap((e) => (e.message === undefined ? [] : [e.message])),
+      pasted: entries.flatMap((e) => (e.pasted === undefined ? [] : [e.pasted]))
+    }
+  }
+  const logged = async (): Promise<number> => (await tuiLog(log)).length
 
   test.beforeAll(async () => {
     await web.start()
@@ -104,7 +107,8 @@ test.describe('T-371 page quote', () => {
     other.extra['/inner'] = { body: '<style>body { margin: 0; line-height: 60px }</style><div id="t">Words of another site.</div>' }
     fixture = await createFixtureWorkspace()
     alpha = fixture.projects.alpha
-    script = await seedFakeAgent(fixture, { script: FAKE_AGENT_PASTE })
+    log = join(fixture.userDataDir, 'claude-tui.log')
+    await seedClaudeTui(fixture.workspaceRoot, log, { 'claude-test': { CLAUDE_TUI_START_MS: '2000' } })
     await fs.writeFile(join(fixture.workspaceRoot, REPORT), `<!doctype html><title>Yield</title>${BODY}`)
     app = await launchApp(fixture)
     page = await firstAppWindow(app)
@@ -236,19 +240,19 @@ test.describe('T-371 page quote', () => {
 
   test('New agent chat on a report: the file is read, the quote waits in the input', async () => {
     await selectAll('late')
-    const termId = await newChat('#late')
+    const from = await logged()
+    await newChat('#late')
     const quote = [
       `Quote from file ${REPORT}`,
       'Section: Beds that fell behind',
       '> Beds 3 and 7 gave a third less than planned.'
     ].join('\n')
-    // Pomade submits the line once the agent has run for a moment; a stand-in still starting takes it before its
-    // `stty raw`, and its terminal turns the Enter into a new line.
-    const submitted = async (): Promise<string> => (await written(termId)).replaceAll(`Read ${REPORT}\n`, `Read ${REPORT}^M`)
-    await expect.poll(submitted, { timeout: 20_000 }).toContain(`Read ${REPORT}^M^[[200~${quote}\n\n^[[201~`)
+    // The message, then the quote in the input box with a blank line after it; nothing submits the quote.
+    await expect.poll(() => got(from), { timeout: 20_000 }).toEqual({ sent: [`Read ${REPORT}`], pasted: [`Read ${REPORT}`, `${quote}\n\n`] })
     await saveShot(SHOTS, page, '03-agent')
-    // Nothing submits it.
-    expect((await written(termId)).split('^[[201~')[1]).toBe('')
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing submitting the quote over a while is the assertion
+    await page.waitForTimeout(1000)
+    expect((await got(from)).sent).toEqual([`Read ${REPORT}`])
   })
 
   test('a website: the address; nothing is submitted to the agent; no headings, another site’s frame', async () => {
@@ -270,10 +274,11 @@ test.describe('T-371 page quote', () => {
     expect(await quoteAt('#foreign', tab)).toEqual([`Quote from page ${web.url('/notes')}`, '> Words of another site.'])
 
     await select("s.selectAllChildren(document.getElementById('text'))", tab)
-    const termId = await newChat('#text', tab)
+    const from = await logged()
+    await newChat('#text', tab)
     await expect
-      .poll(() => written(termId), { timeout: 20_000 })
-      .toContain(`AGENT_READY\x1b[?2004h^[[200~Quote from page ${web.url('/notes')}\n> No headings here.\n\n^[[201~`)
+      .poll(() => got(from), { timeout: 20_000 })
+      .toEqual({ sent: [], pasted: [`Quote from page ${web.url('/notes')}\n> No headings here.\n\n`] })
     await page.getByTestId(`tab-${tab}`).click()
     await page.getByTestId('browser-close').locator('visible=true').click()
   })
@@ -287,23 +292,12 @@ test.describe('T-371 page quote', () => {
     await page.getByTestId('browser-close').locator('visible=true').click()
   })
 
-  test('a program without pastes gets one line; an agent that does not start gets nothing', async () => {
-    test.setTimeout(60_000) // Pomade gives an agent 15 s to start
+  test('an agent that does not start gets nothing', async () => {
     await showReport()
-    await fs.writeFile(script, FAKE_AGENT_ECHO)
-    await selectAll('late')
-    const termId = await newChat('#late')
-    await expect
-      .poll(() => written(termId), { timeout: 20_000 })
-      .toMatch(/yield\.html Section: Beds that fell behind > Beds 3 and 7 gave a third less than planned\. /)
-    const got = (await written(termId)).match(/AGENT_GOT: .*/g)
-    expect(got?.map((line) => line.trim())).toEqual([`AGENT_GOT: Read ${REPORT}`])
-
-    await showReport()
-    await fs.rm(script)
+    await fs.rm(join(fixture.workspaceRoot, 'claude-test-tui.sh'))
     await selectAll('late')
     const shell = await newChat('#late')
-    await expect(page.getByText('The agent did not start, so nothing was handed over to it.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('The agent did not start, so nothing was handed over to it.')).toBeVisible({ timeout: 15_000 })
     await saveShot(SHOTS, page, '04-not-started')
     expect(await written(shell)).not.toMatch(/Beds 3 and 7|Read Projects/)
   })

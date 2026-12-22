@@ -50,6 +50,7 @@ printf '\\e]0;✳ Claude\\a'
 echo AGENT_READY
 composer
 while IFS= read -r line; do
+  line=\${line#$'\\e[200~'}; line=\${line%$'\\e[201~'} # a bracketed paste is one line of text
   case "$line" in
     /work) printf '\\e]0;◐ Working\\a'; echo WORKING ;;
     /idle) printf '\\e]0;✳ Claude\\a'; echo IDLE; composer ;;

@@ -59,6 +59,7 @@ if [[ "$1" == "--resume" && -n "$2" ]]; then
 fi
 composer
 while IFS= read -r line; do
+  line=\${line#$'\\e[200~'}; line=\${line%$'\\e[201~'} # a bracketed paste is one line of text
   if [[ "$line" == /exit ]]; then exit 0; fi
   if [[ "$line" == /size ]]; then echo "SIZE $(stty size)"; continue; fi
   if [[ "$line" == /work ]]; then printf '\\e]0;◐ Working\\a'; echo WORKING; continue; fi

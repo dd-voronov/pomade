@@ -1,8 +1,9 @@
 // modules: editor, terminal, agents
 // Pomade E-001 e2e — editor context menus (T-010 no-selection, T-011 with-selection) and
 // in-document find (T-012). Drives the real Electron app. Doc tabs are seeded via
-// .pomade/state (the app's own restore path); a fake agent stands in for a real CLI so the
-// "new agent chat" hand-off (file-context instruction + unsubmitted selection) is assertable.
+// .pomade/state (the app's own restore path); the stand-in for claude's interface
+// (fixtures/claude-tui.mjs) stands in for a real CLI, and its log makes the "new agent chat" hand-off
+// (file-context instruction + unsubmitted selection) assertable.
 
 import {
   test,
@@ -16,15 +17,10 @@ import { join } from 'node:path'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { present } from './fixtures/assert'
 import { launchApp } from './fixtures/app'
-import { readBuffer } from './fixtures/stores'
-import { FAKE_AGENT_ECHO, seedFakeAgent } from './fixtures/fake-agent'
+import { seedClaudeTui, tuiLog } from './fixtures/claude-tui'
 import { expectQuiet } from './fixtures/timing'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
-
-// A stand-in "agent": announces readiness, echoes each SUBMITTED line. Text typed without a
-// trailing newline is echoed by the tty but never read as a line — that's how the T-011
-// "selection lands unsubmitted" assertion works.
 
 async function seedAlphaState(root: string): Promise<void> {
   const state = {
@@ -124,7 +120,7 @@ test.describe('E-001 editor context menus + find', () => {
       join(root, 'Projects/alpha/csvsel.csv'),
       'name,role\nAda,Engineer\nAlan,Engineer\nGrace,Admiral\n'
     )
-    await seedFakeAgent(fixture, { script: FAKE_AGENT_ECHO })
+    await seedClaudeTui(root, join(fixture.userDataDir, 'claude-tui.log'), { 'claude-test': {} })
     await seedAlphaState(root)
 
     app = await launchApp({ workspaceRoot: root, userDataDir: fixture.userDataDir })
@@ -279,16 +275,14 @@ test.describe('E-001 editor context menus + find', () => {
     await page.getByTestId('menu-new-agent-chat').click()
     await page.getByTestId('menu-agent-claude-test').click()
 
-    const termId = await visibleTermId(page)
-    // The file-context instruction is SUBMITTED (read as a line by the fake agent)…
-    await expect
-      .poll(() => readBuffer(page, termId), { timeout: 15_000 })
-      .toContain('AGENT_GOT: Read Projects/alpha/find.txt')
-    // …and the selection is typed into the input but NOT submitted (echoed, never read):
-    // poll the echo in, then hold the not-submitted state for the window a submit would need.
-    await expect.poll(() => readBuffer(page, termId), { timeout: 15_000 }).toContain('find one')
+    // The file-context instruction is SUBMITTED, the selection PASTED into the input and not submitted.
+    const log = join(fixture.userDataDir, 'claude-tui.log')
+    const got = async (): Promise<string[]> =>
+      (await tuiLog(log)).flatMap(({ message, pasted }) => (message !== undefined ? [`sent: ${message}`] : pasted !== undefined ? [`pasted: ${pasted}`] : []))
+    const handed = ['pasted: Read Projects/alpha/find.txt', 'sent: Read Projects/alpha/find.txt', 'pasted: find one']
+    await expect.poll(got, { timeout: 15_000 }).toEqual(handed)
     await expectQuiet(async () => {
-      expect(await readBuffer(page, termId)).not.toContain('AGENT_GOT: find one')
+      expect(await got()).toEqual(handed)
     }, 500)
   })
 

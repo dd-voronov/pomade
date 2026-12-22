@@ -5,8 +5,8 @@
 // submission puts it back, and in a dialog Enter picks the highlighted option. A text that starts with "!" is run as a shell command (here: only logged), and an Enter after a
 // trailing "\" is a line break.
 //
-// Every message and every dialog answer goes to `$CLAUDE_TUI_LOG`, one JSON line each — the spec's
-// oracle: what the agent got, not what the screen shows. A message of these words is also an order:
+// Every message, every paste into the composer and every dialog answer goes to `$CLAUDE_TUI_LOG`, one JSON
+// line each — the spec's oracle: what the agent got, not what the screen shows. A message of these words is also an order:
 //   /work   a turn that lasts until /done; messages meanwhile are queued, and logged when it ends
 //   /ask    a permission dialog; Enter answers "yes", Esc "no", and the turn is over
 //   /menu   a screen without the composer; Esc leaves it
@@ -129,7 +129,10 @@ function read(data) {
     if (pending.startsWith('\x1b[200~')) {
       const end = pending.indexOf('\x1b[201~')
       if (end === -1) break
-      if (screen === 'composer') draft += pending.slice(6, end)
+      if (screen === 'composer') {
+        draft += pending.slice(6, end)
+        log({ pasted: pending.slice(6, end), agent: process.env.CLAUDE_TUI_AGENT })
+      }
       pending = pending.slice(end + 6)
       continue
     }

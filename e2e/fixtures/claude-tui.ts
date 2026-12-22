@@ -11,6 +11,8 @@ export const CLAUDE_TUI = resolve(__dirname, 'claude-tui.mjs')
 export interface TuiLogEntry {
   started?: number
   message?: string
+  /** A bracketed paste into the composer, as it came. */
+  pasted?: string
   agent?: string
   answered?: string
   shell?: string
