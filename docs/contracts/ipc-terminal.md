@@ -106,7 +106,8 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   `pomade-kit/scanners`) on a standalone BEL outside any OSC, an OSC 9 / 99 / 777 notification
   (never an OSC 0/1/2 title or a 7879 marker), a **natural** pty exit (a requested kill never raises
   it), and the end of a foreground command that ran ≥ 2 s (`LONG_COMMAND_ATTENTION_MS`). The raw BEL
-  still reaches xterm.
+  still reaches xterm. An agent's **turn end** raises it too: the live-state scanner reading
+  `working`, then `idle` or `waiting` — the agent's own notification byte is not relied on.
 - The renderer subscribes the state-transition events (`onAgentExit`, `onAgentStart`,
   `onSessionId`, `onSessionUnbound`, `onExec`, `onCwd`, `onAttention`) in `terminals-store`, keyed by
   termId, so a transition lands whether or not the pane is mounted. Panes subscribe only
