@@ -103,6 +103,7 @@ interface TabSnap {
   attention?: boolean
   resumeSessionId?: string
   lastCommand?: string
+  model?: string
 }
 
 function tabSnaps(page: Page, projectId: string): Promise<TabSnap[]> {
@@ -116,7 +117,8 @@ function tabSnaps(page: Page, projectId: string): Promise<TabSnap[]> {
       cwd: t.cwd,
       attention: t.attention,
       resumeSessionId: t.resumeSessionId,
-      lastCommand: t.lastCommand
+      lastCommand: t.lastCommand,
+      model: 'model' in t ? t.model : undefined
     }))
   }, projectId) as Promise<TabSnap[]>
 }
@@ -163,13 +165,15 @@ test.describe('T-114 — revive on project open', () => {
   let alpha = ''
   let alphaRoot = ''
   const RESUME_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const MODEL_RESUME_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
   // termIds of the previous run — every one of them is gone from main's pty map.
   const T = {
     agentWithId: 'gone-agent-with-id',
     agentNoId: 'gone-agent-no-id',
     termDeep: 'gone-term-deep',
     termDead: 'gone-term-dead',
-    termVanished: 'gone-term-vanished'
+    termVanished: 'gone-term-vanished',
+    agentWithModel: 'gone-agent-with-model'
   }
 
   test.beforeAll(async () => {
@@ -180,6 +184,7 @@ test.describe('T-114 — revive on project open', () => {
     // E-025 — revive validates a persisted id against the tab's store (keyed by the PHYSICAL
     // launch cwd), so the agent-with-id fixture needs its transcript on disk.
     await seedTranscript(fixture, await fs.realpath(alphaRoot), RESUME_ID)
+    await seedTranscript(fixture, await fs.realpath(alphaRoot), MODEL_RESUME_ID)
     // A real sub-directory the restored terminal was last `cd`'d into…
     await fs.mkdir(join(alphaRoot, 'deep'), { recursive: true })
     // …and NO `gone-forever/` — the vanished-cwd case.
@@ -234,6 +239,19 @@ test.describe('T-114 — revive on project open', () => {
           termId: T.termVanished,
           cwd: join(alphaRoot, 'gone-forever'),
           status: 'live'
+        },
+        {
+          id: 'agent-with-model',
+          projectId: alpha,
+          kind: 'agent',
+          title: 'claude-test',
+          termId: T.agentWithModel,
+          agentId: 'claude-test',
+          cwd: alphaRoot,
+          status: 'live',
+          lastCommand: `${join(fixture.workspaceRoot, 'fake-agent.sh')} --model claude-opus-5-5`,
+          resumeSessionId: MODEL_RESUME_ID,
+          model: 'claude-opus-5-5'
         }
       ],
       activeTabId: 'agent-with-id'
@@ -324,6 +342,17 @@ test.describe('T-114 — revive on project open', () => {
     await expect
       .poll(() => ptyCwd(page, revived.termId), { timeout: 20_000 })
       .toMatch(/\/Projects\/alpha$/)
+  })
+
+  test('T-395 an agent tab launched on a model revives on it: --model follows the resume args', async () => {
+    const revived = await waitRevived(page, alpha, 'agent-with-model', T.agentWithModel)
+    await expect
+      .poll(() => readBuffer(page, revived.termId), { timeout: 20_000 })
+      .toContain(`--resume ${MODEL_RESUME_ID} --model claude-opus-5-5`)
+    expect(revived.lastCommand).toBe(`${join(fixture.workspaceRoot, 'fake-agent.sh')} --resume ${MODEL_RESUME_ID} --model claude-opus-5-5`)
+    expect(revived.model).toBe('claude-opus-5-5')
+    // The tab without a model revived without one.
+    expect((await snapOf(page, alpha, 'agent-with-id'))?.lastCommand).not.toContain('--model')
   })
 })
 

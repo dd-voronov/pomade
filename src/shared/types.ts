@@ -228,6 +228,9 @@ export interface TerminalTab extends TabBase {
   // T-389 — the app that opened the tab or its agent through the Host API; absent = the user or Pomade.
   // Cleared by the agent exiting. "Finish and close session" never closes such a tab.
   startedByApp?: string
+  // T-395 — the model an app launched the agent on (`agentTabs.launch` `model`): a revive or resume of
+  // the tab passes it again. Cleared when the agent hands the shell back. Agent tabs only.
+  model?: string
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -866,7 +869,8 @@ const TERMINAL_TAB_FIELDS = {
   launchedAt: 'string',
   appTitled: 'boolean',
   unnamed: 'boolean',
-  startedByApp: 'string'
+  startedByApp: 'string',
+  model: 'string'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {

@@ -1073,7 +1073,8 @@ interface AgentTabInfo {
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
 - **`resume`** opens the session in a new tab (the agent's own resume command, normal mode, no model:
-  the session resumes on what the agent's settings say) and
+  the session resumes on what the agent's settings say; a tab launched with a `model` keeps it, and
+  Pomade passes it again when it revives that tab) and
   switches to it. When a live tab is already bound to that session, that tab is focused and its id
   returned instead — two agents on one transcript would interleave it. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.

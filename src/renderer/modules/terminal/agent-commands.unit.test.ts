@@ -109,10 +109,15 @@ describe('T-395 launch on a named model', () => {
     expect(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'ollama/llama3:8b')).toBe('codex --model ollama/llama3:8b')
   })
 
-  it('a resume takes no model and stays parseable', () => {
-    const cmd = buildAgentCommand(agent('codex', 'codex'), 'sess-1', [], 'gpt-5.5')
-    expect(cmd).toBe('codex resume sess-1')
-    expect(buildAgentCommand(agent('claude', 'claude'), 'sess-2', [], 'opus')).toBe('claude --resume sess-2')
+  it('a resume of a tab launched on a model passes it after the resume args, and stays parseable', () => {
+    const codex = buildAgentCommand(agent('codex', 'codex'), 'sess-1', [], 'gpt-5.5')
+    expect(codex).toBe('codex resume sess-1 --model gpt-5.5')
+    expect(parseResumeId(codex)).toBe('sess-1')
+    const claude = buildAgentCommand(agent('claude', 'claude'), 'sess-2', [], 'opus')
+    expect(claude).toBe('claude --resume sess-2 --model opus')
+    expect(parseResumeId(claude)).toBe('sess-2')
+    expect(buildAgentCommand(agent('custom', 'claude-pm'), 'sess-3', [], "it's")).toBe("claude-pm --resume sess-3 --model 'it'\\''s'")
+    expect(buildAgentCommand(agent('claude', 'claude'), 'sess-4')).toBe('claude --resume sess-4')
     expect(parseResumeId(buildAgentCommand(agent('claude', 'claude'), undefined, [], 'resume'))).toBeUndefined()
     expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'resume'))).toBeUndefined()
   })

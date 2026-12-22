@@ -18,9 +18,10 @@ export function shellArg(arg: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`
 }
 
-/** Build a launch command: the roster command, then a launch mode's args and `--model <model>`, or
- *  the resume args when resuming a session (a resume takes no mode and no model). A named model wins
- *  over a model flag in the mode's args, which is left out: codex refuses the flag twice. No
+/** Build a launch command: the roster command, then a launch mode's args and `--model <model>`; or,
+ *  resuming a session, the resume args and `--model <model>` (the CLIs resume on their configured
+ *  model otherwise, not on the session's). A named model wins over a model flag in the mode's args,
+ *  which is left out: codex refuses the flag twice. No
  *  notification flags: the pty's Apple_Terminal masquerade makes agents notify on their own
  *  (docs/modules/agents/agent-providers.md). */
 export function buildAgentCommand(
@@ -31,7 +32,8 @@ export function buildAgentCommand(
 ): string {
   if (resumeSessionId) {
     const base = [agent.command, ...modeArgs.map(shellArg)].join(' ')
-    return agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
+    const resume = agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
+    return model === undefined ? resume : `${resume} --model ${shellArg(model)}`
   }
   const args = model === undefined ? modeArgs : [...withoutModelFlag(agent.kind, modeArgs), '--model', model]
   return [agent.command, ...args.map(shellArg)].join(' ')

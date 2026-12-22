@@ -96,8 +96,12 @@ the dialog stays open).
   flag. The named model wins: the mode's own model flag and its value are left out (`withoutModelFlag`;
   `--model`, `--model=…`, and codex's `-m`), and a claude command's own `--model` comes earlier, where
   claude takes the last one. Codex refuses `--model` twice, so a codex agent whose command words name a
-  model refuses the launch (`commandNamesModel`). A resume and a revive take no model; a relaunch reruns
-  the tab's launch command, model included.
+  model refuses the launch (`commandNamesModel`). The tab keeps the model (`TerminalTab.model`, persisted):
+  a revive or resume of that tab adds `--model <model>` after the resume args (`<command> --resume <id>
+  --model <model>`; codex `<command> resume <id> --model <model>`), since both CLIs resume on their
+  configured model otherwise; a relaunch reruns the tab's launch command, model included. A resume of a
+  session into a new tab (`agentTabs.resume`, Session history) has no model to pass. The model is cleared
+  when the agent hands the shell back.
 - A document's context menu starts an agent with the file as context: **New agent chat** (with a
   selection) or **New agent chat with this file in context** (without) lists the project's visible
   agents (an unresolved one carries the `!` badge and still launches — the shell reports the missing

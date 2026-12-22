@@ -378,7 +378,7 @@ test.describe('E-033 agent tabs API', () => {
     // the shell handed the CLI.
     const argsScript = await seedFakeAgentScript(fixture.workspaceRoot, {
       name: 'fake-agent-args.sh',
-      script: `#!/bin/zsh\nprint -r -- "ARGV=[\${(j:][:)@}]"\necho AGENT_READY\nwhile IFS= read -r line; do echo "AGENT_GOT: $line"; done\n`
+      script: `#!/bin/zsh\nprint -r -- "ARGV=[\${(j:][:)@}]"\necho AGENT_READY\nwhile IFS= read -r line; do [[ $line == /exit ]] && exit 0; echo "AGENT_GOT: $line"; done\n`
     })
     const roster = await agents.evaluate(() => window.__agents.roster)
     await agents.evaluate(
@@ -417,6 +417,20 @@ test.describe('E-033 agent tabs API', () => {
       command: `${argsScript} --model claude-opus-5-5`,
       argv: '[--model][claude-opus-5-5]'
     })
+    // The tab keeps the model, on disk too, for a revive after a restart (revive.spec.ts); the agent
+    // handing the shell back clears it.
+    const onModel = (await tabsOf(page, fixture.projects.beta)).find((t) => 'model' in t && t.model === 'claude-opus-5-5')!
+    expect(onModel).toMatchObject({ kind: 'agent', model: 'claude-opus-5-5' })
+    const stateFile = join(fixture.workspaceRoot, '.pomade', 'state', `${fixture.projects.beta}.json`)
+    const persisted = async (): Promise<string | undefined> => {
+      const state = JSON.parse(await fs.readFile(stateFile, 'utf8').catch(() => '{}')) as { openTabs?: { id: string; model?: string }[] }
+      return state.openTabs?.find((t) => t.id === onModel.id)?.model
+    }
+    await expect.poll(persisted).toBe('claude-opus-5-5')
+    await writePty(page, onModel.termId!, '/exit\r')
+    await expect.poll(async () => (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)?.kind).toBe('terminal')
+    expect((await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)).not.toHaveProperty('model')
+    await expect.poll(persisted).toBeUndefined()
     expect(await launchArgv({ agentId: 'codex-args', mode: 'full-autonomy', model: ' gpt-5.5 ' })).toEqual({
       command: `${argsScript} --dangerously-bypass-approvals-and-sandbox --model gpt-5.5`,
       argv: '[--dangerously-bypass-approvals-and-sandbox][--model][gpt-5.5]'

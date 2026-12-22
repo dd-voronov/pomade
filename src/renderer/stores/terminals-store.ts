@@ -336,7 +336,7 @@ async function reviveTab(
       markDead()
       return
     }
-    command = buildAgentCommand(agent, tab.resumeSessionId)
+    command = buildAgentCommand(agent, tab.resumeSessionId, [], tab.model)
   }
   // A terminal tab gets a PLAIN shell — its `lastCommand` (if any) is NOT re-run. Re-running a
   // build or a test suite because the app restarted is not what "restore my state" means.
@@ -609,6 +609,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       cwd,
       status: 'live',
       lastCommand: command,
+      ...(opts.model !== undefined && !resumeSessionId ? { model: opts.model } : {}),
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec
       // marker); a fresh launch enters the (re)bind cycle when its exec marker fires.
       ...(resumeSessionId ? { resumeSessionId, bindState: 'bound' as const } : {}),
@@ -728,6 +729,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       appTitled: undefined,
       unnamed: undefined,
       startedByApp: undefined,
+      model: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })
   },
