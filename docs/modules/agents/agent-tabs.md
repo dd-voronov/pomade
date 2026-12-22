@@ -61,7 +61,10 @@ the Host API:
   (absent: none of them), and a model and an effort, which follow the resume args; the tab keeps all three. The first prompt is submitted once the agent's input box is on screen
   ([First words](#first-words)); a multi-line prompt goes as one bracketed paste so its line breaks do not
   submit it early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
-  would interleave it. A resume needs the session to exist in the agent's store for that folder.
+  would interleave it. A tab of an earlier run that holds the session and has not come back yet is brought
+  back and focused the same way (`reviveSessionTab`, below), also when its project is being opened right
+  then: a resume looks for a bound tab again after its checks, with no await before `reviveSessionTab`, which
+  waits for a revive already under way. A resume needs the session to exist in the agent's store for that folder.
   With `background: true` neither call brings anything to the front ([Background starts](#background-starts)).
   `cwd` is a folder outside the workspace's `.pomade` folder, or a git worktree Pomade made there
   ([Worktree as the agent's folder](#worktree-as-the-agents-folder)).
@@ -297,16 +300,18 @@ tab or the keyboard. `serveAgentTabs` loads the target project's tabs without ac
   a key.
 - **Resume.** A live tab bound to the session is returned as it is, without focus. Otherwise
   `reviveSessionTab` looks for a tab of an earlier run that holds the session, is not `unbound` and waits
-  for its project to be opened (`pendingRevive`) — a second tab on that session would leave two agents on one
-  transcript once the project is opened — and revives it in place, in the mode, on the model and at the
-  effort the call names, else its own, returning its id when it is live.
+  to come back (`pendingRevive`) or is coming back (`reviving`) — a second tab on that session would leave two
+  agents on one transcript — and revives it in place, in the mode, on the model and at the effort the call
+  names, else its own (a revive already under way keeps what it started with), returning it when it is live.
   Else a new tab opens in the background. Two resumes of one session at the very same moment can still open
   two tabs.
 - **What stays open.** A session that Pomade cannot tell from one started in the same folder at the same
   moment by something other than a background start (the user prompting another agent, a launch in front) stays
   `sessionId: null` and ⚠, as does one whose agent writes no transcript within the 30 s bind window.
 
-Tests: `background-prompt.unit.test.ts` (`inTurn`),
+Tests: `background-prompt.unit.test.ts` (`inTurn`), `session-revive.unit.test.ts` (a resume while the
+tab's revive is under way), `app-agent-tab-resume-waiting.spec.ts` (a resume in front of a tab waiting to
+come back, also as its project opens),
 `app-agent-tabs-background.spec.ts` (agents started in other projects while the user types, several in one
 folder, a trust dialog, resume cases, the 80 × 24 start, the first view).
 

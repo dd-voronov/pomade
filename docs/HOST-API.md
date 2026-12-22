@@ -1271,7 +1271,11 @@ interface AgentTabInfo {
   it then keeps. An unknown mode is `invalid-params`, even when a live tab holds the
   session. The call switches to the new tab. When a live tab is already bound to that session, that tab
   is focused and its id returned instead, as it runs (its mode, model and effort do not change) — two agents on one
-  transcript would interleave it. The session must exist in
+  transcript would interleave it. A tab restored from an earlier run that holds the session and has not come
+  back yet (its project not opened, or opening right then) is brought back on the session, focused and
+  returned the same way: a resume never opens a second tab on a session a tab holds. One its project's
+  opening is already bringing back comes back as that brings it, without the call's mode, model and
+  effort. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.
 - **`background: true`** (`launch`, `resume`; default `false`, anything but a boolean is
   `invalid-params`) opens the tab without bringing it to the front, whoever calls and whichever project
@@ -1326,7 +1330,7 @@ interface AgentTabInfo {
     error `not-ready` when that takes longer than the call may (7 s); try again.
     A tab that is closed or unknown is the error `not-found`. The checks run in the order `not-found`,
     `exited`, `other-session`, then the screen. A text never brings back a tab that waits to come back
-    and never starts an agent; `focus`, or a `resume` of its session with `background`, brings it back,
+    and never starts an agent; `focus`, or a `resume` of its session, brings it back,
     and the text sent again then goes to the resumed session.
   - **`sessionId`** makes the call for that session only. It is refused as `other-session` also when
     Pomade is not sure: the tab's `sessionId` is `null`, or the user cleared, forked or resumed in the
