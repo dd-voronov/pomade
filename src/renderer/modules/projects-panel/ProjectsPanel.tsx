@@ -15,6 +15,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type Group, type Id, type Project } from '@shared/types'
+import { groupTabsKey } from '@shared/group-sessions'
 import {
   WORKSPACE_PROJECT,
   useWorkspaceStore
@@ -44,6 +45,12 @@ import { useProjectsPanelDnd } from './useProjectsPanelDnd'
 import type { DropIndicator } from './drop-resolver'
 import { pickProject, useRevealActiveProject } from './useRevealActiveProject'
 import styles from './ProjectsPanel.module.css'
+
+/** T-403 — what deleting a group does to its sessions (an app's agent sessions that belong to it). */
+function groupSessionsNote(n: number): string {
+  if (n === 0) return ''
+  return n === 1 ? ' Its agent session ends.' : ` Its ${n} agent sessions end.`
+}
 
 /** T-060 / T-190 — map a KebabItem onto the shared ContextMenu's MenuItem, recursively for the
  *  "Change color" submenu (radio rows via `checked`). One mapper for every row-menu row. */
@@ -513,7 +520,7 @@ export function ProjectsPanel(): React.JSX.Element {
       {modal.kind === 'confirm-group' && (
         <ConfirmDialog
           title="Delete group?"
-          message={`“${modal.group.name}” will be removed. Its projects move to Ungrouped and any sub-groups move up one level (nothing is deleted). Files on disk are untouched.`}
+          message={`“${modal.group.name}” will be removed. Its projects move to Ungrouped and any sub-groups move up one level (nothing is deleted). Files on disk are untouched.${groupSessionsNote(useTabsStore.getState().tabsFor(groupTabsKey(modal.group.id)).length)}`}
           onConfirm={() => deleteGroup(modal.group.id)}
           onClose={close}
         />

@@ -86,6 +86,21 @@ describe('collectAgentTabs', () => {
       ['b', 'p2']
     ])
   })
+
+  it("T-403 — a group's session: the Workspace project's, with its groupId, after the projects'", () => {
+    const tabsByProject: Record<string, Tab[]> = {
+      __group__g1: [agentTab('f', { projectId: '__group__g1' })],
+      p1: [agentTab('a')],
+      __workspace__: [agentTab('w', { projectId: '__workspace__' })]
+    }
+    const tabs = collectAgentTabs(tabsByProject, ['p1'], live())
+    expect(tabs.map((t) => [t.tabId, t.projectId, t.groupId])).toEqual([
+      ['w', '__workspace__', undefined],
+      ['a', 'p1', undefined],
+      ['f', '__workspace__', 'g1']
+    ])
+    expect(tabs[0]).not.toHaveProperty('groupId')
+  })
 })
 
 describe('agentTabEvents', () => {

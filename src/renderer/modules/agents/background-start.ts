@@ -15,6 +15,7 @@
 //     session: the session watcher tells sessions of one folder apart only by the order in which they
 //     were prompted (docs/modules/agents/session-attribution.md "Disambiguation").
 
+import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
 import type { Id, TerminalTab } from '@shared/types'
 
 import { useToastStore } from '../../hooks/useToast'
@@ -69,21 +70,32 @@ export const promptDroppedMessage = (title: string): string =>
   `The agent in the background tab “${title}” did not start, so nothing was handed over to it.`
 
 /** The launch prompt of `tab`, an agent tab opened in the background, was dropped as late: a toast tells the
- *  person, with a button that shows the tab, and the app whose launch opened it hears `agentTab.promptDropped`. */
+ *  person, with a button that shows the tab, and the app whose launch opened it hears `agentTab.promptDropped`.
+ *  T-403 — a group's session is in no strip: its toast shows no button, and the app hears it as the
+ *  Workspace project's. */
 export function tellPromptDropped(tab: TerminalTab): void {
+  const inStrip = groupOfTabsKey(tab.projectId) === null
   useToastStore.getState().push(promptDroppedMessage(tab.title), 'error', {
     testId: 'prompt-dropped-toast',
-    action: {
-      label: 'Show tab',
-      testId: 'prompt-dropped-show',
-      run: () => {
-        useWorkspaceStore.getState().setActiveProject(tab.projectId)
-        useTabsStore.getState().setActive(tab.projectId, tab.id)
-      }
-    }
+    ...(inStrip
+      ? {
+          action: {
+            label: 'Show tab',
+            testId: 'prompt-dropped-show',
+            run: () => {
+              useWorkspaceStore.getState().setActiveProject(tab.projectId)
+              useTabsStore.getState().setActive(tab.projectId, tab.id)
+            }
+          }
+        }
+      : {})
   })
   if (tab.startedByApp === undefined || tab.agentId === undefined) return
-  void window.pomade.events.platform('agentTab.promptDropped', { tabId: tab.id, projectId: tab.projectId, agentId: tab.agentId }, tab.startedByApp)
+  void window.pomade.events.platform(
+    'agentTab.promptDropped',
+    { tabId: tab.id, projectId: publicProjectId(tab.projectId), agentId: tab.agentId },
+    tab.startedByApp
+  )
 }
 
 /** The places background tabs take, in the order their calls arrived: the counter is read

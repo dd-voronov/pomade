@@ -101,10 +101,16 @@ describe('projectUpdates', () => {
 describe('tabsRestored', () => {
   const projects = [p('a', 'Alpha', ''), p('b', 'Beta', '')]
   it('needs the Workspace project and every project hydrated', () => {
-    expect(tabsRestored(projects, { __workspace__: true, a: true, b: true })).toBe(true)
-    expect(tabsRestored(projects, { __workspace__: true, a: true })).toBe(false)
-    expect(tabsRestored(projects, { a: true, b: true })).toBe(false)
-    expect(tabsRestored([], { __workspace__: true })).toBe(true)
+    expect(tabsRestored(projects, [], { __workspace__: true, a: true, b: true })).toBe(true)
+    expect(tabsRestored(projects, [], { __workspace__: true, a: true })).toBe(false)
+    expect(tabsRestored(projects, [], { a: true, b: true })).toBe(false)
+    expect(tabsRestored([], [], { __workspace__: true })).toBe(true)
+  })
+
+  it("T-403 — and every group's sessions, sub-groups' too", () => {
+    const groups = [{ id: 'g1', name: 'Tools', order: 0 }, { id: 'g2', name: 'Sub', order: 0, parentId: 'g1' }]
+    expect(tabsRestored(projects, groups, { __workspace__: true, a: true, b: true, __group__g1: true })).toBe(false)
+    expect(tabsRestored(projects, groups, { __workspace__: true, a: true, b: true, __group__g1: true, __group__g2: true })).toBe(true)
   })
 })
 

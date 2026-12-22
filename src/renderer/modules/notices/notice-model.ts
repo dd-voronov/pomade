@@ -8,6 +8,7 @@
 
 import { sameNoticeContent, type CommandTab, type NoticeAction } from 'pomade-kit/protocol'
 
+import { publicProjectId } from '@shared/group-sessions'
 import { WORKSPACE_PROJECT_ID, type Id, type Project, type RevealNoticeAction, type Tab } from '@shared/types'
 
 /** What a click on a notice does: an app's or command's (the kit's), or one Pomade's own notices add. */
@@ -74,7 +75,8 @@ export function noticeActionLabel(action: AnyNoticeAction | undefined): string |
  *  folder sits inside a project. The command names its tab by its origin: the project that holds the
  *  tab now (a tab can be dragged to another project) when it is a terminal or agent tab; the Workspace
  *  project when it is any other kind. A tab Pomade does not hold (closed, or its project's tabs not
- *  loaded yet) falls back to the project the tab was opened in, when that still exists. */
+ *  loaded yet) falls back to the project the tab was opened in, when that still exists. A group's
+ *  session (T-403) posts a Workspace notice. */
 export function commandProject(
   origin: CommandTab | undefined,
   tabsByProject: Readonly<Record<Id, readonly Pick<Tab, 'id' | 'kind'>[] | undefined>>,
@@ -83,7 +85,7 @@ export function commandProject(
   if (!origin) return WORKSPACE_PROJECT_ID
   for (const [projectId, tabs] of Object.entries(tabsByProject)) {
     const tab = tabs?.find((t) => t.id === origin.tabId)
-    if (tab) return tab.kind === 'terminal' || tab.kind === 'agent' ? projectId : WORKSPACE_PROJECT_ID
+    if (tab) return tab.kind === 'terminal' || tab.kind === 'agent' ? publicProjectId(projectId) : WORKSPACE_PROJECT_ID
   }
   const named = origin.projectId
   if (named !== undefined && (named === WORKSPACE_PROJECT_ID || projects.some((p) => p.id === named))) return named

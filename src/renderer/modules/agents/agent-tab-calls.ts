@@ -22,8 +22,14 @@
 // `capability-denied` (`agentStartRefusal`). The Owner's own starts are not checked: the "+" menu, the
 // Git panel's session link and a comment delivery pass no app, and the roster app's Roster and
 // Sessions view start what the Owner picks.
+//
+// T-403 — `groupId` on a launch or resume starts a group's session (`@shared/group-sessions`): its tab is
+// kept under the group's own key, in no project's strip, and never comes to the front. Its folder is the
+// app's choice (default the workspace root) and every agent may run there: no project's list applies.
 
-import { agentStartRefusal, type ProjectRef } from 'pomade-kit/protocol'
+import { agentStartRefusal, groupSessionProblem, type ProjectRef } from 'pomade-kit/protocol'
+
+import { groupOfTabsKey, groupTabsKey } from '@shared/group-sessions'
 
 import {
   WORKSPACE_PROJECT_ID,
@@ -53,6 +59,19 @@ function error(code: 'not-found' | 'invalid-params', message: string): AppCallOu
 /** The project a call targets (default `home`, the calling surface's project), the Workspace project included. */
 function targetProject(projectId: string | undefined, home: ProjectRef): Project | null {
   return useWorkspaceStore.getState().projectById(projectId ?? home.id) ?? null
+}
+
+/** Where a launch or resume with `groupId` starts: the group's session home, as a project whose id is the
+ *  group's tabs key, at the workspace root and offering every agent; or the refusal. */
+function groupHome(groupId: string): { ok: true; project: Project } | { ok: false; outcome: AppCallOutcome } {
+  const groups = useWorkspaceStore.getState().groups
+  const problem = groupSessionProblem(groupId, (id) => {
+    const g = groups.find((x) => x.id === id)
+    return g === undefined ? undefined : (g.parentId ?? null)
+  })
+  if (problem) return { ok: false, outcome: error(problem.code, problem.message) }
+  const group = groups.find((g) => g.id === groupId)
+  return { ok: true, project: { id: groupTabsKey(groupId), name: group?.name ?? groupId, rootPath: '', visibleAgents: ['*'], order: 0 } }
 }
 
 /** An agent tab anywhere in the workspace, with its project. */
@@ -122,7 +141,8 @@ export async function resumeAgentSession(
     return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
   }
   const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
-  if (bound && background) return { ok: true, value: { tabId: bound.tabId } }
+  // A group's session is in no strip: it is returned as it runs, never shown.
+  if (bound && (background || bound.groupId !== undefined)) return { ok: true, value: { tabId: bound.tabId } }
   if (bound) {
     await showProject(bound.projectId)
     useTabsStore.getState().setActive(bound.projectId, bound.tabId)
@@ -240,19 +260,34 @@ export async function serveAgentTabs(
     case 'agentTabs.focus': {
       const found = findAgentTab(call.params.tabId)
       if (!found) return error('not-found', `No agent tab ${JSON.stringify(call.params.tabId)}`)
+      if (groupOfTabsKey(found.projectId) !== null) {
+        return error('invalid-params', `Agent tab ${JSON.stringify(call.params.tabId)} is a group's session: it is in no tab strip`)
+      }
       await showProject(found.projectId)
       useTabsStore.getState().setActive(found.projectId, found.tab.id)
       return { ok: true, value: {} }
     }
     case 'agentTabs.launch': {
-      const project = targetProject(call.params.projectId, home)
-      if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
-      return launchAgentTab(project, call.params, stayPut, call.appId)
+      const { groupId, ...params } = call.params
+      if (groupId !== undefined) {
+        const group = groupHome(groupId)
+        if (!group.ok) return group.outcome
+        return launchAgentTab(group.project, { ...params, background: true }, true, call.appId)
+      }
+      const project = targetProject(params.projectId, home)
+      if (!project) return error('not-found', `No project ${JSON.stringify(params.projectId)}`)
+      return launchAgentTab(project, params, stayPut, call.appId)
     }
     case 'agentTabs.resume': {
-      const project = targetProject(call.params.projectId, home)
-      if (!project) return error('not-found', `No project ${JSON.stringify(call.params.projectId)}`)
-      return resumeAgentSession(project, call.params, stayPut, call.appId)
+      const { groupId, ...params } = call.params
+      if (groupId !== undefined) {
+        const group = groupHome(groupId)
+        if (!group.ok) return group.outcome
+        return resumeAgentSession(group.project, { ...params, background: true }, true, call.appId)
+      }
+      const project = targetProject(params.projectId, home)
+      if (!project) return error('not-found', `No project ${JSON.stringify(params.projectId)}`)
+      return resumeAgentSession(project, params, stayPut, call.appId)
     }
     case 'agentTabs.sendText':
       return sendTextToAgent(call.params)

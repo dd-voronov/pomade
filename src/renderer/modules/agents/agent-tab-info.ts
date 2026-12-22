@@ -10,6 +10,7 @@ import type {
   AgentTabState
 } from 'pomade-kit/protocol'
 
+import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
 import { WORKSPACE_PROJECT_ID, type Id, type Tab, type TerminalTab } from '@shared/types'
 import { sessionChange } from './session-cause'
 
@@ -25,12 +26,15 @@ export function isAgentTab(tab: Tab): tab is TerminalTab & { kind: 'agent' } {
   return tab.kind === 'agent'
 }
 
-/** One agent tab as the Host API shows it. */
-export function agentTabInfo(tab: TerminalTab, projectId: Id, live: LiveContext): AgentTabInfo {
+/** One agent tab as the Host API shows it. `key`: the tabs store key it is kept under — a project's id,
+ *  or a group's (T-403: the group's session, shown as the Workspace project's with its `groupId`). */
+export function agentTabInfo(tab: TerminalTab, key: Id, live: LiveContext): AgentTabInfo {
   const running = tab.status === 'live' && (live.states[tab.termId] !== undefined || live.isRunTerm(tab.termId))
+  const groupId = groupOfTabsKey(key)
   return {
     tabId: tab.id,
-    projectId,
+    projectId: publicProjectId(key),
+    ...(groupId !== null ? { groupId } : {}),
     agentId: tab.agentId ?? '',
     cwd: tab.cwdAtLaunch ?? null,
     launchedAt: tab.launchedAt ?? null,
@@ -43,7 +47,7 @@ export function agentTabInfo(tab: TerminalTab, projectId: Id, live: LiveContext)
 }
 
 /** Every agent tab, in Projects panel order (the Workspace project first, then the projects), each project's
- *  in tab order. */
+ *  in tab order; the groups' sessions last. */
 export function collectAgentTabs(
   tabsByProject: Readonly<Record<Id, readonly Tab[]>>,
   projectOrder: readonly Id[],

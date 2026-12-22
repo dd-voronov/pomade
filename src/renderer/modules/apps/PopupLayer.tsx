@@ -22,6 +22,7 @@ import {
 } from 'pomade-kit/protocol'
 
 import type { Tab } from '@shared/types'
+import { groupOfTabsKey } from '@shared/group-sessions'
 import { usePaneLendStore } from '../../stores/pane-lend-store'
 import { popupsLayoutOf, usePopupsStore } from '../../stores/popups-store'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -135,7 +136,8 @@ function PopupBox({
         <span className={styles.title} data-testid="popup-title">
           {label.title}
         </span>
-        {tab && (
+        {/* T-403 — a group's session has no project to open it in. */}
+        {tab && groupOfTabsKey(tab.projectId) === null && (
           <button type="button" className={styles.btn} data-testid="popup-open-in-project" onClick={openInProject}>
             Open in project
           </button>

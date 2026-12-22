@@ -18,6 +18,7 @@ import { captureViewport } from './viewport-capture'
 // WAVE2C (editor) added DocTab — additive import for the setDocMeta action appended below.
 import type { ClosedTabEntry, DocTab, Id, ProjectState, Tab } from '@shared/types'
 import { REOPEN_STACK_CAP, isStripTab } from '@shared/types'
+import { groupOfTabsKey } from '@shared/group-sessions'
 // T-170 — openDocByPath's shared "open default"/jump machinery. `open-mode` is a small pure
 // module (no tabs-store import), so this is not a cycle.
 import { isMarkdownPath } from '../modules/editor/doc-kind'
@@ -648,8 +649,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
         const preview = s.previewTabByProject[projectId]
         // T-149 — push the closed tab (with the index it held) onto the reopen stack.
         const stack = s.reopenStackByProject[projectId] ?? []
-        // T-402 — a popup's own tab is never reopened.
-        const nextStack = closing && isStripTab(closing)
+        // T-402 — a popup's own tab is never reopened; T-403 — nor is a group's session.
+        const nextStack = closing && isStripTab(closing) && groupOfTabsKey(projectId) === null
           ? pushReopen(stack, { tab: closing, index: closingIdx })
           : stack
         return {

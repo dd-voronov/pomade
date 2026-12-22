@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react'
 
 import { LAYOUT_LIMITS, WORKSPACE_PROJECT_ID } from '@shared/types'
+import { groupTabsKey } from '@shared/group-sessions'
 import { buildAllProjects, useWorkspaceStore } from './stores/workspace-store'
 import { useWorkspaceUiStore } from './stores/workspace-ui-store'
 import { useTabsStore } from './stores/tabs-store'
@@ -100,6 +101,7 @@ export function App(): React.JSX.Element {
   const hydrated = useWorkspaceStore((s) => s.hydrated)
   const root = useWorkspaceStore((s) => s.root)
   const projects = useWorkspaceStore((s) => s.projects)
+  const groups = useWorkspaceStore((s) => s.groups)
   const hydrateProject = useTabsStore((s) => s.hydrateProject)
   const hydrateSettings = useAppSettingsStore((s) => s.hydrate)
   const hydrateApps = useAppsStore((s) => s.hydrate)
@@ -259,7 +261,8 @@ export function App(): React.JSX.Element {
   }, [])
 
   // Hydrate every project's tab state up front so PaneHost can keep all panes mounted — and its
-  // mounts, whose in-scope folders decide the scope marks of those panes (E-047).
+  // mounts, whose in-scope folders decide the scope marks of those panes (E-047). T-403 — and every
+  // group's sessions, which have tabs and no folder.
   useEffect(() => {
     if (!hydrated) return
     const ids = [WORKSPACE_PROJECT_ID, ...projects.map((p) => p.id)]
@@ -267,7 +270,8 @@ export function App(): React.JSX.Element {
       void hydrateProject(id)
       void useMountsStore.getState().hydrateProject(id)
     }
-  }, [hydrated, projects, hydrateProject])
+    for (const g of groups) void hydrateProject(groupTabsKey(g.id))
+  }, [hydrated, projects, groups, hydrateProject])
 
   // E-007 (T-029) — geometry clamps. Each column stays within its absolute [min,max] AND
   // leaves the working area ≥ mainMin, so extreme drags never squeeze the editor/terminal
