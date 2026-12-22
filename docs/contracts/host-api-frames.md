@@ -349,6 +349,10 @@ app's id on the call, never a param.
   user pick, so `useRevealActiveProject` reveals the row (T-311).
 - `project.list` = `modules/apps/project-list.ts#buildProjectList` (the Projects panel walk), served
   once `workspace-store` is `hydrated` — asked earlier, it waits (`delegated-calls.ts#workspaceLoaded`).
+  Each group's and project's `icon` from `modules/apps/project-icons.ts#loadIcons`: `Group`/`Project`
+  `icon` (emoji, or a `lib:` id → `icon-library` SVG, `tint: true`) over `image` (read with
+  `fs.readDataUrl`, drawn to a 128 px canvas cropped to its middle, `toDataURL('image/webp', 0.9)`,
+  kept per path for the run; a failed read is retried next time and answers `null`).
 - `project.getSettings` / `setSettings` — `Project.appSettings[appId]`, merged by the kit's
   `mergeProjectSettings`, capped at `PROJECT_SETTINGS_MAX_BYTES` (65536), written through
   `workspace-store.updateProject`; an emptied entry is dropped. `project.getAgents` / `setAgents` —
