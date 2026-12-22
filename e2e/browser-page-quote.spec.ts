@@ -125,7 +125,10 @@ test.describe('T-371 page quote', () => {
 
   test('a selection of a report: its words, the heading above it and the file’s path', async () => {
     await selectAll('late')
-    expect(await rightClick('#late')).toEqual(['Copy', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
+    // The page tells Pomade of the selection in its own time: the button beside it says it has, and the menu
+    // then has Comment too.
+    await expect(page.getByTestId('comment-selection')).toBeVisible()
+    expect(await rightClick('#late')).toEqual(['Copy', 'Comment', 'Copy for agent', 'New agent chat', 'View page source', 'Inspect'])
     await page.getByTestId('page-menu-new-agent-chat').click()
     await expect(page.getByTestId('menu-agent-claude-test')).toBeVisible()
     await saveShot(SHOTS, page, '01-menu')
