@@ -112,7 +112,9 @@ test.describe('T-391 comment mode', () => {
     const names = (await fs.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json'))
     return Promise.all(names.map(async (f) => JSON.parse(await fs.readFile(join(dir, f), 'utf8'))))
   }
-  const pictures = async (): Promise<string[]> => (await fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])).sort()
+  /** The picture files, without the temp file of one being written (`<name>.png.<hex>.tmp`). */
+  const pictures = async (): Promise<string[]> =>
+    (await fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])).filter((f) => f.endsWith('.png')).sort()
   /** The picture files of all stored comments, as they are named on disk. */
   const named = async (): Promise<string[]> =>
     (await reviews()).flatMap((r) => r.comments.flatMap((c) => (c.picked?.kind === 'area' && c.picked.shot ? [`${c.picked.shot}.png`] : []))).sort()
@@ -200,7 +202,7 @@ test.describe('T-391 comment mode', () => {
       await page.keyboard.press('Escape')
       await expect(box()).toHaveCount(0)
       // A key goes to what has the focus in the page: the mode's own element takes it back once the box is
-      // gone, from the next frame of the page on — a key before that would reach the page's first listeners.
+      // gone, and right after a late focus of the page's own document.
       await expect.poll(() => inPage('document.activeElement?.localName')).toBe('pomade-comments')
       await pressInPage(app, page, tab, 'x', [])
       expect(await inPage("[pressed, document.querySelector('#count').matches(':hover'), got.join()]")).toEqual([0, false, ''])

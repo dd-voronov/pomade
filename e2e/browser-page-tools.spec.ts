@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MENU_WORD_MS } from 'pomade-kit/page-comments'
 
 import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
@@ -32,10 +33,6 @@ const ALMANAC = `<!doctype html><title>Almanac</title><style>
 <img id="image" style="top: 270px; width: 40px; height: 40px" src="/icon.png" alt="">
 <input id="note" style="top: 340px" value="sow in May">
 <script>document.title = 'Almanac ran'; addEventListener('contextmenu', (e) => (window.menuAt = e.timeStamp), true)</script>`
-
-/** The comment script in a page takes a change of the selection this soon after a right-click for the word macOS
- *  selects as the menu opens, and does not tell Pomade of it (the kit's \`MENU_WORD_MS\`). */
-const MENU_WORD_MS = 500
 
 test.describe('T-370 page tools', () => {
   let fixture: Fixture
@@ -281,8 +278,8 @@ test.describe('T-370 page tools', () => {
     await expect(page.getByTestId('page-menu-paste')).toBeEnabled({ enabled: canPaste })
     await closeMenu()
 
-    // A selection made right after the menus above would pass for the word a menu selects, and reach Pomade or not by
-    // the clock. Made once that time is over, it reaches Pomade: the button beside it says so, and the menu has Comment.
+    // Made once the time of the menus above for the word macOS selects is over, a selection is the person's in any case:
+    // it reaches Pomade, the button beside it says so, and the menu has Comment.
     await expect.poll(() => inPage<number>('performance.now() - menuAt')).toBeGreaterThan(MENU_WORD_MS)
     await inPage("getSelection().selectAllChildren(document.getElementById('text'))")
     await expect(page.getByTestId('comment-selection')).toBeVisible()

@@ -61,7 +61,9 @@ test.describe('T-390 comments on a page go to an agent session', () => {
       .filter((m) => m.startsWith('Comments on ') || m.startsWith('Review of '))
   const show = (tabId: string): Promise<void> =>
     page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().setActive(p, t), { p: alpha, t: tabId })
-  const pictures = (): Promise<string[]> => fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])
+  /** The picture files, without the temp file of one being written (`<name>.png.<hex>.tmp`). */
+  const pictures = async (): Promise<string[]> =>
+    (await fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])).filter((f) => f.endsWith('.png'))
   const openFile = async (path: string): Promise<void> => {
     tab = await page.evaluate(
       ({ p, f }) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, f, { mode: 'rendered' }),

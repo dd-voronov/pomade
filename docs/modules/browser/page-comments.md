@@ -50,7 +50,9 @@ Main runs the kit's script (`pageCommentsScript({ host: 'pull' })`) in Pomade's 
 
 A selection shows `Comment` beside it, also one made with the keyboard. The button follows the text on scroll, at any zoom of the page or the window
 (the page's box in the window and `place.view.width` give the zoom), goes while the text is out of sight, and is put away by a press or a key in Pomade, by
-the right-click menu and by the bar's buttons. The right-click menu has `Comment` over the selection the page reported, settled as the menu opens: the word macOS selects under a right-click on a link does not add it. `Cmd+Shift+M` comments on the selection, and without
+the right-click menu and by the bar's buttons. The right-click menu has `Comment` over the selection the page reported, settled as the menu opens: the word macOS selects under a right-click on a link does not add it. The page tells of no
+selection that lies under a right-click's press and comes within the kit's `MENU_WORD_MS` of it (that is the word macOS selected); one made elsewhere
+in that time, or with a press of its own, is reported. `Cmd+Shift+M` comments on the selection, and without
 one opens or closes the panel. The quote and its heading go through the page quote's cleaning ([page-quotes](./page-quotes.md)); a selection that cleans to
 nothing toasts `There is no text in this selection to comment on.`
 
@@ -86,7 +88,8 @@ old list, and a `marks`, `selection` or `pick` whose address is not the page the
 The mode is the tab's. `Comment mode` on the bar turns it on; the strip says `Comment mode: click a block or drag an area.` with `Leave (Esc)`. While comments
 are being delivered, the delivery strip stands in that place.
 
-- **The page gets no click, key or hover.** It scrolls. The block under the pointer is outlined with its name.
+- **The page gets no click, key or hover.** It scrolls. The block under the pointer is outlined with its name. When Pomade hands the focus back (the box
+  closes) and Chromium gives it to the page's own document, the script takes it back right after the page's `focus` event, before a key that follows.
 - **A click** picks the block, **a drag** draws an area; the comment box opens at it and follows it. The mode stays on.
 - **The box.** `Enter` adds, `Esc` cancels. With the box open, a click elsewhere closes an empty box and keeps one with words; the next click picks.
 - **Esc** closes an open menu, dialog or box first. Then it leaves the mode, from Pomade or from the page; in the page, `Esc` during a drag drops the area.
@@ -143,6 +146,8 @@ screenshot). Unit: `src/shared/page-comments.unit.test.ts`, `src/shared/doc-comm
 
 - A page takes comments once it has loaded completely; one that never finishes takes none.
 - After a reload with the mode on, the page can get a click or a key before it has loaded and the mode is on again.
+- A key that comes together with a late focus of the page's own document, before the script's task after it, reaches the listeners the page added before
+  the script.
 - A send right after an area is drawn may go without its screenshot, and the message says so.
 - Screenshots lie in Pomade's own data, outside the project, so an agent may ask before it opens one.
 - A page that shows a text later than 1.5 s after it loaded says "changed" on a sent comment until the text is there.
