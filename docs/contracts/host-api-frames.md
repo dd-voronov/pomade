@@ -183,6 +183,10 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   delegated. A screen frame's session: `openFrame` with `request.surface: 'screen'`, target
   `screenTarget(screens, request.screen)` (`{ surface: 'screen', route: '', screen }`), `key` from
   the request; its welcome project is `__workspace__` (`AppPane`'s own project for the surface).
+- **`groupRow.setCount { groupId, count }`** (T-405; no capability; frames and socket clients). Main
+  parses it against the calling app's manifest `groupRow` (`parseSetGroupRowCountParams` → the kit's
+  `checkSetGroupRowCountParams`: shape → `invalid-params`, no `groupRow` → `not-found`) and delegates
+  `{ groupId, count, appId }`. The renderer: see "Delegated calls".
 - **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
   `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
   with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
@@ -240,7 +244,7 @@ Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTe
 normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `screen.open`, `notices.post` and `notices.withdraw` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target
@@ -277,6 +281,13 @@ app's id on the call, never a param.
   neither side loses size or scroll position — and focuses the shown frame (`focusAppFrame`). A kept
   frame's new route goes through `FrameBridge.setRoute`. `FrameBridge.isShown` reads
   `checkVisibility({ visibilityProperty: true })`.
+- `groupRow.setCount` — once the workspace is loaded, `projects-panel/group-rows.ts#setGroupRowCount`: the
+  kit's `groupRowGroupProblem` against `useWorkspaceStore.groups` (no group → `not-found`, a sub-group →
+  `invalid-params`), then the mark `row:group-app:<groupId>/<appId>` from the source `app:<appId>`
+  (`marks-store`; `count: 0` removes it) — so it clears with the app's strip badges when the app
+  reloads (`apps-store`'s `appsWithStaleBadges`). `ProjectsPanel` drops the marks of groups that stop
+  taking a row (`withoutStaleGroupRows`). A click on a group row is no call: the panel runs
+  `useScreenStore.open(appId, groupRow.screen, groupId)` itself.
 - `screen.close` — refused unless the caller has a `screenId`; answered, then
   `useScreenStore.close(id)` on the next task (the frame unmounts; `shown` clears when it was in front).
 - **Leaving a screen.** `useWorkspaceStore.setActiveProject` always calls `useScreenStore.leave()`

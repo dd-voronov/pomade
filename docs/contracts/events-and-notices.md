@@ -126,8 +126,8 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 ```
 
 - Targets: `strip:<stripKey>` (`files`, `git`, `notices`, `app:<appId>/<iconId>`),
-  `row:project:<id>`, `row:repo:<root>`.
-- Sources: `app:<appId>` (`strip.setBadge`), `notices` / `notices-muted` (unread notices of unmuted /
+  `row:project:<id>`, `row:repo:<root>`, `row:group-app:<groupId>/<appId>` (an app's group row, T-405).
+- Sources: `app:<appId>` (`strip.setBadge`; `groupRow.setCount` on the app's own group rows), `notices` / `notices-muted` (unread notices of unmuted /
   muted sources on `strip:notices`), `git:<root>` (a failed git operation), `git-run:<root>` (an
   unseen failed `pomade-git` run) — the last two on `row:repo:<root>` only.
 - `combinedMark`: counts summed, urgent if any, quiet only if all.
@@ -140,6 +140,8 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 - A project row's count (`useProjectRowCounts`) = the sum of its dotted (`attention`) tabs, the marks
   on `row:project:<id>` and the `row:repo:<root>` marks of the repos it holds — never one replacing
   another.
+- A group row's count is its own mark (`projects-panel/group-rows.ts`); a folded top-level group shows
+  the sum of its rows' marks (hidden rows' included) apart from the sum of its subtree's project rows.
 
 ## The closed-Pomade queue
 

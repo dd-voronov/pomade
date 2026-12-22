@@ -124,6 +124,19 @@ describe('validateManifest', () => {
     expect(errorsOf({ ...VALID, screens: { 'First mate': { title: 'x' } } })).toHaveLength(1)
   })
 
+  it('T-405: keeps the group row, its screen resolved, and lists it in the install summary', () => {
+    const screens = { 'first-mate': { title: 'First mate' }, board: { title: 'Board' } }
+    const r = validateManifest({ ...VALID, screens, groupRow: { title: 'First mate', icon: 'wheel.svg' } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.groupRow).toEqual({ title: 'First mate', icon: 'wheel.svg', screen: 'first-mate' })
+    expect(manifestSummary(r.manifest, [])).toContain('  Group row:     First mate (opens First mate)')
+    const none = validateManifest(VALID)
+    if (!none.ok) throw new Error('invalid')
+    expect(none.manifest.groupRow).toBeNull()
+    expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Group row:'))).toBe(false)
+    expect(errorsOf({ ...VALID, groupRow: { title: 'First mate' } })).toHaveLength(1)
+  })
+
   it('E-030: keeps the symlink folders and lists them in the install summary', () => {
     const r = validateManifest({ ...VALID, symlinks: ['Agents/*/skills'] })
     if (!r.ok) throw new Error('invalid')

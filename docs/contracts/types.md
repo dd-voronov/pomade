@@ -32,6 +32,7 @@ interface Group {
   parentId?: Id        // absent = top level; tree max depth 4
   order: number        // among siblings (same parent)
   highlighted?: boolean; color?: TabColor
+  hiddenAppRows?: string[]  // T-405 — app ids whose group row the user hid in this top-level group
 }
 interface Project {
   id: Id; name: string; groupId?: Id
@@ -264,15 +265,16 @@ with a workspace waits for the scheduled prune.
 
 | Type | Meaning |
 |---|---|
-| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null` |
+| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null` |
 | `AppBackendStatus` | `{ mode, state: 'starting'\|'running'\|'restarting'\|'stopped', detail, pid, connected }` |
 | `HostedStripIcon` | kit `StripIcon` + `iconUrl`, `iconTint` |
+| `HostedGroupRow` | T-405 — kit `AppGroupRow` (`title`, `icon?`, `screen` resolved) + `iconUrl` (the row's image, else the app's icon), `iconTint` |
 | `HostedTabKind` | T-268 — kit `AppTabKind` (`title`, `icon?`) + `iconUrl` (the kind's image, else the app's icon), `iconTint` |
 | `AppBadge` | `{ appId, icon, count /* 0 = none */, urgent }` |
 | `AppFrameRequest` | `{ surface, icon?, route?, key?, kind?, screen?, project?: ProjectRef }` — `key`/`kind`: a keyed tab's (T-268), carried to its `welcome`; `screen` (+ `key`): a screen frame's (T-401) |
 | `AppFrameOpen` | `welcome { pomadeVersion, hostApi, target, theme }` \| `reject { reason, hostApi }` \| `unavailable { reason }` |
 | `AppCallOutcome` | `{ ok: true; value } \| { ok: false; error: ErrorPayload }` |
-| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandTab`, the kit's), `notices.withdraw`, `pictures.show`, `screen.open` (with the caller's `appId`) / `screen.close`, `agentTabs.*`; `agentTabs.launch` / `resume` and `tabs.openTerminal` carry the caller's `appId`: the tab's `startedByApp`, and for `launch` / `resume` the app whose start must name an agent the project offers, `agentStartRefusal`); see [host-api-frames](./host-api-frames.md) |
+| `AppDelegatedCall` | a gated, validated call whose work is renderer-owned state (`tabs.*`, `project.*`, `files.pickFolder`, `files.reveal`, `overlay.*`, `git.getState/watch/unwatch/reveal` (`git.reveal` also carries `root`, the workspace-relative repo root main resolved), `notices.post` (with an optional `origin: CommandTab`, the kit's), `notices.withdraw`, `pictures.show`, `screen.open` (with the caller's `appId`) / `screen.close`, `groupRow.setCount` (with the caller's `appId`), `agentTabs.*`; `agentTabs.launch` / `resume` and `tabs.openTerminal` carry the caller's `appId`: the tab's `startedByApp`, and for `launch` / `resume` the app whose start must name an agent the project offers, `agentStartRefusal`); see [host-api-frames](./host-api-frames.md) |
 | `DrainedNotice` | `QueuedNotice & { origin?: CommandTab }` (`CommandTab` of `pomade-kit/protocol`: `{ tabId, projectId? }`, the terminal tab a command runs in, from its socket `hello` or its queued notice; see [events-and-notices](./events-and-notices.md)) — a notice drained from the closed-Pomade queue |
 | `DrainedQueueItem` | `DrainedNotice \| QueuedWithdrawal` (the kit's `{ withdraw: key, source, postedAt }`) — what the queue is drained to, in posting order |
 | `AppCallResult` | `AppCallOutcome \| { delegate: AppDelegatedCall }` — never a rejected promise |

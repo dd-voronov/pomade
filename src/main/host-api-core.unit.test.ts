@@ -7,6 +7,7 @@ import {
   parseOpenAppParams,
   parseOpenScreenParams,
   parseParams,
+  parseSetGroupRowCountParams,
   screenTarget,
   watchCovers,
   workspacePath
@@ -251,5 +252,17 @@ describe('screens (T-401)', () => {
     expect(screenTarget(screens, 'board')).toEqual({ surface: 'screen', route: '', screen: 'board' })
     expect(screenTarget(screens, 'gone')).toEqual({ surface: 'screen', route: '', screen: 'first-mate' })
     expect(screenTarget({}, 'board')).toEqual({ surface: 'screen', route: '' })
+  })
+})
+
+describe('group row (T-405)', () => {
+  const row = { title: 'First mate', screen: 'first-mate' }
+
+  it('parseSetGroupRowCountParams: the group and count kept; no row not-found; a bad shape invalid-params', () => {
+    expect(parseSetGroupRowCountParams({ groupId: '_g1', count: 2, x: 1 }, row)).toEqual({ ok: true, params: { groupId: '_g1', count: 2 } })
+    expect(parseSetGroupRowCountParams({ groupId: 'g1', count: 2 }, null)).toMatchObject({ ok: false, error: { code: 'not-found' } })
+    expect(parseSetGroupRowCountParams({ groupId: 'g1', count: -1 }, row)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+    expect(parseSetGroupRowCountParams({ count: 1 }, row)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+    expect(parseSetGroupRowCountParams(undefined, row)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
   })
 })

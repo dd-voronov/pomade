@@ -46,6 +46,7 @@ Every app ships `manifest.json` at the root of its build folder.
   "screens": {                     // optional; views that take the whole area beside the Projects panel (§4 `screen`)
     "first-mate": { "title": "First mate" }
   },
+  "groupRow": { "title": "First mate", "icon": "wheel.svg", "screen": "first-mate" },  // optional; a row first in every top-level group (§4 `groupRow`)
   "startOnLaunch": true,           // optional; load the first panel/both icon's panel hidden at launch
   "shortcuts": [                   // optional; Pomade-wide shortcuts
     { "id": "today", "title": "Open Today", "key": "Cmd+Shift+Y", "action": "tab", "route": "today" }
@@ -114,6 +115,20 @@ the Projects panel (§4 `screen`) — Crew's first mate of a group.
 An invalid screen makes the manifest invalid, the error naming it (`"screens.first-mate.title"`); keys
 inside a screen beyond these are ignored. The first declared is the default of `screen.open`. The
 install summary lists them (`Screens:       First mate`).
+
+**Group row** (`groupRow`, an object): the app's row first in every top-level group of the Projects
+panel — Crew's first mate of a group (§4 `groupRow`).
+
+| Key | Type | |
+|---|---|---|
+| `title` | non-empty string | the row's text, and the group menu's `Hide …` / `Show …` |
+| `icon` | path inside the build folder, optional | the row's image; falls back to the app's `icon`; see "Icon images" — drawn in the accent |
+| `screen` | a `screens` id, optional | the screen a click on the row opens, keyed by the group's id; default the first declared |
+
+A `groupRow` needs a screen to open: without `screens`, or with a `screen` it does not declare, the
+manifest is invalid (`"groupRow.screen"`); an invalid key names itself (`"groupRow.title"`,
+`"groupRow.icon"`); keys beyond these are ignored. The install summary lists it
+(`Group row:     First mate (opens First mate)`).
 
 **Shortcuts** (`shortcuts`, each an object) — Pomade-wide: they work whatever has focus, a
 terminal, an editor, Pomade's own UI or any app frame:
@@ -1463,8 +1478,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   back exactly as they were — tabs, panel, frames, scroll positions, focus inside them.
 - `screen` names one of the app's `screens` (§1); default the first declared. The app declares
   none, or `screen` names none → `not-found`. `key` (a keyed tab's rule,
-  `^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$`) picks a keyed frame: one frame per (app, screen, key) — a
-  screen per group; without `key`, the screen's one unkeyed frame. A non-string or malformed
+  `^[a-zA-Z0-9_-][a-zA-Z0-9._:-]{0,127}$`, so every group id Pomade makes is a key) picks a keyed
+  frame: one frame per (app, screen, key) — a screen per group; without `key`, the screen's one unkeyed frame. A non-string or malformed
   `screen`, `key` or `route` → `invalid-params`. A refused call changes nothing.
 - A frame the call creates is welcomed at `route` (default `""`) on `surface: "screen"` with its
   `screen` and `key` (§3). A frame opened before is **kept for the run**, hidden while a project is in
@@ -1487,8 +1502,38 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   result arrives before the frame goes away; when it was in front, the project comes back. Opened
   again, it is a fresh frame at its route.
 - Pomade keeps no screen across a restart: a project is in front after launch and the app opens its
-  screen again. Pomade does not open an app's screen on its own; the app's frames do (Crew's first
-  mate's row, pomade-crew E-004).
+  screen again. Pomade opens an app's screen only on the user's click on the app's group row (§4
+  `groupRow`); otherwise the app's frames do.
+
+### `groupRow` (no capability)
+
+| Method | Params | Result |
+|---|---|---|
+| `groupRow.setCount` | `{ groupId: string, count: integer ≥ 0 }` | `{}` — the number on the app's row in that top-level group |
+
+- An app that declares a `groupRow` (§1) gets a row **first in every top-level group** of the Projects
+  panel, above the group's projects and sub-groups: its icon and title in bold accent text, a line under
+  it, its number in the red counter. Sub-groups, Ungrouped and the Workspace row get none. Groups added,
+  removed, renamed or moved show it, or stop showing it, at once. Several apps' rows stand in the apps'
+  order, the line under the last.
+- **A click** opens the app's `screen` keyed by the group's id (`welcome.key` = `GroupInfo.id`), exactly as
+  that app's `screen.open { screen, key: groupId }` would (§4 `screen`): a frame opened before comes back
+  as it was left. While that screen is in front the row has an accent border; no project row is active.
+- **The group's menu** (`⋮`) shows or hides each app's row in that group (`Hide first mate` / `Show first
+  mate`), kept with the group in the workspace config. Hiding changes nothing else: the projects move up
+  by the row's own height, and the row's number still counts when the group is folded.
+- **A folded group** shows the rows' numbers — hidden rows' included — in its red bubble, and the rest of
+  its unread count (§"Unread counters" of the Projects panel: its projects', sub-groups' included) as a
+  small `+N` at the bubble's upper right corner; with no row number, the rest is a grey pill. A group
+  without a row (an app with no `groupRow` installed, a sub-group) shows its unread count as before.
+- `groupRow.setCount` sets the number on the calling app's row in `groupId`, a top-level group's id
+  (`project.list` `groups`, `parentId: null`); `count: 0` clears it. From any of the app's frames, shown
+  or hidden, and from its backend or a command over the socket. An app without a `groupRow` → `not-found`;
+  a `groupId` that names no group → `not-found`; a sub-group → `invalid-params`; a malformed `groupId` or
+  `count` → `invalid-params`. A refused call changes nothing.
+- Numbers live while the app runs, as strip badges do: when its frames reload (update, relink) or it
+  becomes unavailable, they clear, and the app sets them again. A group that stops being top-level, or is
+  removed, loses its number. Asked before the workspace's groups are loaded, the call waits for them.
 
 ### `pictures` (`tabs.open`)
 
@@ -2022,7 +2067,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.files.watch(…, onChange)`, `host.files.readFile(…)`, `host.files.setField(…)` and the other
 `files.write` methods, `host.files.symlink(…)`, `host.files.pickFolder(…)` / `pickFile(…)`, `host.project.list()`,
 `host.project.getSettings(…)` / `getAgents(…)` and their setters, `host.project.getScopeFolders(…)` / `addScopeFolder(…)` / `removeScopeFolder(…)`, `host.project.activate(projectId)`, `host.project.onChange(…)`,
-`host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)` / `openLink(…)`, `host.strip.setBadge(…)`,
+`host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)` / `openLink(…)`, `host.strip.setBadge(…)`, `host.groupRow.setCount(…)`,
 `host.state.get(key)` / `.set(key, value)` / `.onChange(…)`, `host.tabs.openApp(…)` /
 `.setRoute(route)` / `.setTitle(title)` / `.close()`,
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
