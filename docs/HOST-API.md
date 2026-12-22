@@ -1059,7 +1059,8 @@ interface AgentTabInfo {
   project's folder) must be a folder: a missing one is `not-found`, a file `io-error`, one in the
   workspace's `.pomade` folder `capability-denied` — except a worktree (below). `mode` (default `"normal"`) is one of the agent's modes: its
   `args` follow the command. `prompt` (non-empty, at most 16384 characters) is submitted as the
-  first prompt once the agent is ready — a multi-line prompt as one paste — and starts the tab's
+  first prompt once the agent's input box is on screen, however long the agent takes to start — as
+  one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
 - **`resume`** opens the session in a new tab (the agent's own resume command, normal mode) and

@@ -10,14 +10,15 @@ kind: reference
 **Module:** `agents` · **UI:** the unnamed mark on an agent tab (italic default title + hollow dot,
 `tab-unnamed-<tabId>`, tooltip "Unnamed session") · **Code:** `src/renderer/modules/agents/`
 (`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`, `agent-tab-close.ts`,
-`background-start.ts`, `background-prompt.ts`), `src/renderer/stores/agent-live-store.ts`,
-`src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`),
-`src/main/agent-submit.ts` (one try at submitting a message), `src/shared/message-text.ts`,
+`background-start.ts`, `background-prompt.ts`, `first-message.ts`), `src/renderer/stores/agent-live-store.ts`,
+`src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`, `inputState`),
+`src/main/agent-submit.ts` (one try at handing an agent text), `src/shared/message-text.ts`,
 `src/main/agent-service.ts` (the app's roster), `src/renderer/modules/comments/` (the other caller of launch, resume
 and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
-`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`
+`app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`,
+`agent-first-message.spec.ts`
 
 ## What it does
 
@@ -54,9 +55,9 @@ the Host API:
 - **Focus, launch, resume.** An app brings a tab to the front (its project becomes active), starts a
   roster agent in a project (a folder, a launch mode, a first prompt), or resumes a session in a new
   tab. A launch needs the agent in the roster with a resolved command and, when a mode is named, a
-  mode the agent has. The first prompt is submitted once the agent has produced output and settled
-  for 700 ms; a multi-line prompt goes as one bracketed paste so its line breaks do not submit it
-  early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
+  mode the agent has. The first prompt is submitted once the agent's input box is on screen
+  ([First words](#first-words)); a multi-line prompt goes as one bracketed paste so its line breaks do not
+  submit it early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
   would interleave it. A resume needs the session to exist in the agent's store for that folder.
   With `background: true` neither call brings anything to the front ([Background starts](#background-starts)).
   `cwd` is a folder outside the workspace's `.pomade` folder, or a git worktree Pomade made there
@@ -96,7 +97,8 @@ main alone sees the terminal's process group and screen.
 [Comments](../editor/comments.md) use the same paths as apps, outside the Host API: `launchAgentTab` and
 `resumeAgentSession` (`agent-tab-calls.ts`) with `background: true` and no prompt, `submitInBackground` for the
 message's turn, and `sendTextToAgent`. A `submit` that answers `false` typed nothing, so the folder's next turn
-starts at once.
+starts at once. "New agent chat" (a document's or a page's menu) starts the agent in front with
+`startAgentWithContext` and hands over its words with `handOver` ([First words](#first-words)).
 
 **Who started a tab.** A tab an app opens (`agentTabs.launch`, `agentTabs.resume` into a new tab,
 `tabs.openTerminal`, a notice's terminal action) carries `startedByApp`, the app's id, cleared when the shell
@@ -176,11 +178,44 @@ stay open; what lands then depends on the agent ([HOST-API](../../HOST-API.md) �
 cannot be ruled out"). After `/clear`, a fork or a resume in the tab, a send with `sessionId` is
 `other-session` until the new session is bound. When the user deletes a draft that was refused, no
 event says so. The input-box reading is built for Claude and Codex screens; the stand-in
-`e2e/fixtures/claude-tui.mjs` imitates Claude's, and Codex is not exercised by any test.
+`e2e/fixtures/claude-tui.mjs` imitates Claude's, and Codex's composer and permission dialog with
+`CLAUDE_TUI_LOOK=codex`.
 
 Tests: `agent-submit.unit.test.ts` (a scripted terminal through every outcome),
 `message-text.unit.test.ts`, `app-agent-send-text.spec.ts` (a backend sends into a tab that is not in front:
 idle, working, a permission prompt, a draft, concurrent sends, the moment an agent has just ended).
+
+## First words
+
+An agent started with words — an app's launch prompt, a review's comments ([Pomade's own callers](#pomades-own-callers)),
+the file and the selection of "New agent chat" from a document or a page — gets them once its input box is on
+screen and takes text (`first-message.ts`). A slow agent (a cold start, a slow login shell) puts its terminal
+in raw mode only when it draws: an Enter typed before is a new line, and the message sits unsent or arrives
+broken. So no fixed time counts, only the screen, read as Send text reads it.
+
+- **`awaitAgentInput(termId)`** asks main every 150 ms (`pty.inputState`, `agent-submit.ts#inputState`: the
+  checks of a try at Send text, holding and writing nothing). `ready` (or a draft in the box — the try that
+  follows sets it aside or says why it cannot) → the tab. `exited`, or the tab no longer an agent tab (the
+  agent ended and the shell took the tab back, as a command that is not found does at once) → `gone`.
+  Neither the box nor a dialog for **30 s** (`START_MAX_MS`) → `late`: a cold start of claude or codex under
+  a slow login shell takes seconds, rarely ten. A dialog (`waits`: folder trust, a permission) is the user's
+  to answer, so while one is up the 30 s start again.
+- **`handOver(termId, { send, type })`** — a tab in front (a launch prompt; "New agent chat"): after
+  `awaitAgentInput`, `send` goes through `sendTextToAgent` (submitted, `handleSubmit`: it opens the session
+  binding as the user's first prompt does), then `type` through `typeTextToAgent` (`pty.submitMessage` with
+  `how: 'type'`: one bracketed paste, no Enter, a draft never set aside). An agent that is `gone` or `late`
+  gets nothing — the words may be a website's, and at a shell prompt one Enter from running — and an error
+  toast says "The agent did not start, so nothing was handed over to it." A text refused after the box was
+  seen says why: "The agent waits for you, …" (a dialog came up), "Text is already in the agent's input box,
+  …" (a draft that cannot be set aside).
+- **In the background** `submitInBackground` waits with `awaitAgentInput` before the folder's turn, then
+  submits with `submitFirst` (`sendTextToAgent`) or, for comments, the delivery's own try; `gone` or `late`
+  ends it without a toast — comments say `not-started` in their strip.
+
+Tests: `first-message.unit.test.ts` (ready after a slow start, gone, late, a dialog's time not counted),
+`agent-submit.unit.test.ts` (`inputState`, `how: 'type'`), `agent-first-message.spec.ts` (stand-ins that keep
+their terminals cooked for 3 s: a launch prompt in front and in the background, claude and codex, "New agent
+chat" for both, an agent that ends at once, one that never draws).
 
 ## Background starts
 
@@ -198,17 +233,14 @@ tab or the keyboard. `serveAgentTabs` loads the target project's tabs without ac
 - **The agent runs without being looked at.** A tab never shown is mounted all the same; its PTY keeps the
   spawn size, 80 × 24, until the pane is first shown and fitted. The agent starts, draws, is scanned and
   bound as in any tab; what it wrote before the first view stays wrapped at 80 columns.
-- **The first prompt waits for the agent's input** (`submitInBackground`; a launch in front waits for the
-  first output and 700 ms, `sendAgentPrompt`). Every 150 ms the tab's buffer after the shell's exec
-  marker (`agentOutput`) is read; `takesPrompt` is true when no dialog is up (`needs-you` never) and the
-  agent has turned bracketed paste on, or has written for 3 s without doing so, or has written nothing
-  for 30 s. It must hold for 700 ms. A dialog (folder trust, permission) therefore holds the prompt back
-  until the user answers; when the agent ends or the tab closes first the prompt is dropped and nothing is
-  typed (the shell would run it).
+- **The first prompt waits for the agent's input box** (`submitInBackground` → `awaitAgentInput`, as in
+  front: [First words](#first-words)). A dialog (folder trust, permission) holds the prompt back until the
+  user answers; when the agent ends, the tab closes, or 30 s pass without box or dialog, the prompt is
+  dropped and nothing is typed (the shell would run it).
 - **One folder, one turn at a time.** Prompts of tabs with the same launch folder (`cwdAtLaunch`, else
   `cwd`) go in through `inTurn`: each runs after the one before has its session (`bindState` set — bound
-  or unbound — the tab gone, or 10 s), then writes its prompt like the foreground path
-  (`submitPrompt`, one bracketed paste when multi-line) and calls `handleSubmit`. The session watcher
+  or unbound — the tab gone, or 10 s), then submits its prompt through `sendTextToAgent`
+  (`submitFirst`), which calls `handleSubmit`. The session watcher
   tells two sessions of one folder apart only by the order of their prompts
   ([session-attribution](./session-attribution.md) "Disambiguation"). A dialog that came up while the tab
   waited for its turn hands the turn on and the tab waits again. Folders are independent; projects are not
@@ -223,7 +255,7 @@ tab or the keyboard. `serveAgentTabs` loads the target project's tabs without ac
   moment by something other than a background start (the user prompting another agent, a launch in front) stays
   `sessionId: null` and ⚠, as does one whose agent writes no transcript within the 30 s bind window.
 
-Tests: `background-prompt.unit.test.ts` (`takesPrompt`, `agentOutput`, `inTurn`),
+Tests: `background-prompt.unit.test.ts` (`inTurn`),
 `app-agent-tabs-background.spec.ts` (agents started in other projects while the user types, several in one
 folder, a trust dialog, resume cases, the 80 × 24 start, the first view).
 

@@ -150,13 +150,14 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   in its row — a number from `takeBackgroundPlace()`, taken where the call arrives, before anything is
   awaited (default: taken as `startAgent` starts) — so a row of background tabs stands in the order the
   starts were made, whatever order their PTYs come back in; it hands the
-  prompt to `submitInBackground` (`modules/agents/background-start.ts`): it goes in once the agent — not its
-  shell — takes input and shows no dialog, and prompts in one folder take turns, each until the tab before
+  prompt to `submitInBackground` (`modules/agents/background-start.ts`): it goes in once the agent's input box is on
+  screen (`pty.inputState`, `modules/agents/first-message.ts#awaitAgentInput`; never into its shell, and not
+  after 30 s without box or dialog), and prompts in one folder take turns, each until the tab before
   is bound or unbound (10 s at most). A `submit` that answers false typed nothing, and the next turn follows at once.
 
 - **Handing text to a new agent.** `startAgentWithContext` submits `instruction` and types `typeText` without
-  submitting it, once the agent has run for 700 ms. Several lines go in as one bracketed paste, or as one line to a
-  program that takes no pastes (`modules/terminal/typed-text.ts`). When the agent does not start within 15 s, nothing
+  submitting it, once the agent's input box takes text (`handOver`, `modules/agents/first-message.ts`). The quote
+  goes in as one bracketed paste. When the agent does not show its input box within 30 s, nothing
   is typed into the shell under it and an error toast says so.
 - **Bulk close confirm.** `stopAllTerminals(projectId)` / `exitAllAgents(projectId)` first look for
   busy targets: a live plain terminal whose pty reports `busy` (`pty.list()`), a live agent whose

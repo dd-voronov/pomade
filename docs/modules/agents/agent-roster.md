@@ -95,8 +95,8 @@ the dialog stays open).
   selection) or **New agent chat with this file in context** (without) lists the project's visible
   agents (an unresolved one carries the `!` badge and still launches — the shell reports the missing
   command in the tab, no mapping dialog); the new agent tab is sent `Read <path>`, then the selected
-  text typed unsubmitted into its input. Both are sent once the agent has produced output and after
-  a 700 ms settle.
+  text typed unsubmitted into its input. Both wait for the agent's input box
+  ([agent-tabs](./agent-tabs.md) "First words").
 - **Session history.** The tab strip's Session history button opens the agents app's Sessions view (its tab at route
   `sessions`) when the app is installed and available; otherwise Pomade's own [Session history](./session-history.md).
 - The same roster drives **in-shell detection**: a command typed into any Pomade terminal whose

@@ -130,7 +130,7 @@ the session id when known (`delivery-engine.ts`). Comments are marked sent only 
 sent delivery is never tried again. The active tab does not change.
 
 **A session in no tab** (`delivery-start.ts`): the tab is launched or resumed in the background, as the user's
-own tab, and the message goes in once the agent takes a prompt
+own tab, and the message goes in once the agent's input box is on screen
 ([background starts](../agents/agent-tabs.md#background-starts)).
 
 **The strip** above the document follows the session. `<S>` is its title:

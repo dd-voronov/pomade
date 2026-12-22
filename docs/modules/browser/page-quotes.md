@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `browser` · **UI:** `Copy for agent` and `New agent chat ▸` in the page's right-click menu, the toast `Copied for agent: “…”` · **Code:** `src/shared/page-quote.ts` (`quotedWords`,
 `pageQuote`, `pageQuoteText`), `src/main/page-quote.ts` (the script that reads a right-click), `src/renderer/modules/browser/` `PageView.tsx` (`spotRead`), `page-menu.ts`, `BrowserPane.tsx` (`quoteActions`),
-`src/renderer/modules/terminal/agent-chat.tsx` (`agentChatItem`, `startAgentChat`), `typed-text.ts`, `src/renderer/stores/terminals-store.ts` (`startAgentWithContext`, `sendAgentContext`) · **e2e:**
+`src/renderer/modules/terminal/agent-chat.tsx` (`agentChatItem`, `startAgentChat`), `src/renderer/modules/agents/first-message.ts` (`handOver`), `src/renderer/stores/terminals-store.ts` (`startAgentWithContext`) · **e2e:**
 `browser-page-quote.spec.ts` · **Contracts:** [ipc-app](../../contracts/ipc-app.md) "Browser" (`spot`), [renderer](../../contracts/renderer.md) "Browser page" (Page quote)
 
 ## What it does
@@ -51,13 +51,12 @@ so no line of it can pass for Pomade's or the Owner's. A cut quote ends `(The qu
 
 ## New agent chat from a page
 
-`startAgentChat` starts the agent in the project (`Starting <agent>…`) and, once it has run without a break for 700 ms:
+`startAgentChat` starts the agent in the project (`Starting <agent>…`) and, once the agent's input box is on screen and takes text ([agent-tabs](../agents/agent-tabs.md) "First words"):
 
 - **a file's page:** submits `Read <path>` first, so the agent reads the file;
 - **a website's page:** submits nothing.
 
-Then it **types the quote into the agent's input without submitting it**, followed by a blank line, so what the Owner adds is not part of the quote. Several lines go in as one bracketed paste once the agent has turned pastes on (it has 4 s); to a program that takes none the quote goes in as a single line
-(`typedText`). Nothing is typed into a shell: if the agent did not start in 15 s, nothing is handed over and a toast says `The agent did not start, so nothing was handed over to it.`, because the text may be a website's and one Enter from running at a prompt.
+Then it **types the quote into the agent's input without submitting it**, followed by a blank line, so what the Owner adds is not part of the quote; the quote goes in as one bracketed paste. Nothing is typed into a shell: if the agent ends first, or shows neither its input box nor a dialog for 30 s, nothing is handed over and a toast says `The agent did not start, so nothing was handed over to it.`, because the text may be a website's and one Enter from running at a prompt.
 
 ## Invariants
 
@@ -69,7 +68,7 @@ Then it **types the quote into the agent's input without submitting it**, follow
 ## Tests
 
 `browser-page-quote.spec.ts`: a selection with its heading and the file's path; a block under the pointer without what the page hides; the macOS word; nothing on an image or between blocks; a table row and a selection's cells; a selection across headings; a form field; a frame; `New agent chat` on a report
-(the file is read, the quote waits in the input); a website (the address, nothing submitted); a page cannot see the script; a program without pastes gets one line, an agent that does not start gets nothing; unsaved edits. Unit: `src/shared/page-quote.unit.test.ts`, `src/renderer/modules/terminal/typed-text.unit.test.ts`.
+(the file is read, the quote waits in the input); a website (the address, nothing submitted); a page cannot see the script; an agent that does not start gets nothing; unsaved edits — the agent the stand-in for claude, 2 s slow to start. Unit: `src/shared/page-quote.unit.test.ts`, `src/shared/message-text.unit.test.ts` (`draftKeys`).
 
 ## Known limits
 

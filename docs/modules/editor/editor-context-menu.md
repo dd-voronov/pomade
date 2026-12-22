@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `editor` · **UI:** right-click in the doc body, or on the header's name field · **Code:**
 `src/renderer/modules/editor/EditorContextMenu.tsx` (menu), `useEditorContextMenu.ts` (open flow, selection
-snapshot), `useDocActions.ts` (action handlers), `src/renderer/modules/terminal/agent-chat.tsx` (the `New agent chat` row, the agent roster and the hand-off, shared with the page's menu), `terminals-store.ts` (`startAgentWithContext`), `terminal/typed-text.ts`, `CopyToModal.tsx` (folder picker),
+snapshot), `useDocActions.ts` (action handlers), `src/renderer/modules/terminal/agent-chat.tsx` (the `New agent chat` row, the agent roster and the hand-off, shared with the page's menu), `terminals-store.ts` (`startAgentWithContext`), `agents/first-message.ts` (`handOver`), `CopyToModal.tsx` (folder picker),
 `EditorPane.tsx` (wiring), `src/main/index.ts` (spell-context push) · **e2e:** `editor-context-find.spec.ts`,
 `app-version-spellcheck.spec.ts`
 
@@ -51,18 +51,15 @@ spelling suggestions" above the add item ([spellcheck.md](./spellcheck.md)).
 
 ## Handing text to the agent
 
-`startAgentWithContext` opens the agent's tab and `sendAgentContext` hands over once the agent runs. Nothing
-is written to the terminal until the agent has run without a break for 700 ms (`pty.list`: alive and busy; a
-command that is not found runs for a moment only); 15 s without that, a toast says "The agent did not start,
-so nothing was handed over to it." and nothing is typed, because the text may come from a website and at a
-shell prompt it would be one Enter from running as commands. Then:
+`startAgentWithContext` opens the agent's tab and `handOver` hands over once the agent's input box is on screen
+and takes text, however long the agent takes to start ([agent-tabs](../agents/agent-tabs.md) "First words").
+An agent that ends first, or shows neither its box nor a dialog for 30 s, gets nothing, and a toast says "The
+agent did not start, so nothing was handed over to it.": the text may come from a website, and at a shell
+prompt it would be one Enter from running as commands. Then:
 
-1. the instruction `Read <path>` (when there is a file) is typed and submitted;
-2. the selection is typed **unsubmitted** (`typedText`): control characters except a line break and Tab are
-   dropped; a single line goes in as typed; several lines go in as one bracketed paste when the agent has
-   turned bracketed paste on within 4 s (`takesBracketedPaste` reads the terminal's output), otherwise they
-   are joined into one line with spaces, so a line break never submits. Immediately before, the agent is asked
-   again whether it still runs; if not, the same toast appears.
+1. the instruction `Read <path>` (when there is a file) is submitted as the agent's first message;
+2. the selection is typed **unsubmitted**, as one bracketed paste (`draftKeys`): control characters except a
+   line break and Tab are dropped, so nothing in it ends the paste or submits it.
 
 The CSV table's row-number and column-header right-clicks open their own menus
 ([csv-editing.md](./csv-editing.md)) and stop the event before it reaches this one.
