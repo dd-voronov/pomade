@@ -221,13 +221,20 @@ broken. So no fixed time counts, only the screen, read as Send text reads it.
   seen says why: "The agent waits for you, …" (a dialog came up), "Text is already in the agent's input box,
   …" (a draft that cannot be set aside).
 - **In the background** `submitInBackground` waits with `awaitAgentInput` before the folder's turn, then
-  submits with `submitFirst` (`sendTextToAgent`) or, for comments, the delivery's own try; `gone` or `late`
-  ends it without a toast — comments say `not-started` in their strip.
+  submits with `submitFirst` (`sendTextToAgent`) or, for comments, the delivery's own try. It answers how it
+  ended: `asked`, `gone` or `late`. Comments say `not-started` in their strip for either. A launch prompt
+  (`startAgent`) dropped as `late` is told by `tellPromptDropped`: an error toast "The agent in the
+  background tab “<title>” did not start, so nothing was handed over to it." with a **Show tab** button
+  (the tab's project and the tab come to the front), and, for a tab an app's launch opened
+  (`startedByApp`), `agentTab.promptDropped { tabId, projectId, agentId }` to that app only
+  (`events.platform` with `to`). The tab stays. `gone` needs no word: the tab leaves the list
+  (`agentTab.changed` `closed`).
 
 Tests: `first-message.unit.test.ts` (ready after a slow start, gone, late, a dialog's time not counted),
 `agent-submit.unit.test.ts` (`inputState`, `how: 'type'`), `agent-first-message.spec.ts` (stand-ins that keep
 their terminals cooked for 3 s: a launch prompt in front and in the background, claude and codex, "New agent
-chat" for both, an agent that ends at once, one that never draws).
+chat" for both, an agent that ends at once, one that never draws — in front and, launched in the background
+by an app, with the app's `agentTab.promptDropped` and the toast's Show tab).
 
 ## Background starts
 

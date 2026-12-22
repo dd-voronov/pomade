@@ -1115,7 +1115,10 @@ interface AgentTabInfo {
   - The answer comes when the tab is open, before the prompt is submitted. The prompt goes in once the
     agent itself takes input; a folder-trust or permission dialog holds it back (`state: "needs-you"`)
     until the user answers it. When the agent ends or the tab closes first, the prompt is dropped and
-    the tab leaves the list (`agentTab.changed` `closed`).
+    the tab leaves the list (`agentTab.changed` `closed`). When the agent shows neither its input box
+    nor a dialog for 30 s, the prompt is dropped too: the launching app hears `agentTab.promptDropped`
+    (§4 `events`) and the user gets a toast that can show the tab. The tab stays, and its agent may
+    still start: `sendText` hands the text over once it takes one.
   - `resume` returns a live tab already bound to the session as it is, without focusing it. A tab
     restored from an earlier run that holds the session and waits for its project to be opened is brought
     back in place and returned.
@@ -1484,6 +1487,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group or group path, its visible agents, or the app's own settings for it changed; a `settings` change is delivered **only to the app whose settings changed** |
 | `agentTab.exited` | `AgentTabExited` | an agent process in a Pomade tab ended, whatever ended it |
 | `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state or project changed (§4 `agentTabs`) |
+| `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
 | `attachedTab.action` | `{ session: { app, session }, action, projectId }` | a person clicked a header action the app contributed on an attached tab; delivered **only to the app that owns the session** |
 | `<appId>:<event>` | the publisher's `payload` | an app published it (another app, or this app's backend or another of its frames) |
 | `events.subscribersChanged` | `{ name, subscribed: boolean }` | one of the app's own events gained its first subscriber or lost its last; to every frame of the publishing app, unsubscribed |

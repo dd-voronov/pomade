@@ -37,6 +37,7 @@ can only ask whether anyone does — so an event is not a dependency between two
 | `project.updated` | a project moves to another group (or its group is renamed or moved), its visible agents change, or an app's settings for it change. The payload is the project as it is now and what changed (`group`, `agents`, `settings`). A settings change reaches only the app the settings belong to, so an app hears its own writes and never another app's |
 | `agentTab.exited` | an agent process in a Pomade tab ends, whatever ended it |
 | `agentTab.changed` | an agent tab joins or leaves the list, or its session, title, state or project changes; events start once the workspace's tabs are restored ([agent tabs](../agents/agent-tabs.md)) |
+| `agentTab.promptDropped` | an app's background launch prompt was not handed over: the agent showed neither its input box nor a dialog for 30 s. Delivered only to the app whose launch opened the tab; the tab stays ([agent tabs](../agents/agent-tabs.md)) |
 | `attachedTab.action` | a person clicks a header action an app contributed on an attached tab; delivered only to the app that owns the session ([attached terminals](../terminal/attached-terminals.md)) |
 | `theme.changed` | Pomade's theme changes (`src/main/theme.ts`). Every app frame gets it without subscribing; its `welcome` carries the theme (a socket client's too, and it hears the change when it subscribes) |
 

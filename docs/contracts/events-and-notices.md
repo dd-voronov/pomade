@@ -54,6 +54,9 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
   `agentTab.changed` (`modules/agents/agent-tabs.ts`) for every change of the agent-tab set, a
   session, title, state or project; a session change carries `session: { cause, previousSessionId }`
   ([ipc-terminal](./ipc-terminal.md) "Agent tabs on the Host API").
+  `agentTab.promptDropped { tabId, projectId, agentId }` (`modules/agents/background-start.ts`
+  `tellPromptDropped`) to the tab's `startedByApp` only, when a background launch's prompt is dropped
+  as `late`.
 - **Main** — `agentTab.exited { tabId, projectId, agentId, sessionId, reason }`, once per agent
   run and only for a term with a known tab (`pty.setTab`): the agent hands the shell back → `exit`
   for status 0, 130 or unknown, else `crash` (the shim prints `pomade:status;$?` first in precmd);
