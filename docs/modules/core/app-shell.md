@@ -204,7 +204,9 @@ rail stays gear-only. The version is `pomadeVersion()` in `config-store.ts`: it 
 - **Unobtrusive test windows.** The e2e suite runs several app instances in parallel. Under
   `NODE_ENV=test` (unless `POMADE_TEST_ACTIVATE=1`) a window never activates: it is revealed with
   `showInactive()`, made transparent and parked 1 px inside the far screen corner (after the show —
-  Cocoa re-constrains a frame at show time), the dock icon and taskbar entry are suppressed, and
+  Cocoa re-constrains a frame at show time), its windows are not focusable, the app's macOS activation
+  policy is `prohibited` (no Dock icon, never the active app, not even when the Owner switches to a Space
+  where a test window is in front), the taskbar entry is suppressed, and
   Chromium's background throttling switches are disabled. The window is still genuinely shown, because
   a never-shown window reports `visibilityState: hidden` and pauses rAF, which breaks xterm and
   CodeMirror measurement. Test-only env hooks (`POMADE_MAIN_WORKSPACE`, `POMADE_MAIN_USER_DATA`,
