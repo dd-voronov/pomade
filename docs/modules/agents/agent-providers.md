@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-providers.md
 audience: engineers, product
-holds: how Pomade learns an agent finished its turn or asked something (the attention event) — the scanned signals, the per-provider checklist (Claude Code, Codex CLI), the template for a new provider
+holds: how Pomade learns an agent finished its turn or asked something (the attention event) — the scanned signals, the per-provider checklist (Claude Code, Codex CLI) with each one's interrupt key, the template for a new provider
 kind: reference
 ---
 
@@ -77,6 +77,7 @@ Real CLIs, real turns, in a PTY harness (probe-verified 2026-07-24):
 | Turn-end signal | the agent-state reader: working → idle or waiting |
 | Bell | none in current versions; a bell from a version that still sends one is taken too |
 | Injected flags | none |
+| Interrupt key | Esc (`agentTabs.interrupt`): ends a turn, and answers a permission or question prompt No; a message not yet answered comes back into the input box. At the empty prompt a second Esc opens the rewind; at the trust or consent screen Esc quits (captures of 2.1.356) |
 
 **Immediacy.** The reader sees the turn end as the screen changes, so the dot comes at once; no `Stop` hook is needed.
 
@@ -98,6 +99,7 @@ Real CLIs, real turns, in a PTY harness (probe-verified 2026-07-24):
 | Turn-end signal | standalone **BEL** at turn end (per `tui.notification_method: auto`) |
 | What makes it appear | pane unfocused (`tui.notification_condition: unfocused`, default) — hidden/inactive panes qualify; xterm.js answers codex's focus-reporting query |
 | Injected flags | none (codex ≥ 0.145; an older codex needs `-c tui.notifications=true` — put it in the `.pomade/agents.json` command if pinned to an old version) |
+| Interrupt key | Esc (`agentTabs.interrupt`): ends a turn ("■ Conversation interrupted"), and cancels an approval prompt; a running command goes on as a background terminal. At the empty prompt a second Esc opens the transcript editor (captures of 0.153.2) |
 
 **Verification steps.**
 1. e2e: launch built-in `codex` (echo fixture) → the PTY command carries **no** `tui.notifications`
@@ -118,6 +120,7 @@ Real CLIs, real turns, in a PTY harness (probe-verified 2026-07-24):
 | Turn-end signal | <BEL / OSC 9·99·777 / none — exit-only> |
 | What makes it appear | <terminal identity, focus state, config default — the condition that triggers emission under Pomade's Apple_Terminal masquerade> |
 | Injected flags | <normally "none"; if the tool CANNOT emit under the masquerade, the flags its roster command must carry> |
+| Interrupt key | <the key that ends a turn, what it does at each prompt and at the empty prompt — captured> |
 
 **Why it works.** <settings schema, defaults, which channel, probe evidence>
 
