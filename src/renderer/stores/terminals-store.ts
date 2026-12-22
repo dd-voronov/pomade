@@ -6,9 +6,9 @@
 //
 // T-114 (E-022) — RESTORE semantics. A restored tab whose PTY is gone is no longer flipped to a
 // persisted 'dead' on pane mount: it becomes a REVIVE CANDIDATE (runtime-only `pendingRevive`)
-// and its project's next OPEN either brings it back live (agent → resume command, terminal →
-// fresh shell at its last known cwd) or persists an honest 'dead' (agent with no session id, a
-// vanished roster agent, a spawn failure). A tab whose persisted status is already 'dead' never
+// and its project's next OPEN — or a popup over an app's screen showing it — either brings it back
+// live (agent → resume command, terminal → fresh shell at its last known cwd) or persists an honest
+// 'dead' (agent with no session id, a vanished roster agent, a spawn failure). A tab whose persisted status is already 'dead' never
 // revives. See "Revive" below and docs/modules/terminal/panes-and-lifecycle.md.
 
 import { create } from 'zustand'
@@ -28,6 +28,7 @@ import { useWorkspaceStore } from './workspace-store'
 import { useScreenStore } from './screen-store'
 import { useUnboundStore } from './unbound-store'
 import { useAgentLiveStore } from './agent-live-store'
+import { usePaneLendStore } from './pane-lend-store'
 import { useToastStore } from '../hooks/useToast'
 import { DEFAULT_AGENT_MODE } from 'pomade-kit/protocol'
 
@@ -383,6 +384,22 @@ async function reviveTab(
   } catch {
     // Spawn refused (no shell, unreadable cwd chain, …) — the tab is honestly dead.
     markDead()
+  }
+}
+
+/** S-065 — bring back the one pending tab a popup over an app's screen shows (`pane-lend-store.ts`):
+ *  shown, its terminal runs again though its project was never opened this run. The rest of the
+ *  project still waits for the project to be opened. */
+async function reviveLent(tabId: Id): Promise<void> {
+  if (!pendingRevive.has(tabId)) return
+  for (const projectId of Object.keys(useTabsStore.getState().tabsByProject)) {
+    const tab = tabsOf(projectId).find((t) => t.id === tabId)
+    if (!tab) continue
+    // Claimed synchronously, like `reviveProject`: the project opened meanwhile finds nothing to do.
+    pendingRevive.delete(tabId)
+    const roster = tab.kind === 'agent' ? await window.pomade.agents.roster() : []
+    await reviveTab(projectId, tab, roster, useWorkspaceStore.getState().projectById(projectId))
+    return
   }
 }
 
@@ -1013,6 +1030,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     // has no project to wait for: it comes back at once.
     if (useWorkspaceStore.getState().activeProjectId === projectId || groupOfTabsKey(projectId) !== null) {
       await useTerminalsStore.getState().reviveProject(projectId)
+    } else if (usePaneLendStore.getState().hosts[tab.id]) {
+      // S-065 — a popup took it before its check ended; the subscription below saw no mark yet.
+      await reviveLent(tab.id)
     }
   },
 
@@ -1192,5 +1212,15 @@ useWorkspaceStore.subscribe((state) => {
   if (state.activeProjectId !== lastActiveProjectId) {
     lastActiveProjectId = state.activeProjectId
     void useTerminalsStore.getState().reviveProject(state.activeProjectId)
+  }
+})
+
+// S-065 — revive trigger: SHOWN IN A POPUP. A popup over an app's screen lends a tab's pane into its
+// box (`pane-lend-store.ts`); a pending tab it shows comes back at once, alone — its project need not
+// be opened. A tab lent before its pane's check marked it is covered by `reconcile` itself.
+usePaneLendStore.subscribe((state, prev) => {
+  if (pendingRevive.size === 0 || state.hosts === prev.hosts) return
+  for (const tabId of Object.keys(state.hosts)) {
+    if (!prev.hosts[tabId]) void reviveLent(tabId)
   }
 })
