@@ -11,6 +11,7 @@
   display: flex;
   flex-direction: column;
   background: var(--panel-raised);
+  container-type: inline-size;
 }
 
 /* ── Browser bar: one row, the Editor header's height ── */
@@ -200,6 +201,24 @@
 .mode:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* A narrow bar leaves the address field its room: "Comment mode" is its sign alone. */
+@container (max-width: 600px) {
+  .modeWords {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .address {
+    margin: 0;
+    padding: 0 var(--space-1);
+  }
+
+  .mode {
+    padding: 0 var(--space-1);
+  }
 }
 
 /* ── The page, and the Comments panel beside it ── */

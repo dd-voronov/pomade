@@ -133,3 +133,42 @@ export async function standInWebsites(app: ElectronApplication, port: number): P
     `http=localhost:${port};https=localhost:${port}`
   )
 }
+
+/** Where the element `selector` is in the page's view, in the pixels a mouse event takes. */
+export async function boxInPage(
+  app: ElectronApplication,
+  page: Page,
+  tabId: string,
+  selector: string
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  const deviceScale = await app.evaluate(
+    ({ screen, BrowserWindow }) => screen.getDisplayMatching(BrowserWindow.getAllWindows()[0].getBounds()).scaleFactor
+  )
+  return runInPage(
+    app,
+    page,
+    tabId,
+    `(() => { const { x, y, width, height } = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+      const z = devicePixelRatio / ${deviceScale}
+      return { x: x * z, y: y * z, width: width * z, height: height * z } })()`
+  )
+}
+
+/** Drag the mouse in the page of tab `tabId` through `points`, in the pixels of `boxInPage`; one point is a click. */
+export async function dragInPage(app: ElectronApplication, page: Page, tabId: string, points: { x: number; y: number }[]): Promise<void> {
+  await app.evaluate(
+    ({ webContents }, { id, points }) => {
+      const wc = webContents.fromId(id)!
+      const at = points.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }))
+      wc.sendInputEvent({ type: 'mouseMove', ...at[0] })
+      wc.sendInputEvent({ type: 'mouseDown', ...at[0], button: 'left', clickCount: 1 })
+      for (const to of at.slice(1)) wc.sendInputEvent({ type: 'mouseMove', ...to, button: 'left', modifiers: ['leftbuttondown'] })
+      wc.sendInputEvent({ type: 'mouseUp', ...at.at(-1)!, button: 'left', clickCount: 1 })
+    },
+    { id: await guestId(page, tabId), points }
+  )
+}
+
+/** Whether the script has something over the page: an outline of a block or an area, or comment mode. */
+export const hasOutlines = (app: ElectronApplication, page: Page, tabId: string): Promise<boolean> =>
+  runInPage<boolean>(app, page, tabId, "document.querySelector('pomade-comments') !== null")

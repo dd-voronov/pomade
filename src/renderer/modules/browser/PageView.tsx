@@ -126,6 +126,8 @@ export interface PageHandle {
   download: (url: string) => void
   /** Tell the comment script in the page something; nothing happens where it does not run. */
   comments: (message: HostMessage) => void
+  /** Take a picture of the area drawn last on the page: its id, or null when it could not be taken. */
+  shootArea: () => Promise<string | null>
   /** Nothing is selected on the page any more. */
   unselect: () => void
   /** Where the page is in Pomade's window. */
@@ -340,6 +342,10 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
       comments: (message) => {
         const id = guestIdRef.current
         if (id !== null) void window.pomade.browser.comments(id, message).catch(() => undefined) // the page is gone
+      },
+      shootArea: async () => {
+        const id = guestIdRef.current
+        return id === null ? null : window.pomade.browser.shootArea(id).catch(() => null)
       },
       unselect: () => {
         // The tag's own `unselect` does nothing in a page without keyboard focus.

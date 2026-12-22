@@ -218,7 +218,8 @@ export function BrowserPane({
       if (shownRef.current) follow(url)
       // Chromium names no title for a source.
       if (sourcePage(url) !== null) setTitle(pageTitle('', url))
-      else strayed.current = parseFileAddress(url)?.path !== parseFileAddress(address)?.path
+      // `address` is the one before this move: a tab that follows the page is where the page is.
+      else strayed.current = !shownRef.current && parseFileAddress(url)?.path !== parseFileAddress(address)?.path
     },
     onShown: (url) => {
       const failed = failedFile.current

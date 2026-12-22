@@ -257,10 +257,15 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   are the document's words or its source (frontmatter, a link's target).
   `page` holds a place on a rendered html page, `PageAnchor` as the kit's script gave it
   (`pomade-kit/page-comments`); whoever uses a stored one reads it with `readPageAnchor`.
+- **What was picked** in comment mode is `picked?: Picked` on a comment: `{ kind: 'block', path, role, label }`, its text
+  being the `quote`, or `{ kind: 'area', blocks: PagePart[], shot: string | null }` with no quote. `describePick(pick)` makes
+  it from the script's `PagePick` and is the only way in: path, label and text are the page's words and are cleaned there,
+  and again in the message; `role` is the kit's word. `shot` is the id of a screenshot, joined by `attachShot` once
+  it is taken; `shotsOf(comments)` lists the ids, `pickedName` names the pick on its card.
 - **One review for both views of an html file.** `modules/editor/html-words.ts` reads the source as the words the page
   shows, with the way back: `findOnPage` finds a `page` anchor in the source (Raw), `pageAnchorAt` gives a place in the
   source its place on the page (Rendered). A comment that has no place in a view stays in the panel without a mark. That
-  is not yet "changed": of a comment made on the page only the page can say that its words are gone, of one made in Raw
+  is not yet "changed" (a block or an area never has a place in the source): of a comment made on the page only the page can say that its words are gone, of one made in Raw
   the file's text.
 - **The views.** `modules/comments/useReviewView.tsx` joins a review to the panel, the picker, the strip and the
   delivery for any view; `modules/editor/useDocComments.tsx` (documents) and `modules/browser/usePageComments.tsx`
@@ -268,16 +273,24 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   text as it was quoted.
 - **Storage:** `<userData>/doc-reviews/<key>.json`, one file per workspace and subject, atomic, one queue. Nothing is
   written into the document, the workspace or git. An empty review has no file.
+- **Screenshots of areas:** `<userData>/doc-review-shots/<id>.png`. Main gives out the id (`browser.shootArea`,
+  [ipc-app](./ipc-app.md)) and works out a path only from an id of that form. A comment holds the id alone, so a rename
+  changes nothing. A file is deleted when no stored comment has its id: at the `put` that lost it (delete, finish),
+  at `dropShot` (the box was cancelled) and at the start of Pomade. While one review cannot be read, none is deleted.
+- `comments.shotPaths(ids)` → the absolute paths of those that exist, by id · `comments.dropShot(id)`: a no-op for one that a
+  comment has.
 - `comments.get(subject)` → `Review | null` · `comments.put(review)` · `comments.closeDelay()` · `comments.sessionDone(id)` · `comments.onMoved(cb)`. A rename or move made in
   Pomade, of the file or a folder above it, moves the reviews (`moveReviews`, called by `fs-service`) and broadcasts
   `comments:moved`; one made outside Pomade does not.
 - **A `Take`** (`takeOf(review)`) = `{ ns, counts, resolved, note }` is what one send takes, fixed at the press of Send:
   the comments, how many messages each had, the resolved numbers not named yet, the note. The message and `markSent` both
   read it, so a reply written while the send waits neither goes nor is marked sent.
-- **The message** is written only by `commentsMessage(review, take, unsaved)`: the path or address, from the second send
+- **The message** is written only by `commentsMessage(review, take, unsaved, shots)`: the path or address, from the second send
   on `, round <n>` (with "with unsaved
   edits, not in the file on disk yet"), `Resolved: 1, 3`, per comment its number, section, quote (each line starts with `> `, cleaned by
-  `page-quote.ts`, at most `COMMENT_QUOTE_MAX`), a `Before:` line per message sent earlier, and the new text, then
+  `page-quote.ts`, at most `COMMENT_QUOTE_MAX`), a `Before:` line per message sent earlier, and the new text (a block: `Block: <path>, <role> "<label>"` above its
+  quoted text; an area: `Area with 2 blocks:`, its blocks as quoted lines, then `Screenshot: <absolute path>` or that there
+  is none), then
   the overall note. `finishMessage(review)` is the one line that ends a review.
 - **Delivery** (renderer `modules/comments/delivery-engine.ts`) goes through the code of `agentTabs.sendText`, with the
   session id when the tab has one. `needs-you` waits and tries again at each change of the tab's state and every 5 s,
@@ -287,7 +300,8 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   turn".
 - **Rounds** (`use-rounds.ts#useRounds`, one prop of the panel). `Reply` adds a message to a sent comment; `Resolve` drops
   an unsent reply, takes the mark away and tells the session nothing until the next message; `Open again` undoes it.
-  What a pending delivery took cannot be changed. A sent comment says "This text has changed since you sent it" when
+  What a pending delivery took cannot be changed. On a page, a card whose block is not found or whose area has no
+  outline any more says so, sent or not. A sent comment on text says "This text has changed since you sent it" when
   its quote is known not to be in the document any more (`comment-text.ts#quoteIsGone`); who changed it is not known. Its
   mark goes then, and its anchor stays, so the mark is back when the words are.
 - **The end.** With every comment resolved and no note (`isFinishable`), `finish(subject, close)` sends `finishMessage`

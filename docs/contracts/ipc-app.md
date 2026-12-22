@@ -139,6 +139,7 @@ refresh(webContentsId: number): Promise<boolean>
 historyAddress(webContentsId: number, step: -1 | 1): Promise<string | null>
 spot(webContentsId: number): Promise<PageSpotRead | null>
 comments(webContentsId: number, message: HostMessage): Promise<void>
+shootArea(webContentsId: number): Promise<string | null>
 answer(id: number, answer: PageAnswer): Promise<void>
 mayClose(webContentsId: number): Promise<boolean>
 sitePermissions(webContentsId: number): Promise<SitePermissions | null>
@@ -173,8 +174,11 @@ clearData(): Promise<void>
   answered, a frame of another site); never answers in a `view-source:` page. `src/main/page-quote.ts` runs its
   script in Pomade's isolated world once the page has loaded completely. The text is the page's: untrusted.
 - `comments` — hands the kit's comment script in the page a message (`HostMessage`, `pomade-kit/page-comments`: the
-  marks to draw, or a mark to scroll to). It gets ids and anchors, never a comment's words. Nothing happens in a page
-  that takes no comments or has not loaded; the script's `ready` asks for the marks.
+  marks to draw, a mark to scroll to, comment mode on or off). It gets ids and anchors, never a comment's words. Nothing happens in a page
+  that takes no comments or has not loaded; the script's `ready` asks for the marks and the mode.
+- `shootArea` — a picture of the area drawn last in the page, as the page shows it now, without marks and outlines. Main
+  keeps it and answers with its id ([documents](./documents.md) "Comments"); null when it cannot be taken: the area is out of
+  sight, the page went on to another document, or script or capture took over 3 s.
 - `answer` — the Owner's answer to a page's question (`PageAnswer { ok, text?, mute?, access? }`); one that is
   gone is ignored.
 - `mayClose` — whether the page's tab may close. Main has the page run its `beforeunload` without leaving and,
@@ -203,7 +207,7 @@ clearData(): Promise<void>
 | `browser:page-key` | `BrowserPageKey { webContentsId, action: 'address' \| 'forward', key, code, meta, ctrl, alt, shift }` | `onPageKey(cb)` | a chord main took from a focused page |
 | `browser:open` | `BrowserOpenRequest { webContentsId, url, background }` | `onOpen(cb)` | a page's new-window request (`target=_blank`, `window.open`), or a local page's link to a file that is no page. `url` is a web address or a `file://` one; the window opens it right of the page's tab |
 | `browser:page-changed` | `PageChanged { webContentsId, change: 'page' \| 'files' \| 'stale' }` | `onPageChanged(cb)` | a file the local page was made from has other content on disk |
-| `browser:page-comments` | `PageCommentsSaid { webContentsId, messages: PageMessage[] }` | `onPageComments(cb)` | the comment script: ready, a selection and its place, marks found or lost, a click on a mark. Addresses are the ones Pomade shows; the words are the page's: untrusted |
+| `browser:page-comments` | `PageCommentsSaid { webContentsId, messages: PageMessage[] }` | `onPageComments(cb)` | the comment script: ready, a selection and its place, marks found or lost, a click on a mark, comment mode on or off, a block or an area picked and its place. Addresses are the ones Pomade shows; the words are the page's: untrusted |
 | `browser:page-reload` | the page's web contents id | `onPageReload(cb)` | the application menu's Reload with that page in focus; the tab reloads it as its bar's Reload does |
 
 - **The lock** (`will-attach-webview`). Whatever the tag asks for: no preload, Node off, context isolation,
@@ -271,6 +275,9 @@ clearData(): Promise<void>
   isolated world, once per document and after it has loaded. Electron holds a script back until a loading page
   is done and then runs it in whatever document is there, so main waits itself and checks the document and its
   address right before each call. Everything the script says passes `readPageMessages`.
+  A picture (`shootArea`) goes `outlines` off, the script's answer with the place, `capturePage`, `pictureBox`, and always
+  `outlines` on again. The answer comes through the loop that reads the messages, which never waits for a picture;
+  the document is checked before and after the capture. `outlines` messages stay in main.
 - **Sign-in windows** (`src/main/page-windows.ts`). A new-window request that needs its opener (`wantsOwnWindow`:
   `window.open` with window features, or a blank window, and no `noopener`) and follows a click or a key gets a
   `BaseWindow` of its own with `window.opener`, under the same lock and session. It loads web addresses only, its title

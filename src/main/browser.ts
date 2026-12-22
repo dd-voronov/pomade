@@ -39,7 +39,8 @@ import { configStore, recordTestUrl } from './config-store'
 import { watchDownloads } from './downloads'
 import { defineHandler } from './ipc'
 import { LocalPages, realPathOf } from './local-pages'
-import { tellPageComments, watchPageComments } from './page-comments'
+import { keepShot } from './comments-store'
+import { shootArea, tellPageComments, watchPageComments } from './page-comments'
 import { answerPermissions, answerQuestion, mayClose, POMADE_WORLD, setSitePermission, sitePermissionsOf, watchQuestions } from './page-questions'
 import { readSpot, watchSpots } from './page-quote'
 import { savePageAs } from './page-save'
@@ -102,6 +103,15 @@ export function registerBrowser(ipc: IpcMain): void {
     return page ? readSpot(page, POMADE_WORLD) : null
   })
   defineHandler(ipc, CH.browser.comments, (_e, id, message) => tellPageComments(id, message))
+  defineHandler(ipc, CH.browser.shootArea, async (_e, id) => {
+    try {
+      const png = await shootArea(id)
+      return png && (await keepShot(png))
+    } catch (err) {
+      console.error('[pomade] no picture of the area:', err)
+      return null
+    }
+  })
   defineHandler(ipc, CH.browser.answer, (_e, id, answer) => answerQuestion(id, answer))
   defineHandler(ipc, CH.browser.mayClose, (_e, id) => mayClose(id))
   defineHandler(ipc, CH.browser.sitePermissions, (_e, id) => sitePermissionsOf(id))

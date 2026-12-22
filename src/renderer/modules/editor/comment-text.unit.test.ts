@@ -110,6 +110,12 @@ describe('a comment made on the page of an html file, in its source', () => {
     expect(describeAgain(plainDocText(html), at(html, words), comment)).toBeNull()
   })
 
+  it('on a block or an area has no mark, and nothing says that its text changed', () => {
+    const area: DocComment = { ...comment, anchor: { kind: 'page', anchor: { kind: 'area', id: 'a' } }, quote: '' }
+    expect(locateAnchor(plainDocText(html), area.anchor)).toBeNull()
+    expect(quoteIsGone(plainDocText(html), area, undefined)).toBe(false)
+  })
+
   it('has no mark on other words, and the source alone never says the text is gone', () => {
     const edited = html.replace('third', 'quarter')
     expect(quoteIsGone(plainDocText(html), comment, at(html, words))).toBe(false)

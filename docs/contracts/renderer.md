@@ -31,7 +31,7 @@ another module silently.
   first address and `PageEvents` (attached, address, title, icon, loading, history, failure, new-window
   request, a changed file, the menu's Reload, Cmd+L, a right-click, find matches, the comment script's messages, developer tools) and drive it through its
   `PageHandle` (`load`, `moved`, `back`, `forward`, `reload`, `refresh`, `stop`, `historyAddress`, `focus`, `find`,
-  `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `comments`, `unselect`, `bounds`, `guestId`). A feature that needs the page adds to these two.
+  `stopFind`, `selection`, `zoom`, `zoomBy`, `toggleDevTools`, `inspect`, `edit`, `download`, `comments`, `shootArea`, `unselect`, `bounds`, `guestId`). A feature that needs the page adds to these two.
 - `modules/browser/PagePane.tsx` is the pane of `doc` and `browser` tabs alike, so a tab that moves between a
   file and the web keeps its page. In a tab restored from saved state (`tabs-store.restoredTabs`) the page is
   mounted when the tab is first on screen, since each page is a process; in one opened in this run, at once. For an html file it holds both views: the Editor (mounted behind the page
@@ -71,6 +71,10 @@ another module silently.
   `ready`, at each change of the review and at each change of address. A text is called changed when the page has not
   shown it for 1.5 s. A place on the page becomes one in Pomade's window by the page's box and its zoom
   (`bounds().width / place.view.width`).
+- **Comment mode** is state of the tab's `usePageComments`. The script starts every document with the mode off, so it is
+  told at each `ready` and at each change; an answer to that is counted off, and a `mode` off nobody asked for is Esc in the
+  page. Esc in Pomade leaves the mode when no menu or dialog is open. The mode goes off with a send, with Raw and on
+  a page that takes no comments. While it is on, the keyboard is not given back to the page when the comment box closes.
 - `New agent chat ▸` in the page's and the Editor's right-click menus is `modules/terminal/agent-chat.tsx`
   (`useProjectAgents`, `agentChatItem`, `startAgentChat`).
 - Find on page is `usePageFind.ts` over `PageHandle.find`, drawn with `components/FindPanel.tsx`, the Editor's

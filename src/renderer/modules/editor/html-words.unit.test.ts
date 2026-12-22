@@ -1,5 +1,6 @@
 // T-390 — an html file's source as its page's words: which characters count, and the way from a place on
 // the page to the source and back.
+import { readPageAnchor } from 'pomade-kit/page-comments'
 import { describe, expect, it } from 'vitest'
 
 import { findOnPage, pageAnchorAt, readHtmlWords } from './html-words'
@@ -58,6 +59,15 @@ describe('a place on the page and in the source', () => {
     expect(findOnPage(moved, anchor, wordsOf(moved))).toEqual({ from: at, to: at + 'gave a third less'.length })
     const changed = SOURCE.replace('a third', 'a half')
     expect(findOnPage(changed, anchor, wordsOf(changed))).toBeNull()
+  })
+
+  it('has no place in the source for a block or an area', () => {
+    const block = {
+      kind: 'block', tag: 'p', id: '', label: '', media: '', place: 'x', around: 'x', near: 'x', shape: 'x', page: 'x',
+      beside: 1, alone: true, once: true, text: pageAnchorAt(SOURCE, rangeOf('Spring yield'), words)
+    }
+    expect(readPageAnchor(block)).not.toBeNull()
+    for (const anchor of [block, { kind: 'area', id: 'a' }]) expect(findOnPage(SOURCE, anchor, words)).toBeNull()
   })
 
   it('takes no broken anchor from a stored review', () => {

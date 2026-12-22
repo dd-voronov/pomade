@@ -6,6 +6,18 @@ import { useEffect, useState } from 'react'
 import styles from './comments.module.css'
 import type { StripView } from './delivery'
 
+/** The strip while comment mode is on. */
+export function ModeStrip({ onLeave }: { onLeave: () => void }): React.JSX.Element {
+  return (
+    <div className={styles.strip} role="status" data-testid="comment-mode-strip">
+      <span className={styles.stripText}>Comment mode: click a block or drag an area.</span>
+      <button type="button" className={styles.plain} data-testid="comment-mode-leave" onClick={onLeave}>
+        Leave (Esc)
+      </button>
+    </div>
+  )
+}
+
 /** The time left until `at`, in seconds, ticking. */
 function TimeLeft({ at }: { at: number }): React.JSX.Element {
   const [now, setNow] = useState(Date.now)

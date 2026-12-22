@@ -319,6 +319,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 ├── browser-visited.json   # visited pages, for the address field's suggestions
 ├── recovery/buffers/ · recovery/drafts/ · recovery/discarded/   # unsaved-edit copies; discarded drafts and files (7 days)
 ├── doc-reviews/          # the comments on documents, a file per document
+├── doc-review-shots/     # the screenshots of areas drawn on pages, for those comments
 ├── git/runs.jsonl        # the pomade-git run log
 ├── zsh-integration/      # the generated zsh shim
 ├── apps/<id>             # installed app → its current build in apps/.builds/

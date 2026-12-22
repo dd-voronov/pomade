@@ -19,7 +19,8 @@ export interface ReplyDraft {
 export interface ReviewRounds {
   /** The comments that are on their way or wait, with how many of their messages: these cannot change. */
   taken: ReadonlyMap<number, number>
-  /** The sent comments whose text is not in the document any more as it was quoted. */
+  /** The sent comments whose text is not in the document any more as it was quoted, and the comments on a block or
+   *  an area that has no outline on the page. */
   changed: ReadonlySet<number>
   reply: ReplyDraft | null
   end: ReviewEnd

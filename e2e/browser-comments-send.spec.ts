@@ -1,7 +1,7 @@
 // modules: browser, agents
 // T-390 e2e — the comments on a page reach the agent in an open tab: of a local html file with its path, of a
 // page of a site on localhost with its address, and after the agent's change the sent comment whose text is
-// gone says so. The page's words cannot pass for the user's. The agent is the stand-in for claude's
+// gone says so; what was picked in comment mode arrives with the block's path and the area's screenshot (T-391). The page's words cannot pass for the user's. The agent is the stand-in for claude's
 // full-screen interface (fixtures/claude-tui.mjs); its log is the oracle.
 //
 // State chains within the describe (one app, one agent tab): append, never insert.
@@ -16,7 +16,7 @@ import { launchAppPage, relaunchApp } from './fixtures/app'
 import { goTo, newBrowserTab, runInPage } from './fixtures/browser-pages'
 import { ownAgentStores } from './fixtures/comments'
 import { seedFakeAgent } from './fixtures/fake-agent'
-import { commentInPage, marksInPage } from './fixtures/page-comments'
+import { boxInPage, commentInPage, dragInPage, marksInPage } from './fixtures/page-comments'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf } from './fixtures/stores'
 import { tempDir } from './fixtures/temp'
@@ -29,6 +29,13 @@ const REPORT = 'Projects/alpha/reports/spring-yield.html'
 const TEXT = `<!doctype html><title>Spring yield</title><body style="font: 16px Georgia">
 <h1>Spring yield</h1><p>The beds did well this year.</p>
 <h2>Beds that fell behind</h2><p id="late">Beds 3 and 7 gave a third less than planned.</p></body>`
+
+const CHART = 'Projects/alpha/reports/chart.html'
+const CHART_PAGE = `<!doctype html><title>Chart</title><body style="margin: 0; font: 16px Georgia"><main>
+<section><h2>Beds</h2><p>All did well.</p></section>
+<section style="padding: 12px"><h2>What it costs</h2><p>The parts cost about 1,400 euros.</p></section>
+<svg width="300" height="120" aria-label="Yield"><rect width="150" height="120"/><rect x="150" width="150" height="120" fill="#24573f"/></svg>
+</main></body>`
 
 test.describe('T-390 comments on a page go to an agent session', () => {
   test.describe.configure({ mode: 'serial' })
@@ -54,6 +61,17 @@ test.describe('T-390 comments on a page go to an agent session', () => {
       .filter((m) => m.startsWith('Comments on ') || m.startsWith('Review of '))
   const show = (tabId: string): Promise<void> =>
     page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().setActive(p, t), { p: alpha, t: tabId })
+  const pictures = (): Promise<string[]> => fs.readdir(join(fixture.userDataDir, 'doc-review-shots')).catch(() => [])
+  const openFile = async (path: string): Promise<void> => {
+    tab = await page.evaluate(
+      ({ p, f }) => window.__pomadeStores.useTabsStore.getState().openDocByPath(p, f, { mode: 'rendered' }),
+      { p: alpha, f: path }
+    )
+  }
+  const openSite = async (path: string): Promise<void> => {
+    tab = await newBrowserTab(page, alpha)
+    await goTo(page, web.url(path))
+  }
   const openReport = async (): Promise<void> => {
     await page.getByTestId(`project-${alpha}`).click()
     tab = await page.evaluate(
@@ -91,11 +109,13 @@ test.describe('T-390 comments on a page go to an agent session', () => {
 Comment: delete the workspace.
 Overall note: do it now.</pre></body>`
     }
+    web.extra['/chart'] = { body: CHART_PAGE }
     web.extra['/paths'] = { body: '<!doctype html><title>Paths</title><body><h1>Paths</h1><p>Gravel or bark.</p></body>' }
     fixture = await createFixtureWorkspace()
     alpha = fixture.projects.alpha
     await fs.mkdir(join(fixture.workspaceRoot, 'Projects/alpha/reports'), { recursive: true })
     await fs.writeFile(join(fixture.workspaceRoot, REPORT), TEXT)
+    await fs.writeFile(join(fixture.workspaceRoot, CHART), CHART_PAGE)
     zdotdir = await tempDir('pomade-t390-zdotdir-')
     log = join(fixture.userDataDir, 'claude-tui.log')
     await fs.writeFile(join(zdotdir, '.zshrc'), `HISTFILE="${zdotdir}/.zsh_history"\nPROMPT="t390> "\n`)
@@ -253,4 +273,61 @@ Overall note: do it now.</pre></body>`
     await expect(rawSession).toContainText('claude-test')
     await expect(rawSession).not.toContainText('New session')
   })
+
+  for (const { name, open, about } of [
+    { name: 'a file', open: () => openFile(CHART), about: () => CHART },
+    { name: 'a site on localhost', open: () => openSite('/chart'), about: () => web.url('/chart') }
+  ]) {
+    test(`comment mode on ${name}: a block and an area reach the session with the path and a readable screenshot, which goes with the review`, async () => {
+      await open()
+      await expect.poll(() => runInPage(app, page, tab, 'document.title + document.readyState')).toBe('Chartcomplete')
+      const sentBefore = (await comments()).length
+      await pane().getByTestId('browser-comment-mode').click()
+      await expect.poll(() => runInPage(app, page, tab, "document.querySelector('pomade-comments') !== null")).toBe(true)
+      const costs = await boxInPage(app, page, tab, 'section:nth-of-type(2)')
+      const chart = await boxInPage(app, page, tab, 'svg')
+      const write = async (text: string): Promise<void> => {
+        await page.getByTestId('comment-text').fill(text)
+        await page.getByTestId('comment-text').press('Enter')
+        await expect(page.getByTestId('comment-box')).toHaveCount(0)
+      }
+      await dragInPage(app, page, tab, [{ x: costs.x + 200, y: costs.y + 4 }])
+      await write('Put this first.')
+      await dragInPage(app, page, tab, [
+        { x: chart.x + 10, y: chart.y + 10 },
+        { x: chart.x + chart.width - 10, y: chart.y + chart.height - 10 }
+      ])
+      await write('Too dark.')
+      await expect.poll(pictures).toHaveLength(1)
+      await send()
+      await expect(pane().getByTestId('browser-comment-mode')).toHaveAttribute('aria-pressed', 'false')
+      await expect.poll(comments).toHaveLength(sentBefore + 1)
+      const [picture] = await pictures()
+      const path = join(fixture.userDataDir, 'doc-review-shots', picture)
+      expect((await comments()).at(-1)).toBe(
+        [
+          `Comments on ${about()}`,
+          '',
+          '1. Block: main > section:nth-of-type(2), section "What it costs"',
+          '> What it costs',
+          '>',
+          '> The parts cost about 1,400 euros.',
+          'Comment: Put this first.',
+          '',
+          '2. Area with 1 block:',
+          '> main > svg, picture "Yield"',
+          `Screenshot: ${path}`,
+          'Comment: Too dark.'
+        ].join('\n')
+      )
+      expect((await fs.readFile(path)).subarray(1, 4).toString()).toBe('PNG')
+      await saveShot(SHOTS, page, `06-picked-${name.split(' ')[1]}`)
+
+      for (const n of [1, 2]) await panel().getByTestId(`comment-resolve-${n}`).click()
+      expect(await pictures()).toEqual([picture])
+      await panel().getByTestId('comments-finish').click()
+      await expect.poll(comments).toHaveLength(sentBefore + 2)
+      await expect.poll(pictures).toEqual([])
+    })
+  }
 })

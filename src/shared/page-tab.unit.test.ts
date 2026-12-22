@@ -22,6 +22,11 @@ describe('tabShowing', () => {
     })
   })
 
+  it('the session chosen for a file’s comments does not go along to a web page', () => {
+    const commentsTo = { kind: 'new' as const, agentId: 'claude' }
+    expect(tabShowing({ ...doc, commentsTo }, { kind: 'web', url: 'http://localhost:5173/' })).not.toHaveProperty('commentsTo')
+  })
+
   it('another file is another tab state; the same file keeps its own', () => {
     expect(tabShowing(doc, { kind: 'file', path: 'r/june.html', suffix: '' })).toEqual({
       id: 't', projectId: 'p', kind: 'doc', path: 'r/june.html', title: 'june.html', mode: 'rendered', dirty: false

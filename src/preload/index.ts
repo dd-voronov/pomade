@@ -225,6 +225,8 @@ const api: PomadeApi = {
     put: invoke(CH.comments.put),
     closeDelay: invoke(CH.comments.closeDelay),
     sessionDone: invoke(CH.comments.sessionDone),
+    shotPaths: invoke(CH.comments.shotPaths),
+    dropShot: invoke(CH.comments.dropShot),
     onMoved: makeEvent<[move: ReviewsMoved]>(EV.reviewsMoved)
   },
   // E-044 — local history snapshots.
@@ -477,6 +479,7 @@ const api: PomadeApi = {
     historyAddress: invoke(CH.browser.historyAddress),
     spot: invoke(CH.browser.spot),
     comments: invoke(CH.browser.comments),
+    shootArea: invoke(CH.browser.shootArea),
     onPageComments: makeEvent<[said: PageCommentsSaid]>(EV.browserPageComments),
     onPageChanged: makeEvent<[e: PageChanged]>(EV.browserPageChanged),
     onPageReload: makeEvent<[webContentsId: number]>(EV.browserPageReload),

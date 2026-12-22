@@ -5,10 +5,9 @@
 // scripts write has other words than its source; those are found in the one place only.
 
 import { htmlLanguage } from '@codemirror/lang-html'
-import { readPageAnchor, type PageAnchor } from 'pomade-kit/page-comments'
+import { findText, PAGE_EDGE, PageText, readPageAnchor, textAnchor, type PageAnchor } from 'pomade-kit/page-comments'
 
 import type { TextRange } from './comment-text'
-import { findText, PAGE_EDGE, PageText, textAnchor } from './kit-text-anchor'
 
 /** The elements the kit's script skips. */
 const NOT_TEXT = new Set(['script', 'style', 'noscript', 'template', 'textarea', 'select', 'title', 'iframe'])
@@ -79,10 +78,11 @@ function wordsOf(source: string): HtmlWords {
   return last.words
 }
 
-/** Where the place `stored` on a page is in the page's source; null when it is not certain or not there. */
+/** Where the place `stored` on a page is in the page's source; null when it is not certain or not there, and for a
+ *  block or an area, which only the page itself has. */
 export function findOnPage(source: string, stored: unknown, words = wordsOf(source)): TextRange | null {
   const anchor = readPageAnchor(stored)
-  const span = anchor && findText(words.page, anchor)
+  const span = anchor?.kind === 'text' ? findText(words.page, anchor) : null
   return span && { from: words.from[span.start], to: words.to[span.end - 1] }
 }
 

@@ -75,7 +75,8 @@ export function plainText(text: string): string {
     .replace(/^\n+|\n+$/g, '')
 }
 
-function oneLine(text: string): string {
+/** The page's words as plain text on one line. */
+export function oneLine(text: string): string {
   return plainText(text).replace(/\s+/g, ' ').trim()
 }
 

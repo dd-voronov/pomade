@@ -1,6 +1,6 @@
 // Pomade — E-054: the browser bar, one row at the Editor header's height: Back, Forward, Reload
 // (Stop while the page loads), the address field in all the free space (`AddressField`), the page's
-// buttons (Comments, on a page that takes them; Rendered, on a local html file; Open in default browser; Developer tools), ⋯ and Close.
+// buttons (Comment mode and Comments, on a page that takes them; Rendered, on a local html file; Open in default browser; Developer tools), ⋯ and Close.
 //
 // Only the address field takes keyboard focus. A button leaves it where it is in Pomade's document; the
 // page loses it to any press outside it, so the pane gives it back (`onPressed`).
@@ -54,7 +54,7 @@ export const BrowserBar = forwardRef<
     /** The page is a local html file: Rendered swaps to its Raw view. */
     onRaw: (() => void) | null
     /** The page's comments; null on a page that takes none. */
-    comments: { open: boolean; count: number; toggle: () => void } | null
+    comments: { open: boolean; count: number; toggle: () => void; mode: boolean; toggleMode: () => void } | null
     onClose: () => void
   }
 >(function BrowserBar(props, handle): React.JSX.Element {
@@ -131,6 +131,21 @@ export const BrowserBar = forwardRef<
         onLeave={props.onLeaveAddress}
       />
       <div className={styles.barEnd}>
+        {props.comments && (
+          <Tooltip lines={['Comment on blocks and areas']}>
+            <button
+              type="button"
+              className={styles.mode}
+              aria-label="Comment mode"
+              data-testid="browser-comment-mode"
+              aria-pressed={props.comments.mode}
+              onMouseDown={keepFocus}
+              onClick={props.comments.toggleMode}
+            >
+              ▣<span className={styles.modeWords}> Comment mode</span>
+            </button>
+          </Tooltip>
+        )}
         {props.comments && (
           <Tooltip lines={['Comments (Cmd+Shift+M)']}>
             <button

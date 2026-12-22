@@ -16,6 +16,7 @@ import {
   isFinishable,
   markSent,
   SESSION_CLOSE_DELAY_MS,
+  shotsOf,
   subjectKey,
   takeOf,
   type Review,
@@ -65,12 +66,24 @@ export function changeDelivery(id: string, step: (d: Delivery) => Delivery): Del
   return next
 }
 
+/** Where the screenshots of the comments that go are, by id. */
+async function shotPathsOf({ review }: ReviewEntry, { ns }: Take): Promise<Record<string, string>> {
+  const ids = shotsOf(review.comments.filter((c) => ns.includes(c.n)))
+  return ids.length === 0 ? {} : window.pomade.comments.shotPaths(ids).catch(() => ({}))
+}
+
 /** One try to send the delivery `id`. */
 export async function attempt(id: string): Promise<void> {
+  const asked = entryOf(id)
+  if (!asked) return
+  // No other try begins while the screenshots are looked up.
+  setDelivery(asked[0], { ...asked[2], phase: 'sending' })
+  const shots = await shotPathsOf(asked[1], asked[2])
   const start = entryOf(id)
   if (!start) return
   const [key, { review }, delivery] = start
-  const text = delivery.end ? finishMessage(review) : commentsMessage(review, delivery, hasUnsavedEdits(review.subject))
+  if (delivery.cancelled) return setDelivery(key, null)
+  const text = delivery.end ? finishMessage(review) : commentsMessage(review, delivery, hasUnsavedEdits(review.subject), shots)
   if (text.length > AGENT_PROMPT_MAX) {
     const count = (n: number): string => n.toLocaleString('en-US')
     setDelivery(key, refuse(delivery, 'too-long', `${count(text.length)} of ${count(AGENT_PROMPT_MAX)} characters`))
@@ -78,7 +91,6 @@ export async function attempt(id: string): Promise<void> {
   }
   // Read before the text goes in: right after it the session may be at work on it already.
   const before = currentAgentTabs().find((t) => t.tabId === delivery.tabId)?.state ?? 'exited'
-  setDelivery(key, { ...delivery, phase: 'sending' })
   const outcome = await sendTextToAgent({
     tabId: delivery.tabId,
     text,

@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { isFinishable, isUnsent, openComments, unsentComments, wasSent, type DocComment, type Review } from '@shared/doc-comments'
+import { isFinishable, isUnsent, openComments, pickedName, unsentComments, wasSent, type DocComment, type Review } from '@shared/doc-comments'
 import { Tooltip } from '../../components/Tooltip'
 import styles from './comments.module.css'
 import { FinishFooter } from './FinishFooter'
@@ -15,6 +15,13 @@ import type { ReviewRounds } from './use-rounds'
 function sendLabel(count: number): string {
   if (count === 0) return 'Send note'
   return count === 1 ? 'Send 1 comment' : `Send ${count} comments`
+}
+
+/** Why the comment has no mark in the document. */
+function lostNote({ picked }: DocComment): string {
+  if (picked?.kind === 'block') return 'This block is not found on the page any more'
+  if (picked) return 'No outline: the page has loaded again since'
+  return 'This text has changed since you sent it'
 }
 
 function Card({
@@ -55,10 +62,16 @@ function Card({
         if (e.key === 'Enter' && e.target === e.currentTarget) onActivate()
       }}
     >
-      <p className={styles.quote}>{comment.quote}</p>
+      {comment.picked ? (
+        <p className={styles.quote} data-testid={`comment-picked-${n}`}>
+          {comment.picked.kind === 'area' ? '▭' : '▣'} {pickedName(comment.picked)}
+        </p>
+      ) : (
+        <p className={styles.quote}>{comment.quote}</p>
+      )}
       {!comment.resolved && rounds.changed.has(n) && (
         <p className={styles.changed} data-testid={`comment-changed-${n}`}>
-          This text has changed since you sent it
+          {lostNote(comment)}
         </p>
       )}
       {comment.messages.map((m, i) => (

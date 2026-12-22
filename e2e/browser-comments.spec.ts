@@ -326,7 +326,7 @@ test.describe('T-390 comments on a page', () => {
 
     await clickInPage(app, page, tab, '#to-seeds')
     await expect(toggle()).toHaveText('Comments')
-    await expect(panel().getByTestId('comments-empty')).toHaveText('Select text on the page to comment on it.')
+    await expect(panel().getByTestId('comments-empty')).toHaveText('Turn on Comment mode, or select text on the page.')
     await commentInPage(app, page, tab, 'the last week of May', 'Too late.')
     await expect.poll(() => marks()).toEqual(['the last week of May'])
     await pane().getByTestId('browser-back').click()
@@ -388,5 +388,32 @@ test.describe('T-390 comments on a page', () => {
     await expect.poll(() => marks()).toHaveLength(4)
     await toggle().click()
     await expect(card(3)).toContainText('Where from?')
+  })
+
+  test('the page’s words are cleaned when the comment is made', async () => {
+    await inPage("document.getElementById('written').innerHTML = 'Sow\\u00a0the \\u200bcorn\\u202e in May.'")
+    await inPage("scrollTo(0, 0); getSelection().selectAllChildren(document.getElementById('written'))")
+    await button().click()
+    await page.getByTestId('comment-text').fill('Early?')
+    await page.getByTestId('comment-text').press('Enter')
+    await expect(card(6)).toContainText('Early?')
+    const quotes = async (): Promise<string[]> =>
+      (await stored()).flatMap((r) => (r.comments as { n: number; quote: string }[]).filter((c) => c.n === 6).map((c) => c.quote))
+    await expect.poll(quotes).toEqual(['Sow the corn in May.'])
+  })
+
+  test('the comments and the panel stay when the page fails to load', async () => {
+    tab = await newBrowserTab(page, ALPHA)
+    await goTo(page, web.url('/beds'))
+    await toggle().click()
+    await expect(card(1)).toContainText('its own valve')
+    await web.stop()
+    await pane().getByTestId('browser-reload').click()
+    await expect(pane().getByTestId('browser-failure')).toBeVisible()
+    await expect(toggle()).toHaveText('Comments 1')
+    await expect(card(1)).toContainText('its own valve')
+    await web.start()
+    await pane().getByTestId('browser-retry').click()
+    await expect.poll(() => marks()).toEqual(['its own valve'])
   })
 })

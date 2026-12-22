@@ -2,13 +2,13 @@
 // types of a review (kept by main/comments-store.ts, one file per review), the pure steps on it, and
 // `commentsMessage`, the one place that writes the text an agent gets.
 //
-// A quote and a section are the document's own words, so they are untrusted and end up in an agent's
-// prompt: they go through the page quote's cleaning, and every quoted line starts with `> `, so no line of
-// them can pass for the user's.
+// A quote, a section, and the path and label of a block are the document's own words, so they are untrusted
+// and end up in an agent's prompt: they go through the page quote's cleaning, and every quoted line starts
+// with `> `, so no line of them can pass for the user's.
 
-import type { PageAnchor } from 'pomade-kit/page-comments'
+import type { PageAnchor, PagePick } from 'pomade-kit/page-comments'
 
-import { cappedText, pageQuote, type QuoteSource } from './page-quote'
+import { cappedText, oneLine, pageQuote, type QuoteSource } from './page-quote'
 
 /** What a review is of: a file (workspace-relative path, or absolute outside the workspace), or a page by
  *  its address without query and hash. */
@@ -41,6 +41,20 @@ export interface PagePlace {
   anchor: PageAnchor
 }
 
+/** A block of a page: a part that a person means as one thing. */
+export interface PagePart {
+  /** A CSS path that leads to it alone. The page's words. */
+  path: string
+  /** What it is, in the kit's words: "section", "chart". */
+  role: string
+  /** Its heading or label, else its first words; '' for none. The page's words. */
+  label: string
+}
+
+/** What was picked in comment mode: a block, or an area with the blocks in it. `shot`: the id of the area's
+ *  screenshot, a file only main finds (main/comments-store.ts); null without one. */
+export type Picked = ({ kind: 'block' } & PagePart) | { kind: 'area'; blocks: PagePart[]; shot: string | null }
+
 /** What a comment hangs on. */
 export type CommentAnchor = TextAnchor | PagePlace
 
@@ -58,6 +72,8 @@ export interface DocComment {
   quote: string
   /** The nearest heading at or above them. */
   section: string | null
+  /** A comment made in comment mode: `quote` is then the block's text, '' for an area. */
+  picked?: Picked
   messages: CommentMessage[]
   resolved: boolean
   /** The session knows that it is resolved: no message names it again. */
@@ -154,7 +170,7 @@ export function movedSubject(subject: ReviewSubject, { from, to }: ReviewsMoved)
   return subject.path.startsWith(`${from}/`) ? { kind: 'file', path: to + subject.path.slice(from.length) } : null
 }
 
-export function addComment(r: Review, what: Pick<DocComment, 'anchor' | 'quote' | 'section'>, text: string): Review {
+export function addComment(r: Review, what: Pick<DocComment, 'anchor' | 'quote' | 'section' | 'picked'>, text: string): Review {
   const n = r.lastNumber + 1
   const comment: DocComment = { n, ...what, messages: [{ text, sentAt: null }], resolved: false }
   return { ...r, lastNumber: n, comments: [...r.comments, comment] }
@@ -169,6 +185,15 @@ const change = (r: Review, n: number, f: (c: DocComment) => DocComment): Review 
 export function editComment(r: Review, n: number, text: string): Review {
   return change(r, n, (c) => ({ ...c, messages: c.messages.map((m) => (m.sentAt === null ? { ...m, text } : m)) }))
 }
+
+/** The screenshot of comment `n`'s area is taken. */
+export function attachShot(r: Review, n: number, shot: string): Review {
+  return change(r, n, (c) => (c.picked?.kind === 'area' ? { ...c, picked: { ...c.picked, shot } } : c))
+}
+
+/** The ids of the screenshots of these comments. */
+export const shotsOf = (comments: readonly DocComment[]): string[] =>
+  comments.flatMap((c) => (c.picked?.kind === 'area' && c.picked.shot !== null ? [c.picked.shot] : []))
 
 export function removeComment(r: Review, n: number): Review {
   return { ...r, comments: r.comments.filter((c) => c.n !== n) }
@@ -222,16 +247,72 @@ export function finishReview(r: Review, resolved: readonly number[]): Review {
   return comments.length === 0 ? { ...emptyReview(r.subject), note: r.note } : { ...r, comments }
 }
 
+const LABEL_MAX = 200
+const PATH_MAX = 1000
+
+const cleanPart = ({ path, role, label }: PagePart): PagePart => ({
+  path: cappedText(oneLine(path), PATH_MAX),
+  role: oneLine(role),
+  label: cappedText(oneLine(label), LABEL_MAX)
+})
+
+/** What a comment on `pick` quotes and names, cleaned. */
+export function describePick(pick: PagePick): Pick<DocComment, 'quote' | 'section'> & { picked: Picked } {
+  if (pick.kind === 'area') return { quote: '', section: null, picked: { kind: 'area', blocks: pick.blocks.map(cleanPart), shot: null } }
+  const quote = pageQuote({ text: pick.text, heading: '' }, { kind: 'page', address: pick.address })?.text ?? ''
+  return { quote, section: null, picked: { kind: 'block', ...cleanPart(pick) } }
+}
+
+const partName = ({ role, label }: PagePart): string => (label ? `${role} "${label}"` : role)
+
+/** What was picked, in a few words: `section "What it costs"`, `Area with 2 blocks`. */
+export function pickedName(picked: Picked): string {
+  if (picked.kind === 'block') return partName(picked)
+  const { length } = picked.blocks
+  return length === 0 ? 'Area' : `Area with ${length} ${length === 1 ? 'block' : 'blocks'}`
+}
+
+/** An area in the message: its blocks, a quoted line each, and the path of its screenshot. */
+function areaLines(area: Picked & { kind: 'area' }, shots: Readonly<Record<string, string>>): string[] {
+  const lines: string[] = []
+  let length = 0
+  for (const part of area.blocks.map(cleanPart)) {
+    const line = `> ${part.path}, ${partName(part)}`
+    length += line.length
+    if (length > COMMENT_QUOTE_MAX && lines.length > 0) break
+    lines.push(line)
+  }
+  const more = area.blocks.length - lines.length
+  const shot = area.shot === null ? undefined : shots[area.shot]
+  return [
+    ...lines,
+    ...(more > 0 ? [`(And ${more} more.)`] : []),
+    shot ? `Screenshot: ${shot}` : '(There is no screenshot: it could not be taken.)'
+  ]
+}
+
 /** What a review is about, on one line. */
 const aboutOf = (r: Review): string => (r.subject.kind === 'file' ? r.subject.path : r.subject.address).replace(/\s+/g, ' ')
 
 /** The text that ends a review. */
 export const finishMessage = (r: Review): string => `Review of ${aboutOf(r)} is finished. No more comments from me.`
 
+/** The first words on a comment, after its number. */
+function headOf({ picked }: DocComment, section: string | null): string {
+  if (picked?.kind === 'block') {
+    const part = cleanPart(picked)
+    return `Block: ${part.path}, ${partName(part)}`
+  }
+  if (picked) return `${pickedName(picked)}${picked.blocks.length > 0 ? ':' : ''}`
+  return section ? `Section: ${section}` : 'Quote:'
+}
+
 /** The text an agent gets for what a send takes: the file's path or the page's address and the round, the
  *  numbers resolved since the last message, the new words of each comment with its number, section, quote and
- *  earlier words, then the overall note. `unsaved`: the document has edits the file on disk does not. */
-export function commentsMessage(r: Review, take: Take, unsaved: boolean): string {
+ *  earlier words, then the overall note. A block is named by its path in the html, an area by its blocks and its
+ *  screenshot. `unsaved`: the document has edits the file on disk does not. `shots`: the path of each
+ *  screenshot that is there, by its id. */
+export function commentsMessage(r: Review, take: Take, unsaved: boolean, shots: Readonly<Record<string, string>> = {}): string {
   const source: QuoteSource = r.subject.kind === 'file' ? { ...r.subject, unsaved } : r.subject
   const round = r.rounds > 0 ? `, round ${r.rounds + 1}` : ''
   const head = `Comments on ${aboutOf(r)}${round}${unsaved ? ' (with unsaved edits, not in the file on disk yet)' : ''}`
@@ -247,9 +328,10 @@ export function commentsMessage(r: Review, take: Take, unsaved: boolean): string
     const before = c.messages.filter((m) => m.sentAt !== null).map((m) => `Before: ${m.text.trim()}`)
     parts.push(
       [
-        quote?.heading ? `${c.n}. Section: ${quote.heading}` : `${c.n}. Quote:`,
+        `${c.n}. ${headOf(c, quote?.heading ?? null)}`,
         ...(text ? text.split('\n').map((line) => (line ? `> ${line}` : '>')) : []),
         ...(cut ? [`(The quote is cut at ${COMMENT_QUOTE_MAX.toLocaleString('en-US')} characters.)`] : []),
+        ...(c.picked?.kind === 'area' ? areaLines(c.picked, shots) : []),
         ...before,
         `Comment: ${said.join('\n')}`
       ].join('\n')

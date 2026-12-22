@@ -190,6 +190,32 @@ test.describe('T-366 html files in the browser tab', () => {
     await expect.poll(() => inPage('document.documentElement.outerHTML')).not.toContain('UNSAVED')
   })
 
+  test('a link loads its page once, also when the file is not there', async () => {
+    const guest = await guestId(page, tab)
+    await app.evaluate(({ webContents }, id) => {
+      const loads: string[] = ((globalThis as unknown as { loads: string[] }).loads = [])
+      webContents.fromId(id)!.on('did-start-navigation', (e) => {
+        if (e.isMainFrame && !e.isSameDocument) loads.push(e.url.split('/').pop()!.replace(/[?#].*/, ''))
+      })
+    }, guest)
+    const loads = (): Promise<string[]> => app.evaluate(() => (globalThis as unknown as { loads: string[] }).loads)
+    // A second load would begin with the tab's change to the file.
+    const back = async (): Promise<void> => {
+      await visible('browser-back').click()
+      await expect.poll(async () => (await tabOf())?.path).toBe(REPORT)
+      await expect.poll(() => heading()).toContain('Spring yield')
+    }
+    await inPage("document.getElementById('late').click()")
+    await expect.poll(async () => (await tabOf())?.path).toBe(SECOND)
+    await back()
+    await inPage("document.getElementById('gone').click()")
+    await expect(visible('browser-failure')).toBeVisible()
+    await expect.poll(async () => (await tabOf())?.path).toBe('reports/none.html')
+    await back()
+    const all = await loads()
+    expect(all.filter((name) => name !== 'spring-yield.html')).toEqual(['late%20beds.html', 'none.html'])
+  })
+
   test('links: html in the same tab, any other file in its own; a new window behind', async () => {
     await inPage("document.getElementById('late').click()")
     await expect.poll(async () => (await tabOf())?.path).toBe(SECOND)
@@ -209,6 +235,8 @@ test.describe('T-366 html files in the browser tab', () => {
     await expect.poll(async () => (await tabOf())?.path).toBe(REPORT)
 
     // Cmd+click: behind the current tab, right of it.
+    // A page that has not painted yet drops the mouse.
+    await inPage('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
     const { x, y } = await inPage<{ x: number; y: number }>(
       "scrollTo(0, 0); (({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('absolute').getBoundingClientRect())"
     )

@@ -200,7 +200,9 @@ export const CH = {
     get: 'comments.get',
     put: 'comments.put',
     closeDelay: 'comments.closeDelay',
-    sessionDone: 'comments.sessionDone'
+    sessionDone: 'comments.sessionDone',
+    shotPaths: 'comments.shotPaths',
+    dropShot: 'comments.dropShot'
   },
   // E-044 — local history: the snapshots of a project file, stored in the workspace.
   localHistory: {
@@ -396,7 +398,8 @@ export const CH = {
     setSitePermission: 'browser.setSitePermission',
     savePage: 'browser.savePage',
     suggestPages: 'browser.suggestPages',
-    clearData: 'browser.clearData'
+    clearData: 'browser.clearData',
+    shootArea: 'browser.shootArea'
   }
 } as const
 
@@ -1159,6 +1162,11 @@ export interface PomadeApi {
     closeDelay(): Promise<number>
     /** T-389 — the session becomes Done in the agents app; false without the app, or when it did not do it. */
     sessionDone(sessionId: string): Promise<boolean>
+    /** T-391 — where the screenshots with these ids are (absolute paths), by id; one that is not there is left
+     *  out. */
+    shotPaths(ids: string[]): Promise<Record<string, string>>
+    /** T-391 — delete a screenshot that no comment has. One that a comment has stays. */
+    dropShot(id: string): Promise<void>
     /** A rename or move Pomade made took the reviews along. Comes before the rename's own answer. */
     onMoved(cb: (move: ReviewsMoved) => void): () => void
   }
@@ -1250,6 +1258,10 @@ export interface PomadeApi {
     /** Tell the comment script in the page `webContentsId` which marks to draw, or to bring one into sight.
      *  Nothing happens in a page that takes no comments, or has not loaded: the script says `ready` then. */
     comments(webContentsId: number, message: HostMessage): Promise<void>
+    /** T-391 — take a picture of the area drawn last in the page `webContentsId`, as the page shows it now and
+     *  without marks and outlines, and keep it. Its id (`comments.shotPaths`), or null when it could not be
+     *  taken: the area is out of sight, or the page went to another document meanwhile. */
+    shootArea(webContentsId: number): Promise<string | null>
     /** Subscribe to EV.browserPageComments: a selection, its place, marks found or lost, a click on one. The
      *  words and the address in it are the page's: untrusted. */
     onPageComments(cb: (said: PageCommentsSaid) => void): () => void

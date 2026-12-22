@@ -38,7 +38,8 @@ export function useReviewView(params: {
   subject: ReviewSubject | null
   /** What the panel says without comments. */
   emptyHint: string
-  /** The comment's text is known not to be here any more as it was quoted; asked about sent comments. */
+  /** The comment's text is known not to be here any more as it was quoted, or its block or area has no outline.
+   *  Asked about sent comments, and about blocks and areas. */
   isChanged: (comment: DocComment) => boolean
   /** Bring the comment's mark into sight. */
   reveal: (n: number) => void
@@ -64,7 +65,7 @@ export function useReviewView(params: {
   const { picker, send } = useSessionChoice({ projectId, tabId, open })
   const delivery = entry?.delivery ?? null
   const strip = stripView(delivery)
-  const changed = new Set(comments.filter((c) => wasSent(c) && isChanged(c)).map((c) => c.n))
+  const changed = new Set(comments.filter((c) => (wasSent(c) || c.picked) && isChanged(c)).map((c) => c.n))
   const rounds = useRounds(subject, entry, picker.tabs, changed)
 
   const activate = (n: number): void => {

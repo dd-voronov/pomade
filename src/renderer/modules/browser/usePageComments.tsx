@@ -6,6 +6,10 @@
 //
 // Rendered and Raw of one html file share its review. A comment made in Raw hangs on the source; its place on
 // the page is worked out from the Editor's text, which is what the page shows.
+//
+// Comment mode is the tab's: each document starts without it and is told of it when its script says `ready`, so it
+// stays on over a reload. The picture of an area is taken while its box is open; it is dropped with the box, or
+// joins the comment when it is there.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
@@ -14,16 +18,29 @@ import {
   type PageAnchor,
   type PageMark,
   type PageMessage,
+  type PagePick,
   type PageSelection,
   type SelectionPlace
 } from 'pomade-kit/page-comments'
 
-import { addComment, editComment, locateText, subjectKey, wasSent, type DocComment, type ReviewSubject } from '@shared/doc-comments'
+import {
+  addComment,
+  attachShot,
+  describePick,
+  editComment,
+  locateText,
+  shotsOf,
+  subjectKey,
+  wasSent,
+  type DocComment,
+  type ReviewSubject
+} from '@shared/doc-comments'
 import { commentedPage } from '@shared/page-comments'
 import { pageQuote } from '@shared/page-quote'
 import type { Id } from '@shared/types'
 import { useToast } from '../../hooks/useToast'
 import { CommentBox, CommentButton } from '../comments/CommentBox'
+import { ModeStrip } from '../comments/DeliveryStrip'
 import { reviewEntry, updateReview } from '../comments/review-store'
 import type { Spot } from '../comments/use-beside'
 import { useCommentKey } from '../comments/use-comment-key'
@@ -41,8 +58,26 @@ const LOST_MS = 1500
 const DRAFT = 'draft'
 
 type Box =
-  | { kind: 'new'; spot: Spot; key: string; what: Pick<DocComment, 'quote' | 'section'>; anchor: PageAnchor }
+  | {
+      kind: 'new'
+      spot: Spot
+      key: string
+      what: Pick<DocComment, 'quote' | 'section' | 'picked'>
+      anchor: PageAnchor
+      /** The picture of an area, on its way: its id, or null when it cannot be taken. */
+      shot?: Promise<string | null>
+    }
   | { kind: 'edit'; spot: Spot; key: string; n: number; text: string }
+
+/** A box that is not saved leaves no picture behind. */
+function dropShot(box: Box | null): void {
+  if (box?.kind !== 'new') return
+  void box.shot?.then((id) => (id === null ? undefined : window.pomade.comments.dropShot(id))).catch(() => undefined)
+}
+
+/** Whether a menu or a dialog of Pomade's is open: Esc is its own. */
+const isOverlayOpen = (): boolean =>
+  [...document.querySelectorAll('[role="menu"], [role="dialog"]')].some((el) => el.getClientRects().length > 0)
 
 export interface PageComments {
   /** The page takes comments. */
@@ -51,6 +86,9 @@ export interface PageComments {
   count: number
   open: boolean
   toggle: () => void
+  /** Comment mode is on. */
+  mode: boolean
+  toggleMode: () => void
   /** Comment on the text selected on the page; null when there is none. */
   commentOnSelection: (() => void) | null
   /** For `PageView`: the script in the page says something. */
@@ -131,6 +169,10 @@ export function usePageComments(params: {
   useEffect(() => () => useDocPanelStore.getState().hide(tabId), [tabId])
 
   const [box, setBox] = useState<Box | null>(null)
+  const boxRef = useRef(box)
+  boxRef.current = box
+  useEffect(() => () => dropShot(boxRef.current), [])
+  const [mode, setMode] = useState(false)
   const [selection, setSelection] = useState<PageSelection | null>(null)
   /** The button beside the selection was used or put away. */
   const [buttonOff, setButtonOff] = useState(false)
@@ -142,12 +184,13 @@ export function usePageComments(params: {
     projectId,
     tabId,
     subject,
-    emptyHint: 'Select text on the page to comment on it.',
+    emptyHint: 'Turn on Comment mode, or select text on the page.',
     isChanged: (c) => lost.has(c.n) || placeOnPage(c, source).gone,
     reveal: (n) => page.current?.comments({ type: 'reveal', id: String(n) }),
     onEdit: (comment, card) => {
       if (subject) setBox({ kind: 'edit', spot: card, key: subjectKey(subject), n: comment.n, text: unsentText(comment) })
     },
+    beforeSend: () => setMode(false),
     onClosed: refocus
   })
   const { key, review, comments, active, setActive } = view
@@ -167,6 +210,39 @@ export function usePageComments(params: {
   useEffect(() => {
     if (key !== null) page.current?.comments({ type: 'marks', marks: JSON.parse(marks) as PageMark[] })
   }, [marks, key, scripts, page])
+
+  // ── Comment mode ──
+  const modeOn = mode && available
+  /** What the script of this document was told last. */
+  const told = useRef(false)
+  useEffect(() => {
+    if (told.current === modeOn) return
+    told.current = modeOn
+    page.current?.comments({ type: 'mode', on: modeOn })
+  }, [modeOn, scripts, page])
+  useEffect(() => {
+    if (!available) setMode(false)
+  }, [available])
+  const boxOpen = box !== null
+  useEffect(() => {
+    if (!modeOn || !visible || boxOpen) return
+    // A menu closes itself at the same key, maybe before the key gets here: looked up on the way in.
+    let taken = false
+    const look = (): void => {
+      taken = isOverlayOpen()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || taken || e.defaultPrevented || e.isComposing) return
+      e.preventDefault()
+      setMode(false)
+    }
+    window.addEventListener('keydown', look, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', look, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [modeOn, visible, boxOpen])
 
   // ── The text that is gone ──
   const losing = useRef(new Map<number, ReturnType<typeof setTimeout>>())
@@ -203,6 +279,7 @@ export function usePageComments(params: {
   const onMessage = (message: PageMessage): void => {
     switch (message.type) {
       case 'ready':
+        told.current = false
         forgetLosing()
         setSelection(null)
         return setScripts((n) => n + 1)
@@ -218,24 +295,45 @@ export function usePageComments(params: {
         const n = Number(message.id)
         if (!comments.some((c) => c.n === n)) return
         setActive(n)
-        view.show()
+        return view.show()
+      }
+      case 'mode':
+        // Off though it was told to be on: Esc in the page. A page that was busy answers late, and only once for
+        // several presses of the button, so an answer to an earlier press looks the same. Either way the mode goes
+        // off here, and the script is told so again: the two never stay apart.
+        if (!message.on && told.current) setMode(false)
+        return
+      case 'pick':
+        return commentOnPick(message.pick)
+      case 'pick-moved': {
+        const spot = startOf(message.place)
+        if (spot) setBox((b) => (b?.kind === 'new' && b.what.picked ? { ...b, spot } : b))
       }
     }
   }
 
   // ── The button beside the selection ──
   const selected = selection && isHere(selection.address) && review ? selection : null
-  /** Where a place on the page is in Pomade's window: the page has its own zoom. */
-  const spotOf = ({ box, view }: SelectionPlace): Spot | null => {
+  /** Where a place on the page is in Pomade's window, from its left (0) or its right (1) edge: the page has its
+   *  own zoom. */
+  const spotAt = ({ box, view }: SelectionPlace, edge: 0 | 1): Spot | null => {
     const el = page.current?.bounds()
     if (!el || !box || view.width === 0) return null
     const zoom = el.width / view.width
-    return { left: el.left + (box.x + box.width) * zoom, top: el.top + box.y * zoom, bottom: el.top + (box.y + box.height) * zoom }
+    return { left: el.left + (box.x + edge * box.width) * zoom, top: el.top + box.y * zoom, bottom: el.top + (box.y + box.height) * zoom }
+  }
+  /** A selection ends at its right; a block or an area is taken as a whole. */
+  const spotOf = (place: SelectionPlace): Spot | null => spotAt(place, 1)
+  const startOf = (place: SelectionPlace): Spot | null => spotAt(place, 0)
+  /** For a place that is out of sight. */
+  const topOfPage = (): Spot | null => {
+    const el = page.current?.bounds()
+    return el ? { left: el.left, top: el.top, bottom: el.top } : null
   }
   const place = selected?.place
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `spotOf` reads the page's place on screen; the script reports every change of it
   const spot = useMemo(() => (place ? spotOf(place) : null), [place])
-  const buttonAt = visible && !buttonOff && !box ? spot : null
+  const buttonAt = visible && !buttonOff && !box && !modeOn ? spot : null
   const showsButton = buttonAt !== null
   useEffect(() => {
     if (!showsButton) return
@@ -257,23 +355,46 @@ export function usePageComments(params: {
     setButtonOff(true)
     const quote = pageQuote({ text, heading }, subject.kind === 'file' ? { ...subject, unsaved: false } : { kind: 'page', address })
     if (!quote) return toast('There is no text in this selection to comment on.', 'info')
-    // The selection may be out of sight: then the top of the page.
-    const el = page.current?.bounds()
-    const spot = spotOf(place) ?? (el && { left: el.left, top: el.top, bottom: el.top })
+    const spot = spotOf(place) ?? topOfPage()
     if (spot) setBox({ kind: 'new', spot, key: subjectKey(subject), what: { quote: quote.text, section: quote.heading }, anchor })
   }
+  const commentOnPick = (pick: PagePick): void => {
+    if (!subject || !review || !modeOn || box || !isHere(pick.address)) return
+    const spot = startOf(pick.place) ?? topOfPage()
+    if (!spot) return
+    // At once: the picture is of the moment the area was drawn.
+    const shot = pick.kind === 'area' ? page.current?.shootArea() : undefined
+    setBox({ kind: 'new', spot, key: subjectKey(subject), what: describePick(pick), anchor: pick.anchor, shot })
+  }
+  /** The picture of comment `n` in the review `key`, once it is there. */
+  const joinShot = async (key: string, n: number, shot: Promise<string | null>): Promise<void> => {
+    const id = await shot
+    if (id === null) return toast('Could not take a picture of the area. The comment goes without it.', 'info')
+    updateReview(key, (r) => attachShot(r, n, id))
+    // Deleted meanwhile.
+    if (!shotsOf(reviewEntry(key)?.review.comments ?? []).includes(id)) await window.pomade.comments.dropShot(id)
+  }
+  /** In comment mode the keyboard stays in Pomade: given back now, the page would hear the release of the key that
+   *  closed the box. */
   const closeBox = (): void => {
     setBox(null)
-    refocus()
+    if (!modeOn) refocus()
+  }
+  const cancelBox = (): void => {
+    dropShot(box)
+    closeBox()
   }
   /** To the review the box was opened for: the page may have gone on to another address since. */
   const saveBox = (text: string): void => {
     if (box?.kind === 'edit') updateReview(box.key, (r) => editComment(r, box.n, text))
     if (box?.kind === 'new') {
       updateReview(box.key, (r) => addComment(r, { ...box.what, anchor: { kind: 'page', anchor: box.anchor } }, text))
+      const n = reviewEntry(box.key)?.review.lastNumber ?? null
+      if (n === null) dropShot(box)
+      else if (box.shot) void joinShot(box.key, n, box.shot).catch(() => undefined)
       page.current?.unselect()
       if (box.key === key) {
-        setActive(reviewEntry(box.key)?.review.lastNumber ?? null)
+        setActive(n)
         view.show()
       }
     }
@@ -294,6 +415,11 @@ export function usePageComments(params: {
     count: comments.length,
     open: view.open,
     toggle,
+    mode: modeOn,
+    toggleMode: () => {
+      setButtonOff(true)
+      setMode(!modeOn)
+    },
     commentOnSelection: selected ? () => commentOn(selected) : null,
     onMessage,
     onLeft: () => {
@@ -301,12 +427,21 @@ export function usePageComments(params: {
       setSelection(null)
     },
     hideButton: () => setButtonOff(true),
-    strip: view.strip,
+    strip:
+      view.strip ||
+      (modeOn && (
+        <ModeStrip
+          onLeave={() => {
+            setMode(false)
+            refocus()
+          }}
+        />
+      )),
     panel: view.panel,
     overlay: (
       <>
         {buttonAt && selected && <CommentButton spot={buttonAt} onClick={() => commentOn(selected)} />}
-        {box && <CommentBox spot={box.spot} initial={box.kind === 'edit' ? box.text : null} onDone={saveBox} onCancel={closeBox} />}
+        {box && <CommentBox spot={box.spot} initial={box.kind === 'edit' ? box.text : null} onDone={saveBox} onCancel={cancelBox} />}
       </>
     )
   }
