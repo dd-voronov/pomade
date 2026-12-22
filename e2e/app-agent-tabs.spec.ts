@@ -429,7 +429,8 @@ test.describe('E-033 agent tabs API', () => {
     await expect.poll(persisted).toBe('claude-opus-5-5')
     await writePty(page, onModel.termId!, '/exit\r')
     await expect.poll(async () => (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)?.kind).toBe('terminal')
-    expect((await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)).not.toHaveProperty('model')
+    const handedBack = (await tabsOf(page, fixture.projects.beta)).find((t) => t.id === onModel.id)
+    expect(handedBack && 'model' in handedBack ? handedBack.model : undefined).toBeUndefined()
     await expect.poll(persisted).toBeUndefined()
     expect(await launchArgv({ agentId: 'codex-args', mode: 'full-autonomy', model: ' gpt-5.5 ' })).toEqual({
       command: `${argsScript} --dangerously-bypass-approvals-and-sandbox --model gpt-5.5`,
@@ -455,6 +456,25 @@ test.describe('E-033 agent tabs API', () => {
       expect((await callIn(agents, 'agentTabs.launch', { agentId: 'claude-args', projectId: fixture.projects.beta, model })).error?.code).toBe('invalid-params')
     }
     expect(await tabsOf(page, fixture.projects.beta)).toHaveLength(opened)
+
+    // A resume in a mode the app names: the mode's args go with the resume command; without one, none.
+    const alphaReal = await fs.realpath(join(fixture.workspaceRoot, 'Projects/alpha'))
+    const sessionDir = join(store, 'projects', alphaReal.replace(/[^a-zA-Z0-9]/g, '-'))
+    await fs.mkdir(sessionDir, { recursive: true })
+    for (const id of ['mode-session-1', 'mode-session-2']) {
+      await fs.writeFile(join(sessionDir, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' }, timestamp: new Date().toISOString() })}\n`)
+    }
+    const resumeArgv = async (params: Record<string, unknown>): Promise<string> => {
+      const r = await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', projectId: fixture.projects.alpha, background: true, ...params })
+      expect(r.ok, JSON.stringify(r.error)).toBe(true)
+      const tab = (await tabsOf(page, fixture.projects.alpha)).find((t) => t.id === (r.value as { tabId: string }).tabId)!
+      await expect.poll(() => readBuffer(page, tab.termId!), { timeout: 20_000 }).toContain('AGENT_READY')
+      return /ARGV=(\[.*\])/.exec(await readBuffer(page, tab.termId!))?.[1] ?? ''
+    }
+    expect(await resumeArgv({ sessionId: 'mode-session-1', mode: 'pinned' })).toBe('[--model][sonnet][--verbose][--resume][mode-session-1]')
+    expect(await resumeArgv({ sessionId: 'mode-session-2' })).toBe('[--resume][mode-session-2]')
+    expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'turbo' })).error?.code).toBe('invalid-params')
+    expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'a/b' })).error?.code).toBe('invalid-params')
     await agents.evaluate((r) => {
       window.__agents.roster = r
     }, roster)

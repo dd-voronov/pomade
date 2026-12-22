@@ -153,3 +153,21 @@ describe('T-395 launch on a named model', () => {
     expect(commandNamesModel(agent('custom', 'claude-pm --model sonnet'))).toBe(false)
   })
 })
+
+describe('T-395 resume in a mode', () => {
+  it("a mode's args go with the resume form of each CLI, before the model; the id still parses", () => {
+    const claude = buildAgentCommand(agent('claude', 'claude'), 'sess-1', ['--dangerously-skip-permissions'])
+    expect(claude).toBe('claude --dangerously-skip-permissions --resume sess-1')
+    expect(parseResumeId(claude)).toBe('sess-1')
+    const codex = buildAgentCommand(agent('codex', 'codex'), 'sess-2', ['--dangerously-bypass-approvals-and-sandbox'], 'gpt-5.5')
+    expect(codex).toBe('codex --dangerously-bypass-approvals-and-sandbox resume sess-2 --model gpt-5.5')
+    expect(parseResumeId(codex)).toBe('sess-2')
+    expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), 'sess-3', ['-s', '-a']))).toBe('sess-3')
+  })
+
+  it('a word "resume" that is not the codex subcommand is not a resume', () => {
+    expect(parseResumeId("codex 'resume the work'")).toBeUndefined()
+    expect(parseResumeId('codex --search please resume x')).toBeUndefined()
+    expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), undefined, [], 'resume'))).toBeUndefined()
+  })
+})

@@ -298,7 +298,8 @@ async function reviveTab(
   projectId: Id,
   tab: TerminalTab,
   roster: AgentInfo[],
-  project: Project | undefined
+  project: Project | undefined,
+  modeArgs: readonly string[] = []
 ): Promise<void> {
   const markDead = (): void => {
     useTabsStore.getState().updateTab(projectId, tab.id, { status: 'dead' })
@@ -336,7 +337,7 @@ async function reviveTab(
       markDead()
       return
     }
-    command = buildAgentCommand(agent, tab.resumeSessionId, [], tab.model)
+    command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, tab.model)
   }
   // A terminal tab gets a PLAIN shell — its `lastCommand` (if any) is NOT re-run. Re-running a
   // build or a test suite because the app restarted is not what "restore my state" means.
@@ -382,7 +383,7 @@ export function isRunTerm(termId: string): boolean {
 /** T-385 — bring back, where it is, a tab of an earlier run that waits for its project to be opened
  *  and holds `sessionId`: a second tab on that session would leave two agents on one transcript once
  *  the project is opened. Its id, or null: no such tab, or it did not come back. */
-export async function reviveSessionTab(agentId: string, sessionId: string): Promise<Id | null> {
+export async function reviveSessionTab(agentId: string, sessionId: string, modeArgs: readonly string[] = []): Promise<Id | null> {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find(
       (t): t is TerminalTab =>
@@ -390,7 +391,7 @@ export async function reviveSessionTab(agentId: string, sessionId: string): Prom
     )
     if (!tab) continue
     pendingRevive.delete(tab.id)
-    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId))
+    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), modeArgs)
     return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? tab.id : null
   }
   return null
@@ -415,7 +416,8 @@ interface TerminalsState {
   ) => Promise<void>
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
-   *  normal; a resume runs normal), a `model` (T-395: `--model <model>`; a resume takes none), and a
+   *  normal; a resume runs with no mode's args unless one is named), a `model` (T-395: `--model <model>`; a
+   *  resume takes none), and a
    *  first `prompt` submitted once the agent is ready.
    *  T-385 — `background`: the tab opens without coming to the front (`background-start.ts`), at
    *  `place` in its row (`takeBackgroundPlace`, taken where the call arrived; default: taken now,
@@ -579,7 +581,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
 
   startAgent: async (project, agent, resumeSessionId, opts = {}) => {
     const mode = agent.modes.find((m) => m.id === (opts.mode ?? DEFAULT_AGENT_MODE))
-    const command = buildAgentCommand(agent, resumeSessionId, resumeSessionId ? [] : (mode?.args ?? []), opts.model)
+    // A resume runs with no mode's args unless the call names a mode (T-395).
+    const modeArgs = resumeSessionId && opts.mode === undefined ? [] : (mode?.args ?? [])
+    const command = buildAgentCommand(agent, resumeSessionId, modeArgs, opts.model)
     const cwd = opts.cwd ?? project.rootPath
     const place = opts.background ? (opts.place ?? takeBackgroundPlace()) : undefined
     // T-128 — a BUTTON-launched agent tab hands over its `snapshotKey` too (tab id minted first,

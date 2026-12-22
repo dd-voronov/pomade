@@ -65,9 +65,11 @@ export function commandNamesModel(agent: AgentInfo): boolean {
   return agent.kind === 'codex' && agent.command.split(/\s+/).some((word) => modelFlag(agent.kind, word) !== null)
 }
 
-// Matches the two shapes `buildAgentCommand` can produce: `<cmd> resume <id>` (codex) or anything
-// containing `--resume <id>` (every other provider).
-const RESUME_RE = /(?:^\S+\s+resume|--resume)\s+(\S+)/
+// Matches the two shapes `buildAgentCommand` can produce: `<cmd> [flags] resume <id>` (codex; a
+// resume mode's flags come before the subcommand) or anything containing `--resume <id>` (every
+// other provider). Only flags may stand between the command and `resume`, so a prompt or a value
+// that holds the word is not read as a resume. Mirrored in main (`pty-manager.ts`).
+const RESUME_RE = /(?:^\S+(?:\s+-\S+)*\s+resume|--resume)\s+(\S+)/
 
 /** Recover the resume session id from a just-launched command line, if it names one. */
 export function parseResumeId(command: string): string | undefined {

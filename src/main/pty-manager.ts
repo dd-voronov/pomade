@@ -858,7 +858,7 @@ class PtyManager {
             // deterministic ownership, no window, no timing (T-127's pin; claim-known-first on
             // a concurrent project-open revive is inherited from this being at-spawn). Fresh
             // launches register unarmed: capture waits for the renderer's first-prompt submit.
-            const resume = command.match(/(?:^\S+\s+resume|--resume)\s+(\S+)/)
+            const resume = command.match(/(?:^\S+(?:\s+-\S+)*\s+resume|--resume)\s+(\S+)/)
             sessionWatcher.start(termId, agent.id, launchCwd, resume ? resume[1] : undefined)
             // E-033 — read the agent's live state from here on (a new agent starts idle).
             await this.watchAgentState(term, agent.id)

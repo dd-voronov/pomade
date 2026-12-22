@@ -1009,7 +1009,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
 | `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, prompt?, background?: boolean }` | `{ tabId }` |
-| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
 
@@ -1072,11 +1072,14 @@ interface AgentTabInfo {
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
-- **`resume`** opens the session in a new tab (the agent's own resume command, normal mode, no model:
-  the session resumes on what the agent's settings say; a tab launched with a `model` keeps it, and
-  Pomade passes it again when it revives that tab) and
-  switches to it. When a live tab is already bound to that session, that tab is focused and its id
-  returned instead — two agents on one transcript would interleave it. The session must exist in
+- **`resume`** opens the session in a new tab (the agent's own resume command, no model: the session
+  resumes on what the agent's settings say; a tab launched with a `model` keeps it, and Pomade passes it
+  again when it revives that tab). `mode`, as for `launch`, adds that mode's `args` to the resume command
+  (`claude --dangerously-skip-permissions --resume <id>`, `codex --dangerously-bypass-approvals-and-sandbox
+  resume <id>`); absent, none of them. An unknown mode is `invalid-params`, even when a live tab holds the
+  session. The call switches to the new tab. When a live tab is already bound to that session, that tab
+  is focused and its id returned instead, as it runs (its mode does not change) — two agents on one
+  transcript would interleave it. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.
 - **`background: true`** (`launch`, `resume`; default `false`, anything but a boolean is
   `invalid-params`) opens the tab without bringing it to the front, whoever calls and whichever project

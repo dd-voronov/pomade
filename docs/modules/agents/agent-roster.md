@@ -90,7 +90,10 @@ the dialog stays open).
 - Launching an agent creates a PTY at the project root (or the folder an app names) and *types* the
   roster command into the interactive shell (aliases loaded), so the tab behaves exactly like a
   manual launch. A mode's args follow the command, quoted for zsh. Resuming appends the resume args
-  after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex).
+  after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex). A
+  resume has no mode's args unless an app names a mode (`agentTabs.resume` `mode`); codex takes them
+  before its `resume` subcommand, so the resume-id parse lets flags stand between the command and
+  `resume`.
 - An app may launch on a model (`agentTabs.launch` `model`): `--model <model>` follows the mode's args
   (`buildAgentCommand`), for every provider — claude, codex and the claude folder agents all take the
   flag. The named model wins: the mode's own model flag and its value are left out (`withoutModelFlag`;
