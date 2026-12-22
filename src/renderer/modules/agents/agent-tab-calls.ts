@@ -7,8 +7,9 @@
 //                        default title (the agent's name) with the unnamed mark
 //   agentTabs.focus    — the tab's project becomes active, the tab its active tab
 //   agentTabs.launch   — a roster agent in a new tab: its mode's args, a model, a folder, a first prompt
-//   agentTabs.resume   — the session in a new tab; a live tab already bound to it is focused instead
-//                        (two CLIs on one transcript would interleave it) — `resumeAgentSession`,
+//   agentTabs.resume   — the session in a new tab; a live tab already bound to it, or one of an earlier
+//                        run waiting to come back on it, is focused instead (two CLIs on one transcript
+//                        would interleave it) — `resumeAgentSession`,
 //                        which the Git panel's session link (E-043) uses too
 //
 // T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
@@ -106,13 +107,30 @@ function folderOf(cwd: string | undefined, project: Project): string {
   return cwd ?? project.rootPath
 }
 
+/** The live tab bound to `agentId`'s session `sessionId`, if one is. */
+function boundTab(agentId: string, sessionId: string): { tabId: Id; projectId: Id; groupId?: string } | undefined {
+  return currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
+}
+
+/** A resume's answer with a tab that already holds the session: focused unless `background`. A group's
+ *  session is in no strip: it is returned as it runs, never shown. `projectId`: a project's id, or the
+ *  tabs key a tab is kept under (a group's, for a group's session). */
+async function returnTab(tab: { tabId: Id; projectId: Id; groupId?: string }, background: boolean | undefined): Promise<AppCallOutcome> {
+  if (!background && tab.groupId === undefined && groupOfTabsKey(tab.projectId) === null) {
+    await showProject(tab.projectId)
+    useTabsStore.getState().setActive(tab.projectId, tab.tabId)
+  }
+  return { ok: true, value: { tabId: tab.tabId } }
+}
+
 /** Resume an agent's session in a new tab of `project` — or focus the live tab already bound to
  *  it, as it runs. `cwd`: where the session ran (workspace-relative or absolute); default the
  *  project's folder. The agent must be in the roster and the session in its store for that folder.
  *  `mode` (T-395): one of the agent's modes, whose args go with the resume command; default none.
  *  `model` and `effort` (T-395): as for a launch, on the resume command; default the agent's own.
  *  A tab of an earlier run that the call brings back keeps its own unless the call names them.
- *  `background`: a tab opens, or is found, without coming to the front. `crewmate` (T-404): the tab it
+ *  A tab of an earlier run that holds the session and waits to come back is brought back and focused
+ *  instead of a new one. `background`: a tab opens, or is found, without coming to the front. `crewmate` (T-404): the tab it
  *  opens is a crewmate, as for a launch; a tab it returns or brings back keeps its own mark. `startedByApp`:
  *  the calling app, which may resume only an agent the project offers — a live tab bound to the session too. */
 export async function resumeAgentSession(
@@ -142,22 +160,21 @@ export async function resumeAgentSession(
   if (model !== undefined && commandNamesModel(agent)) {
     return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
   }
-  const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
-  // A group's session is in no strip: it is returned as it runs, never shown.
-  if (bound && (background || bound.groupId !== undefined)) return { ok: true, value: { tabId: bound.tabId } }
-  if (bound) {
-    await showProject(bound.projectId)
-    useTabsStore.getState().setActive(bound.projectId, bound.tabId)
-    return { ok: true, value: { tabId: bound.tabId } }
-  }
+  const bound = boundTab(agentId, sessionId)
+  if (bound) return returnTab(bound, background)
   const folder = folderOf(cwd, project)
   const root = useWorkspaceStore.getState().root ?? ''
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
+  // Looked up again with no await before `reviveSessionTab` looks: a tab of an earlier run that its
+  // project's revive brought back during the checks above is bound by now; one still coming back is
+  // `reviveSessionTab`'s to wait for.
+  const boundNow = boundTab(agentId, sessionId)
+  if (boundNow) return returnTab(boundNow, background)
   const choice = { ...(mode !== undefined ? { mode } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }
-  const revived = background ? await reviveSessionTab(agentId, sessionId, choice) : null
-  if (revived !== null) return { ok: true, value: { tabId: revived } }
+  const revived = await reviveSessionTab(agentId, sessionId, choice)
+  if (revived !== null) return returnTab(revived, background)
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
     cwd: folder,

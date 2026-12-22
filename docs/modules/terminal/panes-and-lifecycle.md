@@ -12,7 +12,7 @@ kind: reference
 still running" stage · **Code:** `src/main/pty-manager.ts`, `src/main/pty-spawn-leftovers.ts`, `src/renderer/stores/terminals-store.ts`,
 `src/renderer/modules/terminal/TerminalPane.tsx`, `TerminalActions.tsx`, `BulkCloseConfirm.tsx`
 (mounted by `src/renderer/layout/PaneHost.tsx`), `useXtermSession.ts`,
-`src/renderer/layout/QuitConfirm.tsx` · **e2e:** `terminals.spec.ts`, `revive.spec.ts`, `app-popup-revive.spec.ts`,
+`src/renderer/layout/QuitConfirm.tsx` · **e2e:** `terminals.spec.ts`, `revive.spec.ts`, `app-popup-revive.spec.ts`, `app-agent-tab-resume-waiting.spec.ts`,
 `terminal-last-exec.spec.ts`, `terminal-scrollback.spec.ts`, `terminal-scrollback-command.spec.ts`,
 `scrollback-orphan-gc.spec.ts`, `bulk-close-confirm.spec.ts`, `attention.spec.ts`,
 `reopen-closed-tab.spec.ts`
@@ -66,10 +66,14 @@ Because every project is mounted, **revive is triggered by opening a project, no
 pane**. A pane mount only *notices* that a restored tab's PTY is gone; it records that as a pending
 revive **in memory only** and touches nothing on disk. Until you open the project, its tabs sit in
 that pending state — showing an empty pane rather than a dead one, so a tab about to come back live
-never flashes Relaunch/Resume buttons. Two other things bring a pending tab back: a group's session
-comes back at once (it has no project to wait for), and a tab an app's popup shows comes back when the
+never flashes Relaunch/Resume buttons. Three other things bring a pending tab back: a group's session
+comes back at once (it has no project to wait for); a tab an app's popup shows comes back when the
 popup shows it, alone — the rest of its project still waits for the project to be opened
-([app hosting](../core/app-hosting.md) "Popups over a screen"). The marks are per-run: they are dropped on a workspace
+([app hosting](../core/app-hosting.md) "Popups over a screen"); and an app's `agentTabs.resume` of the
+session an agent tab holds brings that tab back, alone ([agent tabs](../agents/agent-tabs.md) "Resume").
+Each pending tab comes back once: whatever brings it back claims it before its first await and lists it
+as coming back (`reviving`) until its revive ends, so a resume meanwhile waits for that revive and a pane
+check meanwhile leaves the tab alone. The marks are per-run: they are dropped on a workspace
 switch, and a project never opened simply round-trips its restore state byte for byte, however many
 times you restart.
 

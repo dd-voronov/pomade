@@ -150,7 +150,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 `handlePtyExit`, `handleAgentExit`, `handleAgentStart`, `handleSessionId`, `handleSessionUnbound`,
 `handleSubmit`, `bindSessionManually`, `silenceUnbound`, `handleCwd`, `handleExec`,
 `handleAttention`. Pure exports `isRunTerm(termId)` (a term created this run) and `isSessionUnsure(tabId)` (a clear, fork or resume in the tab is not bound yet, or its bind window is open); export
-`reviveSessionTab(agentId, sessionId, { mode?, model?, effort? }) → Id | null` (one restored tab, brought back before its project is opened, with what a resume call names over what it kept).
+`reviveSessionTab(agentId, sessionId, { mode?, model?, effort? }) → { tabId, projectId } | null` (the one restored tab on the session that waits to come back, brought back with what a resume call names over what it kept; or, when its revive is already under way, that revive awaited).
 
 - **Background start.** `startAgent` with `background` opens the tab through `openTabInBackground` at `place`
   in its row — a number from `takeBackgroundPlace()`, taken where the call arrives, before anything is

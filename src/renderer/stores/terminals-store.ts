@@ -82,6 +82,11 @@ const sessionTermIds = new Set<string>()
 // disposed and the tab caches are cleared — see the subscription at the bottom of this file).
 const pendingRevive = new Set<Id>()
 
+// Tabs whose revive is under way — claimed off `pendingRevive`, not yet resolved — with that revive.
+// A resume of a session such a tab holds waits for it and returns the tab instead of opening a second
+// one on the session; a check that lands meanwhile leaves the tab alone.
+const reviving = new Map<Id, Promise<void>>()
+
 // Short-lived cache of pty.list() so a burst of pane mounts on startup doesn't spam IPC.
 let listCache: { at: number; p: Promise<{ termId: string; alive: boolean }[]> } | null = null
 function livenessList(): Promise<{ termId: string; alive: boolean }[]> {
@@ -387,6 +392,26 @@ async function reviveTab(
   }
 }
 
+/** Claim `tabs` off `pendingRevive` — synchronously, before the first await, so nothing else that
+ *  brings tabs back (a project opened, a popup, a resume, a second check) spawns a second PTY for one —
+ *  and revive them, each listed in `reviving` until its revive resolves. */
+async function claimRevive(projectId: Id, tabs: TerminalTab[], choice: ResumeChoice = {}): Promise<void> {
+  for (const t of tabs) pendingRevive.delete(t.id)
+  const run = (async (): Promise<void> => {
+    const roster = tabs.some((t) => t.kind === 'agent') ? await window.pomade.agents.roster() : []
+    const project = useWorkspaceStore.getState().projectById(projectId)
+    // In parallel — PTY spawns are cheap and independent, and each tab's updateTab is its own
+    // atomic patch (the reaper only ever sees termId sets that reference every live pty).
+    await Promise.all(tabs.map((tab) => reviveTab(projectId, tab, roster, project, choice)))
+  })()
+  for (const t of tabs) reviving.set(t.id, run)
+  try {
+    await run
+  } finally {
+    for (const t of tabs) if (reviving.get(t.id) === run) reviving.delete(t.id)
+  }
+}
+
 /** S-065 — bring back the one pending tab a popup over an app's screen shows (`pane-lend-store.ts`):
  *  shown, its terminal runs again though its project was never opened this run. The rest of the
  *  project still waits for the project to be opened. */
@@ -396,9 +421,7 @@ async function reviveLent(tabId: Id): Promise<void> {
     const tab = tabsOf(projectId).find((t) => t.id === tabId)
     if (!tab) continue
     // Claimed synchronously, like `reviveProject`: the project opened meanwhile finds nothing to do.
-    pendingRevive.delete(tabId)
-    const roster = tab.kind === 'agent' ? await window.pomade.agents.roster() : []
-    await reviveTab(projectId, tab, roster, useWorkspaceStore.getState().projectById(projectId))
+    await claimRevive(projectId, [tab])
     return
   }
 }
@@ -422,19 +445,29 @@ export interface ResumeChoice {
   effort?: string
 }
 
-/** T-385 — bring back, where it is, a tab of an earlier run that waits for its project to be opened
- *  and holds `sessionId`: a second tab on that session would leave two agents on one transcript once
- *  the project is opened. Its id, or null: no such tab, or it did not come back. */
-export async function reviveSessionTab(agentId: string, sessionId: string, choice: ResumeChoice = {}): Promise<Id | null> {
+/** T-385, S-071 — bring back, where it is, a tab of an earlier run that holds `sessionId` and waits to
+ *  come back (its project not opened yet), or wait for its revive when one is already under way (its
+ *  project was just opened): a second tab on that session would leave two agents on one transcript. Its
+ *  id and project, or null: no such tab, or it did not come back. A revive under way runs with what it
+ *  was started with, not `choice`. */
+export async function reviveSessionTab(
+  agentId: string,
+  sessionId: string,
+  choice: ResumeChoice = {}
+): Promise<{ tabId: Id; projectId: Id } | null> {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find(
       (t): t is TerminalTab =>
-        t.kind === 'agent' && t.agentId === agentId && t.resumeSessionId === sessionId && t.bindState !== 'unbound' && pendingRevive.has(t.id)
+        t.kind === 'agent' &&
+        t.agentId === agentId &&
+        t.resumeSessionId === sessionId &&
+        t.bindState !== 'unbound' &&
+        (pendingRevive.has(t.id) || reviving.has(t.id))
     )
     if (!tab) continue
-    pendingRevive.delete(tab.id)
-    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), choice)
-    return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? tab.id : null
+    const underway = reviving.get(tab.id)
+    await (underway ?? claimRevive(projectId, [tab], choice))
+    return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? { tabId: tab.id, projectId } : null
   }
   return null
 }
@@ -1026,6 +1059,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     if (tab.status !== 'live' || sessionTermIds.has(tab.termId)) return
     const alive = (await livenessList()).some((t) => t.termId === tab.termId && t.alive)
     if (alive) return
+    // Brought back while the check ran (its revive under way, or done: a term of this run).
+    const current = tabsOf(projectId).find((t) => t.id === tab.id)
+    if (reviving.has(tab.id) || (current && sessionTermIds.has(current.termId))) return
     // T-114 — this used to write `status: 'dead'` (persisted). It now records a RUNTIME-ONLY
     // revive candidate and leaves every persisted payload — including `status: 'live'` — exactly
     // as the previous run left it. The flip to 'dead' happens (if at all) inside revive.
@@ -1049,14 +1085,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     // Claim the marks SYNCHRONOUSLY (before the first await): a reconcile racing an activation,
     // or two reconciles landing in the same tick, must never spawn two PTYs for one tab — and
     // re-opening the project later must find nothing left to do.
-    for (const t of targets) pendingRevive.delete(t.id)
-    const roster = targets.some((t) => t.kind === 'agent')
-      ? await window.pomade.agents.roster()
-      : []
-    const project = useWorkspaceStore.getState().projectById(projectId)
-    // In parallel — PTY spawns are cheap and independent, and each tab's updateTab is its own
-    // atomic patch (the reaper only ever sees termId sets that reference every live pty).
-    await Promise.all(targets.map((tab) => reviveTab(projectId, tab, roster, project)))
+    await claimRevive(projectId, targets)
   },
 
   reopenClosedTab: async (projectId) => {
