@@ -15,6 +15,11 @@
 // else, like claude's folder-trust dialog. `$CLAUDE_TUI_AGENT` names the agent in its messages' log lines.
 // SIGUSR1 opens the permission dialog too, without anything typed. The first message of a session
 // writes its transcript, as claude does.
+//
+// What it cannot show: whether a real agent could use the message. It logs the text and never opens a file
+// named in it. So when a feature's message to a session names a file, its spec also opens that path from the
+// session's own folder (a tab's cwd, usually the project's folder): a path relative to the workspace arrives
+// intact and is not found there.
 
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
