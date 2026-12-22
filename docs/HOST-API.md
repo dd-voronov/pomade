@@ -1008,7 +1008,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.list` | `agentTabs.read` | `{ projectId?: string }` | `{ tabs: AgentTabInfo[] }` |
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
-| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, prompt?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, prompt?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
@@ -1058,12 +1058,22 @@ interface AgentTabInfo {
   default as for `tabs.open` (the frame's own project, the Workspace project for a backend or a command). `cwd` (workspace-relative, path rule; default the
   project's folder) must be a folder: a missing one is `not-found`, a file `io-error`, one in the
   workspace's `.pomade` folder `capability-denied` — except a worktree (below). `mode` (default `"normal"`) is one of the agent's modes: its
-  `args` follow the command. `prompt` (non-empty, at most 16384 characters) is submitted as the
+  `args` follow the command. `model` runs the agent on a model as its CLI names it (`"opus"`,
+  `"gpt-5.5"`): `--model <model>` follows the mode's args, for Claude and Codex agents alike (every
+  roster agent is one of the two CLIs). Pomade does not check that the model exists: an unknown one is
+  the CLI's own error in the tab. It is trimmed and must be one word — empty, a blank, a line break, a
+  control character or a leading `-` is `invalid-params`. Absent, the agent runs on its own model (its
+  settings, or what its command or mode names). The named model wins: a model flag in the mode's `args`
+  (`--model`, and Codex's `-m`) is left out, and a Claude command's own `--model` comes first, so the
+  later one counts. Codex refuses the flag twice, so a Codex agent whose command itself names a model is
+  `invalid-params` with a `model`; a shell alias that hides one is not seen, and its tab shows Codex's
+  error. `prompt` (non-empty, at most 16384 characters) is submitted as the
   first prompt once the agent's input box is on screen, however long the agent takes to start — as
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
-- **`resume`** opens the session in a new tab (the agent's own resume command, normal mode) and
+- **`resume`** opens the session in a new tab (the agent's own resume command, normal mode, no model:
+  the session resumes on what the agent's settings say) and
   switches to it. When a live tab is already bound to that session, that tab is focused and its id
   returned instead — two agents on one transcript would interleave it. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.

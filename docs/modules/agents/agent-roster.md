@@ -91,6 +91,13 @@ the dialog stays open).
   roster command into the interactive shell (aliases loaded), so the tab behaves exactly like a
   manual launch. A mode's args follow the command, quoted for zsh. Resuming appends the resume args
   after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex).
+- An app may launch on a model (`agentTabs.launch` `model`): `--model <model>` follows the mode's args
+  (`buildAgentCommand`), for every provider — claude, codex and the claude folder agents all take the
+  flag. The named model wins: the mode's own model flag and its value are left out (`withoutModelFlag`;
+  `--model`, `--model=…`, and codex's `-m`), and a claude command's own `--model` comes earlier, where
+  claude takes the last one. Codex refuses `--model` twice, so a codex agent whose command words name a
+  model refuses the launch (`commandNamesModel`). A resume and a revive take no model; a relaunch reruns
+  the tab's launch command, model included.
 - A document's context menu starts an agent with the file as context: **New agent chat** (with a
   selection) or **New agent chat with this file in context** (without) lists the project's visible
   agents (an unresolved one carries the `!` badge and still launches — the shell reports the missing

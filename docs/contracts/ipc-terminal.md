@@ -220,8 +220,9 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `setTitle` — `null` = the roster name in italics (`unnamed: true`), a string = `appTitled: true`;
   either clears `renamed`.
 - `focus` — shows the project and activates the tab.
-- `launch` — `startAgent(project, agent, undefined, { cwd, mode, prompt, background })`; unknown agent or
-  unresolved command → `not-found`, unknown mode → `invalid-params`.
+- `launch` — `startAgent(project, agent, undefined, { cwd, mode, model, prompt, background })`; unknown agent or
+  unresolved command → `not-found`, unknown mode → `invalid-params`, a `model` for a codex agent whose
+  command names one (`commandNamesModel`) → `invalid-params`.
 - `resume` — a live tab already bound to that agent and session is focused and returned; else the
   session is validated and resumed in a new tab.
 - A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)

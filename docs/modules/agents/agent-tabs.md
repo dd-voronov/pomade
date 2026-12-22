@@ -53,9 +53,10 @@ the Host API:
   "user"`). Title source is `user`, `app` or `default`. All three facts belong to the agent: when it
   quits and the shell takes the tab back, they are cleared.
 - **Focus, launch, resume.** An app brings a tab to the front (its project becomes active), starts a
-  roster agent in a project (a folder, a launch mode, a first prompt), or resumes a session in a new
-  tab. A launch needs the agent in the roster with a resolved command and, when a mode is named, a
-  mode the agent has. The first prompt is submitted once the agent's input box is on screen
+  roster agent in a project (a folder, a launch mode, a model, a first prompt), or resumes a session in
+  a new tab. A launch needs the agent in the roster with a resolved command and, when a mode is named, a
+  mode the agent has. A named model goes on the command as `--model <model>` ([agent-roster](./agent-roster.md)
+  "Launch and in-shell detection"); a resume takes none. The first prompt is submitted once the agent's input box is on screen
   ([First words](#first-words)); a multi-line prompt goes as one bracketed paste so its line breaks do not
   submit it early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
   would interleave it. A resume needs the session to exist in the agent's store for that folder.
