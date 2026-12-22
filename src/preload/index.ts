@@ -32,6 +32,7 @@ import type {
   HostedApp,
   PtyAgentState
 } from '@shared/types'
+import type { ReviewsMoved } from '@shared/doc-comments'
 import type { PageQuestion } from '@shared/page-questions'
 import type { ZoomStep } from '@shared/browser'
 import type { PictureRestored } from '@shared/pictures'
@@ -216,6 +217,12 @@ const api: PomadeApi = {
     forgetDiscarded: invoke(CH.recovery.forgetDiscarded),
     pictureCopies: invoke(CH.recovery.pictureCopies),
     restoreDiscarded: invoke(CH.recovery.restoreDiscarded)
+  },
+  // T-387 — the comments on documents.
+  comments: {
+    get: invoke(CH.comments.get),
+    put: invoke(CH.comments.put),
+    onMoved: makeEvent<[move: ReviewsMoved]>(EV.reviewsMoved)
   },
   // E-044 — local history snapshots.
   localHistory: {

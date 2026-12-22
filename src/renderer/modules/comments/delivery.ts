@@ -1,0 +1,158 @@
+// Pomade — T-387 (E-057): one send of a review's comments, from the press of Send to the end of the turn
+// that answers it, and the words the strip says about it. Pure: `delivery-engine.ts` does the sending and
+// feeds the session's live state in.
+//
+// Pomade knows a session's state (idle, working, needs you, ended), not which message a turn belongs to.
+// Sent to an idle session, the next turn is the comments'. A working session takes them as its next
+// message: the end of the turn in progress is not the answer. Claude Code mostly goes from one to the next
+// without a pause, and then only the end of both is seen. So for a session that was working:
+//   - a short pause and work again: the comments' turn has begun, and its end is the reply;
+//   - a pause that stays: the session has "finished its turn", which holds in either case.
+
+import type { AgentTabSendRefusal, AgentTabState } from 'pomade-kit/protocol'
+
+/** Why comments did not go. */
+export type RefusalReason = Exclude<AgentTabSendRefusal, 'needs-you'> | 'closed' | 'not-ready' | 'too-long' | 'failed'
+
+export type DeliveryPhase =
+  /** Being typed into the session. */
+  | 'sending'
+  /** The session needs the user; tried again when it does not any more. */
+  | 'waiting'
+  /** Sent to an idle session that has not begun. */
+  | 'sent'
+  /** Sent to a working session. */
+  | 'queued'
+  | 'working'
+  | 'replied'
+  /** Idle after a send to a working session: the reply, as far as can be known. */
+  | 'finished'
+  /** Sent, and the session needs the user before it goes on. */
+  | 'asks'
+  /** Sent, and the session ended, or its tab closed or went on to another session. */
+  | 'ended'
+  | 'refused'
+
+export interface Delivery {
+  id: string
+  tabId: string
+  /** The session at the press of Send; null = none known yet. */
+  sessionId: string | null
+  /** The session's title, as last seen. */
+  title: string
+  phase: DeliveryPhase
+  /** The comments and the note that go. */
+  ns: number[]
+  note: string
+  /** The turn that runs is known to be the comments'. */
+  ours: boolean
+  /** Idle for a moment after a send to a working session (`LULL_MS`). */
+  lull: boolean
+  /** It waits, or has waited, for the user to answer the session. */
+  waited: boolean
+  /** "Don't send" came while a try ran. */
+  cancelled: boolean
+  reason?: RefusalReason
+  /** What the refusal says more: an error's words, the text's length. */
+  detail?: string
+}
+
+/** A pause this long after a send to a working session is no pause between two turns. */
+export const LULL_MS = 2000
+
+const FOLLOWED: readonly DeliveryPhase[] = ['sent', 'queued', 'working', 'asks']
+
+/** The session's state still changes what the strip says. */
+export const isFollowed = (d: Delivery): boolean => FOLLOWED.includes(d.phase)
+
+/** The comments are on their way: they cannot be edited, and no other send starts. */
+export const isPending = (d: Delivery | null): boolean => d?.phase === 'sending' || d?.phase === 'waiting'
+
+/** It goes by itself once the session does not need the user, also while a try runs. */
+export const isWaiting = (d: Delivery | null): boolean => isPending(d) && !!d?.waited && !d.cancelled
+
+/** The text is in; `before` is the session's state as the try began. Only an idle one starts a turn with it. */
+export function sent(d: Delivery, before: AgentTabState): Delivery {
+  const ours = before === 'idle'
+  return { ...d, phase: ours ? 'sent' : 'queued', ours, lull: false }
+}
+
+/** The session is in `state` now, or the pause lasted (`lull-over`). */
+export function follow(d: Delivery, now: AgentTabState | 'lull-over'): Delivery {
+  if (!isFollowed(d)) return d
+  if (now === 'lull-over') return d.lull ? { ...d, phase: 'finished', lull: false } : d
+  if (now === 'exited') return { ...d, phase: 'ended', lull: false }
+  if (now === 'needs-you') return { ...d, phase: 'asks', lull: false }
+  if (now === 'working') return d.ours || d.lull ? { ...d, phase: 'working', ours: true, lull: false } : { ...d, phase: 'queued' }
+  if (!d.ours) return { ...d, phase: 'queued', lull: true }
+  return d.phase === 'sent' ? d : { ...d, phase: 'replied' }
+}
+
+/** What the strip above the document shows. */
+export interface StripView {
+  phase: DeliveryPhase
+  title: string
+  /** The words before and after the session's title. */
+  before: string
+  after: string
+  tone: 'info' | 'warning'
+  /** "Open session": absent, or the main button. */
+  open: 'main' | 'plain' | null
+  /** "Don't send". */
+  cancel: boolean
+  dismiss: boolean
+}
+
+const REFUSED: Record<RefusalReason, string> = {
+  exited: ' is not running. Your comments were not sent.',
+  draft: ' has a text of yours in its input box. Send or delete it there, then send your comments again.',
+  'other-session': ' is on another session now. Your comments were not sent.',
+  closed: ' is closed. Your comments were not sent.',
+  'not-ready': ' is still being restored. Your comments were not sent; try again in a moment.',
+  'too-long': '',
+  failed: ' did not get your comments'
+}
+
+/** The strip for `d`; null = none. */
+export function stripView(d: Delivery | null): StripView | null {
+  if (!d || (d.phase === 'sending' && !isWaiting(d))) return null
+  const view = (after: string, rest: Partial<StripView> = {}): StripView => ({
+    phase: d.phase,
+    title: d.title,
+    before: '',
+    after,
+    tone: 'info',
+    open: 'plain',
+    cancel: false,
+    dismiss: false,
+    ...rest
+  })
+  switch (d.phase) {
+    case 'sending':
+    case 'waiting':
+      return view(' needs you. Your comments go after you answer it.', { tone: 'warning', open: 'main', cancel: true })
+    case 'sent':
+      return view('.', { before: 'Your comments are sent to ' })
+    case 'queued':
+      return view(' was working when you sent your comments. They are its next message.')
+    case 'working':
+      return view(' is working on your comments.')
+    case 'replied':
+      return view(' replied. Read its answer first, it may have questions.', { open: 'main' })
+    case 'finished':
+      return view(' finished its turn. Read its answer first, it may have questions.', { open: 'main' })
+    case 'asks':
+      return view(' has your comments and needs you before it goes on.', { tone: 'warning', open: 'main' })
+    case 'ended':
+      return view(' got your comments, but the session is no longer open in its tab.', { open: null, dismiss: true })
+    case 'refused': {
+      const reason = d.reason ?? 'failed'
+      if (reason === 'too-long') {
+        const before = `Your comments are too long for one message (${d.detail ?? ''}). Shorten or delete some. They were not sent to `
+        return view('.', { before, tone: 'warning', open: null, dismiss: true })
+      }
+      const after = reason === 'failed' ? `${REFUSED.failed}${d.detail ? `: ${d.detail}` : '.'}` : REFUSED[reason]
+      return view(after, { tone: 'warning', open: reason === 'closed' ? null : 'plain', dismiss: true })
+    }
+  }
+}

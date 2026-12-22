@@ -73,6 +73,7 @@ import {
   initialCMParts,
   type InitialView
 } from './initial-view'
+import { cmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
@@ -175,6 +176,7 @@ export function RawEditor({
       }
     ])
 
+    const comments = cmComments(isMarkdownPath(path))
     const extensions: Extension[] = [
       lineNumbers(),
       foldGutter(),
@@ -219,6 +221,7 @@ export function RawEditor({
       // rendered view; code files stay off (identifiers would light up the whole document). See
       // cm-spellcheck.ts for the shared attrs and the Chromium-44 loaded-text caveat.
       ...(isProseFile(path) ? [proseSpellcheckAttrs] : []),
+      comments.extension,
       EditorView.updateListener.of((u) => {
         if (u.docChanged) onChangeRef.current(u.state.doc.toString())
       })
@@ -257,6 +260,7 @@ export function RawEditor({
 
     const controller: EditorController = {
       kind: 'raw',
+      comments: comments.surface(view),
       getSelection: () => {
         const sel = view.state.selection.main
         return { text: view.state.sliceDoc(sel.from, sel.to), empty: sel.empty, from: sel.from, to: sel.to }

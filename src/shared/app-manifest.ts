@@ -258,6 +258,7 @@ export const POMADE_SHORTCUTS: Readonly<Record<string, string>> = {
   // Renderer and editors
   'Cmd+Shift+G': 'Quick peek',
   'Cmd+Shift+H': 'Document history',
+  'Cmd+Shift+M': 'Comments',
   'Cmd+S': 'Save',
   'Cmd+L': 'Address field of a browser tab',
   'Cmd+I': 'Italic',

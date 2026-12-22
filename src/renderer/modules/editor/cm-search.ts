@@ -4,16 +4,17 @@
 // leaving the match flush against the bottom or top of the view.
 
 import { search } from '@codemirror/search'
-import type { Extension, SelectionRange, StateEffect } from '@codemirror/state'
+import { EditorSelection, type Extension, type StateEffect } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 
+import type { TextRange } from './comment-text'
 import { scrollParent } from './initial-view'
 import { isRevealed, visibleBand, type Box } from './reveal'
 
 /** Whether `range` shows inside the view's visible band: its scroller (the raw view's own, the live
  *  view's outer one) less the sticky search panel the live view's scroller carries at its top. A
  *  range outside CodeMirror's rendered viewport has no coordinates and is not shown. */
-function shown(view: EditorView, range: SelectionRange): boolean {
+function shown(view: EditorView, range: TextRange): boolean {
   const from = view.coordsAtPos(range.from, 1)
   const to = view.coordsAtPos(range.to, -1)
   if (!from || !to) return false
@@ -26,10 +27,11 @@ function shown(view: EditorView, range: SelectionRange): boolean {
   return isRevealed(target, band)
 }
 
-function scrollToMatch(range: SelectionRange, view: EditorView): StateEffect<unknown> {
-  return EditorView.scrollIntoView(range, { y: shown(view, range) ? 'nearest' : 'center' })
+/** The effect that brings `range` into view, the way Find does. */
+export function scrollToRange(range: TextRange, view: EditorView): StateEffect<unknown> {
+  return EditorView.scrollIntoView(EditorSelection.range(range.from, range.to), { y: shown(view, range) ? 'nearest' : 'center' })
 }
 
 export function editorSearch(): Extension {
-  return search({ top: true, scrollToMatch })
+  return search({ top: true, scrollToMatch: scrollToRange })
 }

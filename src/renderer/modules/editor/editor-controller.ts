@@ -1,4 +1,5 @@
 import type { CaretAnchor } from './caret-anchor'
+import type { CommentSurface } from './comment-marks'
 
 // Pomade E-001 — the imperative surface EditorPane drives on whichever editor is mounted
 // (CodeMirror in raw mode, ProseMirror/Milkdown in rendered mode). The context menu
@@ -82,6 +83,9 @@ export interface EditorController {
 
   // ── custom find panel (rendered ProseMirror AND the CSV table, T-043) ──
   find?: RenderedFindApi
+
+  /** T-387 — the comments' marks and the document's words. Absent on the CSV table. */
+  comments?: CommentSurface
 
   // ── T-004: caret preservation across a raw/rendered toggle ──
   // Both raw (CodeMirror) and rendered (ProseMirror) report/accept a *caret anchor*: the PLAIN

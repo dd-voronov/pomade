@@ -153,6 +153,10 @@ targets (drop = `moveTabToProject`).
 - **Spell markers.** The raw, live and rendered editors never rebuild an unchanged line's text
   nodes when the caret moves: a per-line decoration keyed on the selection is a **line**
   decoration (wrapper attributes), never a mark decoration over the line's text.
+- **Comment marks.** Each engine draws comments as its own decorations (`comment-marks.ts`: `pomade-comment`,
+  `data-comment-id`), mapped through every edit and never dependent on the caret or the selection. A mark is found
+  again by its anchor only when a document or a view opens or its text is replaced; between those the decorations
+  are the truth and the anchor and quote of an unsent comment follow them.
 - The terminal link scanner (`modules/terminal/term-links.ts`) and resolver
   (`term-link-open.ts`) are shared with the editor's link layer, which resolves every editor link
   kind through `resolveCandidate`. The terminal never underlines a path that does not exist on disk;

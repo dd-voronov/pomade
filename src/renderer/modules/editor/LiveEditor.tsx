@@ -48,6 +48,7 @@ import {
   scrollParent,
   type InitialView
 } from './initial-view'
+import { cmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
 import styles from './EditorPane.module.css'
@@ -121,6 +122,7 @@ export function LiveEditor({
       }
     ])
 
+    const comments = cmComments(true)
     const extensions: Extension[] = [
       history(),
       drawSelection(),
@@ -150,6 +152,7 @@ export function LiveEditor({
       // Live is a prose view — always a markdown file, so the OS spellchecker is on (same shared
       // attrs + Chromium-44 loaded-text caveat as the raw editor; see cm-spellcheck.ts).
       proseSpellcheckAttrs,
+      comments.extension,
       EditorView.updateListener.of((u) => {
         if (u.docChanged) onChangeRef.current(u.state.doc.toString())
       })
@@ -184,6 +187,7 @@ export function LiveEditor({
 
     const controller: EditorController = {
       kind: 'live',
+      comments: comments.surface(view),
       getSelection: () => {
         const sel = view.state.selection.main
         return { text: view.state.sliceDoc(sel.from, sel.to), empty: sel.empty, from: sel.from, to: sel.to }

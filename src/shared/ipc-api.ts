@@ -48,6 +48,7 @@ import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef, VersionKind } from './local-history'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
+import type { Review, ReviewsMoved, ReviewSubject } from './doc-comments'
 import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
@@ -189,6 +190,11 @@ export const CH = {
     forgetDiscarded: 'recovery.forgetDiscarded',
     pictureCopies: 'recovery.pictureCopies',
     restoreDiscarded: 'recovery.restoreDiscarded'
+  },
+  // T-387 — the comments on documents, stored only in user data.
+  comments: {
+    get: 'comments.get',
+    put: 'comments.put'
   },
   // E-044 — local history: the snapshots of a project file, stored in the workspace.
   localHistory: {
@@ -391,6 +397,8 @@ export const EV = {
   fsDocChanged: 'fs:doc-changed',
   // E-044 — a snapshot of a project file was kept: payload = its ws-relative path.
   localHistoryChanged: 'localHistory:changed',
+  // T-387 — Pomade renamed or moved a file or folder, and the comments on it: a ReviewsMoved.
+  reviewsMoved: 'comments:moved',
   ptyData: 'pty:data', // Wave 2b
   ptyExit: 'pty:exit', // Wave 2b
   // T-044 — a terminal's foreground-busy state changed: {termId, busy}. Derived from the
@@ -1122,6 +1130,15 @@ export interface PomadeApi {
     /** T-204 — Restore file: write the exact bytes of a discarded copy back at `path`. A file that is there
      *  is never replaced: the answer is then `taken`; `beside` writes to a free name next to it. */
     restoreDiscarded(path: string, id: string, beside?: boolean): Promise<DiscardRestore>
+  }
+  /** T-387 — the comments on documents (user data only): one review per subject and workspace. */
+  comments: {
+    /** The subject's review, or null. */
+    get(subject: ReviewSubject): Promise<Review | null>
+    /** Store (replace) the subject's review; one with nothing in it is deleted. */
+    put(review: Review): Promise<void>
+    /** A rename or move Pomade made took the reviews along. Comes before the rename's own answer. */
+    onMoved(cb: (move: ReviewsMoved) => void): () => void
   }
   /** E-044 — local history: a project file's snapshots, kept 7 days in the workspace's store. */
   localHistory: {

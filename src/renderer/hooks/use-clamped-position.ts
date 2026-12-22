@@ -50,9 +50,9 @@ function clamp(value: number, size: number, limit: number, margin: number): numb
  * on-screen but left the pointer hovering some midway item. Only when the menu fits on
  * neither side (taller than the viewport) does it fall back to the plain clamp.
  */
-function flipVertical(y: number, height: number, limit: number, margin: number): number {
+function flipVertical(y: number, height: number, limit: number, margin: number, flipAt: number): number {
   if (y + height <= limit - margin) return y // fits below — open down at the anchor
-  const bottom = Math.min(y, limit - margin) // bottom edge anchored at the click (margin kept)
+  const bottom = Math.min(flipAt, limit - margin) // bottom edge anchored at the click (margin kept)
   const above = bottom - height
   if (above >= margin) return above // fits above — open up
   return clamp(y, height, limit, margin)
@@ -90,11 +90,15 @@ function measureNatural(el: HTMLElement): DOMRect {
  * `remeasureKey` re-runs the measurement when the overlay's CONTENT changes size without moving
  * (the editor menu's spelling section pops in a beat after the menu opens — T-083 — which makes
  * it taller than it was when first clamped).
+ *
+ * `flipAt` is where the overlay's bottom goes when it opens upward (default: `y`): under a button `y` is the
+ * button's bottom and `flipAt` its top, so the overlay never covers the button.
  */
 export function useClampedPosition<T extends HTMLElement = HTMLDivElement>(
   x: number | null | undefined,
   y: number | null | undefined,
-  remeasureKey?: unknown
+  remeasureKey?: unknown,
+  flipAt?: number
 ): ClampedPosition<T> {
   const ref = useRef<T | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -109,9 +113,9 @@ export function useClampedPosition<T extends HTMLElement = HTMLDivElement>(
     const rect = measureNatural(el)
     setPos({
       left: clamp(x, rect.width, window.innerWidth, OVERLAY_MARGIN),
-      top: flipVertical(y, rect.height, window.innerHeight, OVERLAY_MARGIN)
+      top: flipVertical(y, rect.height, window.innerHeight, OVERLAY_MARGIN, flipAt ?? y)
     })
-  }, [x, y, remeasureKey])
+  }, [x, y, remeasureKey, flipAt])
 
   return { ref, left: pos?.left ?? x ?? 0, top: pos?.top ?? y ?? 0 }
 }

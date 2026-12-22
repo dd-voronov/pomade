@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto'
 
 import { CH } from '@shared/ipc-api'
 
+import { moveReviews, registerCommentsStore } from './comments-store'
 import { configStore } from './config-store'
 import { defineHandler } from './ipc'
 import { keepOpened, noteMoved, noteSaved } from './local-history'
@@ -89,6 +90,8 @@ function recordTreeRead(path: string): void {
 }
 
 export function registerFsService(ipc: typeof ipcMain): void {
+  registerCommentsStore(ipc)
+
   defineHandler(ipc, CH.fs.tree, async (_e, rootRel, depth, treeOpts) => {
     recordTreeRead(rootRel || '')
     const root = requireRoot()
@@ -177,6 +180,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
       await fs.mkdir(destAbs.slice(0, destAbs.lastIndexOf(sep)), { recursive: true })
       await fs.rename(srcAbs, destAbs)
       await noteMoved(srcRel, toRel(root, destAbs)).catch(() => undefined)
+      await moveReviews(srcRel, toRel(root, destAbs)).catch(() => undefined)
     }
     return toRel(root, destAbs)
   })
@@ -185,6 +189,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
   defineHandler(ipc, CH.fs.move, async (_e, srcRel, destRel, opts) => {
     const moved = await moveEntry(requireRoot(), srcRel, destRel, opts?.onCollision)
     if (moved !== srcRel) await noteMoved(srcRel, moved).catch(() => undefined)
+    await moveReviews(srcRel, moved).catch(() => undefined)
     return moved
   })
   defineHandler(ipc, CH.fs.copy, (_e, srcRel, destRel) =>
@@ -347,13 +352,17 @@ export function registerFsService(ipc: typeof ipcMain): void {
   // Each requires an absolute path (requireAbs); the renderer routes an absolute-path node here.
   defineHandler(ipc, CH.fs.createFileOutside, (_e, absPath) => createFileOutside(absPath))
   defineHandler(ipc, CH.fs.createDirOutside, (_e, absPath) => createDirOutside(absPath))
-  defineHandler(ipc, CH.fs.renameOutside, (_e, absPath, newName) =>
-    renameOutside(absPath, newName)
-  )
+  defineHandler(ipc, CH.fs.renameOutside, async (_e, absPath, newName) => {
+    const renamed = await renameOutside(absPath, newName)
+    await moveReviews(absPath, renamed).catch(() => undefined)
+    return renamed
+  })
   defineHandler(ipc, CH.fs.duplicateOutside, (_e, absPath) => duplicateOutside(absPath))
-  defineHandler(ipc, CH.fs.moveOutside, (_e, srcAbs, destAbs, opts) =>
-    moveOutside(srcAbs, destAbs, opts?.onCollision)
-  )
+  defineHandler(ipc, CH.fs.moveOutside, async (_e, srcAbs, destAbs, opts) => {
+    const moved = await moveOutside(srcAbs, destAbs, opts?.onCollision)
+    await moveReviews(srcAbs, moved).catch(() => undefined)
+    return moved
+  })
   defineHandler(ipc, CH.fs.copyOutside, (_e, srcAbs, destAbs) => copyOutside(srcAbs, destAbs))
   defineHandler(ipc, CH.fs.trashOutside, async (_e, absPath) => {
     await trashOutside(absPath)

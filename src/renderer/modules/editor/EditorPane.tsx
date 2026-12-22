@@ -35,7 +35,9 @@ import { announceDocChannels, registerDocChannel, type DocChannelState } from '.
 import { openQuickPeek } from '../git/quick-peek'
 import { openComparison } from '../git/open-compare'
 import { DocHistoryPanel, type RestoreOutcome } from '../git/history/DocHistoryPanel'
-import { useDocHistoryStore } from '../git/history/doc-history-store'
+import commentStyles from '../comments/comments.module.css'
+import { useDocPanelStore } from './doc-panel-store'
+import { useDocComments } from './useDocComments'
 import { docAbsolutePath, reconstruct, splitFrontmatter } from './doc-io'
 import { DocNotices } from './DocNotices'
 import { parsesCleanly } from './md-roundtrip'
@@ -730,10 +732,24 @@ export function EditorPane({
   // panel is not part of the editor's undo), a version Milkdown cannot parse — the doc switches to
   // raw first, so Cmd+Z still undoes the restore as a whole.
   const hasHistory = path !== '' && !versionTab
-  const historyOpen = useDocHistoryStore((s) => !!s.open[tabId])
-  const toggleHistory = useDocHistoryStore((s) => s.toggle)
-  const hideHistory = useDocHistoryStore((s) => s.hide)
-  useEffect(() => () => hideHistory(tabId), [tabId, hideHistory])
+  const historyOpen = useDocPanelStore((s) => s.open[tabId] === 'history')
+  const toggleHistory = useDocPanelStore((s) => s.toggle)
+  const hidePanel = useDocPanelStore((s) => s.hide)
+  useEffect(() => () => hidePanel(tabId), [tabId, hidePanel])
+
+  // ── T-387: comments on the document's text. Not in the CSV table, a picture, or an html file's page.
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  const comments = useDocComments({
+    projectId,
+    tabId,
+    path,
+    available: hasHistory && loaded && !refusal && !behindPage && !pictureShown && !tableShown,
+    visible,
+    controllerRef,
+    bodyRef,
+    refocus: refocusEditor
+  })
+
   const rawControllerSoon = (): Promise<EditorController | null> =>
     new Promise((resolve) => {
       const t0 = performance.now()
@@ -845,7 +861,8 @@ export function EditorPane({
           showAddProperties={(mdRenderedShown || liveShown) && mdFrontmatter === '' && !addPropsRequested}
           onAddProperties={() => setAddPropsRequested(true)}
           historyOpen={historyOpen}
-          onToggleHistory={hasHistory ? () => toggleHistory(tabId) : null}
+          onToggleHistory={hasHistory ? () => toggleHistory(tabId, 'history') : null}
+          comments={comments.available ? comments : null}
           version={version ? { label: version.label, docName: basename(path) } : null}
           picture={pictureShown ? picture : null}
         />
@@ -853,7 +870,12 @@ export function EditorPane({
 
       {!behindPage && (
         <div className={styles.main}>
-          <div className={styles.editorColumn}>
+          <div
+            ref={bodyRef}
+            className={`${styles.editorColumn} ${commentStyles.marksHost}`}
+            onClick={comments.onBodyClick}
+          >
+            {comments.strip}
             {pictureShown ? (
               <>
                 {notices}
@@ -867,7 +889,10 @@ export function EditorPane({
             ) : (
               <EditorBody
                 onContextMenu={onContextMenu}
-                onMouseDownCapture={onBodyMouseDownCapture}
+                onMouseDownCapture={() => {
+                  onBodyMouseDownCapture()
+                  comments.onBodyMouseDown()
+                }}
                 notices={notices}
                 csvMalformed={csvMalformed}
                 refusal={refusal}
@@ -890,7 +915,10 @@ export function EditorPane({
                 onRenderedChange={handleRenderedChange}
                 onContentChange={handleContentChange}
                 onSave={() => void handleSave()}
-                onController={setController}
+                onController={(c) => {
+                  setController(c)
+                  comments.onController(c)
+                }}
                 onOpenImage={(target, gesture, at) =>
                   void openImage(target, gesture, at, linkNav, () => controllerRef.current?.focus())
                 }
@@ -901,6 +929,7 @@ export function EditorPane({
               />
             )}
           </div>
+          {comments.panel}
           {historyOpen && hasHistory && (
             <DocHistoryPanel
               projectId={projectId}
@@ -910,7 +939,7 @@ export function EditorPane({
               onRestore={restoreVersion}
               onConfirmRestoreUnder={confirmRestoreUnder}
               onClose={() => {
-                hideHistory(tabId)
+                hidePanel(tabId)
                 refocusEditor()
               }}
             />
@@ -1003,6 +1032,8 @@ export function EditorPane({
         />
       )}
 
+      {comments.overlay}
+
       {menu && (
         <EditorContextMenu
           x={menu.x}
@@ -1033,6 +1064,7 @@ export function EditorPane({
           onPaste={handlePaste}
           onFindReplace={handleFindReplace}
           onNewAgentChat={handleNewAgentChat}
+          onComment={comments.available ? () => comments.commentOn(menu) : null}
         />
       )}
 

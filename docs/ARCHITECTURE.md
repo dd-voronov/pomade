@@ -102,6 +102,7 @@ src/
 │   ├── change-batch.ts      # a watcher's batch of changed paths: quiet window with a maximum wait
 │   ├── recovery.ts · local-history.ts · doc-history.ts · doc-version.ts · compare.ts · text-change.ts
 │   │                        # document models: recovery, snapshots, Document history rows, version tabs, comparisons
+│   ├── doc-comments.ts      # comments on a document: the review, its anchors, the message to an agent
 │   └── git-state.ts · git-history.ts · git-ops.ts · git-conflict.ts · git-branches.ts · git-runs.ts · git-glossary.ts
 │                            # git models: snapshot, history, operations, conflicts, branches, run log, wording
 ├── main/
@@ -120,6 +121,7 @@ src/
 │   ├── name-index.ts · name-index-rank.ts · path-probe.ts · fm-index.ts
 │   │                        # basename/stem index and its ranking; path probe; frontmatter index
 │   ├── recovery-store.ts · discarded-copies.ts   # recovery copies and discarded drafts; byte copies of discarded files (user data)
+│   ├── comments-store.ts    # the comments on documents (user data)
 │   ├── local-history.ts · local-history-store.ts · local-history-scheduler.ts   # file snapshots (Apps/Pomade/local-history)
 │   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-pressure.ts · pty-pressure-core.ts   # the Mac's PTYs in use; the Workspace notice when they run low
@@ -173,6 +175,7 @@ src/
         ├── side-panels/     # icon strip + panel slot, strip model, built-in panels
         ├── filetree/        # the tree, mounts, file management, go-to-path, symlink popover
         ├── editor/          # EditorPane, raw / live / rendered / CSV engines, picture/ (the picture view and tab), find, links, recovery, save pipeline
+        ├── comments/        # comments on a document: panel, box, session picker, strip, delivery to an agent tab
         ├── terminal/        # TerminalPane, attached panes, "+" menu, links, Session history, unbound popover
         ├── git/             # tree marks, Git panel, commit / compare / conflict / branch tabs, Document history, operations
         ├── browser/         # PagePane (a file's Editor and page in one tab), BrowserPane: the bar, PageView (the one <webview> component), the page's menu and find, page icons
@@ -312,6 +315,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 ├── browser-permissions.json   # what each site may use
 ├── browser-visited.json   # visited pages, for the address field's suggestions
 ├── recovery/buffers/ · recovery/drafts/ · recovery/discarded/   # unsaved-edit copies; discarded drafts and files (7 days)
+├── doc-reviews/          # the comments on documents, a file per document
 ├── git/runs.jsonl        # the pomade-git run log
 ├── zsh-integration/      # the generated zsh shim
 ├── apps/<id>             # installed app → its current build in apps/.builds/

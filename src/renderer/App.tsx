@@ -45,6 +45,8 @@ import { startBranchSessions } from './modules/git/branches/branches-store'
 import { startGitRuns } from './modules/git/ops/git-runs-store'
 import { startPerfSampler } from './modules/perf/perf-sampler'
 import { startStrayPressGuard } from './stores/stray-press-guard'
+import { startCommentDeliveries } from './modules/comments/delivery-engine'
+import { flushReviews, startReviewMoves } from './modules/comments/review-store'
 import { flushAllRecovery } from './modules/editor/useRecovery'
 import { PicturePopupHost } from './modules/editor/picture/PicturePopup'
 import { showPictures } from './modules/editor/picture/picture-popup-store'
@@ -151,7 +153,7 @@ export function App(): React.JSX.Element {
       // flush, so the final scroll position rides the in-flight saves the flush then awaits.
       captureAllViewports()
       // E-035 — pending recovery copies land on disk before main's teardown starts.
-      void Promise.all([flushAllProjectState(), flushAllRecovery()]).finally(() =>
+      void Promise.all([flushAllProjectState(), flushAllRecovery(), flushReviews()]).finally(() =>
         window.pomade.app.flushAck()
       )
     })
@@ -170,6 +172,9 @@ export function App(): React.JSX.Element {
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
   useEffect(() => startAgentLiveStates(), [])
   useEffect(() => startAgentTabEvents(), [])
+  // T-387 — the comments on documents: their deliveries to sessions, and the renames they follow.
+  useEffect(() => startCommentDeliveries(), [])
+  useEffect(() => startReviewMoves(), [])
 
   // E-032 — notices posted while Pomade was closed (and, from now on, while it runs) by backends
   // and commands, through the queue in user data.

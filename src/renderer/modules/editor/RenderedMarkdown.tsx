@@ -47,6 +47,7 @@ import {
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { anchorKey, bestMatch, clampOffset, type CaretAnchor } from './caret-anchor'
 import { scrollElementIntoContainer, scrollParent, type InitialView } from './initial-view'
+import { pmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
 import { findPlugin, makeRenderedFindApi } from './pm-search'
@@ -280,8 +281,9 @@ function MilkdownInner({
   const emDashEnabledRef = useRef(emDashEnabled)
   emDashEnabledRef.current = emDashEnabled
 
-  useEditor((root) =>
-    Editor.make()
+  useEditor((root) => {
+    const marks = pmComments()
+    return Editor.make()
       .config((ctx) => {
         ctx.set(rootCtx, root)
         ctx.set(defaultValueCtx, initialRef.current)
@@ -305,6 +307,7 @@ function MilkdownInner({
           const view = mctx.get(editorViewCtx)
           const controller: EditorController = {
             kind: 'rendered',
+            comments: marks.surface(view),
             getSelection: () => {
               const { from, to, empty } = view.state.selection
               return { text: view.state.doc.textBetween(from, to, '\n'), empty, from, to }
@@ -482,13 +485,14 @@ function MilkdownInner({
         )
       )
       .use($prose(() => findPlugin()))
+      .use($prose(() => marks.plugin))
       .use($prose(() => focusSelectionSyncPlugin()))
       .use($prose(() => wikilinkProsePlugin()))
       // T-184 — Cmd+click link detection (rendered counterpart of cm-editor-links).
       .use($prose(() => editorLinksProsePlugin(stableLinkNav)))
       .use($prose(() => checkboxInputRule()))
       .use($prose(() => emDashProsePlugin(() => emDashEnabledRef.current)))
-  )
+  })
 
   // T-185 — first-show restore for a pane mounted hidden (see RawEditor). The view is set in
   // `mounted`, which may resolve after this effect's first run; keying on the visibility flip and

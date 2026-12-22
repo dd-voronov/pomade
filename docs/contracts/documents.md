@@ -245,6 +245,28 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
 (`pictures.version`); one that is no text has no Save. History's Restore of it goes through
 `pictures.restore`: to disk at once, not into an editor.
 
+## Comments (`shared/doc-comments.ts`, main `comments-store.ts`)
+
+- **`Review`** = `{ subject, lastNumber, comments, note }`, one per subject: `{ kind: 'file', path }` or `{ kind: 'page',
+  address }` (without query and hash). `subjectKey(subject)` names it. A `DocComment` has a stable number `n` (never
+  given twice in a review), an `anchor`, the `quote`, the `section`, `messages: { text, sentAt }[]` (`sentAt` null = not sent) and
+  `resolved`. The anchor is a union by `kind`; `text` holds the words, what stands before and after them, and whether they
+  are the document's words or its source (frontmatter, a link's target).
+- **Storage:** `<userData>/doc-reviews/<key>.json`, one file per workspace and subject, atomic, one queue. Nothing is
+  written into the document, the workspace or git. An empty review has no file.
+- `comments.get(subject)` → `Review | null` · `comments.put(review)` · `comments.onMoved(cb)`. A rename or move made in
+  Pomade, of the file or a folder above it, moves the reviews (`moveReviews`, called by `fs-service`) and broadcasts
+  `comments:moved`; one made outside Pomade does not.
+- **The message** is written only by `commentsMessage(review, ns, unsaved)`: the path or address (with "with unsaved
+  edits, not in the file on disk yet"), per comment its number, section, quote (each line starts with `> `, cleaned by
+  `page-quote.ts`, at most `COMMENT_QUOTE_MAX`) and text, then the overall note.
+- **Delivery** (renderer `modules/comments/delivery-engine.ts`) goes through the code of `agentTabs.sendText`, with the
+  session id when the tab has one. `needs-you` waits and tries again at each change of the tab's state and every 5 s,
+  until sent or cancelled; any other refusal keeps the comments unsent and shows its reason. Comments are marked sent
+  only after `sent`. `delivery.ts` holds the phases (pure): the end of a turn is "replied" only when that turn is known to
+  be the comments' (the session was idle at the send, or a new turn was seen to start after it), otherwise "finished its
+  turn".
+
 ## Doc channels and the editor controller (renderer)
 
 - **`DocChannel`** (`modules/editor/doc-buffers.ts`): each mounted `EditorPane` of a document
@@ -265,6 +287,7 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   undoable edit; rendered returns false when it cannot parse), `flushPendingEdits()` (emits an edit
   not yet reported — rendered reports through a 200 ms debounce; every save path, draft keeping and
   buffer read flush first), `openFind` / `closeFind`, `gotoLine(n)`, `find`, caret and viewport
-  anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`).
+  anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`), `comments` (`CommentSurface`: the marks of
+  comments; an engine without it takes none).
 
-Tickets: E-035, E-037, E-038, E-044, T-142, T-219, T-223, T-224, T-226.
+Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387.

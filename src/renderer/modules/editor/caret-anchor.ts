@@ -121,6 +121,7 @@ export interface SourceBlock {
   /** `anchorKey(plain)`. */
   key: string
   segments: TextSegment[]
+  heading: boolean
 }
 
 // Blocks that hold text directly (the rendered view's "textblocks"). Containers (list, blockquote,
@@ -171,7 +172,7 @@ function collectBlocks(node: MdNode, source: string, out: SourceBlock[]): void {
     if (from != null && to != null) {
       const acc = { plain: '', segments: [] as TextSegment[] }
       collectText(node, source, acc)
-      out.push({ from, to, plain: acc.plain, key: anchorKey(acc.plain), segments: acc.segments })
+      out.push({ from, to, plain: acc.plain, key: anchorKey(acc.plain), segments: acc.segments, heading: node.type === 'heading' })
     }
     return
   }

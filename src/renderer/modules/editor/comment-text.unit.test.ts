@@ -1,0 +1,68 @@
+// T-387 — a markdown source as the words all views have in common, and the way back to its offsets.
+import { describe, expect, it } from 'vitest'
+
+import { describeRange, locateAnchor, markdownDocText, plainDocText } from './comment-text'
+
+const SOURCE = [
+  '---',
+  'status: draft',
+  '---',
+  '# Greenhouse plan',
+  '',
+  'Every **bed** gets a [valve](https://example.com/valve) \\*now\\*.',
+  '',
+  '## Costs',
+  '',
+  '- about &amp; 1,400 euros',
+  '  and more',
+  '- `code` too',
+  ''
+].join('\n')
+
+const rangeOf = (words: string): { from: number; to: number } => {
+  const from = SOURCE.indexOf(words)
+  return { from, to: from + words.length }
+}
+
+describe('markdownDocText', () => {
+  const doc = markdownDocText(SOURCE)
+
+  it('is the text without markup and frontmatter', () => {
+    expect(doc.text).toBe('Greenhouse plan\nEvery bed gets a valve *now*.\nCosts\nabout & 1,400 euros\nand more\ncode too\n')
+  })
+
+  it('leads every plain character back to its place', () => {
+    for (const words of ['Greenhouse', 'bed', 'valve', 'now', 'Costs', '1,400 euros', 'and more', 'code', 'too']) {
+      const at = doc.text.indexOf(words)
+      expect(SOURCE.slice(doc.at[at], doc.at[at + words.length - 1] + 1)).toBe(words)
+    }
+    expect([...doc.at]).toEqual([...doc.at].sort((a, b) => a - b))
+  })
+
+  it('describes a selection by its words and the heading above it', () => {
+    expect(describeRange(doc, rangeOf('**bed** gets a [valve](https://example.com/valve)'))).toMatchObject({
+      quote: 'bed gets a valve',
+      section: 'Greenhouse plan',
+      anchor: { in: 'text', text: 'bed gets a valve' }
+    })
+    expect(describeRange(doc, rangeOf('1,400 euros'))?.section).toBe('Costs')
+  })
+
+  it('falls back on the source where there are no words: frontmatter, a link target', () => {
+    expect(describeRange(doc, rangeOf('status: draft'))).toMatchObject({ quote: 'status: draft', section: null, anchor: { in: 'source' } })
+    expect(describeRange(doc, rangeOf('example.com'))).toMatchObject({ quote: 'example.com', anchor: { in: 'source' } })
+    expect(describeRange(doc, { from: 0, to: 0 })).toBeNull()
+  })
+
+  it('finds a described range again, blanks at its ends left out', () => {
+    const made = describeRange(doc, rangeOf(' gets a '))
+    expect(made && locateAnchor(doc, made.anchor)).toEqual(rangeOf('gets a'))
+    const target = describeRange(doc, rangeOf('example.com'))
+    expect(target && locateAnchor(doc, target.anchor)).toEqual(rangeOf('example.com'))
+  })
+})
+
+it('a file that is not markdown is its own text', () => {
+  const doc = plainDocText('# not a heading\nconst a = 1\n')
+  expect(describeRange(doc, { from: 16, to: 27 })).toMatchObject({ quote: 'const a = 1', section: null })
+})

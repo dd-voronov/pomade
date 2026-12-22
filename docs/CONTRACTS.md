@@ -39,7 +39,7 @@ add the semantics the types cannot say.
   case-folding name index behind terminal and editor links.
 - **[documents](./contracts/documents.md)** — rule 8 and everything that keeps a document's text
   safe: the open-doc watcher, recovery copies and discarded drafts, local history snapshots,
-  comparison sources, the Document history model, version tabs, doc channels and the
+  comparison sources, the Document history model, version tabs, comments, doc channels and the
   `EditorController` each engine registers.
 - **[ipc-terminal](./contracts/ipc-terminal.md)** — `pty`, `agents`, `attached`: pty creation and
   the child environment, the zsh shim markers and the events built on them (busy, cwd, exec, agent

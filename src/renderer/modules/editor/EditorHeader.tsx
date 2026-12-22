@@ -52,6 +52,8 @@ export function EditorHeader(props: {
   // E-038 — the History button: absent for an Untitled doc (no file, nothing to look back at).
   historyOpen: boolean
   onToggleHistory: (() => void) | null
+  // T-387 — the Comments button with the number of open comments: only where text takes comments.
+  comments: { count: number; open: boolean; toggle: () => void } | null
   // T-226 — a version tab: the chip naming the version, and Save replaces the document.
   version: { label: string; docName: string } | null
   // E-055 — the pane shows a picture: its facts, its zoom, and its own ⋯ menu in place of the document's.
@@ -92,6 +94,7 @@ export function EditorHeader(props: {
     onAddProperties,
     historyOpen,
     onToggleHistory,
+    comments,
     version,
     picture
   } = props
@@ -186,6 +189,19 @@ export function EditorHeader(props: {
         )}
         {renderRefused && modeBtnRef.current && (
           <RenderRefusedNote anchor={modeBtnRef.current} onClose={dismissRenderRefused} />
+        )}
+        {comments && (
+          <Tooltip lines={['Comments (Cmd+Shift+M)']}>
+            <button
+              type="button"
+              className={styles.toggle}
+              data-testid="doc-comments-toggle"
+              aria-pressed={comments.open}
+              onClick={comments.toggle}
+            >
+              Comments{comments.count > 0 ? ` ${comments.count}` : ''}
+            </button>
+          </Tooltip>
         )}
         {onToggleHistory && (
           <Tooltip lines={['Document history (Cmd+Shift+H)']}>

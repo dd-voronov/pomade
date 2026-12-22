@@ -25,6 +25,8 @@ export interface EditorContextMenuProps {
   onCopy: () => void
   onPaste: () => void
   onFindReplace: () => void
+  // T-387 — comment on the selection; null where the document takes no comments.
+  onComment: (() => void) | null
   // both: launch an agent chat with the file (and, when there's a selection, the selection)
   onNewAgentChat: (agent: AgentInfo) => void
   // T-083 — the misspelled word under the right-click (null = spelled fine / not over text).
@@ -72,6 +74,7 @@ export function EditorContextMenu(props: EditorContextMenuProps): React.JSX.Elem
         { separator: true },
         { label: 'Find & replace', testId: 'menu-find-replace', onSelect: props.onFindReplace },
         { separator: true },
+        ...(props.onComment ? [{ label: 'Comment', testId: 'menu-comment', onSelect: props.onComment }] : []),
         agentItem
       ]
     : [

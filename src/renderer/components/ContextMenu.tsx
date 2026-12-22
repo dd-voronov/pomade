@@ -73,6 +73,8 @@ export interface MenuItem {
 export interface ContextMenuProps {
   x: number | null | undefined
   y: number | null | undefined
+  /** Where its bottom goes when it opens upward (default: `y`): the top of a trigger button. */
+  flipAt?: number
   items: MenuItem[]
   onClose: () => void
   /** data-testid on the menu container. */
@@ -103,7 +105,7 @@ function itemKey(it: MenuItem, i: number): string {
 
 export function ContextMenu(props: ContextMenuProps): React.JSX.Element {
   const { x, y, items, onClose, testId, preserveFocus } = props
-  const { ref: menuRef, left, top } = useClampedPosition<HTMLDivElement>(x, y, props.remeasureKey)
+  const { ref: menuRef, left, top } = useClampedPosition<HTMLDivElement>(x, y, props.remeasureKey, props.flipAt)
   // One open submenu at a time, keyed by the submenu row's testId (or its index).
   const [openSub, setOpenSub] = useState<string | null>(null)
 

@@ -49,7 +49,8 @@ const ADDRESS_MAX = 2000
  *  (emoji, Persian, Hindi), and so do the Arabic number signs, which are visible. */
 const UNSEEN = /(?![\u200c\u200d\u0600-\u0605\u06dd])[\p{Cc}\p{Cf}\p{Co}\p{Cs}]|[\u{e0100}-\u{e01ef}]/gu
 
-function capped(text: string, max: number): string {
+/** `text` up to `max` characters. */
+export function cappedText(text: string, max: number): string {
   if (text.length <= max) return text
   // Not in the middle of a character.
   return text.slice(0, max).replace(/[\ud800-\udbff]$/, '')
@@ -95,15 +96,15 @@ function publicAddress(address: string): string {
 export function pageQuote(words: QuotedWords, source: QuoteSource): PageQuote | null {
   const all = plainText(words.text)
   if (!all) return null
-  const text = capped(all, QUOTE_MAX).trimEnd()
-  const heading = capped(oneLine(words.heading), HEADING_MAX).trimEnd()
+  const text = cappedText(all, QUOTE_MAX).trimEnd()
+  const heading = cappedText(oneLine(words.heading), HEADING_MAX).trimEnd()
   return {
     text,
     heading: heading && heading !== oneLine(all) ? heading : null,
     source:
       source.kind === 'file'
         ? { ...source, path: oneLine(source.path) }
-        : { ...source, address: capped(oneLine(publicAddress(source.address)), ADDRESS_MAX) },
+        : { ...source, address: cappedText(oneLine(publicAddress(source.address)), ADDRESS_MAX) },
     cut: all.length > QUOTE_MAX
   }
 }

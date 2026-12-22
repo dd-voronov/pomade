@@ -1,0 +1,370 @@
+/* T-387 — the comments on a document: the panel in the History panel's place, the strip above the
+   document, the button beside a selection and the box a comment is written in. */
+
+.panel {
+  composes: panel from '../git/history/DocHistoryPanel.module.css';
+}
+
+.header {
+  composes: header from '../git/history/DocHistoryPanel.module.css';
+}
+
+.headerTitle {
+  composes: headerTitle from '../git/history/DocHistoryPanel.module.css';
+}
+
+.closeBtn {
+  composes: closeBtn from '../git/history/DocHistoryPanel.module.css';
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2);
+  overflow: auto;
+}
+
+.group {
+  margin: var(--space-2) var(--space-1) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.group:first-child {
+  margin-top: var(--space-1);
+}
+
+.empty {
+  padding: var(--space-5) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.card {
+  position: relative;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  cursor: pointer;
+}
+
+.card:hover,
+.card[data-active] {
+  border-color: var(--warning);
+}
+
+.card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.quote {
+  display: -webkit-box;
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-2);
+  overflow: hidden;
+  border-left: 2px solid var(--warning);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.words {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cardActions {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  opacity: 0;
+}
+
+.card:hover .cardActions,
+.card:focus-within .cardActions {
+  opacity: 1;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.field {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  resize: none;
+}
+
+.field::placeholder {
+  color: var(--text-faint);
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* 7 lines, then it scrolls. */
+.note {
+  max-height: calc(7 * var(--lh) * 1em + 2 * var(--space-1) + 2px);
+  overflow-y: auto;
+}
+
+.label {
+  margin-bottom: calc(-1 * var(--space-1));
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.noSessions {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.session:hover,
+.session[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+
+.sessionName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionName[data-empty] {
+  color: var(--text-muted);
+}
+
+.agent {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.menuName {
+  display: block;
+  width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  display: block;
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.dot[data-state='idle'] {
+  background: var(--ok);
+}
+
+.dot[data-state='working'] {
+  background: var(--accent);
+}
+
+.dot[data-state='needs-you'] {
+  background: var(--warning);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.primary,
+.plain {
+  flex: none;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--accent-active);
+  border-radius: var(--radius-sm);
+  background: var(--accent-active);
+  color: var(--accent-contrast);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--badge-fg);
+  background: var(--badge-fg);
+}
+
+.primary:disabled {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.plain {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+}
+
+.plain:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.primary:focus-visible,
+.plain:focus-visible,
+.session:focus-visible,
+.closeBtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.strip[data-tone='warning'] {
+  background: var(--warning-soft);
+}
+
+.stripText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stripTitle {
+  font-weight: var(--fw-semibold);
+}
+
+.strip .primary,
+.strip .plain {
+  height: 24px;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.commentBtn {
+  position: fixed;
+  z-index: var(--z-popover);
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.commentBtn:hover {
+  background: var(--accent-soft);
+}
+
+.box {
+  width: 320px;
+  padding: var(--space-2);
+}
+
+.boxRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.boxHint {
+  flex: 1;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.boxRow .plain {
+  height: 24px;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+/* The marks, in any engine under this host. */
+.marksHost :global(.pomade-comment) {
+  background: var(--warning-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--warning);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.marksHost :global(.pomade-comment-active) {
+  background: var(--warning-tint-strong);
+}
+
+.marksHost :global(.pomade-comment-draft) {
+  background: var(--accent-tint-strong);
+}
