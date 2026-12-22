@@ -109,6 +109,22 @@ function folderOf(cwd: string | undefined, project: Project): string {
   return cwd ?? project.rootPath
 }
 
+/** The live tab bound to `agentId`'s session `sessionId`, if one is. */
+function boundTab(agentId: string, sessionId: string): { tabId: Id; projectId: Id; groupId?: string } | undefined {
+  return currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
+}
+
+/** A resume's answer with a tab that already holds the session: focused unless `background`. A group's
+ *  session is in no strip: it is returned as it runs, never shown. `projectId`: a project's id, or the
+ *  tabs key a tab is kept under (a group's, for a group's session). */
+async function returnTab(tab: { tabId: Id; projectId: Id; groupId?: string }, background: boolean | undefined): Promise<AppCallOutcome> {
+  if (!background && tab.groupId === undefined && groupOfTabsKey(tab.projectId) === null) {
+    await showProject(tab.projectId)
+    useTabsStore.getState().setActive(tab.projectId, tab.tabId)
+  }
+  return { ok: true, value: { tabId: tab.tabId } }
+}
+
 /** Resume an agent's session in a new tab of `project` — or focus the live tab already bound to
  *  it, as it runs. `cwd`: where the session ran (workspace-relative or absolute); default the
  *  project's folder. The agent must be in the roster and the session in its store for that folder.
@@ -146,28 +162,21 @@ export async function resumeAgentSession(
   if (model !== undefined && commandNamesModel(agent)) {
     return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
   }
-  const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
-  // A group's session is in no strip: it is returned as it runs, never shown.
-  if (bound && (background || bound.groupId !== undefined)) return { ok: true, value: { tabId: bound.tabId } }
-  if (bound) {
-    await showProject(bound.projectId)
-    useTabsStore.getState().setActive(bound.projectId, bound.tabId)
-    return { ok: true, value: { tabId: bound.tabId } }
-  }
+  const bound = boundTab(agentId, sessionId)
+  if (bound) return returnTab(bound, background)
   const folder = folderOf(cwd, project)
   const root = useWorkspaceStore.getState().root ?? ''
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
+  // Looked up again with no await before `reviveSessionTab` looks: a tab of an earlier run that its
+  // project's revive brought back during the checks above is bound by now; one still coming back is
+  // `reviveSessionTab`'s to wait for.
+  const boundNow = boundTab(agentId, sessionId)
+  if (boundNow) return returnTab(boundNow, background)
   const choice = { ...(mode !== undefined ? { mode } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }
   const revived = await reviveSessionTab(agentId, sessionId, choice)
-  if (revived !== null) {
-    if (!background) {
-      await showProject(revived.projectId)
-      useTabsStore.getState().setActive(revived.projectId, revived.tabId)
-    }
-    return { ok: true, value: { tabId: revived.tabId } }
-  }
+  if (revived !== null) return returnTab(revived, background)
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
     cwd: folder,
