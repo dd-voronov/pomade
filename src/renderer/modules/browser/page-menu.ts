@@ -2,6 +2,8 @@
 // this file turns it into the menu's items, in groups: the selection or the field, the link, the image,
 // the page. A new item joins its group and gets its action in `PageMenuActions`.
 
+import { SELECTION_TEXT_MAX } from 'pomade-kit/page-comments'
+
 import { isWebAddress, sourcePage } from '@shared/browser'
 import { isLocalPageUrl, parseFileAddress, shownAddress } from '@shared/local-pages'
 import type { QuotedWords } from '@shared/page-quote'
@@ -45,6 +47,14 @@ export function menuLink(url: string, pageUrl: string): string | null {
 export function menuImage(url: string, pageUrl: string): string | null {
   if (isWebAddress(url) || /^(data:image\/|blob:)/i.test(url)) return url
   return isLocalPageUrl(url) && isLocalPageUrl(pageUrl) ? url : null
+}
+
+/** Whether `menu`, the selection a menu opens on, is `told`, the selection the page's comment script told of: the same
+ *  words, which the script trims, and cuts when long. */
+export function isToldSelection(menu: string, told: string): boolean {
+  const words = (text: string): string => text.replace(/\s+/g, ' ').trim()
+  const [all, said] = [words(menu), words(told)]
+  return said !== '' && (all === said || (told.length >= SELECTION_TEXT_MAX && all.startsWith(said)))
 }
 
 export interface PageMenuActions {

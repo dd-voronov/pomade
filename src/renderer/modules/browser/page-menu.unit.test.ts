@@ -1,7 +1,8 @@
+import { SELECTION_TEXT_MAX } from 'pomade-kit/page-comments'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { AgentInfo } from '@shared/types'
-import { menuImage, menuLink, pageMenuItems, type PageSpot } from './page-menu'
+import { isToldSelection, menuImage, menuLink, pageMenuItems, type PageSpot } from './page-menu'
 
 const WEB = 'https://example.com/garden'
 const LOCAL = 'local-page://workspace/k/Users/me/report.html'
@@ -62,5 +63,23 @@ describe('pageMenuItems', () => {
     expect(labels(spot({ field, selection: 'beans' })).slice(0, 3)).toEqual(['Cut', 'Copy', 'Paste'])
     expect(labels(spot({ field })).slice(0, 3)).toEqual(['(Cut)', '(Copy)', 'Paste'])
     expect(labels(spot({ field: { cut: false, copy: true, paste: false }, selection: 'beans' })).slice(0, 3)).toEqual(['(Cut)', 'Copy', '(Paste)'])
+  })
+})
+
+describe('isToldSelection', () => {
+  it('is the selection told of when the words are the same, whatever the spaces', () => {
+    expect(isToldSelection('Plant the beans late.', 'Plant the beans late.')).toBe(true)
+    expect(isToldSelection('\nPlant the\n beans late. \n', 'Plant the beans late.')).toBe(true)
+  })
+  it('is not another selection, such as the word macOS selects as the menu opens', () => {
+    expect(isToldSelection('Beds', 'Plant the beans late.')).toBe(false)
+    expect(isToldSelection('Plant', 'Plant the beans late.')).toBe(false)
+    expect(isToldSelection('Plant the beans late. Beds', 'Plant the beans late.')).toBe(false)
+    expect(isToldSelection('', '')).toBe(false)
+  })
+  it('is a long selection the script cut, by its start', () => {
+    const told = 'a'.repeat(SELECTION_TEXT_MAX)
+    expect(isToldSelection(`${told} and more`, told)).toBe(true)
+    expect(isToldSelection(`b${told}`, told)).toBe(false)
   })
 })

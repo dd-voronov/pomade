@@ -14,6 +14,7 @@ import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
 import { addressField, browserTab, closePageMenu, goTo, guestId, newBrowserTab, rightClickInPage, runInPage } from './fixtures/browser-pages'
 import { saveShot, shotsDir } from './fixtures/shots'
+import { expectQuiet } from './fixtures/timing'
 import { activeIdOf, tabsOf } from './fixtures/stores'
 import { WebServer } from './fixtures/web-server'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -295,7 +296,14 @@ test.describe('T-370 page tools', () => {
   })
 
   test('a link opens in a new tab behind the page; its address is copied', async () => {
-    await rightClick('#link')
+    // The text selected above is the page's selection Pomade knows; macOS selects the link's word as this menu opens,
+    // and the page tells of that a moment later. The menu is settled as it opens, without Comment: its items never
+    // move under the pointer. The window covers the page's wait before it tells, and the way to Pomade.
+    expect(await rightClick('#link')).not.toContain('Comment')
+    const shown = (): Promise<(string | null)[]> =>
+      page.getByTestId('page-menu').evaluate((menu) => [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.getAttribute('data-testid')))
+    const items = await shown()
+    await expectQuiet(async () => expect(await shown()).toEqual(items), 1000)
     await saveShot(SHOTS, page, '04-menu-link')
     await page.getByTestId('page-menu-copy-link').click()
     expect(await page.evaluate(() => window.pomade.app.clipboardRead())).toBe(web.url('/beds'))

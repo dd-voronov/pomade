@@ -49,6 +49,7 @@ import { plainDocText, quoteIsGone } from '../editor/comment-text'
 import { docChannelOf, onDocChannels } from '../editor/doc-buffers'
 import { useDocPanelStore } from '../editor/doc-panel-store'
 import { pageAnchorAt } from '../editor/html-words'
+import { isToldSelection } from './page-menu'
 import type { PageHandle } from './PageView'
 
 /** A text the page does not show for this long has changed: a page draws itself bit by bit, and some fetch
@@ -89,8 +90,9 @@ export interface PageComments {
   /** Comment mode is on. */
   mode: boolean
   toggleMode: () => void
-  /** Comment on the text selected on the page; null when there is none. */
-  commentOnSelection: (() => void) | null
+  /** For a menu opened over the page's selection `text`: comment on it, when it is the selection the page told of;
+   *  null otherwise. */
+  commentOnMenuSelection: (text: string) => (() => void) | null
   /** For `PageView`: the script in the page says something. */
   onMessage: (message: PageMessage) => void
   /** Another document is on the page. */
@@ -420,7 +422,7 @@ export function usePageComments(params: {
       setButtonOff(true)
       setMode(!modeOn)
     },
-    commentOnSelection: selected ? () => commentOn(selected) : null,
+    commentOnMenuSelection: (text) => (selected && isToldSelection(text, selected.text) ? () => commentOn(selected) : null),
     onMessage,
     onLeft: () => {
       forgetLosing()

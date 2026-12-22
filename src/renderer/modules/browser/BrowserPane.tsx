@@ -93,6 +93,8 @@ export function BrowserPane({
   // The address asked for from the field, shown until the page answers.
   const [pending, setPending] = useState<string | null>(null)
   const [spot, setSpot] = useState<PageSpot | null>(null)
+  /** The menu's Comment, settled as it opens: the page may tell of another selection while it is open. */
+  const [menuComment, setMenuComment] = useState<{ run: (() => void) | null }>({ run: null })
   // What the open menu hands to an agent, as the page was when the menu opened.
   const [quote, setQuote] = useState<PageQuote | null>(null)
   const [devTools, setDevTools] = useState(false)
@@ -262,6 +264,7 @@ export function BrowserPane({
         ? { kind: 'file', path: tabPath(from.path), unsaved: now?.kind === 'doc' && now.dirty }
         : { kind: 'page', address: at.address }
       setQuote(at.quote && pageQuote(at.quote, source))
+      setMenuComment({ run: comments.commentOnMenuSelection(at.selection) })
       setSpot(at)
     },
     onFound: find.found,
@@ -474,7 +477,7 @@ export function BrowserPane({
     pageMenuItems(spot, {
       edit: (action) => pageRef.current?.edit(action),
       quote: quote && project ? quoteActions(quote, project) : undefined,
-      comment: comments.commentOnSelection ?? undefined,
+      comment: menuComment.run ?? undefined,
       openLink: (url) => events.onOpen(url, true),
       copyLink: (url) => {
         void window.pomade.app.clipboardWrite(url)
