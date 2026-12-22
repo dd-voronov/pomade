@@ -21,7 +21,8 @@ export function shellArg(arg: string): string {
 /** Build a launch command: the roster command, then a launch mode's args, `--model <model>` and the
  *  effort; or, resuming a session, the mode's args, the resume args, the model and the effort (the
  *  CLIs resume on their configured model and effort otherwise, not on the session's). A named model
- *  wins over a model flag in the mode's args, which is left out: codex refuses the flag twice. The
+ *  wins over a model flag in the mode's args, which is left out, on a launch and a resume alike: codex
+ *  refuses the flag twice. The
  *  effort comes last, where both CLIs take the later of two. No notification flags: the pty's
  *  Apple_Terminal masquerade makes agents notify on their own (docs/modules/agents/agent-providers.md). */
 export function buildAgentCommand(
@@ -32,13 +33,13 @@ export function buildAgentCommand(
   effort?: string
 ): string {
   const tail = [...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : effortArgs(agent.kind, effort))]
+  const lead = model === undefined ? modeArgs : withoutModelFlag(agent.kind, modeArgs)
   if (resumeSessionId) {
-    const base = [agent.command, ...modeArgs.map(shellArg)].join(' ')
+    const base = [agent.command, ...lead.map(shellArg)].join(' ')
     const resume = agent.kind === 'codex' ? `${base} resume ${resumeSessionId}` : `${base} --resume ${resumeSessionId}`
     return [resume, ...tail.map(shellArg)].join(' ')
   }
-  const args = [...(model === undefined ? modeArgs : withoutModelFlag(agent.kind, modeArgs)), ...tail]
-  return [agent.command, ...args.map(shellArg)].join(' ')
+  return [agent.command, ...[...lead, ...tail].map(shellArg)].join(' ')
 }
 
 /** The effort level in the agent's CLI: claude's `--effort`; codex has no flag of its own and takes it as

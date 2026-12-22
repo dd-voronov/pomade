@@ -299,17 +299,19 @@ async function reviveTab(
   tab: TerminalTab,
   roster: AgentInfo[],
   project: Project | undefined,
-  /** T-395 — a mode a resume call names: it replaces the tab's stored one. */
-  modeOverride?: string
+  /** T-395 — what a resume call names: each replaces the tab's stored one. */
+  choice: ResumeChoice = {}
 ): Promise<void> {
   const markDead = (): void => {
     useTabsStore.getState().updateTab(projectId, tab.id, { status: 'dead' })
   }
   let command: string | undefined
   let agentCwd: string | undefined
-  // T-395 — an agent comes back in the mode it ran in (or the one a resume call names). A stored
-  // mode the roster no longer lists brings none of its args.
-  const agentMode = modeOverride ?? tab.agentMode
+  // T-395 — an agent comes back in the mode, on the model and at the effort it ran with (or the ones a
+  // resume call names). A stored mode the roster no longer lists brings none of its args.
+  const agentMode = choice.mode ?? tab.agentMode
+  const model = choice.model ?? tab.model
+  const effort = choice.effort ?? tab.effort
   if (tab.kind === 'agent') {
     const agent = roster.find((a) => a.id === tab.agentId)
     // Grooming decision (E-022): an agent tab with NO captured session id — or whose roster entry
@@ -342,7 +344,7 @@ async function reviveTab(
       return
     }
     const modeArgs = agent.modes.find((m) => m.id === agentMode)?.args ?? []
-    command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, tab.model, tab.effort)
+    command = buildAgentCommand(agent, tab.resumeSessionId, modeArgs, model, effort)
   }
   // A terminal tab gets a PLAIN shell — its `lastCommand` (if any) is NOT re-run. Re-running a
   // build or a test suite because the app restarted is not what "restore my state" means.
@@ -372,7 +374,9 @@ async function reviveTab(
       termId,
       status: 'live',
       ...(command ? { lastCommand: command } : {}),
-      ...(agentMode !== undefined && agentMode !== tab.agentMode ? { agentMode } : {})
+      ...(agentMode !== undefined && agentMode !== tab.agentMode ? { agentMode } : {}),
+      ...(model !== undefined && model !== tab.model ? { model } : {}),
+      ...(effort !== undefined && effort !== tab.effort ? { effort } : {})
     })
   } catch {
     // Spawn refused (no shell, unreadable cwd chain, …) — the tab is honestly dead.
@@ -386,10 +390,17 @@ export function isRunTerm(termId: string): boolean {
   return sessionTermIds.has(termId)
 }
 
+/** T-395 — what a resume call names for the agent it brings back: a roster mode id, a model, an effort. */
+export interface ResumeChoice {
+  mode?: string
+  model?: string
+  effort?: string
+}
+
 /** T-385 — bring back, where it is, a tab of an earlier run that waits for its project to be opened
  *  and holds `sessionId`: a second tab on that session would leave two agents on one transcript once
  *  the project is opened. Its id, or null: no such tab, or it did not come back. */
-export async function reviveSessionTab(agentId: string, sessionId: string, mode?: string): Promise<Id | null> {
+export async function reviveSessionTab(agentId: string, sessionId: string, choice: ResumeChoice = {}): Promise<Id | null> {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
     const tab = tabs.find(
       (t): t is TerminalTab =>
@@ -397,7 +408,7 @@ export async function reviveSessionTab(agentId: string, sessionId: string, mode?
     )
     if (!tab) continue
     pendingRevive.delete(tab.id)
-    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), mode)
+    await reviveTab(projectId, tab, await window.pomade.agents.roster(), useWorkspaceStore.getState().projectById(projectId), choice)
     return tabsOf(projectId).some((t) => t.id === tab.id && t.status === 'live') ? tab.id : null
   }
   return null
@@ -422,9 +433,9 @@ interface TerminalsState {
   ) => Promise<void>
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
-   *  normal; a resume runs with no mode's args unless one is named), a `model` (T-395: `--model <model>`; a
-   *  resume takes none), and a
-   *  first `prompt` submitted once the agent is ready.
+   *  normal; a resume runs with no mode's args unless one is named), a `model` and an `effort` (T-395:
+   *  `--model <model>`, the CLI's effort flag; a resume takes them too), and a first `prompt` submitted
+   *  once the agent's input box is on screen.
    *  T-385 — `background`: the tab opens without coming to the front (`background-start.ts`), at
    *  `place` in its row (`takeBackgroundPlace`, taken where the call arrived; default: taken now,
    *  before the PTY is awaited). Resolves with the new tab's id. */
@@ -619,8 +630,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       cwd,
       status: 'live',
       lastCommand: command,
-      ...(opts.model !== undefined && !resumeSessionId ? { model: opts.model } : {}),
-      ...(opts.effort !== undefined && !resumeSessionId ? { effort: opts.effort } : {}),
+      ...(opts.model !== undefined ? { model: opts.model } : {}),
+      ...(opts.effort !== undefined ? { effort: opts.effort } : {}),
       // T-395 — the mode it runs in, for a revive: a launch's (default normal), a resume's when named.
       ...(mode && (!resumeSessionId || opts.mode !== undefined) ? { agentMode: mode.id } : {}),
       // E-025 — a resume launch is Bound by construction (main claims the id at the exec

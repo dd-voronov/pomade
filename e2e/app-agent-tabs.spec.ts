@@ -490,6 +490,29 @@ test.describe('E-033 agent tabs API', () => {
     ])
     expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'turbo' })).error?.code).toBe('invalid-params')
     expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', mode: 'a/b' })).error?.code).toBe('invalid-params')
+
+    // A resume on a model and at an effort the app names: both go after the resume args, the named
+    // model wins over the mode's own, and the tab keeps them for a revive.
+    for (const id of ['model-session-1', 'model-session-2']) {
+      await fs.writeFile(join(sessionDir, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' }, timestamp: new Date().toISOString() })}\n`)
+    }
+    expect(await resumeArgv({ sessionId: 'model-session-1', model: ' opus ', effort: 'max' })).toBe('[--resume][model-session-1][--model][opus][--effort][max]')
+    expect(await resumeArgv({ sessionId: 'model-session-2', mode: 'pinned', model: 'haiku' })).toBe('[--verbose][--resume][model-session-2][--model][haiku]')
+    const onModels = (await tabsOf(page, fixture.projects.alpha)).filter((t) => t.kind === 'agent' && t.resumeSessionId?.startsWith('model-session-'))
+    expect(
+      onModels.map((t) => [t.resumeSessionId, 'model' in t ? t.model : undefined, 'effort' in t ? t.effort : undefined, 'agentMode' in t ? t.agentMode : undefined]).sort()
+    ).toEqual([
+      ['model-session-1', 'opus', 'max', undefined],
+      ['model-session-2', 'haiku', undefined, 'pinned']
+    ])
+    const alphaTabs = (await tabsOf(page, fixture.projects.alpha)).length
+    for (const bad of [{ model: 'two words' }, { effort: '-x' }, { model: '' }]) {
+      expect((await callIn(agents, 'agentTabs.resume', { agentId: 'claude-args', sessionId: 'mode-session-2', ...bad })).error?.code).toBe('invalid-params')
+    }
+    const codexPinned = await callIn(agents, 'agentTabs.resume', { agentId: 'codex-pinned', sessionId: 'mode-session-2', model: 'gpt-5.5' })
+    expect(codexPinned.error?.code).toBe('invalid-params')
+    expect(codexPinned.error?.message).toContain('names its own model')
+    expect(await tabsOf(page, fixture.projects.alpha)).toHaveLength(alphaTabs)
     await agents.evaluate((r) => {
       window.__agents.roster = r
     }, roster)

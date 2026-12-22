@@ -165,6 +165,14 @@ describe('T-395 resume in a mode', () => {
     expect(parseResumeId(buildAgentCommand(agent('codex', 'codex'), 'sess-3', ['-s', '-a']))).toBe('sess-3')
   })
 
+  it("a model a resume names wins over the mode's own model flag, which is left out", () => {
+    const codex = buildAgentCommand(agent('codex', 'codex'), 'sess-4', ['-m', 'o3', '--search'], 'gpt-5.5', 'high')
+    expect(codex).toBe('codex --search resume sess-4 --model gpt-5.5 -c model_reasoning_effort=high')
+    expect(parseResumeId(codex)).toBe('sess-4')
+    expect(buildAgentCommand(agent('claude', 'claude'), 'sess-5', ['--model=sonnet', '--verbose'], 'opus')).toBe('claude --verbose --resume sess-5 --model opus')
+    expect(buildAgentCommand(agent('claude', 'claude'), 'sess-6', ['--model', 'sonnet'])).toBe('claude --model sonnet --resume sess-6')
+  })
+
   it('a word "resume" that is not the codex subcommand is not a resume', () => {
     expect(parseResumeId("codex 'resume the work'")).toBeUndefined()
     expect(parseResumeId("codex --search 'please resume x'")).toBeUndefined()

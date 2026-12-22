@@ -77,10 +77,20 @@ function folderOf(cwd: string | undefined, project: Project): string {
  *  it, as it runs. `cwd`: where the session ran (workspace-relative or absolute); default the
  *  project's folder. The agent must be in the roster and the session in its store for that folder.
  *  `mode` (T-395): one of the agent's modes, whose args go with the resume command; default none.
+ *  `model` and `effort` (T-395): as for a launch, on the resume command; default the agent's own.
+ *  A tab of an earlier run that the call brings back keeps its own unless the call names them.
  *  `background`: a tab opens, or is found, without coming to the front. */
 export async function resumeAgentSession(
   project: Project,
-  { agentId, sessionId, cwd, mode, background }: { agentId: string; sessionId: string; cwd?: string; mode?: string; background?: boolean },
+  {
+    agentId,
+    sessionId,
+    cwd,
+    mode,
+    model,
+    effort,
+    background
+  }: { agentId: string; sessionId: string; cwd?: string; mode?: string; model?: string; effort?: string; background?: boolean },
   stayPut = false,
   startedByApp?: string
 ): Promise<AppCallOutcome> {
@@ -90,6 +100,9 @@ export async function resumeAgentSession(
   if (!agent) return error('not-found', `No agent ${JSON.stringify(agentId)} in the roster`)
   if (mode !== undefined && !agent.modes.some((m) => m.id === mode)) {
     return error('invalid-params', `Agent ${JSON.stringify(agentId)} has no mode ${JSON.stringify(mode)}`)
+  }
+  if (model !== undefined && commandNamesModel(agent)) {
+    return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
   }
   const bound = currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
   if (bound && background) return { ok: true, value: { tabId: bound.tabId } }
@@ -103,13 +116,14 @@ export async function resumeAgentSession(
   const probe = await window.pomade.fs.probePath(folder === '' ? root : folder, root)
   const exists = probe !== null && (await window.pomade.agents.validateSession(agentId, probe.abs, sessionId))
   if (!exists) return error('not-found', `No session ${JSON.stringify(sessionId)} of ${JSON.stringify(agentId)} in ${JSON.stringify(folder)}`)
-  const revived = background ? await reviveSessionTab(agentId, sessionId, mode) : null
+  const choice = { ...(mode !== undefined ? { mode } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }
+  const revived = background ? await reviveSessionTab(agentId, sessionId, choice) : null
   if (revived !== null) return { ok: true, value: { tabId: revived } }
   await showProject(project.id, stayPut || background)
   const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
     cwd: folder,
     background,
-    ...(mode !== undefined ? { mode } : {}),
+    ...choice,
     ...(place !== undefined ? { place } : {}),
     ...(startedByApp !== undefined ? { startedByApp } : {})
   })
