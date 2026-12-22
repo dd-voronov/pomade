@@ -141,16 +141,21 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
   let lastY = 0
   let currentView: EditorView | null = null
 
-  const clear = (): void => {
-    seq++
-    lastBlockStart = -1
-    const view = currentView
-    if (!view) return
+  const dropDeco = (view: EditorView): void => {
     const st = key.getState(view.state)
     if (!st || (st.deco === DecorationSet.empty && st.active.length === 0)) return
     view.dispatch(view.state.tr.setMeta(key, EMPTY))
   }
 
+  const clear = (): void => {
+    seq++
+    lastBlockStart = -1
+    if (currentView) dropDeco(currentView)
+  }
+
+  // A fresh block bumps `seq` (a stale reply for the previous block is discarded on arrival) and
+  // drops the previous block's underlines at once — the pointer has left it, so they never wait out
+  // the new block's probes.
   const scan = (view: EditorView, x: number, y: number): void => {
     const info = view.posAtCoords({ left: x, top: y })
     if (!info) {
@@ -165,11 +170,9 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     if (built.start === lastBlockStart) return // same block — no re-probe
     lastBlockStart = built.start
     const mySeq = ++seq
+    dropDeco(view)
     const regions = blockRegions(built)
-    if (regions.length === 0) {
-      view.dispatch(view.state.tr.setMeta(key, EMPTY))
-      return
-    }
+    if (regions.length === 0) return
     const ctx = nav.getContext()
     void Promise.all(
       regions.map(async (r) => ({ r, outcome: await resolveRegionOutcome(r, ctx) }))

@@ -163,7 +163,8 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
 
       // Scan + resolve the ONE line under (x, y). Re-scanning the same line is skipped (the pointer
       // sweeping within a line must not re-probe); a fresh line bumps `seq` so a stale async reply
-      // for the previous line is discarded on arrival.
+      // for the previous line is discarded on arrival, and drops the previous line's underlines at
+      // once — they belong to a line the pointer has left, so they never wait out the new line's probes.
       private scan(x: number, y: number): void {
         const pos = this.view.posAtCoords({ x, y })
         if (pos == null) {
@@ -179,6 +180,7 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
           this.publish(mySeq, [])
           return
         }
+        this.dropDeco()
         const ctx = nav.getContext()
         void Promise.all(
           regions.map(async (r) => ({ r, outcome: await resolveRegionOutcome(r, ctx) }))
@@ -210,6 +212,10 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
       private clear(): void {
         this.seq++
         this.lastLineFrom = -1
+        this.dropDeco()
+      }
+
+      private dropDeco(): void {
         if (this.active.length === 0 && this.view.state.field(linkDecoField).size === 0) return
         this.active = []
         this.view.dispatch({ effects: clearLinkDeco.of(null) })
