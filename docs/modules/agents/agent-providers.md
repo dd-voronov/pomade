@@ -30,6 +30,9 @@ filled-in section here.** Copy the template at the bottom.
 ([agent-tabs](./agent-tabs.md)). Their recognition rules and unit matrix live in the kit; Pomade wires the events.
 Pomade raises a per-terminal `pty:attention` event on any of:
 
+- an **agent's turn end**: `AgentStateScanner` reads the agent going from working to idle, or from working
+  to waiting (a permission prompt or a question). This is the turn-end signal for Claude Code, which sends
+  no bell of its own in Pomade's terminals; a second event on a tab that already has its dot changes nothing;
 - a **standalone BEL** (`0x07`) that is not an OSC terminator;
 - an **OSC 9** (`ESC ] 9 ; … BEL`, iTerm2 style), **OSC 99** (kitty), or **OSC 777** (urxvt / Ghostty
   / WezTerm style) notification sequence;
@@ -53,8 +56,9 @@ open the project (it ticks down as you read them). See [panes-and-lifecycle](../
 
 Real CLIs, real turns, in a PTY harness (probe-verified 2026-07-24):
 
-- **claude** under `TERM_PROGRAM=Apple_Terminal`, no flags → exactly **1 standalone BEL** at turn end.
-  Under `TERM_PROGRAM=Pomade` its `auto` channel emits nothing.
+- **claude** (2.1.350 to 2.1.355) under `TERM_PROGRAM=Apple_Terminal` sends no standalone BEL within
+  169 s of a turn's end, with or without focus-out; its only BELs end window-title sequences. Its turn end
+  is read from its screen (above).
 - **codex** (0.145) → exactly **1 standalone BEL** at turn end while **unfocused**, with or without
   the `-c tui.notifications=true` flag and under either `TERM_PROGRAM` — its notifications are
   focus-gated (`tui.notification_condition` defaults to `unfocused`), not terminal- or flag-gated.
@@ -70,29 +74,11 @@ Real CLIs, real turns, in a PTY harness (probe-verified 2026-07-24):
 | Field | Value |
 | --- | --- |
 | Launch command (default) | `claude` |
-| Turn-end signal | standalone **BEL** (`0x07`) — see timing below |
-| What makes it appear | `TERM_PROGRAM=Apple_Terminal` — `preferredNotifChannel: auto` bells in Apple Terminal |
+| Turn-end signal | the agent-state reader: working → idle or waiting |
+| Bell | none in current versions; a bell from a version that still sends one is taken too |
 | Injected flags | none |
 
-**Timing (probe-verified 2026-07-24).** Claude's built-in bell is its **idle notification**: it fires
-a hardcoded **~60 s after the turn ends**, and only if the user has not interacted since — not at turn
-end (measured: answer at +13 s, BEL at +74 s). No threshold setting exists (`messageIdleNotifThreshold`
-probed inert; configurability is [claude-code#13922](https://github.com/anthropics/claude-code/issues/13922)).
-Consequences: a bell means "waiting for you for a minute"; if you return to the tab within 60 s no
-bell fires (no stale dots); permission prompts notify on their own (not idle-gated).
-
-**Optional immediacy (user-level config, no Pomade involvement).** A `Stop` hook in
-`~/.claude/settings.json` emits a BEL the moment a turn ends (probe-verified: BEL at answer +0 s; the
-idle bell still follows at +60 s if the session stays unattended — an abandoned turn then counts
-twice, which reads as "still waiting"):
-
-```json
-{
-  "hooks": {
-    "Stop": [{ "hooks": [{ "type": "command", "command": "echo '{\"terminalSequence\":\"\\u0007\"}'" }] }]
-  }
-}
-```
+**Immediacy.** The reader sees the turn end as the screen changes, so the dot comes at once; no `Stop` hook is needed.
 
 **Verification steps.**
 1. e2e (`e2e/attention.spec.ts`, "agent launch command carries no injected flags"): launch built-in
