@@ -6,8 +6,9 @@
 // a new tab, and kept with the tab across restarts. A tab the user opened, or another app, is refused.
 //
 // Nothing of the user's is taken away: an agent that is busy, waits for the user or holds their unsent
-// text stays, read the way "Finish and close session" reads it (`pty.agentRest`). An agent that is no
-// longer running (a dead tab, or one restored and not revived) closes at once.
+// text stays, read the way "Finish and close session" reads it (`pty.agentRest`). An agent that shows
+// idle while its screen does not read as resting yet — it has just started, or redraws — gets a moment.
+// An agent that is no longer running (a dead tab, or one restored and not revived) closes at once.
 
 import type { AgentRest, AppCallOutcome, Id, TerminalTab } from '@shared/types'
 import type { AgentTabCloseRefusal, AgentTabState, MethodParams } from 'pomade-kit/protocol'
@@ -18,6 +19,12 @@ import { currentAgentTabs } from './agent-tabs'
 
 /** How long the call waits for the workspace's tabs to be restored. */
 const LOAD_WAIT_MS = 7000
+/** How long an agent that shows idle but whose screen does not read as resting yet (it has just
+ *  started, or redraws) gets to settle, and how often it is read again meanwhile. */
+const SETTLE_WAIT_MS = 2000
+const RETRY_MS = 100
+
+const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 function agentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
   for (const [projectId, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
@@ -61,17 +68,20 @@ export async function closeAgentTabForApp({ tabId }: MethodParams<'agentTabs.clo
   let found = agentTab(tabId)
   if (!found) return refused('unknown-tab')
   if (found.tab.startedByApp !== appId) return refused('not-yours')
-  if (running(found.tab)) {
+  const until = Date.now() + SETTLE_WAIT_MS
+  while (running(found.tab)) {
     const { termId } = found.tab
     const rest = await window.pomade.pty.agentRest(termId).catch(() => 'busy' as const)
     // The tab may have changed while main looked: read it again.
     found = agentTab(tabId)
     if (!found) return refused('unknown-tab')
     if (found.tab.startedByApp !== appId) return refused('not-yours')
-    if (running(found.tab)) {
-      const refusal = found.tab.termId === termId ? closeRefusal(rest, stateOf(tabId)) : 'working'
-      if (refusal) return refused(refusal)
-    }
+    if (!running(found.tab)) break
+    const state = stateOf(tabId)
+    const refusal = found.tab.termId === termId ? closeRefusal(rest, state) : 'working'
+    if (refusal === null) break
+    if (rest !== 'busy' || state !== 'idle' || Date.now() >= until) return refused(refusal)
+    await delay(RETRY_MS)
   }
   useTabsStore.getState().closeTab(found.projectId, tabId)
   return { ok: true, value: { closed: true } }

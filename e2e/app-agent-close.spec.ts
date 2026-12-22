@@ -18,7 +18,7 @@ import { firstAppWindow, launchApp } from './fixtures/app'
 import { seedFakeAgent } from './fixtures/fake-agent'
 import { activeProjectOf, activeTabOf, setActiveProject } from './fixtures/hello-app'
 import { clientAs, waitForSocket } from './fixtures/socket-client'
-import { tabsOf, writePty } from './fixtures/stores'
+import { readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const APPS = resolve(__dirname, 'fixtures/apps')
@@ -68,12 +68,15 @@ test.describe('T-393 an app closes an agent tab it opened', () => {
   const inStrip = async (tabId: string): Promise<boolean> =>
     [...(await tabsOf(page, alpha)), ...(await tabsOf(page, beta))].some((t) => t.id === tabId)
 
-  /** Launch the agent from `client` in Alpha, in the background; resolves with its tab and its process, once it is idle. */
+  /** Launch the agent from `client` in Alpha, in the background; resolves with its tab and its process, once it waits for a prompt. */
   async function launch(client: HostClient): Promise<{ tabId: string; pid: number }> {
     const before = (await pids()).length
     const { tabId } = await client.agentTabs.launch({ agentId: 'claude-test', projectId: alpha, background: true })
     await expect.poll(async () => (await pids()).length, { timeout: 20_000 }).toBe(before + 1)
     await expect.poll(async () => (await tabNow(tabId))?.state).toBe('idle')
+    // Its input box is drawn: before that the agent is still starting, which counts as working.
+    const termId = await termOf(tabId)
+    await expect.poll(() => readBuffer(page, termId), { timeout: 15_000 }).toContain('? for shortcuts')
     return { tabId, pid: (await pids())[before] }
   }
 
@@ -154,13 +157,15 @@ test.describe('T-393 an app closes an agent tab it opened', () => {
   })
 
   test("the user's tab and another app's tab are not the app's; an unknown tab is refused", async () => {
+    const runs = (await pids()).length
     const mine = await page.evaluate(async (pid) => {
       const stores = window.__pomadeStores
       const project = stores.useWorkspaceStore.getState().projectById(pid)!
       const agent = (await window.pomade.agents.roster()).find((a) => a.id === 'claude-test')!
       return stores.useTerminalsStore.getState().startAgent(project, agent)
     }, alpha)
-    await expect.poll(async () => (await tabNow(mine))?.state, { timeout: 20_000 }).toBe('idle')
+    await expect.poll(async () => (await pids()).length, { timeout: 20_000 }).toBe(runs + 1)
+    await expect.poll(async () => (await tabNow(mine))?.state).toBe('idle')
     const { tabId: theirs, pid } = await launch(other)
 
     expect(await host.agentTabs.close(mine)).toEqual({ closed: false, reason: 'not-yours' })
