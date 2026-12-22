@@ -1009,7 +1009,7 @@ agent that runs, or close a tab the app opened.
 | `agentTabs.setTitle` | `agentTabs.write` | `{ tabId, title: string \| null }` | `{}` |
 | `agentTabs.focus` | `tabs.open` | `{ tabId }` | `{}` |
 | `agentTabs.launch` | `tabs.open` | `{ agentId, projectId?, cwd?, mode?, model?, effort?, prompt?, background?: boolean }` | `{ tabId }` |
-| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, background?: boolean }` | `{ tabId }` |
+| `agentTabs.resume` | `tabs.open` | `{ agentId, sessionId, projectId?, cwd?, mode?, model?, effort?, background?: boolean }` | `{ tabId }` |
 | `agentTabs.sendText` | `agentTabs.write` | `{ tabId, text, sessionId? }` | `{ sent: true }` or `{ sent: false, reason }` |
 | `agentTabs.close` | `agentTabs.write` | `{ tabId }` | `{ closed: true }` or `{ closed: false, reason }` |
 
@@ -1076,14 +1076,20 @@ interface AgentTabInfo {
   one paste, the way `sendText` submits text — and starts the tab's
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
-- **`resume`** opens the session in a new tab (the agent's own resume command, no model: the session
-  resumes on what the agent's settings say; a tab launched with a `model` keeps it, and Pomade passes it
-  again when it revives that tab). An agent tab keeps its mode too: a tab of an earlier run that this
-  call brings back runs in it, unless `mode` names another. `mode`, as for `launch`, adds that mode's `args` to the resume command
-  (`claude --dangerously-skip-permissions --resume <id>`, `codex --dangerously-bypass-approvals-and-sandbox
-  resume <id>`); absent, none of them. An unknown mode is `invalid-params`, even when a live tab holds the
+- **`resume`** opens the session in a new tab (the agent's own resume command). `mode`, as for `launch`,
+  adds that mode's `args` to the resume command (`claude --dangerously-skip-permissions --resume <id>`,
+  `codex --dangerously-bypass-approvals-and-sandbox resume <id>`); absent, none of them. `model` and
+  `effort`, in the same form and with the same flags as for `launch`, follow the resume args
+  (`claude --resume <id> --model opus --effort high`, `codex resume <id> --model gpt-5.5 -c
+  model_reasoning_effort=high`): an app that resumes a session whose tab is closed has no tab to keep
+  them, and both CLIs resume on their configured model and effort otherwise. The named model wins over a
+  model flag in the mode's `args`, and a Codex agent whose command names a model is `invalid-params` with
+  a `model`, as for `launch`. Absent, the session resumes on what the agent's settings say. The new tab
+  keeps the mode, the model and the effort the call names. A tab of an earlier run that this call brings
+  back runs in the mode, on the model and at the effort it kept, each unless the call names another, which
+  it then keeps. An unknown mode is `invalid-params`, even when a live tab holds the
   session. The call switches to the new tab. When a live tab is already bound to that session, that tab
-  is focused and its id returned instead, as it runs (its mode does not change) — two agents on one
+  is focused and its id returned instead, as it runs (its mode, model and effort do not change) — two agents on one
   transcript would interleave it. The session must exist in
   the agent's store for `cwd` (default the project's folder): else `not-found`.
 - **`background: true`** (`launch`, `resume`; default `false`, anything but a boolean is

@@ -56,8 +56,8 @@ the Host API:
   roster agent in a project (a folder, a launch mode, a model, a first prompt), or resumes a session in
   a new tab. A launch needs the agent in the roster with a resolved command and, when a mode is named, a
   mode the agent has. A named model goes on the command as `--model <model>` ([agent-roster](./agent-roster.md)
-  "Launch and in-shell detection"); a resume takes none, but may name a mode, whose args go with the
-  resume command (absent: none of them). The first prompt is submitted once the agent's input box is on screen
+  "Launch and in-shell detection"). A resume may name a mode, whose args go with the resume command
+  (absent: none of them), and a model and an effort, which follow the resume args; the tab keeps all three. The first prompt is submitted once the agent's input box is on screen
   ([First words](#first-words)); a multi-line prompt goes as one bracketed paste so its line breaks do not
   submit it early. Resuming a session a live tab already holds focuses that tab: two agents on one transcript
   would interleave it. A resume needs the session to exist in the agent's store for that folder.
@@ -250,7 +250,8 @@ tab or the keyboard. `serveAgentTabs` loads the target project's tabs without ac
 - **Resume.** A live tab bound to the session is returned as it is, without focus. Otherwise
   `reviveSessionTab` looks for a tab of an earlier run that holds the session, is not `unbound` and waits
   for its project to be opened (`pendingRevive`) — a second tab on that session would leave two agents on one
-  transcript once the project is opened — and revives it in place, returning its id when it is live.
+  transcript once the project is opened — and revives it in place, in the mode, on the model and at the
+  effort the call names, else its own, returning its id when it is live.
   Else a new tab opens in the background. Two resumes of one session at the very same moment can still open
   two tabs.
 - **What stays open.** A session that Pomade cannot tell from one started in the same folder at the same

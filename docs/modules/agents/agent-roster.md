@@ -91,8 +91,10 @@ the dialog stays open).
   roster command into the interactive shell (aliases loaded), so the tab behaves exactly like a
   manual launch. A mode's args follow the command, quoted for zsh. Resuming appends the resume args
   after any mode args: `<command> --resume <id>` (claude-style) / `<command> resume <id>` (codex). A
-  resume into a new tab has no mode's args unless an app names a mode (`agentTabs.resume` `mode`).
-- An app may also name an effort level (`agentTabs.launch` `effort`): `--effort <effort>` for claude
+  resume into a new tab has no mode's args unless an app names a mode (`agentTabs.resume` `mode`), and
+  no model or effort unless an app names them (`agentTabs.resume` `model`, `effort`), which follow the
+  resume args as for a tab that kept them.
+- An app may also name an effort level (`agentTabs.launch` and `agentTabs.resume` `effort`): `--effort <effort>` for claude
   and the claude folder agents, `-c model_reasoning_effort=<effort>` for codex (no flag of its own),
   after the model, where both CLIs take the later of two settings. The tab keeps it
   (`TerminalTab.effort`) and a revive passes it again, after the resume args; cleared with the model.
@@ -115,8 +117,11 @@ the dialog stays open).
   a revive or resume of that tab adds `--model <model>` after the resume args (`<command> --resume <id>
   --model <model>`; codex `<command> resume <id> --model <model>`), since both CLIs resume on their
   configured model otherwise; a relaunch reruns the tab's launch command, model included. A resume of a
-  session into a new tab (`agentTabs.resume`, Session history) has no model to pass. The model is cleared
-  when the agent hands the shell back.
+  session into a new tab passes the model an app names (`agentTabs.resume` `model`, where the named model
+  wins over the mode's own and a codex command that names one refuses it, as on a launch) and the tab
+  keeps it; Session history names none. A resume that brings back a tab of an earlier run passes the
+  model and effort the call names, else the tab's own, and the tab keeps what it ran on. The model is
+  cleared when the agent hands the shell back.
 - A document's context menu starts an agent with the file as context: **New agent chat** (with a
   selection) or **New agent chat with this file in context** (without) lists the project's visible
   agents (an unresolved one carries the `!` badge and still launches — the shell reports the missing

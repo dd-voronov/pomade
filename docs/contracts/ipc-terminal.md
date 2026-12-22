@@ -223,11 +223,12 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `launch` — `startAgent(project, agent, undefined, { cwd, mode, model, effort, prompt, background })`; unknown agent or
   unresolved command → `not-found`, unknown mode → `invalid-params`, a `model` for a codex agent whose
   command names one (`commandNamesModel`) → `invalid-params`.
-- `resume` — an unknown `mode` → `invalid-params`; a live tab already bound to that agent and session is
-  focused and returned; else the session is validated and resumed in a new tab
-  (`startAgent(project, agent, sessionId, { cwd, mode, background })`), or a pending tab of an earlier run
-  on it is revived (`reviveSessionTab(agentId, sessionId, mode)`) in `mode`, else in its stored
-  `agentMode`; the mode used is stored on the tab.
+- `resume` — an unknown `mode`, or a `model` for a codex agent whose command names one → `invalid-params`;
+  a live tab already bound to that agent and session is focused and returned; else the session is
+  validated and resumed in a new tab (`startAgent(project, agent, sessionId, { cwd, mode, model, effort,
+  background })`), or a pending tab of an earlier run on it is revived (`reviveSessionTab(agentId,
+  sessionId, { mode, model, effort })`), each the call's, else the tab's stored `agentMode`, `model`,
+  `effort`; what it ran with is stored on the tab.
 - A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)
   until its agent exits.
 - `background: true` on either — neither the project nor the tab is activated
