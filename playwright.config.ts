@@ -67,6 +67,7 @@ for (const [key, value] of Object.entries(TEST_TUNING_ENV)) {
 // pre-type timing (out of scope here — must not weaken those assertions). This split is the right
 // scheduling hygiene and lowers failure probability; it is not on its own a determinism guarantee.
 const HEAVY_ZSH_NAMES = [
+  'agent-first-message',
   'agent-history',
   'app-always-on',
   'app-bundled',

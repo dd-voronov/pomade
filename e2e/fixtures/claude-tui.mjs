@@ -16,6 +16,12 @@
 // SIGUSR1 opens the permission dialog too, without anything typed. The first message of a session
 // writes its transcript, as claude does.
 //
+// `$CLAUDE_TUI_START_MS` makes it start slowly, as claude and codex do on a cold start: it draws nothing
+// and leaves its terminal as the shell left it — cooked, where an Enter is a new line — for that long, then
+// turns raw and draws. `$CLAUDE_TUI_LOOK=codex` draws codex's screen instead (codex-cli 0.153.2, as far as
+// the agent scanner reads it: the composer "›" with its faint placeholder and its footer, the permission
+// dialog); it keys like claude, but has no Ctrl+S.
+//
 // What it cannot show: whether a real agent could use the message. It logs the text and never opens a file
 // named in it. So when a feature's message to a session names a file, its spec also opens that path from the
 // session's own folder (a tab's cwd, usually the project's folder): a path relative to the workspace arrives
@@ -28,6 +34,7 @@ import { join } from 'node:path'
 const log = (entry) => appendFileSync(process.env.CLAUDE_TUI_LOG, `${JSON.stringify(entry)}\n`)
 const store = join(process.env.CLAUDE_TUI_STORE, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
 
+const codex = process.env.CLAUDE_TUI_LOOK === 'codex'
 let draft = ''
 let stash = null
 let screen = existsSync('.untrusted') ? 'ask' : 'composer'
@@ -39,7 +46,19 @@ const transcript = []
 
 const RULE = '─'.repeat(60)
 
+function drawCodex() {
+  const rows = transcript.slice(-6)
+  if (screen === 'ask') rows.push('Would you like to run the following command?', '', '  $ touch x', '', '› 1. Yes, proceed (y)', '  2. No (esc)', '', 'Press enter to confirm or esc to cancel')
+  else if (screen === 'menu') rows.push('Select Model', '', '› 1. default', '  2. other', '', 'press enter to confirm or esc to go back')
+  else {
+    const shown = draft === '' ? '\x1b[2mAsk Codex to do anything\x1b[22m' : draft.replace(/\n/g, '\r\n  ')
+    rows.push('', `› ${shown}`, '', '  ? for shortcuts')
+  }
+  process.stdout.write(`\x1b[2J\x1b[H${rows.join('\r\n')}`)
+}
+
 function draw() {
+  if (codex) return drawCodex()
   const rows = transcript.slice(-6)
   if (screen === 'ask') rows.push(RULE, ' Bash command', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' tab to amend · esc to cancel')
   else if (screen === 'menu') rows.push(' Select model', '', ' ❯ 1. Default', '   2. Other', '', ' enter to save · esc to cancel')
@@ -98,15 +117,13 @@ function key(k) {
   } else if (screen === 'menu') {
     if (k === '\x1b') screen = 'composer'
   } else if (k === '\r') submit()
-  else if (k === '\x13') [draft, stash] = draft === '' ? [stash ?? '', null] : ['', draft]
+  else if (k === '\x13' && !codex) [draft, stash] = draft === '' ? [stash ?? '', null] : ['', draft]
   else if (k === '\x15') draft = ''
   else if (k >= ' ' && k !== '\x7f') draft += k
 }
 
-process.stdin.setRawMode(true)
-process.stdin.setEncoding('utf8')
 let pending = ''
-process.stdin.on('data', (data) => {
+function read(data) {
   pending += data
   while (pending !== '') {
     if (pending.startsWith('\x1b[200~')) {
@@ -120,12 +137,21 @@ process.stdin.on('data', (data) => {
     pending = pending.slice(1)
   }
   draw()
-})
-process.on('SIGUSR1', () => {
-  screen = 'ask'
-  draw()
-})
+}
 
-process.stdout.write('\x1b[?2004h')
+function begin() {
+  process.stdin.setRawMode(true)
+  process.stdin.setEncoding('utf8')
+  process.stdin.on('data', read)
+  process.on('SIGUSR1', () => {
+    screen = 'ask'
+    draw()
+  })
+  process.stdout.write('\x1b[?2004h')
+  draw()
+}
+
 log({ started: process.pid })
-draw()
+const startMs = Number(process.env.CLAUDE_TUI_START_MS ?? 0)
+if (startMs > 0) setTimeout(begin, startMs)
+else begin()
