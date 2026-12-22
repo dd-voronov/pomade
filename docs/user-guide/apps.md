@@ -11,7 +11,7 @@ Apps are separate programs that run inside Pomade and work on your workspace: Pl
 notes), Board (a kanban board), Runner (scheduled jobs and services), Agents (your coding-agent
 roster and session history). Each is built and updated on its own, shows up in Pomade like a built-in
 feature — a tab, a side panel, an icon — and can only do what it declared it needs. A packaged
-Pomade comes with Planner, Board and Runner.
+Pomade comes with Planner, Board, Runner and Agents.
 
 ## What you have
 
@@ -51,7 +51,7 @@ pomade apps list
   reload. A link wins over an installed copy of the same app until you `unlink` it. A dev-server link
   has no background service, commands or skills.
 - **Remove** deletes the installed app, its commands and its key. The data the app saved in its own
-  state folder stays. A bundled app (Planner, Board, Runner) you remove is **not put back** by Pomade's
+  state folder stays. A bundled app (Planner, Board, Runner, Agents) you remove is **not put back** by Pomade's
   updates until a release carries a newer version of it; installing it again by hand brings it back.
 - **Skills.** An app may ship agent skills. Install prints one line per skill —
   `Skill <name> is at <folder>. To give it to an agent, copy or link this folder into the agent's skills
