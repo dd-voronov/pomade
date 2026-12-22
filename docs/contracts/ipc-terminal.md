@@ -239,12 +239,13 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `resume` — an unknown `mode`, or a `model` for a codex agent whose command names one → `invalid-params`;
   a live tab already bound to that agent and session is focused and returned; else the session is
   validated and resumed in a new tab (`startAgent(project, agent, sessionId, { cwd, mode, model, effort,
-  background })`), or a pending tab of an earlier run on it is revived (`reviveSessionTab(agentId,
+  background, crewmate })`), or a pending tab of an earlier run on it is revived (`reviveSessionTab(agentId,
   sessionId, { mode, model, effort })`), each the call's, else the tab's stored `agentMode`, `model`,
   `effort`; what it ran with is stored on the tab.
 - A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)
   until its agent exits.
-- `crewmate: true` on `launch` — the tab is stored with `TerminalTab.crewmate` (`startAgent(…, { crewmate })`), kept
+- `crewmate: true` on `launch`, and on a `resume` that opens a new tab — the tab is stored with
+  `TerminalTab.crewmate` (`startAgent(…, { crewmate })`; a tab `resume` returns or revives keeps its own), kept
   through a restart and a revive, cleared when its agent exits: its dot is left out of the project's count
   (`tabAttentionCounts`), and the quit confirmation counts it while its agent's live state is `working`.
 - `background: true` on either — neither the project nor the tab is activated
@@ -262,8 +263,8 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
 - `close` (`modules/agents/agent-tab-close.ts`; main delegates it with the caller's `appId`) — waits for the tabs
   to be restored like `sendText`; no agent tab by that id → `unknown-tab`; `startedByApp` ≠ the caller →
   `not-yours`. A tab whose agent runs (live, state not `exited`) is read with `pty.agentRest` (`closeRefusal`:
-  `rests` closes, `draft` → `draft`, `background` → `working`, `busy` → `needs-you` in that state, else
-  `working`); an idle tab read `busy` is read again every 100 ms for up to 2 s. The tab is read again after
+  `rests` closes, `draft` → `draft`, `background` → `working` — closes with `endBackgroundWork` —, `busy` →
+  `needs-you` in that state, else `working`); an idle tab read `busy` is read again every 100 ms for up to 2 s. The tab is read again after
   each await. The close is `tabsStore.closeTab`, the path of the user's confirmed ×: the reaper kills the PTY.
 - `interrupt` (`modules/agents/agent-tab-interrupt.ts`; main delegates it with the caller's `appId`) — the checks
   of `close` up to the agent; a tab whose agent does not run → `exited`. Then `pty.interruptAgent` (`idle` →

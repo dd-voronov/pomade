@@ -207,8 +207,13 @@ test.describe("T-404 a crewmate's tab does not add to its project's unread count
     // The agent quits, so no live tab holds the session: resume opens a new one.
     await writePty(run.page, (await run.tab(beta, own)).termId!, '/exit\r')
     await expect.poll(async () => (await run.tab(beta, own)).kind, { timeout: 15_000 }).toBe('terminal')
-    await setActiveProject(run.page, alpha)
-    const counted = (await run.counter(beta).count()) === 0 ? null : await run.counter(beta).textContent()
+    // Read its tab, and go back to the document: no dot of beta's counts now.
+    await setActiveProject(run.page, beta)
+    await run.page.evaluate(([pid, tid]) => window.__pomadeStores.useTabsStore.getState().setActive(pid, tid), [beta, own] as const)
+    await expect.poll(async () => (await run.tab(beta, own)).attention ?? false).toBe(false)
+    const doc = (await tabsOf(run.page, beta)).find((t) => t.kind === 'doc')!
+    await run.page.evaluate(([pid, tid]) => window.__pomadeStores.useTabsStore.getState().setActive(pid, tid), [beta, doc.id] as const)
+    await expect(run.counter(beta)).toHaveCount(0)
 
     const { tabId } = await run.host.agentTabs.resume({ agentId: AGENT, sessionId: sessionId!, projectId: beta, background: true, crewmate: true })
     expect(tabId).not.toBe(own)
@@ -216,8 +221,7 @@ test.describe("T-404 a crewmate's tab does not add to its project's unread count
     await expect.poll(() => run.liveState(beta, tabId), { timeout: 10_000 }).toBe('idle')
     expect(await run.tab(beta, tabId)).toMatchObject({ kind: 'agent', crewmate: true })
     await run.turn(beta, tabId)
-    if (counted === null) await expect(run.counter(beta)).toHaveCount(0)
-    else await expect(run.counter(beta)).toHaveText(counted)
+    await expect(run.counter(beta)).toHaveCount(0)
   })
 })
 

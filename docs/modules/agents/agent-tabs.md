@@ -79,7 +79,8 @@ the Host API:
   switching anything ([Send text](#send-text)).
 - **Close.** An app ends the agent of a tab it opened and closes the tab, with no dialog; a tab the user
   or another app opened, an agent that is busy, waits for the user or holds their unsent text, and an
-  unknown tab are refused with a reason ([Close](#close)).
+  unknown tab are refused with a reason. An agent whose turn is over but whose background shell still runs
+  is refused too, unless the app asks to end that work (`endBackgroundWork`) ([Close](#close)).
 - **Interrupt.** An app ends the current turn of an agent it started — Esc, as the user would press it — and
   the agent and its tab stay; an idle agent answers that there was nothing to interrupt
   ([Interrupt](#interrupt)).
@@ -123,8 +124,8 @@ turn (`agentTabs.interrupt`).
 
 ## Close
 
-`agentTabs.close { tabId }` — [HOST-API](../../HOST-API.md) §4 `agentTabs` `close` holds the call and its
-`reason` table. An app ends an agent it opened and closes the tab, without the user's confirmation: one way
+`agentTabs.close { tabId, endBackgroundWork? }` — [HOST-API](../../HOST-API.md) §4 `agentTabs` `close` holds
+the call and its `reason` table. An app ends an agent it opened and closes the tab, without the user's confirmation: one way
 to close, shared with the user's ×, comments' "Finish and close session" and every other close —
 `tabsStore.closeTab`, after which the PTY reaper kills the shell and the agent in it.
 
@@ -132,13 +133,21 @@ to close, shared with the user's ×, comments' "Finish and close session" and ev
 agent tab (`unknown-tab`); its `startedByApp` is the caller (`not-yours`). An agent that no longer runs closes at
 once. One that runs is read the way "Finish and close session" reads it, `pty.agentRest` in main: idle with
 nothing in or set aside from its input box closes; a draft, background work, a turn, a wait or a menu keeps
-it, with the reason. Right after a launch the agent shows idle before its screen reads as resting, so an
-idle agent read busy gets up to 2 s.
+it, with the reason. With `endBackgroundWork`, background work (`agentRest` `background`: idle, and claude's
+footer counts its shells) closes too; everything else is read as without it. Right after a launch the agent
+shows idle before its screen reads as resting, so an idle agent read busy gets up to 2 s.
+
+**Ending the background work** is the CLI's: the close kills the tab's shell (SIGHUP), the shell hangs up its
+jobs, and Claude Code ends its background shells as it quits, though each runs in its own process group (a
+`nohup` one too). Pomade kills no process by itself. The evidence is pomade-kit's capture
+`claude-background-close` (claude 2.1.356 in an interactive zsh, against a stand-in API: the shell was gone
+3 s after the pty was killed); the e2e's stand-in agent (`/bg`) does the same.
 
 ## Interrupt
 
 `agentTabs.interrupt { tabId }` — [HOST-API](../../HOST-API.md) §4 `agentTabs` `interrupt` holds the call, what
-the CLIs do with the key and the `reason` table. A stop — Crew's, say — is an interrupt, then `close`.
+the CLIs do with the key and the `reason` table. A stop — Crew's, say — is an interrupt, then `close` with
+`endBackgroundWork`.
 
 **The renderer** (`agent-tab-interrupt.ts`) checks the tab as Close does, then asks main to end the turn
 (`pty.interruptAgent`) and waits for the tab's state to follow. **Main** (`agent-interrupt.ts`) presses Esc only
