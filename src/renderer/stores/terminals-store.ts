@@ -403,6 +403,12 @@ async function reviveLent(tabId: Id): Promise<void> {
   }
 }
 
+/** S-068 — true while `tabId`, a tab of an earlier run, waits to come back: its project is not opened
+ *  yet, no popup has shown it and no resume has asked for its session. No agent runs in it. */
+export function waitsToComeBack(tabId: Id): boolean {
+  return pendingRevive.has(tabId)
+}
+
 /** E-033 — true for a term this run created (a launch, relaunch or revive): its agent tab is live
  *  from the start. A restored tab whose term is from an earlier run has no agent process yet. */
 export function isRunTerm(termId: string): boolean {

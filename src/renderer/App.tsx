@@ -12,7 +12,7 @@ import { useTabsStore } from './stores/tabs-store'
 import { useMountsStore } from './stores/mounts-store'
 import { flushAllProjectState } from './stores/project-state-persistence'
 import { captureAllViewports } from './stores/viewport-capture'
-import { useTerminalsStore } from './stores/terminals-store'
+import { useTerminalsStore, waitsToComeBack } from './stores/terminals-store'
 import { useAppSettingsStore } from './stores/app-settings-store'
 import { WorkspacePicker } from './layout/WorkspacePicker'
 import { ProjectsPanel } from './modules/projects-panel/ProjectsPanel'
@@ -93,7 +93,8 @@ registerPane('attached', AttachedTerminalPane)
   useAppsStore,
   useAgentLiveStore,
   useNoticesStore,
-  showPictures
+  showPictures,
+  waitsToComeBack
 }
 
 export function App(): React.JSX.Element {

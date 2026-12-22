@@ -9,12 +9,16 @@
 // A sent text is the tab's prompt like one the user submits: it opens the session binding when one is
 // due (`handleSubmit`). An agent's first message and the text left in its input box for the user go
 // the same way (`typeTextToAgent`, `first-message.ts`).
+//
+// S-068 — a tab of an earlier run that waits to come back has no agent running: it is refused as `exited`
+// and stays as it is. Only opening its project, a popup that shows it or a resume of its session brings
+// it back (`terminals-store.ts`), never a text.
 
 import type { AgentTabSendRefusal, MethodParams } from 'pomade-kit/protocol'
 
 import type { AppCallOutcome, Id, PtySubmitOutcome, TerminalTab } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
-import { isSessionUnsure, useTerminalsStore } from '../../stores/terminals-store'
+import { isSessionUnsure, useTerminalsStore, waitsToComeBack } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { tabsRestored } from '../apps/platform-events'
 
@@ -63,6 +67,22 @@ export async function tabsLoaded(until: number): Promise<boolean> {
   return true
 }
 
+/** What the tab is, as a try reads it before anything is typed. */
+export interface SendTarget {
+  tab: TerminalTab
+  /** A tab of an earlier run that has not come back yet. */
+  waits: boolean
+  /** The tab may be on another session than the one it is bound to (`isSessionUnsure`). */
+  sessionUnsure: boolean
+}
+
+/** Why no try is made at all, in the documented order — `exited`, then `other-session`; null = try. */
+export function sendRefusal({ tab, waits, sessionUnsure }: SendTarget, sessionId: string | undefined): 'exited' | 'other-session' | null {
+  if (tab.kind !== 'agent' || tab.status !== 'live' || waits) return 'exited'
+  if (sessionId !== undefined && (tab.resumeSessionId !== sessionId || tab.bindState === 'unbound' || sessionUnsure)) return 'other-session'
+  return null
+}
+
 const refused = (reason: AgentTabSendRefusal): AppCallOutcome => ({ ok: true, value: { sent: false, reason } })
 
 type How = 'send' | 'type'
@@ -75,10 +95,8 @@ async function send({ tabId, text, sessionId }: MethodParams<'agentTabs.sendText
     const found = terminalTab(tabId)
     if (!found) return { ok: false, error: { code: 'not-found', message: `No agent tab ${JSON.stringify(tabId)}` } }
     const { projectId, tab } = found
-    if (tab.kind !== 'agent' || tab.status !== 'live') return refused('exited')
-    if (sessionId !== undefined && (tab.resumeSessionId !== sessionId || tab.bindState === 'unbound' || isSessionUnsure(tabId))) {
-      return refused('other-session')
-    }
+    const refusal = sendRefusal({ tab, waits: waitsToComeBack(tabId), sessionUnsure: isSessionUnsure(tabId) }, sessionId)
+    if (refusal !== null) return refused(refusal)
     if (Date.now() >= until) return refused(REFUSAL[last])
     const outcome = await window.pomade.pty.submitMessage(tab.termId, text, how)
     if (outcome === 'sent') {

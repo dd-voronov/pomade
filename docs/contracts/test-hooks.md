@@ -115,7 +115,7 @@ screenshot; set, each spec saves its review screenshots in `<dir>/<spec file nam
 
 | Global | Holds |
 |---|---|
-| `__pomadeStores` | `{ useTabsStore, useWorkspaceStore, useWorkspaceUiStore, useTerminalsStore, useAppSettingsStore, useMountsStore, useAppsStore, useAgentLiveStore, useNoticesStore, showPictures }` — for setup the UI does not cover |
+| `__pomadeStores` | `{ useTabsStore, useWorkspaceStore, useWorkspaceUiStore, useTerminalsStore, useAppSettingsStore, useMountsStore, useAppsStore, useAgentLiveStore, useNoticesStore, showPictures, waitsToComeBack }` — for setup the UI does not cover; `waitsToComeBack(tabId)` is true while a tab of an earlier run waits to come back |
 | `__pomadeEditorSelectionFrom()` | the visible editor pane's selection start (`-1` = none); used by `waitCaretRegistered` before a spec's first keystroke |
 | `__pomadeEditorLinkResolve[tabId](text)` | whether a doc line's text holds a resolvable link |
 | `__pomadeTermLinks[termId]`, `__pomadeTermLinkResolve[termId](token)` | terminal link scan; whether a token resolves to a link (no routing) |
