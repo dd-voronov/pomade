@@ -3,7 +3,8 @@
 // is called. Deliberate friction, per spec — up to three SEQUENTIAL stages (one scrim at a time):
 //   1. always → "Quit Pomade?" (Cancel / Quit)
 //   2. when live terminal/agent sessions exist → a stronger confirm with the REAL counts
-//      (Cancel / Quit anyway)
+//      (Cancel / Quit anyway); T-404 — it also says how many crewmates (agent tabs an app launched
+//      with `crewmate`) are working at that moment
 //   3. (T-187) when ≥1 doc tab is dirty in ANY project (hidden panes included — panes are never
 //      unmounted) → a data-loss confirm: Save all docs / Discard all changes / Cancel.
 // Stages 2 and 3 each appear only when their condition holds, always AFTER the ones before them
@@ -24,11 +25,14 @@ import { useEffect, useState } from 'react'
 import type { QuitRequest } from '@shared/ipc-api'
 import { Modal } from '../components/Modal'
 import { Button } from '../components/fields'
+import { useAgentLiveStore } from '../stores/agent-live-store'
 import { useTabsStore } from '../stores/tabs-store'
 
 interface LiveCounts {
   agents: number
   terminals: number
+  /** T-404 — of the live agents, the crewmates whose agent is on a turn (`working`). */
+  crewmatesAtWork: number
 }
 
 /** Cross main's authoritative live-pty set with the tab kinds only the renderer knows.
@@ -39,8 +43,10 @@ interface LiveCounts {
 function countLive(liveTermIds: string[]): LiveCounts {
   const live = new Set(liveTermIds)
   const counted = new Set<string>()
+  const states = useAgentLiveStore.getState().states
   let agents = 0
   let terminals = 0
+  let crewmatesAtWork = 0
   for (const tabs of Object.values(useTabsStore.getState().tabsByProject)) {
     for (const tab of tabs) {
       if (tab.kind !== 'terminal' && tab.kind !== 'agent') continue
@@ -48,9 +54,10 @@ function countLive(liveTermIds: string[]): LiveCounts {
       counted.add(tab.termId)
       if (tab.kind === 'agent') agents += 1
       else terminals += 1
+      if (tab.kind === 'agent' && tab.crewmate && states[tab.termId] === 'working') crewmatesAtWork += 1
     }
   }
-  return { agents, terminals }
+  return { agents, terminals, crewmatesAtWork }
 }
 
 /** "2 agents and 3 terminals are still running." — numeric, never vague. */
@@ -60,6 +67,12 @@ function runningPhrase({ agents, terminals }: LiveCounts): string {
   if (terminals > 0) parts.push(`${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}`)
   const verb = agents + terminals === 1 ? 'is' : 'are'
   return `${parts.join(' and ')} ${verb} still running.`
+}
+
+/** T-404 — "2 crewmates are at work. "; empty when none is. */
+function crewmatesPhrase(n: number): string {
+  if (n === 0) return ''
+  return n === 1 ? '1 crewmate is at work. ' : `${n} crewmates are at work. `
 }
 
 type Stage = 'quit' | 'sessions' | 'docs' | 'docs-blocked'
@@ -178,7 +191,8 @@ export function QuitConfirm(): React.JSX.Element | null {
         }
       >
         <p style={{ margin: 0, lineHeight: 'var(--lh)' }} data-testid="quit-sessions-message">
-          {runningPhrase(flow.counts)} Quitting ends them and loses their context.
+          {runningPhrase(flow.counts)} {crewmatesPhrase(flow.counts.crewmatesAtWork)}Quitting ends them and loses
+          their context.
         </p>
       </Modal>
     )

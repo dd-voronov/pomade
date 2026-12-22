@@ -122,7 +122,7 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   and by terminal attention on a tab that is not the active tab of the active project. Cleared on the
   activation **edge** (`setActive` to a different tab) and by `clearTabAttention` (a keystroke or
   paste into the pane, or a dirtying edit). A project's Projects panel counter is the number of its dotted
-  tabs, derived — no counter state exists.
+  tabs, a crewmate's agent tab (`crewmate`) left out, derived (`tabAttentionCounts`) — no counter state exists.
 - **Cross-project.** `moveTabToProject(from, tabId, to)` and `openDocInProject(from, tabId, to)`
   (a copy: new id, clean) both hydrate the target first, then change both projects in **one atomic
   `set()`** (a remove-then-add would let the reaper kill the live PTY). Tab id and `termId` are
@@ -178,7 +178,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   (`agentId`, `lastCommand`, `cwdAtLaunch`, `launchedAt`, resume id from `--resume` / `resume`
   args, title unless `renamed`). `handleAgentExit` turns it back into a terminal and clears the agent
   facts (`agentId`, `lastCommand`, `resumeSessionId`, `cwdAtLaunch`, `bindState`, `launchedAt`,
-  `appTitled`, `unnamed`, `startedByApp`, `model`, `effort`, `agentMode`) — `lastExec` stays.
+  `appTitled`, `unnamed`, `startedByApp`, `model`, `effort`, `agentMode`, `crewmate`) — `lastExec` stays.
 - **Restore.** `reconcile` marks a restored tab whose PTY is gone and whose persisted status is
   `live` as pending revive (runtime-only set; payload untouched); `reviveProject` runs on project
   open ([ipc-terminal](./ipc-terminal.md) §"Revive and scrollback"). Only tabs restored from a

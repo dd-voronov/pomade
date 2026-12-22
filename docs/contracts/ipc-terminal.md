@@ -244,6 +244,9 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   `effort`; what it ran with is stored on the tab.
 - A tab that `launch`, `resume` or `tabs.openTerminal` opens keeps the calling app's id (`TerminalTab.startedByApp`)
   until its agent exits.
+- `crewmate: true` on `launch` — the tab is stored with `TerminalTab.crewmate` (`startAgent(…, { crewmate })`), kept
+  through a restart and a revive, cleared when its agent exits: its dot is left out of the project's count
+  (`tabAttentionCounts`), and the quit confirmation counts it while its agent's live state is `working`.
 - `background: true` on either — neither the project nor the tab is activated
   (`modules/agents/background-start.ts`); the new tabs stand right of the active tab in the order the calls
   reached the renderer (each takes its place before its first await); a bound tab is returned unfocused, and a restored tab that holds

@@ -149,7 +149,8 @@ export async function resumeAgentSession(
 
 /** Start a new session of an agent in a new tab of `project`; `cwd` and `background` as in
  *  `resumeAgentSession`. The agent must be in the roster and its command found; `startedByApp`, the
- *  calling app, may launch only an agent the project offers. */
+ *  calling app, may launch only an agent the project offers. `crewmate` (T-404): the tab does not add
+ *  to its project's unread count. */
 export async function launchAgentTab(
   project: Project,
   {
@@ -159,8 +160,18 @@ export async function launchAgentTab(
     effort,
     prompt,
     cwd,
-    background
-  }: { agentId: string; mode?: string; model?: string; effort?: string; prompt?: string; cwd?: string; background?: boolean },
+    background,
+    crewmate
+  }: {
+    agentId: string
+    mode?: string
+    model?: string
+    effort?: string
+    prompt?: string
+    cwd?: string
+    background?: boolean
+    crewmate?: boolean
+  },
   stayPut = false,
   startedByApp?: string
 ): Promise<AppCallOutcome> {
@@ -186,7 +197,8 @@ export async function launchAgentTab(
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
-    ...(startedByApp !== undefined ? { startedByApp } : {})
+    ...(startedByApp !== undefined ? { startedByApp } : {}),
+    ...(crewmate ? { crewmate } : {})
   })
   return { ok: true, value: { tabId } }
 }
