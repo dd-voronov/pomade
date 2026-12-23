@@ -44,7 +44,7 @@ import { registerPowerEvents } from './power'
 import { workReports } from './work-reports'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
-import { rendererProblem } from './app-commands-core'
+import { launchSpec, rendererProblem } from './app-commands-core'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 // T-420 — the pages apps' agents work on.
@@ -62,7 +62,6 @@ import { QUIT, markLocksQuitting, releaseAllLocks } from './workspace-lock'
 import { armExitDeadline, startExitDeadline } from './exit-deadline'
 // T-424 — asked to open while it quits, Pomade starts again.
 import { reopenCommand, startsAgain } from './quit-reopen'
-import { launchSpec } from './app-commands-core'
 // T-346 — main's own inputs, taken out of the environment first.
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'

@@ -298,7 +298,7 @@ test('a quit that belongs to a logout or shutdown starts nothing, whatever asked
     app.quit()
     app.emit('activate')
   })
-  await firstEnd
+  expect((await firstEnd).code).toBe(0)
   await nothingStarts()
 })
 
