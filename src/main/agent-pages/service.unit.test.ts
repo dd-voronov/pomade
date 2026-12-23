@@ -27,6 +27,7 @@ import { deferred } from './ported/tests/helpers/deferred'
 import { scratchDir } from './ported/tests/helpers/scratchDirs'
 import { flush, harness, type FakePage } from './ported/tests/helpers/taskBrowserStandIn'
 import { AgentPages, AgentPagesClosed } from './service'
+import { signOutsStore } from './sign-outs'
 import { pagesStore } from './store'
 
 const APP = 'shop-app'
@@ -569,6 +570,28 @@ describe('the app comes and goes', () => {
     expect(s.service.get(APP, 't0')).toBeNull()
     expect(s.told).toContainEqual({ app: APP, name: 'changed', payload: { key: 't0', browser: null } })
   }, 30_000)
+})
+
+describe('a sign-in the user was making', () => {
+  it.each([
+    ['the app is removed', (s: ReturnType<typeof start>) => s.service.removeApp(APP)],
+    ['another workspace opens', (s: ReturnType<typeof start>) => s.service.closeWorkspace()]
+  ])('is cleared when %s', async (_when, end) => {
+    const userData = scratchDir('agent-pages-data-')
+    const signOuts = signOutsStore(userData)
+    const s = start({ userData, signIns: new WebSignIns(join(userData, 'web-sign-ins')), rules: { signOuts } })
+    await s.run('t1', 'navigate', { url: 'https://shop.example/' })
+    await s.ask('t1', { site: 'shop.example', signIn: true })
+    expect(await s.service.take(s.ref('t1'), s.fact('t1').handle)).toEqual({ taken: true })
+    const { kept } = s.rules.h!
+    kept.store.put('https://shop.example', { token: 'x' })
+    expect(signOuts.list()).toMatchObject([{ site: 'shop.example' }])
+    end(s)
+    await flush()
+    await flush()
+    expect(kept.store.of('https://shop.example')).toEqual({})
+    expect(signOuts.list()).toEqual([])
+  })
 })
 
 describe('Pomade quits', () => {

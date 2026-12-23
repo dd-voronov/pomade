@@ -5,7 +5,8 @@
 //   - Without the fields of an installed Chrome, the organization's rules, a page the captain opens himself and other computers.
 //   - One list of number words.
 //   - Marked "Pomade:": a queued step waits a bounded time and can be dropped (`Queues.runWithin`, `drop`);
-//     `takenAt`, the address a browser was on when the captain took it.
+//     `takenAt`, the address a browser was on when the captain took it; `noted` and `unnoted`, for a
+//     sign-in of the captain's that may not stay.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import type {
@@ -166,6 +167,10 @@ export type Browser = {
   showsDialogs?: boolean;
   /** Pomade: the address it was on when the captain took it, which a stop names: where they went is told to nobody. */
   takenAt?: string;
+  /** Pomade: names the note of where the captain has been with it in the kept profile (`SignOut`), if there is one. */
+  noted?: string;
+  /** Pomade: why such a note could not be made, in words for the captain's next input. */
+  unnoted?: string;
   /** How many times the captain handed it back: the next return's wake is named by it. */
   returns: number;
   /** Handed back and not read since: the crewmate's next read is its fresh look. */

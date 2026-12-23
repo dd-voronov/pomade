@@ -173,7 +173,10 @@ export class BrowserControl {
       // A sign-in the crewmate asked for happens in the kept profile, where it stays.
       if (browser.request?.signIn && !browser.kept)
         await this.core.grants.openForSignIn(taskId, browser);
-      else if (browser.kept) await this.core.grants.readKeepAs(taskId, browser);
+      else if (browser.kept) {
+        await this.core.grants.noteTaken(taskId, browser);
+        await this.core.grants.readKeepAs(taskId, browser);
+      }
       if (this.core.browsers.get(taskId) !== browser) {
         return { ok: false, text: "This browser stopped before you had control." };
       }
