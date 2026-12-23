@@ -41,6 +41,12 @@ nothing imports the engine, so it is not in the app's build and costs no start t
 - **Nothing of the Mac's opens.** Alerts, prompts, file pickers, print and colour pickers are caught before the system shows a window, and told to the caller.
 - **A frame of another site** runs in a process of its own and is read and used through its own protocol session (`host/taskBrowserFrames.ts`).
 
+## What the caller owes
+
+- `allow` admits `https://sign-in.task-browser.invalid/` (`GUARD_SIGN_IN_HOST`). The session signs in to its proxy with that request before the first page; refused, the proxy turns away a page's pictures from other sites.
+- `onDialog` answers a `beforeunload` question with yes, so a page cannot hold up a move or Pomade's quit.
+- The mouse, wheel and key input it passes to `input` is checked by the caller: points inside the page, text lengths.
+
 ## Pomade's own windows
 
 An agent's page is a `BrowserWindow`, so `BrowserWindow.getAllWindows()` lists it. Code that means Pomade's windows calls `appWindows()` (`src/main/windows.ts`), which leaves the marked ones out: broadcasts,
@@ -67,4 +73,5 @@ that keep Pomade's pages awake, then in Pomade. The source's own tests of the co
 
 - `createTaskBrowserHost()` sets Electron's fallback user agent, for all of Pomade, to one without Electron's and Pomade's names: a second page has no other way to get it before its first request.
 - Google refuses a sign-in in an embedded browser.
-- A `beforeunload` question never keeps a page open: closing destroys the window.
+- Watching costs graphics memory, about 300 MB for one 1280×800 page that moves all the time; a page nobody watches costs about 45 MB in all. Stop watching a page nobody looks at.
+- A `beforeunload` question does not stop `close`: it destroys the window.
