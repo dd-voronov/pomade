@@ -3,10 +3,10 @@
 // not have (each opens its commit tab) and the total change against where it left main (each file
 // opens the comparison tab, that point ↔ the branch). The actions: Merge into main, Rebase onto
 // main, Check out to a worktree, Open folder, Open terminal there, Open on GitHub / GitLab, and —
-// once it has landed — Remove branch and worktree. Merge, Rebase and Remove wait while an agent is
-// live in its checkout, and Merge while one is busy in the repository's own checkout, where it
-// lands — with the reason shown. Read when the pane mounts and whenever the repo's
-// git state moves; a branch that is gone renders a notice.
+// once it has landed — Remove branch and worktree. Rebase and Remove wait while an agent is live in
+// its checkout, and Merge while one is busy in the repository's own checkout, where it lands — with
+// the reason shown. Read when the pane mounts and whenever the repo's git state moves; a branch that
+// is gone renders a notice.
 
 import { useEffect, useState } from 'react'
 
@@ -241,7 +241,7 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
     const blockedRunning = running ? 'Another git operation is running in this repository — this waits until it ends.' : null
     const blockedLive = live ? 'An agent is working here — this waits until it ends.' : null
     const blockedCheckout = checkout.length > 0 ? 'An agent is working in this repository’s checkout, where it lands — this waits until it ends.' : null
-    const blockedMerge = blockedLive ?? blockedCheckout ?? blockedRunning ?? (details.commits.length === 0 ? `Nothing to merge — its work is already in ${main}.` : null)
+    const blockedMerge = blockedCheckout ?? blockedRunning ?? (details.commits.length === 0 ? `Nothing to merge — its work is already in ${main}.` : null)
     const blockedRebase = blockedLive ?? blockedRunning ?? ((row?.behind ?? 1) === 0 ? `Already up to date with ${main} — nothing to put it on top of.` : null)
     const blockedRemove = blockedLive ?? blockedRunning
     body = (
@@ -289,11 +289,10 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
           {live && row && (
             <div className={styles.live} role="status" data-testid="branch-live">
               <span className={styles.liveDot} aria-hidden="true" />
-              An agent is working here ({agentNames(row.agents)}) — Merge, Rebase and Remove wait until it
-              ends.
+              An agent is working here ({agentNames(row.agents)}) — Rebase and Remove wait until it ends.
             </div>
           )}
-          {!live && checkout.length > 0 && (
+          {checkout.length > 0 && (
             <div className={styles.live} role="status" data-testid="branch-live" data-where="checkout">
               <span className={styles.liveDot} aria-hidden="true" />
               An agent is working in this repository’s checkout ({agentNames(checkout)}), where a merge
@@ -306,7 +305,7 @@ export function BranchPane({ tab }: { tab: Tab }): React.JSX.Element | null {
                 <Button
                   variant="primary"
                   data-testid="branch-merge"
-                  disabled={live || checkout.length > 0 || !!running || details.commits.length === 0}
+                  disabled={checkout.length > 0 || !!running || details.commits.length === 0}
                   onClick={() => openDialog(t.repo, name, { op: 'merge-branch', branch: t.branch, mode: 'squash' })}
                 >
                   Merge into {main}…

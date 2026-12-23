@@ -15,7 +15,8 @@
 //   readAgentState(state)                     a terminal agent's scanner reading as `agents.liveIn` says it
 //   isBusyAgent(agent)                        works, waits for the person, or not known — not idle
 //   joinLiveAgents(app, own)                  "is an agent live here?": the agents app's answer and
-//                                             Pomade's own terminals, each agent and folder once
+//                                             Pomade's own terminals, each agent and folder once; an
+//                                             app's own session by itself
 
 import type { LiveAgentEntry, LiveAgentState, LiveSession, RepoSession, SessionLiveState } from 'pomade-kit/protocol'
 
@@ -29,11 +30,15 @@ import { remoteHost } from './git-ops'
 export type InProgressKind = 'worktree' | 'branch' | 'remote'
 
 /** An agent live in a folder, by its folder at launch (absolute): one running in a Pomade terminal,
- *  or one the agents app reports (an agent tab, a Runner run) — `agents.liveIn`'s entry, with what
- *  it is doing when known and the shells of the Pomade terminals it runs in. Inside a branch's
- *  worktree the Git panel counts every one, idle or not; in the repository's own checkout, and for
- *  `pomade-git`, only a busy one (`isBusyAgent`). */
-export type LiveAgent = LiveAgentEntry
+ *  or one the agents app reports (an agent tab, a Runner run, a session an app runs itself) —
+ *  `agents.liveIn`'s entry, with what it is doing when known and the shells of the Pomade terminals
+ *  it runs in. Inside a branch's worktree the Git panel counts every one, idle or not; in the
+ *  repository's own checkout, and for `pomade-git`, only a busy one (`isBusyAgent`). */
+export interface LiveAgent extends LiveAgentEntry {
+  /** Root processes of a session outside Pomade's terminals, when the agents app knows them: a
+   *  process belongs to the session whose root is nearest among its ancestors. */
+  pids?: number[]
+}
 
 /** E-043 — the agent session behind an In progress row, as the agents app (`sessions.forRepo`)
  *  reports it. */
@@ -80,8 +85,8 @@ export interface InProgressRow {
   /** The repository's own checkout is on this branch. */
   current: boolean
   /** Agents in the checkout that holds it — every live one in a worktree, the busy ones
-   *  (`InProgress.checkout`) in the repository's own checkout for `current`: merge, rebase and
-   *  removal wait while any is. */
+   *  (`InProgress.checkout`) in the repository's own checkout for `current`: rebase and removal
+   *  wait while any is. */
   agents: LiveAgent[]
   /** The agent session working on it (E-043): the live one, else the latest. Null without the
    *  agents app, for a remote row, or when no session worked there. */
@@ -345,7 +350,9 @@ const BUSY: Record<LiveAgentState | 'unknown', number> = { idle: 0, 'needs-you':
  *  working, then not known, then needs-you, then idle — so an idle tab never hides a busy one. A
  *  state the app does not give for a tab defers to Pomade's own reading of its terminals when there
  *  is one; a run's missing state is not known, and a run's `idle` is not taken (a run is never idle).
- *  `terminalPids` gathers every terminal shell behind the entry. */
+ *  `terminalPids` gathers every terminal shell behind the entry. A session of an app (`provider`), and
+ *  any other one outside a tab whose root processes are known, is an entry of its own with its `pids`:
+ *  two of them in one folder stay apart, so each can tell itself from the other. */
 export function joinLiveAgents(app: readonly LiveSession[] | null, own: readonly LiveAgent[]): LiveAgent[] {
   interface Group {
     agentId: string
@@ -362,9 +369,15 @@ export function joinLiveAgents(app: readonly LiveSession[] | null, own: readonly
     if (!g) groups.set(key, (g = { agentId, cwd, states: [], appTabUnknown: false, own: 0, pids: [] }))
     return g
   }
+  const alone: LiveAgent[] = []
   for (const s of app ?? []) {
-    const g = group(s.agent, s.cwd)
     const state = s.source === 'run' && s.state === 'idle' ? undefined : s.state
+    const pids = s.source === 'tab' ? [] : (s.pids ?? [])
+    if (s.source === 'provider' || pids.length > 0) {
+      alone.push({ agentId: s.agent, cwd: s.cwd, ...(state ? { state } : {}), ...(pids.length > 0 ? { pids } : {}) })
+      continue
+    }
+    const g = group(s.agent, s.cwd)
     if (state) g.states.push(state)
     else if (s.source === 'tab') g.appTabUnknown = true
     else g.states.push('unknown')
@@ -375,7 +388,7 @@ export function joinLiveAgents(app: readonly LiveSession[] | null, own: readonly
     g.states.push(a.state ?? 'unknown')
     for (const pid of a.terminalPids ?? []) if (!g.pids.includes(pid)) g.pids.push(pid)
   }
-  return [...groups.values()].map((g) => {
+  const joined = [...groups.values()].map((g) => {
     if (g.appTabUnknown && g.own === 0) g.states.push('unknown')
     const busiest = g.states.reduce<LiveAgentState | 'unknown' | null>((a, b) => (a === null || BUSY[b] > BUSY[a] ? b : a), null)
     const out: LiveAgent = { agentId: g.agentId, cwd: g.cwd }
@@ -383,6 +396,7 @@ export function joinLiveAgents(app: readonly LiveSession[] | null, own: readonly
     if (g.pids.length > 0) out.terminalPids = g.pids
     return out
   })
+  return [...joined, ...alone]
 }
 
 /** `~/…` for a folder under the home folder. */

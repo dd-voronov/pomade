@@ -154,6 +154,19 @@ describe('joinLiveAgents (T-323)', () => {
     expect(joinLiveAgents([run('idle')], [])).toEqual([{ agentId: 'claude', cwd: '/ws/repo' }])
     expect(joinLiveAgents([run('needs-you')], [own('idle')])).toEqual([own('needs-you')])
   })
+
+  it("an app's own sessions stay apart, each with its state and root processes (T-418)", () => {
+    const crew = (pids?: number[], state?: LiveSession['state']): LiveSession => ({ sessionId: 's2', agent: 'claude', cwd: '/ws/repo', source: 'provider', job: null, ...(state ? { state } : {}), ...(pids ? { pids } : {}) })
+    const entry = { agentId: 'claude', cwd: '/ws/repo' }
+    expect(joinLiveAgents([crew([7], 'working'), crew([8], 'idle'), crew()], [own('idle')])).toEqual([own('idle'), { ...entry, state: 'working', pids: [7] }, { ...entry, state: 'idle', pids: [8] }, entry])
+    expect(joinLiveAgents([crew([])], []).map(isBusyAgent)).toEqual([true])
+  })
+
+  it('root processes of a run or of an unknown source are kept; a tab is known by its terminal (T-418)', () => {
+    const entry = { agentId: 'claude', cwd: '/ws/repo' }
+    expect(joinLiveAgents([{ ...run('idle'), pids: [7] }, { ...tab('working'), source: 'other', pids: [8] }], [])).toEqual([{ ...entry, pids: [7] }, { ...entry, state: 'working', pids: [8] }])
+    expect(joinLiveAgents([{ ...tab(), pids: [9] }], [own('idle')])).toEqual([own('idle')])
+  })
 })
 
 describe('isBusyAgent (T-339)', () => {
