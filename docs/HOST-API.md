@@ -187,6 +187,7 @@ and is the very frame the icon later shows. `true` without such an icon is inval
 | `mode` | `"with-pomade"` \| `"always-on"` | runs while Pomade runs · a login item that keeps running when Pomade quits |
 | `restartOnUpdate` | boolean, optional, default `false`, `always-on` only | an app update restarts the running backend |
 | `update` | `"now"` \| `"next-start"`, optional, default `"now"`, `with-pomade` only | when a new version of the app takes over: at the install · at Pomade's next start, for all of the app (§2 "Backends") |
+| `stopGraceMs` | integer, 1000–10000, optional, default 3000, `with-pomade` only | how long the backend may take to exit after SIGTERM (§2 "Backends") |
 
 An invalid key makes the manifest invalid (`"backend.mode"`); keys beyond these are ignored. The
 install summary says which mode it runs in.
@@ -314,10 +315,21 @@ workspace is open), and the user's `HOME`, `USER`, `LOGNAME`, `SHELL`,
 over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
 
 - **`with-pomade`** — started when Pomade starts and when the app appears (install, dev link);
-  restarted when the app is updated and when the workspace is switched; stopped (SIGTERM, then
-  SIGKILL after 3 s) when the app is removed or unlinked and when Pomade quits. When it exits on its
+  restarted when the app is updated and when the workspace is switched; stopped when the app is
+  removed or unlinked and when Pomade quits ("Stopping", below). When it exits on its
   own it is restarted after a back-off — 1 s, doubling to at most 30 s; a run of 30 s or more resets
   it. A backend left running by a Pomade that crashed is stopped when Pomade next starts.
+- **Stopping** (`with-pomade`) — SIGTERM, then SIGKILL when the backend has not exited after its
+  `stopGraceMs` (the running version's; 3 s when it names none), wherever Pomade stops it: a quit, a
+  removal, an update, a workspace switch.
+  - Until it has exited its connection stays open and its calls are answered, so it can settle its
+    work, save, and call other apps. During a quit the windows are gone: a call that needs one is
+    `not-ready`, and no new client is let in — a backend that lets its connection go does not get it
+    back.
+  - **The one that calls stops first.** Of several backends stopping together, one is told to stop only
+    when every backend whose app calls it (the manifests' `calls`, through other apps too) has exited, so
+    a last report still finds the app it is for. Apps that call each other in a circle stop together.
+    After 10 s of waiting the rest are told at once, so a quit waits at most 22 s for all backends.
 - **`backend.update: "next-start"`** (`with-pomade`) — for an app whose backend must not be cut off by
   an update (agents work inside it). While Pomade runs, all of the app stays on the build it runs: the
   backend, its restarts after a crash and at a workspace switch, the frames (**Reload** too), the
@@ -589,8 +601,8 @@ ones above; what differs:
 - **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `screen.open`, `screen.close`, `popups.get`, `popups.open`, `popups.close`, `popups.arrange`, `popups.forget`, `pictures.show`, `apps.open`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
-- **Backend-only methods** — `power.hold` and `power.release` last as long as the backend's connection:
-  from a frame or a command they are `capability-denied`.
+- **Backend-only methods** — `work.report`, `power.hold` and `power.release` last as long as the backend's
+  connection: from a frame or a command they are `capability-denied`.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
   a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
@@ -598,8 +610,8 @@ ones above; what differs:
   named its terminal tab (above). `project.getActive` and `welcome.project` still
   report the project in front; to act there, pass its id.
 - **Lifetime.** Every connection is its own session: its watches end when it closes. A client that
-  says nothing within 5 s is disconnected. When Pomade quits, every connection closes and the
-  socket file is removed; the client sees its channel end (`onClose`) and reconnects when Pomade is
+  says nothing within 5 s is disconnected. When Pomade quits, the socket file is removed and no new
+  client is let in; the open connections close once the backends have exited (§2 "Stopping"). The client sees its channel end (`onClose`) and reconnects when Pomade is
   back (`pomade-kit/node` `stayConnected`). `host.info().startId` tells whether it reconnected to the
   same launch or to a new start (§4 `host`).
 - **Pomade's own commands** (`pomade-git`) connect as the platform client: `appId: "pomade"`, role
@@ -1671,6 +1683,30 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   becomes unavailable, they clear, and the app sets them again. A group that stops being top-level, or is
   removed, loses its number. Asked before the workspace's groups are loaded, the call waits for them.
 
+### `work` (no capability; an app's backend only)
+
+| Method | Params | Result |
+|---|---|---|
+| `work.report` | `{ agents: WorkingAgent[] }` — who is in the middle of work now | `{}` |
+
+```ts
+interface WorkingAgent {
+  place: { project: string } | { group: string }   // where it is, by id
+  label: string                                    // one of them: "crewmate"
+  labelMany: string                                // several: "crewmates"
+}
+```
+
+- For agents the backend runs itself, with no Pomade tab. Pomade's quit question counts them with the
+  agents in its tabs: "3 crewmates are in the middle of work: 2 in QuizLab, 1 in Notes. So is the first
+  mate of Tools." Same `label` and `labelMany`, same kind, whoever counted them; other words get a sentence
+  of the same shape. Those in projects are counted, those of a group are named by it.
+- **Each report replaces the app's one before** (`[]` = nobody is at work), and it ends with the connection
+  that made it. A backend that connects again reports again. Several apps may report at once.
+- Do not report an agent that runs in a Pomade tab: it would be counted twice.
+- A project or group that does not exist is no error: the agent is counted, with no place. A label that
+  is empty, of several lines or over 200 characters is `invalid-params`, and the report before stays.
+
 ### `power` (no capability; an app's backend only)
 
 | Method | Params | Result |
@@ -1895,6 +1931,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
 | `attachedTab.action` | `{ session: { app, session }, action, projectId }` | a person clicked a header action the app contributed on an attached tab; delivered **only to the app that owns the session** |
 | `power.sleep` · `power.wake` | `{}` | the Mac is about to sleep · is awake again |
+| `app.backend` | `{ app: string, state: "started" \| "stopped" }` | the process of an app's backend began, or has exited, for whatever reason (an update, a crash, a removal, a quit). Not replayed: a backend already running at the subscription is not told. An `always-on` backend's crash is told when its connection ends; one that is not connected, at its next connection |
 | `<appId>:<event>` | the publisher's `payload` | an app published it (another app, or this app's backend or another of its frames) |
 | `events.subscribersChanged` | `{ name, subscribed: boolean }` | one of the app's own events gained its first subscriber or lost its last; to every frame of the publishing app, unsubscribed |
 

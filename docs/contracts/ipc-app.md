@@ -99,7 +99,7 @@ flushAck(): void                       // send on 'app.flushed'
 | Event | Payload | Subscription | Raised by |
 |---|---|---|---|
 | `app:flush` | — | `onFlush(cb)` | `before-quit` (after the quit is confirmed) |
-| `app:confirm-quit` | `QuitRequest { liveTerms, liveTermIds }` | `onConfirmQuit(cb)` | every quit attempt |
+| `app:confirm-quit` | `QuitRequest { liveTerms, liveTermIds, reported }` | `onConfirmQuit(cb)` | every quit attempt |
 | `app:wake` | — | `onWake(cb)` | `powerMonitor` `resume` and `unlock-screen` |
 | `app:spell-context` | `{ misspelledWord, suggestions }` (≤ 5) | `onSpellContext(cb)` | every right-click (`webContents` `context-menu`); empty word = none |
 | `app:open-settings` | — | `onOpenSettings(cb)` | menu `menu-settings`, Cmd+, |
@@ -372,7 +372,8 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    `liveTermIds` comes from `ptyManager.list()` — main is the authority on liveness; the renderer
    splits the count into agents and terminals by tab kind (a group's session, T-403, is one of the agents),
    and counts the crewmates among the agents
-   whose live state is `working` (`agent-live-store`). Main keeps no dialog state: a repeat
+   whose live state is `working` (`agent-live-store`). `reported` (`WorkingAgent[]`) are the agents apps'
+   backends say are at work (`work.report`); `quit-model.ts#groupAtWork` adds them to those. Main keeps no dialog state: a repeat
    attempt re-sends and the renderer ignores it while its dialog is open.
 2. Never unquittable: with no window, a page that has not finished its first load, or a crashed
    renderer, `requestQuitConfirm()` returns false and the quit proceeds unconfirmed.
@@ -380,8 +381,10 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    `docs/modules/tabs/closing-tabs.md`) ends in `app.confirmQuit()`.
 4. `before-quit` (gate open) → `app:flush` to every window; each renderer awaits
    `flushAllProjectState()` and calls `flushAck()`; main waits for all acks or 1 s.
-5. `will-quit` → `ptyManager.flushSnapshots()` (synchronous) → stop the host socket →
-   `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` → `app.exit(0)`.
+5. `will-quit` → `ptyManager.flushSnapshots()` (synchronous) → `closeHostSocketToNewClients()` →
+   `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` + `finishPerfLog()` →
+   `stopHostSocket()` → `flushPendingWrites()` (what the backends saved while they stopped) → the locks are
+   released → `app.exit(0)`. A macOS logout or shutdown waits for these steps like any quit.
 6. **The exit deadline** (`exit-deadline.ts`). `app.exit(0)` hands over to Chromium's own teardown,
    which waits for its helper processes (GPU, network service, renderers) with no bound of its own: on
    a heavily loaded Mac their low-priority threads get no CPU and the process stayed 30 s and more. A
@@ -390,7 +393,8 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    still alive 3 s later (`EXIT_DEADLINE_MS`) is killed, its child processes first (SIGKILL); every
    state write has landed by then. A normal teardown takes well under a second and exits 0; the
    watchdog, re-parented, ends without acting. Steps 4–5 have their own bounds — renderer acks 1 s,
-   the performance log 2 s, PTY reaping 2 s, a backend's stop 3 s before SIGKILL — except the state
+   the performance log 2 s, PTY reaping 2 s, all backends together 22 s (each its `stopGraceMs` before SIGKILL,
+   [host-api-socket](./host-api-socket.md)) — except the state
    writes, which are never cut short.
 
 Closing the window quits the app (a single-window hub never leaves a windowless process holding

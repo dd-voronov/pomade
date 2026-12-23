@@ -10,8 +10,8 @@ kind: reference
 **Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
 `src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts` (`launchSpec`, `rendererProblem`), `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
-**unit:** `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
-**e2e:** `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
+**unit:** `src/main/app-stop-order.unit.test.ts`, `src/main/work-reports.unit.test.ts`, `src/main/power-holds.unit.test.ts`, `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
+**e2e:** `app-orderly-stop.spec.ts`, `app-power.spec.ts`, `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
 ## What it does
@@ -86,9 +86,15 @@ history, captured output and caches), and the user's basics (`HOME`, `USER`, `LO
 `PATH`, `LANG`, `LC_*`, `TMPDIR`, `TZ`). What it prints goes to
 `<userData>/app-logs/<id>/backend.log`, rotated to `backend.log.1` past 2 MiB. Its process id is
 recorded in `<userData>/run/backend-<id>.pid`, which is how a backend a crashed Pomade left behind
-is found and stopped (only when that process still runs that entry). Stopping is SIGTERM, then
-SIGKILL after 3 s. A dev-server link has no local folder, so no backend: its icons say "stopped — a
+is found and stopped (only when that process still runs that entry). A dev-server link has no local folder, so no backend: its icons say "stopped — a
 dev-server link has no local backend".
+
+**Stopping.** A backend gets SIGTERM and then the time its manifest asks for (`stopGraceMs`, 1 to 10 s,
+3 s when it names none) before SIGKILL — at a quit, a removal, an update and a workspace switch alike.
+Meanwhile Pomade goes on answering it, so a backend with agents at work can settle them, save, and tell
+another app. When several stop together the one that calls stops first: a backend is told only when the
+backends of all apps that call it have exited (`app-stop-order.ts`). A quit waits 22 s at most for all of
+them and lets no new client in. Every start and every end of a backend's process is the event `app.backend`.
 
 **Status.** The app's strip icons tell how the backend is doing: the tooltip has a plain line —
 "Background: running", "starting", "stopped" or "crashed — restarting", with "(with Pomade)" or

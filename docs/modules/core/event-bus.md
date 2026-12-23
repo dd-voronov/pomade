@@ -40,6 +40,7 @@ can only ask whether anyone does — so an event is not a dependency between two
 | `agentTab.promptDropped` | an app's background launch prompt was not handed over: the agent showed neither its input box nor a dialog for 30 s. Delivered only to the app whose launch opened the tab; the tab stays ([agent tabs](../agents/agent-tabs.md)) |
 | `attachedTab.action` | a person clicks a header action an app contributed on an attached tab; delivered only to the app that owns the session ([attached terminals](../terminal/attached-terminals.md)) |
 | `power.sleep` · `power.wake` | the Mac is about to sleep · is awake again (`src/main/power.ts`) |
+| `app.backend` | the process of an app's backend started or has exited (`src/main/app-backends.ts`, `src/main/app-launchd.ts`) |
 | `theme.changed` | Pomade's theme changes (`src/main/theme.ts`). Every app frame gets it without subscribing; its `welcome` carries the theme (a socket client's too, and it hears the change when it subscribes) |
 
 **`agentTab.exited`** names the tab, its project, the agent, the session bound to the tab at that

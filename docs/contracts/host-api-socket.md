@@ -18,8 +18,11 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
 - `startHostSocket(userData)` in `whenReady`, before `reapLeftoverBackends()` and the registry's
   first scan: `<userData>/run/pomade.sock` (folder 0700, socket 0600). A path over 103 bytes, a live
   socket already there (another Pomade with the same user data, probed by connecting) or a listen
-  error → logged, socket off, Pomade runs on. A stale file is removed first. `stopHostSocket()` in
-  `will-quit`: destroys every connection, closes the server, removes the file synchronously.
+  error → logged, socket off, Pomade runs on. A stale file is removed first.
+- **Quit.** `closeHostSocketToNewClients()` at the start of `will-quit`: closes the server, removes the
+  file synchronously, destroys connections not yet welcomed, and any later `hello`; calls for the window,
+  pending ones too, answer `not-ready`. Welcomed clients are served on until `stopHostSocket()`, which
+  destroys every connection once the backends have exited.
 - **Connection.** One JSON message per line (a line over 16 MiB destroys the connection), each
   parsed with `parseAppMessage`, handled in order. No welcoming `hello` within 5 s → closed.
 - **Handshake.** `negotiate(hostApi)` (mismatch → `reject` with the version reason), then
@@ -37,12 +40,13 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
   `agents.liveIn`, `notices.post`, `notices.withdraw`; anything else `capability-denied`. App client:
   `FRAME_ONLY_METHODS` → `capability-denied`; else the frame path with
   `{ activeProject }`. `key` messages are ignored.
-- **Backend-only.** `BACKEND_ONLY_METHODS` (`power.hold`, `power.release`) from a session whose surface
+- **Backend-only.** `BACKEND_ONLY_METHODS` (`work.report`, `power.hold`, `power.release`) from a session whose surface
   is not `backend` → `capability-denied` (`host-api.ts#call`).
 - **Sink.** `files.changed`, `state.changed`, bus events and broker `request`s are written as protocol
   messages; a backend's `strip.setBadge` goes to every window as `apps:badge`.
 - Seams: `sendEventToSession(sessionId, event)`, `socketSessionsOf(appId)`,
-  `currentActiveProject()`, `hostSocketPath()`.
+  `onBackendSession(listener)` (a backend's connection opened or ended), `currentActiveProject()`,
+  `hostSocketPath()`.
 
 ## Sessions (`host-api.ts`)
 
@@ -79,7 +83,7 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
 
 ## With-Pomade backends (`main/app-backends.ts`)
 
-- Manifest `backend: { entry, mode: 'with-pomade' | 'always-on', restartOnUpdate, update? }`.
+- Manifest `backend: { entry, mode: 'with-pomade' | 'always-on', restartOnUpdate, update?, stopGraceMs? }`.
 - **Reconcile** (serialized, on every registry change; restart all on workspace ready): wanted =
   every available app with `mode === 'with-pomade'` and a local folder, keyed by entry path +
   revision. A backend whose app is gone, or whose entry or revision changed, is stopped (and started
@@ -97,7 +101,17 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   `POMADE_WORKSPACE` (when a root is set). Pomade's own env holds no inherited `POMADE_*` and no other
   flavor's command folder on `PATH` ([test-hooks](./test-hooks.md) "Main inputs").
 - An exit not asked for → restart after `min(1 s × 2^(crashes−1), 30 s)`; `crashes` resets when a run
-  lasted ≥ 30 s. Stop = SIGTERM, SIGKILL after 3 s. `stopAllBackends()` joins the quit drain.
+  lasted ≥ 30 s. Stop = SIGTERM, SIGKILL after `stopGraceMs` of the manifest it was started under
+  (`BACKEND_STOP_GRACE_MS` 3000 when it names none).
+- **Order** (`app-stop-order.ts#stopCallersFirst`, pure): backends that stop together — a reconcile, a
+  workspace switch, a quit — are told one after another along `calls`: each once every backend that reaches it
+  has exited, members of a circle together; after 10 s (`STOP_ORDER_MAX_MS`) the rest at once.
+  `stopAllBackends()` joins the quit drain, waits for backends a reconcile is still stopping too, and
+  resolves after 22 s at most.
+- **A stopping backend is still served.** `app-registry.ts#backendManifest(id)` is the app's manifest or,
+  once the app is gone, the one its running backend was started under; `host-api.ts#call` for a backend's
+  session and the broker use it.
+- **`app.backend`**: `started` on the child's `spawn`, `stopped` on its `exit`.
 - **Status** → `HostedApp.backend` (`AppBackendStatus`, [types](./types.md)); every status change
   (spawn, exit, a backend's socket session opening or closing) re-sends `apps:changed`.
 
@@ -113,6 +127,15 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   program) or its build stamp (`<userData>/run/always-on-<id>.stamp`) changed with `restartOnUpdate` →
   `bootout` + `bootstrap`; else left running. A plist whose app id the registry does not know at all is booted out and
   deleted. Quitting Pomade touches nothing.
+- **`app.backend`** compares the pid `launchctl print` names with the one last seen: around a bootstrap and
+  a bootout, when the backend's connection opens, and every 0.5 s for up to 25 s after it ends. A process
+  already there at the first look is not told.
+
+## Agents at work (`main/work-reports.ts`)
+
+`WorkReports` (pure): `appId → { sessionId, agents }`, set by `work.report` (checked with the kit's
+`checkWorkReport`), dropped by `endSession(sessionId)` from `closeSession`. `agents()` goes with every
+`app:confirm-quit` ([ipc-app](./ipc-app.md) "Quit pipeline").
 
 ## Keeping the Mac awake (`main/power.ts`, `main/power-holds.ts`)
 
