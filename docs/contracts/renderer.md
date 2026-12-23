@@ -92,6 +92,7 @@ another module silently.
   back when nothing else took it (`settleFocus`).
 - Focus moving into a page fires no `focusin` in Pomade's document, only the window's `blur`;
   `document.activeElement` is then the page's element.
+- A page out of view never keeps the keyboard ([host-api-frames](./host-api-frames.md) "The keyboard").
 - The pure rules (address parsing, allowed addresses, failure texts, page chords) are in
   `src/shared/browser.ts`; what a tab becomes when its page moves, in `src/shared/page-tab.ts`.
 

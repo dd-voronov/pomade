@@ -9,6 +9,8 @@
 import type { OverlayAnchor } from 'pomade-kit/protocol'
 import { create } from 'zustand'
 
+import { giveKeyboard } from './page-keyboard'
+
 export interface OpenOverlay {
   appId: string
   /** The shortcut that opened it; absent when the app's frame opened it (`overlay.open`). */
@@ -96,7 +98,7 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     returnFocus = null
     handOff = null
     if (take) take()
-    else if (target?.isConnected) target.focus({ preventScroll: true })
+    else if (target?.isConnected) giveKeyboard(target)
   },
   focusOnClose: (take) => {
     if (get().open) handOff = take

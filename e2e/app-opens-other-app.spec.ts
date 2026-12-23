@@ -152,6 +152,17 @@ test.describe('T-409 an app opens another app\'s page', () => {
     }
   }
 
+  /** The view once the keyboard has settled: a screen just left can answer late that it has it, and Pomade takes
+   *  it back at its next look. */
+  async function settledView(): Promise<unknown> {
+    let settled: unknown
+    await expect(async () => {
+      settled = await view()
+      await expectQuiet(async () => expect(await view()).toEqual(settled), 300, 50)
+    }).toPass()
+    return settled
+  }
+
   /** A button in the asking app's tab that opens another app's page, clicked as the user clicks it. */
   async function clickToOpen(target: string, appPage: unknown): Promise<unknown> {
     await live.evaluate(
@@ -335,11 +346,12 @@ test.describe('T-409 an app opens another app\'s page', () => {
     await expect.poll(() => routeOf(live)).toBe('roadmap/T-009')
     expect(await open(live, LIVE, { screen: { key: GROUP } })).toEqual(OK)
     await expect(screenHost()).toHaveAttribute('data-shown', `${LIVE}/crew/${GROUP}`)
+    await expect.poll(async () => (await pomadeFocus()).testId).toBe(`screen-frame-${LIVE}`)
   })
 
   test('every refusal is readable, opens nothing and leaves the view as it was', async () => {
     await liveInFront()
-    const before = await view()
+    const before = await settledView()
     const refusals: [string, unknown, string, string][] = [
       ['nope-app', { screen: { key: GROUP } }, 'app-absent', 'The app "nope-app" is not installed'],
       ['nope-app', { tab: { projectId: beta } }, 'app-absent', 'The app "nope-app" is not installed'],
@@ -363,7 +375,7 @@ test.describe('T-409 an app opens another app\'s page', () => {
     expect(await open(live, CREW, { screen: { key: GROUP } })).toEqual(OK)
     await expect(screenIframe(crewScreen(GROUP))).toBeVisible()
     const refusedWhileHidden = async () => {
-      const before = await view()
+      const before = await settledView()
       for (const appPage of [{ screen: { key: OTHER_GROUP } }, { tab: { route: 'hidden', projectId: beta } }, { tab: { route: 'hidden' } }]) {
         expect(await open(live, CREW, appPage)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
       }
@@ -378,7 +390,7 @@ test.describe('T-409 an app opens another app\'s page', () => {
     await setActiveProject(page, beta)
     await openHelloFromMenu(page)
     const plain = await connectedFrame(page.getByTestId('app-frame-hello'))
-    const before = await view()
+    const before = await settledView()
     for (const appPage of [{ screen: { key: GROUP } }, { tab: {} }]) {
       expect(await open(plain, CREW, appPage)).toMatchObject({ ok: false, error: { code: 'capability-denied' } })
     }

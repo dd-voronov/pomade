@@ -113,6 +113,7 @@ import { reposInScope, type GitSnapshot } from '@shared/git-state'
 import { loadGitState } from '../git/git-state-store'
 import { GIT_PANEL } from '../git/panel/GitPanel'
 import { useGitPanelStore } from '../git/panel/git-panel-store'
+import { giveKeyboard } from './page-keyboard'
 import { serveGit } from './git-calls'
 import { afterQueuedNotices, useNoticesStore } from '../../stores/notices-store'
 import { showPictures } from '../editor/picture/picture-popup-store'
@@ -582,7 +583,7 @@ export async function serveDelegated(
       const { element } = caller
       showPictures(
         call.params.paths.map((path) => ({ path })),
-        { start: call.params.start, returnFocus: () => element.focus({ preventScroll: true }) }
+        { start: call.params.start, returnFocus: () => giveKeyboard(element) }
       )
       return { ok: true, value: {} }
     }

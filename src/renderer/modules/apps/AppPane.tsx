@@ -15,6 +15,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
+import { focusAppFrame, frameLoaded, pageVisibleChanged } from './page-keyboard'
 import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
@@ -27,16 +28,6 @@ function projectOfTab(tabId: string): Id | undefined {
     if (tabs.some((t) => t.id === tabId)) return projectId
   }
   return undefined
-}
-
-/** Give an app frame keyboard focus, keeping the element focused inside it. `iframe.focus()` on the
- *  frame Pomade's document already has focused moves focus out of the frame and back, and Chromium
- *  clears the element the app focused (an overlay's input, focused before its frame finished loading,
- *  lost focus that way): then focus goes through the frame's window instead, which only makes sure
- *  the frame's document has it. */
-export function focusAppFrame(iframe: HTMLIFrameElement): void {
-  if (document.activeElement !== iframe) iframe.focus()
-  else iframe.contentWindow?.focus()
 }
 
 export function AppFrame({
@@ -53,7 +44,7 @@ export function AppFrame({
   testId: string
   /** The overlay frame asked to close (`overlay.close`, a forwarded Escape). */
   onCloseRequest?: () => void
-  /** Take keyboard focus when mounted and when the document loads (the overlay). */
+  /** Take keyboard focus when mounted (the overlay). */
   autoFocus?: boolean
   /** A tab frame's tab: the frame belongs to that tab's project (wherever the tab is now). */
   tabId?: string
@@ -94,14 +85,25 @@ export function AppFrame({
       screenId
     )
     bridgeRef.current = bridge
-    window.addEventListener('message', bridge.handleMessage)
+    let heard = false
+    const onMessage = (e: MessageEvent): void => {
+      if (!heard && e.source !== null && e.source === iframe.contentWindow) {
+        heard = true
+        frameLoaded(iframe)
+      }
+      bridge.handleMessage(e)
+    }
+    window.addEventListener('message', onMessage)
     // T-402 — a screen frame hears its popups' changes.
     const offPopups = screenId === undefined ? () => {} : onPopupsChanged(screenId, (state) => bridge.sendPopups(state))
-    const offVisible = watchFrameVisible(iframe, (visible) => bridge.sendVisible(visible))
+    const offVisible = watchFrameVisible(iframe, (visible) => {
+      bridge.sendVisible(visible)
+      pageVisibleChanged(iframe)
+    })
     return () => {
       offVisible()
       offPopups()
-      window.removeEventListener('message', bridge.handleMessage)
+      window.removeEventListener('message', onMessage)
       bridge.dispose()
       bridgeRef.current = null
     }
@@ -131,7 +133,7 @@ export function AppFrame({
       // Reading stays denied: only clipboard-write is delegated to the cross-origin frame, so its
       // clipboard-read is blocked by the permissions policy.
       allow="clipboard-write"
-      onLoad={autoFocus ? (e) => focusAppFrame(e.currentTarget) : undefined}
+      onLoad={(e) => frameLoaded(e.currentTarget)}
     />
   )
 }

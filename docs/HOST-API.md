@@ -2449,6 +2449,11 @@ behavior.
   tabs or projects keeps the app's JS state; events still arrive while hidden.
 - An app tab belongs to the project it was opened in, like any tab, and its `welcome.project` is
   that project (§3). Each frame gets its own handshake; two frames of one app share nothing except what Pomade stores for them.
+- **Keyboard.** A frame out of sight in Pomade's window (a tab not in front, a panel not shown, a screen not in
+  front) never keeps the keyboard. A page that asks for it there (`window.focus()`, `element.focus()`) loses it
+  within about 100 ms, back to what had it before: do not ask while `visible` is false. A frame that had the
+  keyboard when it went out of view gets it again when it is back, unless something else has it. Its window gets
+  the keyboard; the element focused inside it is the app's to focus again.
 - A missing, removed, or invalid app shows an in-tab "App unavailable" page with the reason.
   Pomade itself is never affected by an app's failure.
 - A side panel is the same `<iframe>` on the `panel` surface, under a header with the icon's

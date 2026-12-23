@@ -43,6 +43,8 @@ import {
 } from '@shared/browser'
 import { parseFileAddress, parseLocalPageUrl, shownAddress, type PageChange } from '@shared/local-pages'
 import { quotedWords, type PageSpotRead } from '@shared/page-quote'
+import { watchFrameVisible } from '../apps/frame-visible'
+import { pageVisibleChanged } from '../apps/page-keyboard'
 import { menuImage, menuLink, type PageSpot } from './page-menu'
 import styles from './BrowserPane.module.css'
 
@@ -543,6 +545,13 @@ export const PageView = forwardRef<PageHandle, { initialUrl: string; events: Pag
         offReload()
       }
     }, [])
+
+    // Out of view the page has no keyboard; it gets the one it had when it is back.
+    const hasPage = src !== null
+    useEffect(() => {
+      const el = elRef.current
+      return hasPage && el ? watchFrameVisible(el, () => pageVisibleChanged(el)) : undefined
+    }, [hasPage])
 
     if (src === null) return <div className={styles.page} />
     return (
