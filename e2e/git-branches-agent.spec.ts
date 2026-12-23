@@ -1,6 +1,6 @@
 // modules: git, terminal
-// Pomade E-041 e2e — "blocked while an agent is live": a worktree's branch cannot be merged,
-// rebased or removed while an agent runs in that worktree. The agent is started the way a person
+// Pomade E-041 e2e — "blocked while an agent is live": a worktree's branch cannot be
+// rebased or removed while an agent runs in that worktree; merging it changes nothing there. The agent is started the way a person
 // does it: the branch tab's Open terminal there opens a terminal in the worktree, and the agent's
 // command is typed into it (its folder at launch is the worktree). T-339: an agent working in the
 // repository's own checkout holds what rewrites it — Merge into main (it lands there), Pull, Get
@@ -36,14 +36,14 @@ test.afterAll(async () => {
   await fx?.cleanupGit()
 })
 
-test('An agent live in the worktree: Merge is disabled with the reason; when it ends, Merge is back', async () => {
+test('An agent live in the worktree: Rebase is disabled with the reason, Merge is not; when it ends, Rebase is back', async () => {
   await page.getByTestId(`project-${fx.projects.alpha}`).click()
   await showGitPanel(page)
   await expect(page.getByTestId('git-panel')).toBeVisible()
   const view = page.getByTestId('git-repo-view')
   await view.getByTestId('git-progress-agent/t1').click()
   const pane = page.locator('[data-testid="branch-pane"]:visible')
-  await expect(pane.getByTestId('branch-merge')).toBeEnabled()
+  await expect(pane.getByTestId('branch-rebase')).toBeEnabled()
   await expect(pane.getByTestId('branch-live')).toHaveCount(0)
 
   await pane.getByTestId('branch-open-terminal').click()
@@ -59,28 +59,27 @@ test('An agent live in the worktree: Merge is disabled with the reason; when it 
   await writePty(page, termId, `${script}\r`)
   await expect.poll(async () => readBuffer(page, termId), { timeout: 20000 }).toContain('AGENT_READY')
 
-  // The branch tab and the row say so; Merge (and Rebase) wait.
+  // The branch tab and the row say so; Rebase waits, Merge does not.
   await view.getByTestId('git-progress-agent/t1').click()
   await expect(pane.getByTestId('branch-live')).toContainText('An agent is working here (claude-test)', { timeout: 15000 })
-  await expect(pane.getByTestId('branch-merge')).toBeDisabled()
+  await expect(pane.getByTestId('branch-live')).toContainText('Rebase and Remove wait until it ends.')
+  await expect(pane.getByTestId('branch-merge')).toBeEnabled()
   await expect(pane.getByTestId('branch-rebase')).toBeDisabled()
   await expect(view.getByTestId('git-progress-live-agent/t1')).toBeVisible()
-  // The disabled actions still explain themselves on hover: the reason they wait.
-  for (const id of ['branch-merge', 'branch-rebase']) {
-    await pane.getByTestId(id).hover()
-    await expect(page.getByRole('tooltip')).toHaveText('An agent is working here — this waits until it ends.')
-    await page.mouse.move(0, 0)
-    await expect(page.getByRole('tooltip')).toHaveCount(0)
-  }
+  // The disabled action still explains itself on hover: the reason it waits.
+  await pane.getByTestId('branch-rebase').hover()
+  await expect(page.getByRole('tooltip')).toHaveText('An agent is working here — this waits until it ends.')
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
   // The operation itself refuses too, with the reason.
-  const p = await page.evaluate(() => window.pomade.git.preview('Projects/alpha', { op: 'merge-branch', branch: 'agent/t1', mode: 'squash' }))
-  expect(p.blocked?.message).toBe(`An agent is working here (claude-test in ${fx.agentWt}) — this waits until it ends, so nothing changes under its feet.`)
+  expect(await blockedOf({ op: 'rebase-branch', branch: 'agent/t1' })).toBe(`An agent is working here (claude-test in ${fx.agentWt}) — this waits until it ends, so nothing changes under its feet.`)
+  expect(await blockedOf({ op: 'merge-branch', branch: 'agent/t1', mode: 'squash' })).toBeNull()
   await saveShot(SHOTS, page, 'e041-agent-live.png')
 
-  // The agent ends: Merge is back.
+  // The agent ends: Rebase is back.
   await writePty(page, termId, '/exit\r')
   await expect(pane.getByTestId('branch-live')).toHaveCount(0, { timeout: 15000 })
-  await expect(pane.getByTestId('branch-merge')).toBeEnabled()
+  await expect(pane.getByTestId('branch-rebase')).toBeEnabled()
 })
 
 /** A new terminal in the project's folder (alpha's own checkout); its id. */
