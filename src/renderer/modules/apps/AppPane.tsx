@@ -15,6 +15,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
+import { focusAppFrame, frameVisibleChanged } from './frame-keyboard'
 import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
@@ -27,16 +28,6 @@ function projectOfTab(tabId: string): Id | undefined {
     if (tabs.some((t) => t.id === tabId)) return projectId
   }
   return undefined
-}
-
-/** Give an app frame keyboard focus, keeping the element focused inside it. `iframe.focus()` on the
- *  frame Pomade's document already has focused moves focus out of the frame and back, and Chromium
- *  clears the element the app focused (an overlay's input, focused before its frame finished loading,
- *  lost focus that way): then focus goes through the frame's window instead, which only makes sure
- *  the frame's document has it. */
-export function focusAppFrame(iframe: HTMLIFrameElement): void {
-  if (document.activeElement !== iframe) iframe.focus()
-  else iframe.contentWindow?.focus()
 }
 
 export function AppFrame({
@@ -97,7 +88,10 @@ export function AppFrame({
     window.addEventListener('message', bridge.handleMessage)
     // T-402 — a screen frame hears its popups' changes.
     const offPopups = screenId === undefined ? () => {} : onPopupsChanged(screenId, (state) => bridge.sendPopups(state))
-    const offVisible = watchFrameVisible(iframe, (visible) => bridge.sendVisible(visible))
+    const offVisible = watchFrameVisible(iframe, (visible) => {
+      bridge.sendVisible(visible)
+      frameVisibleChanged(iframe)
+    })
     return () => {
       offVisible()
       offPopups()

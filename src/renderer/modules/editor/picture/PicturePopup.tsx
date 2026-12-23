@@ -16,6 +16,7 @@ import { useToast } from '../../../hooks/useToast'
 import { useJumpStore } from '../../../stores/jump-store'
 import { useTabsStore } from '../../../stores/tabs-store'
 import { useWorkspaceStore } from '../../../stores/workspace-store'
+import { giveKeyboard } from '../../apps/frame-keyboard'
 import { BackIcon, CrossIcon, ForwardIcon, OpenOutIcon } from '../../browser/icons'
 import { docAbsolutePath } from '../doc-io'
 import { basename } from '../doc-kind'
@@ -57,7 +58,7 @@ const unfocused = (): boolean => document.activeElement === null || document.act
 function giveFocusBack({ focused, returnFocus }: PopupRequest): void {
   if (!unfocused()) return
   if (returnFocus) returnFocus()
-  else if (focused instanceof HTMLElement && focused !== document.body) focused.focus({ preventScroll: true })
+  else if (focused instanceof HTMLElement && focused !== document.body) giveKeyboard(focused)
   if (!unfocused()) return
   // What had it is gone, or another tab has come on screen: that tab takes it.
   const tabId = useTabsStore.getState().activeTabByProject[useWorkspaceStore.getState().activeProjectId]
