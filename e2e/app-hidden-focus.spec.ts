@@ -170,6 +170,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
   })
 
   test('going back from a screen just opened never leaves the keyboard in it', async () => {
+    await clickIntoTab()
     for (let i = 0; i < 10; i++) {
       await activate(tabId)
       // The columns are back a frame later, before the new screen's process has answered that it has the keyboard.
