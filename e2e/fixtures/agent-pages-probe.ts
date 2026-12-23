@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, nativeImage, session, webContents } from 'electron'
 
 import type { HostBrowserFrame, HostBrowserOpen, HostBrowserPage, HostPageEvents } from '../../src/main/agent-pages/host/core/host'
+import { GUARD_SIGN_IN_HOST } from '../../src/main/agent-pages/host/core/browser/connectionGuard'
 import { createTaskBrowserHost } from '../../src/main/agent-pages/host/taskBrowser'
 
 /** What one page told, in the order it told it. */
@@ -93,7 +94,8 @@ export class AgentPagesProbe {
       proxy,
       allow: ({ url }) => {
         const own = /^(about|data|blob):/.test(url) || options.origins.some((origin) => url.startsWith(`${origin}/`))
-        const guardedOnly = url.startsWith('https://pictures.invalid/')
+        // The session's own sign-in to its guard asks too, before the first page.
+        const guardedOnly = url.startsWith('https://pictures.invalid/') || url === `https://${GUARD_SIGN_IN_HOST}/`
         if (!own && !guardedOnly) this.refused.push(url)
         return own || guardedOnly
       },

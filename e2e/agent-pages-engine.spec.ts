@@ -196,6 +196,10 @@ test.describe('T-419 the page engine for agents', () => {
       await expect.poll(top).toBe(2200)
       await drive(id, 'scroll', 'top')
       await expect.poll(top).toBe(0)
+      const far = await drive(id, 'box', await probe('find', id, 'StaticText', 'End of the shop'))
+      expect(far!.y).toBeLessThan(800)
+      expect(await top()).toBeGreaterThan(1800)
+      await drive(id, 'scroll', 'top')
 
       const slider = (await drive(id, 'box', await probe('find', id, 'slider', 'Amount')))!
       const y = slider.y + slider.height / 2
