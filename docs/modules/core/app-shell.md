@@ -158,7 +158,7 @@ stage 1. In test mode the gate is bypassed unless a spec sets `POMADE_TEST_QUIT_
 closed window leaves the process running (macOS) and a dock click (`activate`) recreates the window.
 
 After confirmation the shutdown pipeline runs: `before-quit` asks each window to flush its in-flight
-saves (acks, 1 s timeout), then `will-quit` writes the terminals' scrollback snapshots, closes the
+saves (acks, 1 s timeout), then `will-quit` marks the workspace lock as quitting, writes the terminals' scrollback snapshots, closes the
 host socket to new clients, and drains the config write queue while killing PTYs and stopping app backends
 ([app backends](./app-backends.md) "Stopping"), then closes the socket and calls `app.exit(0)` ([workspaces and persistence](./workspaces-and-persistence.md) "Write discipline").
 Chromium's own teardown after `app.exit(0)` has the exit deadline (`exit-deadline.ts`): a

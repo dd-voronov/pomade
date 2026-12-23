@@ -115,7 +115,7 @@ src/
 │   ├── windows.ts · window-shortcuts.ts   # broadcast helpers, native dialogs and alerts; chords taken before the page
 │   ├── config-store.ts      # .pomade/{workspace,settings,agents}.json, state/*.json, app.json; workspace switch hooks
 │   ├── app-settings-files.ts # app settings: preferences / view state split, the build flavor (pure)
-│   ├── workspace-lock.ts · workspace-lock-core.ts   # one Pomade per workspace: .pomade/state/instance.lock, the held-workspace alert
+│   ├── workspace-lock.ts · workspace-lock-core.ts   # one Pomade per workspace: .pomade/state/instance.lock, the held-workspace alert, the wait for one that quits
 │   ├── atomic-write.ts · ws-path.ts · test-tuning.ts   # atomic writer; the workspace-escape guard; tuned test intervals
 │   ├── fs-service.ts        # fs.* IPC registration over the fs subsystem
 │   ├── fs-shared.ts · fs-tree.ts · fs-ops.ts · fs-watch.ts · watch-scope.ts
@@ -143,7 +143,7 @@ src/
 │   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told
 │   ├── host-socket.ts · app-keys.ts · app-broker.ts   # the socket; per-app keys; app-to-app calls
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
-│   ├── app-stop-order.ts · work-reports.ts   # which backend stops first; the agents apps report at work
+│   ├── app-stop-order.ts · work-reports.ts   # which backend stops first and how long all may take; the agents apps report at work
 │   ├── power.ts · power-holds.ts   # apps keep the Mac awake; power.sleep / power.wake
 │   ├── app-commands.ts · app-commands-core.ts · shell-path-line.ts   # command folder, home, host record, PATH line
 │   ├── owner-paths.ts       # the Owner's real places outside the workspace; a test run refuses them

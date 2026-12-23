@@ -12,7 +12,7 @@ workspace…`, File ▸ `Change Workspace…`, optional startup prompt · **Code
 `src/main/config-store.ts`, `src/main/workspace-lock.ts`, `src/main/workspace-lock-core.ts`, `src/main/atomic-write.ts`, `src/main/index.ts` (quit handshake, hooks),
 `src/renderer/stores/workspace-store.ts`, `project-state-persistence.ts`, `workspace-ui-store.ts`,
 `src/renderer/layout/WorkspacePicker.tsx` · **e2e:** `workspace-switch.spec.ts`, `settings.spec.ts`,
-`persistence-unification.spec.ts`, `workspace-lock.spec.ts`, `smoke.spec.ts`
+`persistence-unification.spec.ts`, `workspace-lock.spec.ts`, `quit-reopen.spec.ts`, `smoke.spec.ts`
 
 ## What it does
 
@@ -105,7 +105,7 @@ and seeds its cache with a synchronous read when a save races ahead of the first
 On quit, a two-phase handshake runs after the confirmation ([app shell](./app-shell.md) "Quit
 protection"): `before-quit` asks every window to flush — capture the visible panes' reading positions,
 await every registered store's in-flight saves and the pending recovery copies — and waits for acks (1 s
-timeout); then `will-quit` writes the scrollback snapshots, stops the host socket and drains the main
+timeout); then `will-quit` marks the workspace lock as quitting, writes the scrollback snapshots, stops the host socket and drains the main
 write queue while killing PTYs and stopping backends. A mutation made a moment before Cmd+Q is never
 lost.
 
@@ -113,13 +113,17 @@ lost.
 
 A workspace is open in one Pomade at a time. Opening it writes `.pomade/state/instance.lock` (gitignored
 with `state/`): the holder's pid, build (`stable` or `dev`), the time it opened the workspace, its process start
-time and a unique token. The decisions are pure (`workspace-lock-core.ts`: `lockVerdict` returns `free`, `ours`,
+time, a unique token and, once its quit is certain, the time of that. The decisions are pure (`workspace-lock-core.ts`: `lockVerdict` returns `free`, `ours`,
 `stale` or `held`); `workspace-lock.ts` reads the file, probes the holder with `ps` and asks the user.
 
 - **Claim before opening.** Every root is claimed before anything of it is read or written: at start, in the
   folder pickers and on a switch (`config-store.ts`). No lock, a lock of this process, or a **stale** lock
   (holder gone, its pid reused by a process started at another time, or started before the last boot) opens the
   workspace silently; a stale lock is replaced. A workspace Pomade cannot write the lock into opens unlocked.
+- **Held by a Pomade that quits** → a Pomade that starts waits, with no window and no question, until the
+  other's process has ended, then opens the workspace by itself. An app's backend may take up to 22 s to
+  save its work; 30 s after the quit began the wait gives up and the question below comes. The mark is
+  written at `will-quit`, so an open quit question or one answered Cancel leaves none.
 - **Held by another live Pomade** → a native alert names the holder's build and since when, with the folder
   as detail, and offers `Choose another workspace…`, `Quit` and `Open anyway`. `Open anyway` asks again
   ("Open this workspace anyway?": `Open anyway` · `Cancel`) and then takes the lock over; the other Pomade is not
@@ -128,7 +132,7 @@ time and a unique token. The decisions are pure (`workspace-lock-core.ts`: `lock
   removed only while it still names this Pomade's token, so a Pomade that was taken over never removes the new
   holder's lock. `Quit` in the alert exits without the quit confirmation, since nothing is open yet.
 
-Tickets: T-134.
+Tickets: T-134, T-424.
 
 ## Startup
 
