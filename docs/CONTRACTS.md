@@ -28,7 +28,7 @@ add the semantics the types cannot say.
   `AppSettings` and its defaults and merge rule; file and path types (`FileNode`, `FileStat`,
   `PathProbe`, `classifyScope`); `AgentInfo`; the app-hosting and terminal payload types.
 - **[ipc-app](./contracts/ipc-app.md)** — how the IPC boundary is typed and wired (`CH`, `EV`,
-  `PomadeApi`, `ChannelMap`, the preload helpers, `defineHandler`, one listener per terminal event
+  `PomadeApi`, `ChannelMap`, the preload helpers, `defineHandler`, one listener per event
   channel), a namespace map, and the `app` / `env` / `browser` namespaces: the browser's lock, session, page
   keys and the reading rules of local pages, version, OS hand-offs, settings,
   clipboard, spellcheck, every menu accelerator event, wake, and the quit pipeline.
