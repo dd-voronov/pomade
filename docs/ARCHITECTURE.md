@@ -143,6 +143,8 @@ src/
 │   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told
 │   ├── host-socket.ts · app-keys.ts · app-broker.ts   # the socket; per-app keys; app-to-app calls
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
+│   ├── app-stop-order.ts · work-reports.ts   # which backend stops first; the agents apps report at work
+│   ├── power.ts · power-holds.ts   # apps keep the Mac awake; power.sleep / power.wake
 │   ├── app-commands.ts · app-commands-core.ts · shell-path-line.ts   # command folder, home, host record, PATH line
 │   ├── owner-paths.ts       # the Owner's real places outside the workspace; a test run refuses them
 │   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
