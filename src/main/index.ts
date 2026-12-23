@@ -40,6 +40,7 @@ import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
 import { registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
 import { reapLeftoverBackends, registerAppBackends, stopAllBackends } from './app-backends'
+import { registerPowerEvents } from './power'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
 import { rendererProblem } from './app-commands-core'
@@ -610,6 +611,7 @@ void app.whenReady().then(async () => {
   }
   powerMonitor.on('resume', notifyWake)
   powerMonitor.on('unlock-screen', notifyWake)
+  registerPowerEvents()
 })
 
 app.on('window-all-closed', () => {

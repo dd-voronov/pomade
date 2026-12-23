@@ -18,7 +18,9 @@ import { join } from 'node:path'
 import type { IpcMain, WebContents } from 'electron'
 
 import {
+  BACKEND_ONLY_METHODS,
   HOST_API_VERSION,
+  checkPowerHold,
   isMarkdownPath,
   isPomadeFolderPath,
   readFrontmatter,
@@ -81,6 +83,7 @@ import { callAgentTabs, callData, callProjectCreate, pickFolder, requirePictures
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
+import { powerHolds } from './power'
 
 /** Changes reach the app batched: one message per watch per window (§4 "within ~1 s"). */
 const WATCH_BATCH_MS = 120
@@ -421,6 +424,9 @@ export async function call(
   }
   const gate = gateMethod(method, manifest.capabilities)
   if (!gate.ok) return gate
+  if (BACKEND_ONLY_METHODS.includes(gate.method) && session.target.surface !== 'backend') {
+    return { ok: false, error: { code: 'capability-denied', message: `${gate.method} is only for an app's backend` } }
+  }
   try {
     switch (gate.method) {
       case 'host.info':
@@ -643,6 +649,17 @@ export async function call(
         }
         return { delegate: p.delegate }
       }
+      case 'power.hold': {
+        const p = checkPowerHold(rawParams)
+        if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }
+        if (!(await powerHolds.hold(session.appId, frameId, p.value.reason))) {
+          throw new CallError('io-error', 'macOS refused to keep the Mac awake')
+        }
+        return { ok: true, value: {} }
+      }
+      case 'power.release':
+        powerHolds.release(session.appId)
+        return { ok: true, value: {} }
       case 'screen.close':
         if (session.target.surface !== 'screen') {
           return { ok: false, error: { code: 'invalid-params', message: 'screen.close is only for a screen frame' } }
@@ -749,9 +766,10 @@ export function openSession(sessionId: string, appId: string, target: FrameTarge
   frames.set(sessionId, session)
 }
 
-/** E-028 — end a socket client's session: its watches go with it. */
+/** E-028 — end a socket client's session: its watches and its hold on the Mac go with it. */
 export function closeSession(sessionId: string): void {
   dropFrame(sessionId)
+  powerHolds.endSession(sessionId)
 }
 
 function openFrame(

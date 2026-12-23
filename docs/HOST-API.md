@@ -589,6 +589,8 @@ ones above; what differs:
 - **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `screen.open`, `screen.close`, `popups.get`, `popups.open`, `popups.close`, `popups.arrange`, `popups.forget`, `pictures.show`, `apps.open`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
+- **Backend-only methods** — `power.hold` and `power.release` last as long as the backend's connection:
+  from a frame or a command they are `capability-denied`.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
   a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
@@ -1669,6 +1671,24 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   becomes unavailable, they clear, and the app sets them again. A group that stops being top-level, or is
   removed, loses its number. Asked before the workspace's groups are loaded, the call waits for them.
 
+### `power` (no capability; an app's backend only)
+
+| Method | Params | Result |
+|---|---|---|
+| `power.hold` | `{ reason: string }` — one line, for people | `{}` — the Mac stays awake |
+| `power.release` | — | `{}` |
+
+- While an app holds, the Mac does not sleep for want of a user, **on battery too**. The screen may go
+  dark. A closed lid, the Apple menu's Sleep and an empty battery still put it to sleep.
+- **One hold per app;** a second call only gives the reason anew. Several apps may hold at once: the Mac
+  may sleep when the last of them let go.
+- A hold ends with `power.release`, with the connection that made it (the backend exits, crashes or is
+  stopped) and with Pomade. A backend that connects again holds again itself.
+- When macOS refuses, `power.hold` is `io-error`: nothing is held, and calling again is fine. An empty
+  reason, one of several lines or one over 200 characters is `invalid-params`.
+- `power.release` with nothing held is no error. From a frame or a command both are `capability-denied`.
+- `power.sleep` and `power.wake` (§4 `events`) tell when the Mac goes to sleep and when it is awake again.
+
 ### `popups` (`popups.open` needs `tabs.open`; the rest no capability)
 
 | Method | Params | Result |
@@ -1874,6 +1894,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state or project changed (§4 `agentTabs`) |
 | `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
 | `attachedTab.action` | `{ session: { app, session }, action, projectId }` | a person clicked a header action the app contributed on an attached tab; delivered **only to the app that owns the session** |
+| `power.sleep` · `power.wake` | `{}` | the Mac is about to sleep · is awake again |
 | `<appId>:<event>` | the publisher's `payload` | an app published it (another app, or this app's backend or another of its frames) |
 | `events.subscribersChanged` | `{ name, subscribed: boolean }` | one of the app's own events gained its first subscriber or lost its last; to every frame of the publishing app, unsubscribed |
 

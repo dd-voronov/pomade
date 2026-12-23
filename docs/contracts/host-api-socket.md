@@ -37,6 +37,8 @@ Protocol from `pomade-kit/protocol` (`socket.ts`: `PLATFORM_CLIENT_ID` = `'pomad
   `agents.liveIn`, `notices.post`, `notices.withdraw`; anything else `capability-denied`. App client:
   `FRAME_ONLY_METHODS` → `capability-denied`; else the frame path with
   `{ activeProject }`. `key` messages are ignored.
+- **Backend-only.** `BACKEND_ONLY_METHODS` (`power.hold`, `power.release`) from a session whose surface
+  is not `backend` → `capability-denied` (`host-api.ts#call`).
 - **Sink.** `files.changed`, `state.changed`, bus events and broker `request`s are written as protocol
   messages; a backend's `strip.setBadge` goes to every window as `apps:badge`.
 - Seams: `sendEventToSession(sessionId, event)`, `socketSessionsOf(appId)`,
@@ -111,6 +113,17 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   program) or its build stamp (`<userData>/run/always-on-<id>.stamp`) changed with `restartOnUpdate` →
   `bootout` + `bootstrap`; else left running. A plist whose app id the registry does not know at all is booted out and
   deleted. Quitting Pomade touches nothing.
+
+## Keeping the Mac awake (`main/power.ts`, `main/power-holds.ts`)
+
+- `PowerHolds` (pure): `appId → { sessionId, reason }` and one `SystemHold { granted, stop }` for all of
+  them. `hold(appId, sessionId, reason): Promise<boolean>` (false = refused: that app holds nothing and
+  the next hold asks again), `release(appId)`, `endSession(sessionId)` from `closeSession`.
+- The system hold is `powerSaveBlocker.start('prevent-app-suspension')`: a `NoIdleSleepAssertion`. Electron
+  creates it on another thread and only logs a refusal, so `granted` waits until `pmset -g assertions`
+  lists a new one of this process (2 s at most; a list that cannot be read counts as granted).
+- `registerPowerEvents()`: `powerMonitor` `suspend` → `power.sleep`, `resume` → `power.wake`.
+- Under test the hold is a line in `POMADE_TEST_POWER_LOG` ([test-hooks](./test-hooks.md)).
 
 ## Broker (`main/app-broker.ts`)
 
