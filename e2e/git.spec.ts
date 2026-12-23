@@ -189,12 +189,13 @@ test.describe('workspace.json with legacy keys', () => {
     await expect(page.getByTestId('project-proj-beta')).toBeVisible()
     await page.getByTestId('project-proj-alpha').click()
 
-    // Settings lists exactly General + File tree.
+    // Settings lists exactly General, File tree and the agents' pages.
     await page.getByTestId('projects-panel-settings').click()
     await expect(page.getByTestId('settings-modal')).toBeVisible()
-    await expect(page.locator('[data-testid^="settings-nav-"]')).toHaveCount(2)
+    await expect(page.locator('[data-testid^="settings-nav-"]')).toHaveCount(3)
     await expect(page.getByTestId('settings-nav-general')).toBeVisible()
     await expect(page.getByTestId('settings-nav-filetree')).toBeVisible()
+    await expect(page.getByTestId('settings-nav-agentpages')).toBeVisible()
     await page.getByTestId('modal-close').click()
 
     // The repo still has its one commit and its uncommitted file.
