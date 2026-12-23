@@ -18,7 +18,7 @@
 // end: those are the sessions stage 2 warns about. Of the kept ones, the crewmates (agent tabs an app
 // launched with `crewmate`, T-404) and the group sessions (T-403) that are on a turn (`working`) are
 // cut off mid-turn while nobody watches them, so the dialog names them by project, and a group's
-// session as "the first mate of <group>".
+// session as "the first mate of <group>", counted apart from the crewmates.
 //
 // The stages are SEQUENTIAL (one scrim at a time), not stacked: stacking full-viewport scrims buys
 // nothing and only invites z-index/Esc-ordering bugs. The escalation is carried by the copy and the

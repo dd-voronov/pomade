@@ -127,9 +127,9 @@ confirmation would make the app unquittable.
 `QuitConfirm` runs up to three **sequential** stages (one scrim at a time):
 
 1. **Quit Pomade?** — always; `Cancel` / `Quit`. "Cancel keeps every tab and session exactly as it is."
-   When crewmates are at work and no session would be lost, it names them instead: "3 crewmates are in
-   the middle of work: 2 in QuizLab, the first mate of Tools. They are cut off, and you can continue them
-   after the next start." — and the plain `Quit` is the whole question.
+   When crewmates are at work and no session would be lost, it names them instead: "2 crewmates are in
+   the middle of work: 2 in QuizLab. So is the first mate of Tools. They are cut off, and you can continue
+   them after the next start." — and the plain `Quit` is the whole question.
 2. **Sessions still running** — only when a live session the quit would **lose** exists: the real counts
    ("2 agents and 3 terminals are still running. Quitting ends them and loses their context."; counted
    across all projects and groups, a session counts only when its tab is `live` **and** main still has
@@ -140,7 +140,9 @@ bound session** — no `resumeSessionId`, or `bindState: 'unbound'` — which co
 agent on a bound session is revived on it after the next start (`reviveTab` runs the resume command), so
 it is not counted, whoever started it. Of those kept, the ones on a turn (`working`) that the person is
 not watching are named: crewmates (`crewmate`, counted per project, in workspace order) and group sessions
-(each as "the first mate of <group>", counted among the crewmates).
+(the first mates, counted apart: "So is the first mate of Tools." after the crewmates' sentence, "So are the
+first mates of Tools and Notes." for several, in workspace order; with no crewmate at work, "The first mate
+of Tools is in the middle of work."). The sentence is the same in both stages.
 3. **Unsaved documents** — only when a doc tab is dirty in any project (hidden panes included):
    `Cancel` / `Discard all changes` / `Save all docs`. Save-all runs each doc's normal save pipeline
    (on-disk conflict guard, refusal guard); a doc that cannot be saved unattended (untitled, refused,

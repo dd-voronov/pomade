@@ -29,14 +29,30 @@ export function runningPhrase({ agents, terminals }: LiveCounts): string {
   return `${parts.join(' and ')} ${one ? 'is' : 'are'} still running. Quitting ends ${one ? 'it' : 'them'} and loses ${one ? 'its' : 'their'} context.`
 }
 
-/** S-066 — "3 crewmates are in the middle of work: 2 in QuizLab, the first mate of Tools. They are cut
- *  off, and you can continue them after the next start."; empty when none is at work. A group's session
- *  counts as one of them. */
+/** "A", "A and B", "A, B and C". */
+function listPhrase(items: string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/** S-066 — the crewmates and the first mates (group sessions) on a turn, counted apart; empty when none
+ *  is at work. Crewmates only: "8 crewmates are in the middle of work: 8 in QuizLab. They are cut off, and
+ *  you can continue them after the next start." First mates only: "The first mates of Tools and Notes are
+ *  in the middle of work. They are cut off, …". Both: "8 crewmates are in the middle of work: 8 in
+ *  QuizLab. So is the first mate of Tools. They are cut off, …". */
 export function crewmatesPhrase({ crewByProject, groupsAtWork }: Pick<LiveCounts, 'crewByProject' | 'groupsAtWork'>): string {
-  const n = crewByProject.reduce((sum, p) => sum + p.count, 0) + groupsAtWork.length
-  if (n === 0) return ''
-  const where = [...crewByProject.map((p) => `${p.count} in ${p.name}`), ...groupsAtWork.map((g) => `the first mate of ${g}`)]
-  const head = n === 1 ? '1 crewmate is' : `${n} crewmates are`
-  const tail = n === 1 ? 'It is cut off, and you can continue it' : 'They are cut off, and you can continue them'
-  return `${head} in the middle of work: ${where.join(', ')}. ${tail} after the next start.`
+  const crew = crewByProject.reduce((sum, p) => sum + p.count, 0)
+  const mates = groupsAtWork.length
+  if (crew + mates === 0) return ''
+  const sentences: string[] = []
+  const matesNoun = `${mates === 1 ? 'the first mate' : 'the first mates'} of ${listPhrase(groupsAtWork)}`
+  if (crew > 0) {
+    const where = crewByProject.map((p) => `${p.count} in ${p.name}`).join(', ')
+    sentences.push(`${crew === 1 ? '1 crewmate is' : `${crew} crewmates are`} in the middle of work: ${where}.`)
+    if (mates > 0) sentences.push(`${mates === 1 ? 'So is' : 'So are'} ${matesNoun}.`)
+  } else {
+    sentences.push(`${matesNoun[0].toUpperCase()}${matesNoun.slice(1)} ${mates === 1 ? 'is' : 'are'} in the middle of work.`)
+  }
+  const one = crew + mates === 1
+  sentences.push(`${one ? 'It is cut off, and you can continue it' : 'They are cut off, and you can continue them'} after the next start.`)
+  return sentences.join(' ')
 }

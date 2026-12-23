@@ -1219,8 +1219,9 @@ interface AgentTabInfo {
   (`state: "working"`) on a bound session at that moment, per project — `2 crewmates are in the middle of
   work: 2 in QuizLab. They are cut off, and you can continue them after the next start.` — and asks with a
   plain `Quit`; only sessions the quit would lose (terminals, agents with no bound session) bring the red
-  `Quit anyway`. A group's session (`groupId`) on a turn is named the same way, as `the first mate of
-  <group>`. The tab keeps the mark
+  `Quit anyway`. A group's session (`groupId`) on a turn is named apart from the crewmates, as `the first mate of
+  <group>` — `So is the first mate of Tools.` after the crewmates' sentence, or on its own `The first mate of
+  Tools is in the middle of work.`. The tab keeps the mark
   while its agent runs, through a restart and the revive that follows it; when the agent hands the shell
   back the tab is a terminal again and the mark goes. A `resume` marks the tab it opens, so a crewmate whose
   session is resumed in a new tab stays one; a live tab it returns, or a tab of an earlier run it brings

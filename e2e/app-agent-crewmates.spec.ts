@@ -277,7 +277,7 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
     for (const dir of dirs ?? []) await fs.rm(dir, { recursive: true, force: true })
   })
 
-  test('only crewmates at work: one plain "Quit Pomade?" names where they are; the agent beside them is kept, not counted', async () => {
+  test('crewmates and a first mate at work, nothing lost: one plain "Quit Pomade?" names where the crewmates are, then the first mate apart; the agent beside them is kept, not counted', async () => {
     test.slow()
     crew.push(await run.launch(beta, 'crew job 1', true), await run.launch(beta, 'crew job 2', true))
     own = await run.launch(beta, 'own job', false)
@@ -292,10 +292,10 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
 
     await pressQuit()
     await expect(quitDialog().getByTestId('quit-crewmates-message')).toHaveText(
-      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+      '2 crewmates are in the middle of work: 2 in Beta. So is the first mate of Crew. They are cut off, and you can continue them after the next start.'
     )
     await expect(quitDialog().getByTestId('quit-ok')).toHaveText('Quit')
-    await shot(run.page, 'quit-crewmates-only')
+    await shot(run.page, 'quit-crewmates-and-first-mate')
     await quitDialog().getByTestId('quit-cancel').click()
     await expect(quitDialog()).toHaveCount(0)
   })
@@ -313,7 +313,7 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
       '1 terminal is still running. Quitting ends it and loses its context.'
     )
     await expect(sessionsDialog().getByTestId('quit-crewmates-message')).toHaveText(
-      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+      '2 crewmates are in the middle of work: 2 in Beta. So is the first mate of Crew. They are cut off, and you can continue them after the next start.'
     )
     await expect(sessionsDialog().getByTestId('quit-sessions-ok')).toHaveText('Quit anyway')
     await shot(run.page, 'quit-crewmates-and-lost')
