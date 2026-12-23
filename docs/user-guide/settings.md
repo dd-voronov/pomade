@@ -167,7 +167,7 @@ For the pages apps open for their agents ([apps.md](./apps.md) "Watch an agent's
 **Private addresses** — an agent opens public websites and servers it started on this Mac. Add an address of your own
 network to let agents open it too. A name that starts with a dot, such as `.home.example`, stands for every name that ends with it.
 
-**Kept sign-ins** — websites whose sign-in you chose to keep, each with `Ask me each time` or `Use without asking`.
+**Kept sign-ins** — websites whose sign-in you chose to keep, each with `Ask me each time` or `Use it without asking`.
 **Remove** takes one away at once; **Remove all** asks first.
 
 ## Settings changed outside the Settings window

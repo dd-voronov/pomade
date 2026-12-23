@@ -65,12 +65,22 @@ interface OwnedTitleProps<T extends Tab> {
   ownerClassName: string
 }
 
-/** A tab's title with whose it is after it, both in its tooltip once they do not fit. */
-function OwnedTitle({ tab, title, owner, className, ownerClassName }: OwnedTitleProps<Tab> & { title: string; owner: string }): React.JSX.Element {
+const overflows = (el: Element): boolean => el.scrollWidth > el.clientWidth
+
+/** A tab's title with whose it is after it, both in its tooltip once they do not fit. With `titleClassName` the
+ *  title alone gives way, and the owner stays in sight. */
+function OwnedTitle({
+  tab,
+  title,
+  owner,
+  className,
+  titleClassName,
+  ownerClassName
+}: OwnedTitleProps<Tab> & { title: string; owner: string; titleClassName?: string }): React.JSX.Element {
   return (
-    <Tooltip lines={[`${title} · ${owner}`]} showIf={(el) => el.scrollWidth > el.clientWidth} testId={`tab-title-tooltip-${tab.id}`}>
+    <Tooltip lines={[`${title} · ${owner}`]} showIf={(el) => [el, ...el.children].some(overflows)} testId={`tab-title-tooltip-${tab.id}`}>
       <span className={className} data-testid={`tab-title-${tab.id}`}>
-        {title}
+        {titleClassName === undefined ? title : <span className={titleClassName}>{title}</span>}
         <span className={ownerClassName}> · {owner}</span>
       </span>
     </Tooltip>
@@ -86,7 +96,15 @@ function AttachedTabTitle(props: OwnedTitleProps<AttachedTab>): React.JSX.Elemen
 
 /** T-421 — an agent's page: its page's own title, "Your cart · Agent". */
 function AgentPageTabTitle(props: OwnedTitleProps<AgentPageTab>): React.JSX.Element {
-  return <OwnedTitle {...props} title={useAgentPageTitle(props.tab)} owner="Agent" />
+  return (
+    <OwnedTitle
+      {...props}
+      title={useAgentPageTitle(props.tab)}
+      owner="Agent"
+      className={`${props.className} ${styles.agentPageTitle}`}
+      titleClassName={styles.tabTitle}
+    />
+  )
 }
 
 function TabIcon({ tab }: { tab: Tab }): React.JSX.Element {

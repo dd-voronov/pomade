@@ -59,7 +59,7 @@ user leaves the tab with the agent still waiting.
 ## Settings ▸ Agents' pages
 
 - **Private addresses** — names on the user's network an agent may open; `.home.example` stands for every name that ends with it.
-- **Kept sign-ins** — each site with its rule (Ask me each time / Use without asking). **Remove** acts at once; **Remove all** asks first.
+- **Kept sign-ins** — each site with its rule (Ask me each time / Use it without asking). **Remove** acts at once; **Remove all** asks first.
 
 Both lists live in user data, not in the workspace ([contract](../../contracts/agent-pages.md) "Kept in user data").
 

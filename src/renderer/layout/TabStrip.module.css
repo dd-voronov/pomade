@@ -81,6 +81,16 @@
   color: var(--text-muted);
 }
 
+/* T-421 — a long title of an agent's page gives way to "· Agent". */
+.agentPageTitle {
+  display: flex;
+}
+
+.agentPageTitle > .tabOwner {
+  flex: none;
+  white-space: pre;
+}
+
 .renameInput {
   min-width: 60px;
   max-width: 130px;
