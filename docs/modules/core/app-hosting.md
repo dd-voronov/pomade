@@ -195,7 +195,11 @@ close (`tabs.close`) its own tab; the answer to `tabs.close` is posted before th
 the user gave (**Rename tab**) always wins over the app's; a title the app gave no longer follows the
 manifest. A title the app gives marks the tab app-titled even when it equals the title the tab already
 shows (`tabs.setTitle`, or `tabs.openApp` on an open keyed tab with a `title`), so a later manifest change of
-the kind's title leaves that tab alone, while a tab the app never titled follows the manifest. A manifest that drops a kind keeps its tabs, with the app's icon and (unless the app or the
+the kind's title leaves that tab alone, while a tab the app never titled follows the manifest. With
+`background` nothing comes in front. `tabs.update` changes an open keyed tab: its title, its red unread
+dot (never on the tab in front; gone when the tab comes in front), `quiet` (the dot shows, but the project's
+number leaves the tab out) and the `state` of what runs in it, kept for the run and drawn nowhere
+(`app-tab-marks.ts`; spec `app-tab-marks.spec.ts`). A manifest that drops a kind keeps its tabs, with the app's icon and (unless the app or the
 user titled them) the app's name. Key, kind, route and title persist across restarts.
 
 ## Showing the app's own side panel
@@ -286,15 +290,24 @@ badges do. Contract: [HOST-API](../../HOST-API.md) §1 "Group row", §4 `groupRo
 ## Popups over a screen
 
 Over its screen an app opens **popups** (`popups.open`): a live terminal — the very terminal or agent
-tab of its project, kept running — or a file in Pomade's own viewer, so every file type Pomade shows
-works. There is a **main popup** in the middle (a terminal, a file, or the app's own card, which the
-app draws where Pomade reports it) and a **stack beside** it: the terminal first (one), then the files, one open,
+tab of its project, kept running — a file in Pomade's own viewer, so every file type Pomade shows
+works, or a **view** of the app's own. There is a **main popup** in the middle (a terminal, a file, a view, or the
+app's own card, which the app draws where Pomade reports it) and a **stack beside** it: the terminal first (one),
+then the files and views in the order opened, one open,
 the others rolled up to one line each with its own ×; a click on a line opens it in place. A divider
 between the sides sets their widths; a header dragged sideways past a quarter of the area swaps
 them; ⤢ lets one side take the whole area. The stack, the open item, the divider and the side are
 kept per main popup (Crew's card by its key) for the run. The app sets the area the popups lie in,
 clear of its own header, list and message box, and hears every change as `popups.changed` — Crew
 hides its "Waiting on you" there; Pomade draws nothing of the app's.
+
+Of a **view** Pomade draws the frame and the header: a word on the label and a title, both the app's, ⤢, × and,
+when the app named a page of its own, "Open in project", which opens that page. The inside is a hole in
+Pomade's layer (`PopupLayer.tsx`): the app draws there on its own screen, in the rectangle `popups.changed`
+gives, and pointer, wheel and keys there are the app's. A view that opens, unrolls or comes back in front
+gives the app's frame the keyboard; Esc typed there is the app's, and closes the view when its header has the
+focus. While a header is dragged the frame moves empty, and the app draws the view at its new place after the
+drop.
 
 A popup's body is the tab's own pane, moved into the popup while it shows there and moved back after
 (`pane-lend-store`): the terminal keeps running, and its scrollback, the editor's undo and scroll
@@ -307,7 +320,7 @@ Workspace project): the open tab for the path when there is one, else a **popup'
 tab strip and never restored, closed with the popup — kept, in the strip, when it has unsaved
 changes; "Open in project" puts it in the strip. Contract: [HOST-API](../../HOST-API.md) §4
 `popups`; [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Specs:
-`app-popups.spec.ts`, `app-popup-revive.spec.ts`.
+`app-popups.spec.ts`, `app-popup-revive.spec.ts`, `app-view-popup.spec.ts`.
 
 ## Calls are always answered
 

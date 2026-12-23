@@ -131,7 +131,8 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
 - **Agent live here?** commit-push and pull ask (push and fetch touch no file; branches and worktrees: above): Pomade over its socket
   (`agents.liveIn` — the agents in its terminals and, when `pomade-agents` answers, its agent tabs, Runner runs
   and apps' own sessions, each with its `state` when known and the shells of the Pomade terminals it runs in,
-  `terminalPids`, or its root processes, `pids`)
+  `terminalPids`, or its root processes, `pids`; and, apart, the root processes of the sessions that change no
+  folder, `noFolderPids`)
   **and** the `claude` / `codex` processes on this Mac whose
   working directory reaches the repo (`ps` + `lsof`, `git-core/agent-processes.ts`, each with its ancestors' pids) —
   an agent started in another terminal app counts too. **Reaches** = the repo's folder, inside it, **or a folder that
@@ -141,7 +142,8 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   agent that works or waits for the person: an entry whose `state` is `working` or `needs-you`, or has none
   (not known counts as working), and an agent process unless it runs under the terminal shell or the root process of an entry Pomade
   reports `idle`. An `idle` agent and its own process do not hold the repo; the step is done
-  and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). Pomade closed → only the
+  and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). A process whose nearest named root is
+  one of `noFolderPids` holds nothing, working or idle, wherever it stands. Pomade closed → only the
   processes answer, and every one holds the repo. The same goes for the sessions of an app while `pomade-agents` is
   absent or left alone after a timeout: a `claude` or `codex` process holds the repo, working or idle, and a session
   whose program has another name is missed. The Git panel reads the repository's own checkout by the same busy / idle

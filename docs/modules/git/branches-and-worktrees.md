@@ -145,7 +145,8 @@ API's `agents.liveIn`, which is `agentsReaching(folder)`: the same two sources c
   unattended Runner runs and the sessions apps run themselves, without a terminal (`source: "provider"`), there. It is
   asked afresh for every question, so a session reported as ended holds nothing from then on. An app that is absent, lets a call time out (then it is left alone
   for 10 s) or answers malformed adds nothing: for those 10 s the panel does not see an app's own sessions, at work
-  or ended.
+  or ended. A session that changes no folder (`cwd: null`) is no live agent here; `pomade-git` alone hears of it, by
+  its root processes (`noFolderPids`), so as not to wait for them.
 
 Each entry is `{ agentId, cwd, state?, terminalPids?, pids? }` (`LiveAgent`): `state` is `working`, `needs-you` or
 `idle` when known, from the app for its sessions and from the terminal's agent scanner for Pomade's terminals

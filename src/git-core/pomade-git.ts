@@ -15,7 +15,6 @@ import { PLATFORM_CLIENT_ID } from 'pomade-kit/protocol'
 import { connectSocket } from 'pomade-kit/node'
 import type { HostClient } from 'pomade-kit/sdk'
 
-
 import { agentProcesses, ownAncestors, processesReaching, type AgentProcess } from './agent-processes'
 import { main, type CommandDeps } from './command'
 import type { AgentProbe } from './live-agents'
