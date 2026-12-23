@@ -292,7 +292,7 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
 
     await pressQuit()
     await expect(quitDialog().getByTestId('quit-crewmates-message')).toHaveText(
-      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+      '2 crewmates are in the middle of work: 2 in Beta. So is the first mate of Crew. They are cut off, and you can continue them after the next start.'
     )
     await expect(quitDialog().getByTestId('quit-ok')).toHaveText('Quit')
     await shot(run.page, 'quit-crewmates-only')
@@ -313,7 +313,7 @@ test.describe('S-066 a quit cuts crewmates off and says they can be continued; i
       '1 terminal is still running. Quitting ends it and loses its context.'
     )
     await expect(sessionsDialog().getByTestId('quit-crewmates-message')).toHaveText(
-      '3 crewmates are in the middle of work: 2 in Beta, the first mate of Crew. They are cut off, and you can continue them after the next start.'
+      '2 crewmates are in the middle of work: 2 in Beta. So is the first mate of Crew. They are cut off, and you can continue them after the next start.'
     )
     await expect(sessionsDialog().getByTestId('quit-sessions-ok')).toHaveText('Quit anyway')
     await shot(run.page, 'quit-crewmates-and-lost')

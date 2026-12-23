@@ -218,12 +218,12 @@ test.describe("T-403 a group's session", () => {
     expect((await groupTabs()).map((t) => t.id)).toEqual([mate])
   })
 
-  test('S-066 a quit keeps it: on a turn, the plain first dialog names it as the first mate of its group', async () => {
+  test('S-066 a quit keeps it: on a turn, the plain first dialog names it as the first mate of its group, not as a crewmate', async () => {
     await send('/work', 'working')
     await app.evaluate(({ app: electronApp }) => electronApp.quit())
     await expect(page.getByTestId('quit-confirm')).toBeVisible()
     await expect(page.getByTestId('quit-crewmates-message')).toHaveText(
-      '1 crewmate is in the middle of work: the first mate of Crew. It is cut off, and you can continue it after the next start.'
+      'The first mate of Crew is in the middle of work. It is cut off, and you can continue it after the next start.'
     )
     await page.getByTestId('quit-cancel').click()
     await expect(page.getByTestId('quit-confirm')).toHaveCount(0)
