@@ -2,6 +2,7 @@
 // T-424 e2e — a Pomade opened while another one quits on the same workspace. The quitting one marks its
 // workspace lock once its quit is certain; the new one waits for its end, silently, then opens. A
 // holder that dies is replaced at once, one that overstays the longest quit raises the lock's alert.
+// Asked to open while it quits (Electron's `activate`), Pomade itself starts again once it has ended.
 // The holder that overstays is a stand-in process with a lock written for it. Long-lived child
 // processes → heavy project.
 
@@ -36,6 +37,28 @@ const apps: ElectronApplication[] = []
 const closed = new WeakSet<ElectronApplication>()
 const standIns: ChildProcess[] = []
 const folders: string[] = []
+/** Set by a test in which a Pomade starts by itself, until it has ended that one. */
+let mayStartAgain = false
+
+/** The Pomades that run on this test's user data, by pid: each names it in its own environment. */
+function running(): number[] {
+  const own = `POMADE_MAIN_USER_DATA=${ws.userDataDir} `
+  return execFileSync('/bin/ps', ['-axEww', '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    .split('\n')
+    .filter((line) => `${line} `.includes(own) && line.includes('/MacOS/Electron '))
+    .map((line) => Number(line.trim().split(/\s+/)[0]))
+}
+
+/** Nothing starts in the time a Pomade asked to open again takes, and more. */
+async function nothingStarts(): Promise<void> {
+  const from = Date.now()
+  while (Date.now() - from < 2500) {
+    expect(running()).toEqual([])
+    await new Promise((r) => setTimeout(r, 100))
+  }
+}
+
+const askToOpen = (app: ElectronApplication): Promise<boolean> => app.evaluate(({ app: a }) => a.emit('activate'))
 
 const lockFile = (): string => join(ws.workspaceRoot, '.pomade/state/instance.lock')
 const readLock = async (): Promise<LockRecord> => JSON.parse(await fs.readFile(lockFile(), 'utf8')) as LockRecord
@@ -104,6 +127,12 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   for (const proc of standIns.splice(0)) proc.kill('SIGKILL')
   for (const app of apps.splice(0)) if (!closed.has(app)) await app.close().catch(() => undefined)
+  // A Pomade that started by itself is no `apps` entry; one may still be on its way.
+  if (mayStartAgain) {
+    mayStartAgain = false
+    for (const from = Date.now(); Date.now() - from < 5000 && running().length === 0; ) await new Promise((r) => setTimeout(r, 100))
+  }
+  for (const pid of running()) process.kill(pid, 'SIGKILL')
   await backend?.kill()
   backend = null
   await ws?.cleanup()
@@ -114,23 +143,25 @@ test('a Pomade opened while the first one\'s backend saves for 5 s asks nothing 
   test.slow()
   const first = await launchWithSlowBackend(5000, { POMADE_TEST_QUIT_CONFIRM: '1' })
   const page = await firstAppWindow(first)
-  const running = await readLock()
-  expect(running.pid).toBe(first.process().pid)
-  expect(running).not.toHaveProperty('quittingAt')
+  const before = await readLock()
+  expect(before.pid).toBe(first.process().pid)
+  expect(before).not.toHaveProperty('quittingAt')
 
   await first.evaluate(({ app }) => app.quit())
   await expect(page.getByTestId('quit-confirm')).toBeVisible()
-  expect(await readLock()).toEqual(running)
+  expect(await readLock()).toEqual(before)
   await page.getByTestId('quit-cancel').click()
   await expect(page.getByTestId('quit-confirm')).toHaveCount(0)
-  expect(await readLock()).toEqual(running)
+  expect(await readLock()).toEqual(before)
 
+  // A page that wants to keep the window does not stop a confirmed quit.
+  await page.evaluate(() => window.addEventListener('beforeunload', (e) => e.preventDefault()))
   const firstEnd = ended(first.process())
   await page.evaluate(() => window.pomade.app.confirmQuit()).catch(() => undefined)
-  await expect.poll(async () => (await readLock()).quittingAt).toBeGreaterThan(running.since)
+  await expect.poll(async () => (await readLock()).quittingAt).toBeGreaterThan(before.since)
   const { quittingAt, ...rest } = await readLock()
   expect(quittingAt).toBeDefined()
-  expect(rest).toEqual(running)
+  expect(rest).toEqual(before)
 
   const second = await launchSecond()
   expect(await windowsOf(second)).toBe(0)
@@ -206,4 +237,90 @@ test('a switch to a workspace whose Pomade quits asks at once', async () => {
   } finally {
     await other.cleanup()
   }
+})
+
+/** The Pomade that started by itself: the only one, on the workspace of the one that ended at `at`. */
+async function startedAgain(at: number): Promise<void> {
+  await expect.poll(async () => (await readLock().catch(() => null))?.pid, { timeout: 15_000 }).toBe(running()[0])
+  const pids = running()
+  expect(pids).toHaveLength(1)
+  const lock = await readLock()
+  expect(lock.pid).toBe(pids[0])
+  expect(lock.processStartedAt).toBeGreaterThan(at - 1500)
+  expect(lock).not.toHaveProperty('quittingAt')
+  // It quits like any other, and stays away.
+  process.kill(pids[0], 'SIGTERM')
+  await expect.poll(running, { timeout: 10_000 }).toEqual([])
+  mayStartAgain = false
+  await nothingStarts()
+}
+
+test('asked to open again and again while its backend saves, Pomade starts once more when it has ended', async () => {
+  test.slow()
+  const first = await launchWithSlowBackend(3000)
+  mayStartAgain = true
+  const firstEnd = ended(first.process())
+  await first.evaluate(({ app }) => app.quit())
+  await expect.poll(async () => (await readLock()).quittingAt).toBeDefined()
+  await askToOpen(first)
+  await askToOpen(first)
+  expect(await windowsOf(first)).toBe(0)
+  expect(running()).toEqual([first.process().pid])
+  const { at, code } = await firstEnd
+  expect(code).toBe(0)
+  expect(await backend!.lines('saved')).toHaveLength(12)
+  await startedAgain(at)
+})
+
+test('a plain quit starts nothing, also when Pomade was asked to open while its question was open', async () => {
+  const first = await launch({ POMADE_TEST_QUIT_CONFIRM: '1' }, ws)
+  const page = await openPage(first)
+  await first.evaluate(({ app }) => app.quit())
+  await expect(page.getByTestId('quit-confirm')).toBeVisible()
+  await askToOpen(first)
+  await page.getByTestId('quit-cancel').click()
+  await askToOpen(first)
+  expect(await windowsOf(first)).toBe(1)
+  const firstEnd = ended(first.process())
+  await page.evaluate(() => window.pomade.app.confirmQuit()).catch(() => undefined)
+  await firstEnd
+  await nothingStarts()
+})
+
+test('a quit that belongs to a logout or shutdown starts nothing, whatever asked to open', async () => {
+  const first = await launch({}, ws)
+  await openPage(first)
+  const firstEnd = ended(first.process())
+  await first.evaluate(({ app, powerMonitor }) => {
+    powerMonitor.emit('shutdown')
+    app.quit()
+    app.emit('activate')
+  })
+  await firstEnd
+  await nothingStarts()
+})
+
+test('a request right after the quit is confirmed counts, and one that had to be killed at the exit deadline starts again too', async () => {
+  test.slow()
+  const first = await launch({}, ws)
+  await openPage(first)
+  const main = first.process().pid!
+  const gpu = execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' })
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter((cols) => cols[1] === String(main) && cols.includes('--type=gpu-process'))
+    .map((cols) => Number(cols[0]))
+  expect(gpu).toHaveLength(1)
+  mayStartAgain = true
+  const proc = first.process()
+  const firstEnd = ended(proc)
+  // A helper that does not answer holds Chromium's teardown up (quit-exit-deadline.spec.ts).
+  process.kill(gpu[0], 'SIGSTOP')
+  await first.evaluate(({ app }) => {
+    app.quit()
+    app.emit('activate')
+  })
+  const { at } = await firstEnd
+  expect(proc.signalCode).toBe('SIGKILL')
+  await startedAgain(at)
 })

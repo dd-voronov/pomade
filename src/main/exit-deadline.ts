@@ -13,22 +13,28 @@
 // helper processes (SIGKILL); when Pomade exits first, the watchdog finds itself re-parented and ends without acting. It
 // is Pomade's own binary in Node mode, like the app backends — no system tool needed — with stdout
 // and stderr discarded, so it holds none of Pomade's output open.
+//
+// It is also the one that starts Pomade again when it was asked to open during its quit
+// (quit-reopen.ts): only a process that outlives Pomade sees its end, the kill above included.
 
 import { spawn, type ChildProcess } from 'node:child_process'
+
+import type { LaunchSpec } from './app-commands-core'
 
 /** How long Chromium's teardown may take after `app.exit(0)` before the process is killed. A
  *  normal teardown takes well under a second. */
 export const EXIT_DEADLINE_MS = 3_000
 
 /** The watchdog's program (Node mode): argv = [pid, deadline ms]. Counting starts at the first
- *  line on stdin. From then on stdin's end means nothing — Electron's teardown closes Pomade's end
- *  of the pipe long before the process is gone — so the watchdog checks its parent instead: once
- *  Pomade has exited it is re-parented and ends. At the deadline it kills Pomade's other children
+ *  line on stdin: `null`, or the command (JSON, a `LaunchSpec`) to run once Pomade has ended.
+ *  From then on stdin's end means nothing — Electron's teardown closes Pomade's end of the pipe long
+ *  before the process is gone — so the watchdog checks its parent instead: once Pomade has exited it
+ *  is re-parented, runs that command and ends. At the deadline it kills Pomade's other children
  *  first — Chromium's helpers, which would otherwise outlive it, as starved as the teardown was —
  *  then Pomade, still its parent (so never a process that took over Pomade's pid). Before counting,
  *  stdin's end means Pomade went without a quit (a crash) and the watchdog ends. */
 const WATCHDOG = `
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawn } = require('node:child_process')
 const [pid, ms] = process.argv.slice(1).map(Number)
 const kill = (p) => { try { process.kill(p, 'SIGKILL') } catch {} }
 const helpers = () => {
@@ -42,17 +48,31 @@ const helpers = () => {
     return []
   }
 }
+const ended = (next) => {
+  if (!next) process.exit(0)
+  const child = spawn(next.argv[0], next.argv.slice(1), { env: next.env, detached: true, stdio: 'ignore' })
+  child.on('error', () => process.exit(1))
+  child.on('spawn', () => process.exit(0))
+}
 let counting = false
-process.stdin.on('data', () => {
-  if (counting) return
+let line = ''
+process.stdin.on('data', (chunk) => {
+  line += chunk
+  if (counting || !line.includes('\\n')) return
   counting = true
+  const next = JSON.parse(line)
   const deadline = Date.now() + ms
-  setInterval(() => {
-    if (process.ppid !== pid) process.exit(0)
-    if (Date.now() < deadline) return
+  let killed = false
+  const timer = setInterval(() => {
+    if (process.ppid !== pid) {
+      clearInterval(timer)
+      ended(next)
+      return
+    }
+    if (killed || Date.now() < deadline) return
+    killed = true
     helpers().forEach(kill)
     kill(pid)
-    process.exit(0)
   }, 100)
 })
 process.stdin.on('end', () => { if (!counting) process.exit(0) })
@@ -81,7 +101,7 @@ export function armExitDeadline(): void {
   }
 }
 
-/** Start the countdown: from here Pomade has EXIT_DEADLINE_MS to be gone. */
-export function startExitDeadline(): void {
-  watchdog?.stdin?.write('go\n')
+/** Start the countdown: from here Pomade has EXIT_DEADLINE_MS to be gone. `next` is run once it is. */
+export function startExitDeadline(next: LaunchSpec | null): void {
+  watchdog?.stdin?.write(`${JSON.stringify(next)}\n`)
 }
