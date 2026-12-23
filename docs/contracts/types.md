@@ -281,7 +281,7 @@ with a workspace waits for the scheduled prune.
 | `AppCallContext` | `{ activeProject: ProjectRef }` |
 | `AppStateChanged` | `{ frameId, key, value /* null = removed */ }` |
 | `AppDelegatedServe` | `{ requestId, call }` (a socket client's delegated call) |
-| `AppApiRequest` | `{ frameId, requestId, from, method, params }` (a broker request to a frame) |
+| `AppApiRequest` | `{ frameId, requestId, from, client: ClientKind, method, params }` (a broker request to a frame) |
 | `AppFilesChanged` | `{ frameId, watchId, changes: FileChange[] }` |
 | `AppBusEvent` | `{ frameId, name, payload }` |
 | `PathLineStatus` | `{ rcFile, binDir, lineTarget /* null = no line, '' = unrecognisable marked line */ }` |

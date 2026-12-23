@@ -2104,13 +2104,22 @@ answer back. Pomade's own surfaces read app APIs the same way ([[PLATFORM]] rule
   (postMessage or socket):
 
   ```ts
-  { channel: "pomade", type: "request", id: "q7", from: "pomade-runner", method: "sessions.last", params: {...} }
+  { channel: "pomade", type: "request", id: "q7", from: "pomade-runner", client: "backend", method: "sessions.last", params: {...} }
   { channel: "pomade", type: "response", id: "q7", ok: true, value: ... }
   { channel: "pomade", type: "response", id: "q7", ok: false, error: { code: ErrorCode, message: string } }
   ```
 
   `from` is the calling app's id, `"pomade"` for Pomade itself. Only the server a request went to
   may answer it.
+- **Who calls** — `client` is the kind of client: `"frame"`, `"command"`, `"backend"`, or `"pomade"` for
+  Pomade's own surfaces. One of Pomade's commands (`pomade-git`) is a `"command"` from `"pomade"`. Pomade
+  takes it from the connection the call came on; a `client` or `from` in the call's params is dropped.
+  What it proves:
+  - **`frame` is sure.** Only a page Pomade itself opened is one; whatever a program says on the socket,
+    it is never a frame. So an app can keep a method for its own screens.
+  - **`command` and `backend` are what the client said** in its `hello` (`role`), with the app's key. Both
+    use the same key, and any program of this user can read its file: an agent that does can pass for the
+    app's backend. The two tell an app's honest parts apart; they do not stop a program that lies.
 - **The caller's answer:** the server's value; its error as given; `app-not-responding` when no
   response arrives within `timeoutMs` or the server goes away first; `app-error` for a value that
   is not plain JSON. `app-absent` and `app-not-responding` are the caller's cue to fall back.

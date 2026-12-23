@@ -161,6 +161,9 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   show nothing or fall back). `respond` accepts only the session the request went to; a non-JSON
   value → `app-error`. `dropSession` withdraws a server and fails its pending requests.
   `onServingChange(listener)` hears an app's API become served or unserved.
+- Every request carries `Caller { from, client }`: `client` is the kit's `clientKindOf(session.target.surface)`
+  for an app's session, `command` for the platform client, `pomade` for `callAppApi`. The surface is set where
+  the session is opened: a frame's by the window, a socket client's from its `role`, `backend` or `command`.
 - A request to a frame goes out as `apps:api-request` and comes back through `apps.apiResponse`; to a
   socket session as a `request` line answered by a `response` line.
 
