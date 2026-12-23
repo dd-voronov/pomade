@@ -14,6 +14,7 @@
 // no spec casts `window`. A probe is declared present: the spec that installs it reads it only
 // afterwards.
 
+import type { Moment } from './moments'
 import type { PomadeStores } from './stores'
 
 /** One resolved terminal link as `__pomadeTermProvideLinks` reports it (absolute 0-based rows). */
@@ -133,6 +134,8 @@ declare global {
     __settle: { batches: SeenBatch[]; reads: { path: string; content: string }[] }
     __changes: string[]
     __unsub?: () => void
+    __moments?: Moment[]
+    __stopMoments?: () => void
     __toggles: number
     __longestFrame: number
     __keyB: number
