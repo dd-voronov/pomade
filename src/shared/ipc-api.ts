@@ -68,7 +68,7 @@ import type { PageCommentsSaid } from './page-comments'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { Review, ReviewsMoved, ReviewSubject } from './doc-comments'
-import type { ProjectSession, SessionReport } from './project-sessions'
+import type { ProjectSession, SessionReport, SessionRun } from './project-sessions'
 import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
@@ -288,7 +288,9 @@ export const CH = {
     // T-388 — a project's sessions, as the agents app lists them.
     projectSessions: 'agents.projectSessions',
     // T-423 — what the app that runs a session said of it.
-    sessionReport: 'agents.sessionReport'
+    sessionReport: 'agents.sessionReport',
+    // T-423 — where a session runs now outside agent tabs.
+    sessionRun: 'agents.sessionRun'
   },
   git: {
     // Wave 3
@@ -1037,6 +1039,9 @@ export interface PomadeApi {
     /** T-423 — what the app that runs a session told the agents app of it; null when no app is known to run it.
      *  Rejects while an agents app that has told nothing yet does not respond. */
     sessionReport(sessionId: string): Promise<SessionReport | null>
+    /** T-423 — where the agents app says the session runs now outside agent tabs, as in a Runner run; null = nowhere, or
+     *  no answer. */
+    sessionRun(sessionId: string): Promise<SessionRun | null>
   }
   // WAVE3: `git` namespace.
   git: {

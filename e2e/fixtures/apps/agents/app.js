@@ -86,7 +86,7 @@
   }
 
   function inside(path, folder) {
-    return path === folder || path.indexOf(folder + '/') === 0
+    return path === folder || path.indexOf(folder === '/' ? '/' : folder + '/') === 0
   }
 
   function answer(method, params) {

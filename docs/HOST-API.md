@@ -2428,14 +2428,15 @@ behavior.
   declares the method in its manifest's `api`; any answer but an error counts, and an absent app, an error or no answer
   within 1500 ms changes nothing: the tab is closed all the same.
 - **A project's sessions — `pomade-agents`' `sessions.list`**, asked when a document's Comments panel or its session
-  picker opens, with the sessions behind the In progress rows, and before Pomade resumes a session for the user (1500 ms; `{ since: { epoch, revision } }` once Pomade has a copy). The app declares it in its manifest's `api`;
+  picker opens, with the sessions behind the In progress rows, and before Pomade resumes a session for the user (1500 ms; a timeout
+  leaves only this call alone for 10 s; `{ since: { epoch, revision } }` once Pomade has a copy). The app declares it in its manifest's `api`;
   the shapes are the app's (its CONTRACTS "Sessions"). Pomade reads `epoch`, `revision`, `full`, `removed`, and of each session `id`,
   `summary.agent · cwd · startedAt · lastActiveAt · firstMessage.text`, `record.name · status · cwd · startedByRunner`,
   `attribution.projects`, `hidden` and `reported`. A session with `startedByRunner` or without a `record` is never offered.
   **`reported: { app, page } | null`** is what the app that runs the session said of it: `app` its id, `page` an `AppPage` of it or
   null (§4 `apps.open`). Pomade never resumes such a session for the user: outside a live agent tab the In progress link
   opens the page, or says why not, and comments are not sent to it. Absent = null. The app's own `agentTabs.resume` is not
-  held back. No usable
+  held back. Nor does Pomade resume a session that `sessions.liveIn` of `/` lists then with a `source` other than `tab`. No usable
   answer → Pomade's own session history.
 - **Sessions — `pomade-agents`' tab at route `sessions`.** The Session history button in the tab strip opens
   it (`tabs.openApp` semantics, in the active project) when the app is installed and available;

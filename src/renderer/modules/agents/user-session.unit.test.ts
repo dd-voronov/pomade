@@ -1,16 +1,16 @@
 // T-423 — the order in which Pomade reaches a session for the user: its live tab, the page of the app that
-// runs it, a resume. A session an app runs is never resumed.
+// runs it, a resume. A session an app runs is never resumed, nor one that runs now in no tab.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SessionReport } from '@shared/project-sessions'
 import type { AppCallOutcome, Project } from '@shared/types'
 
-const calls = vi.hoisted(() => ({ boundTab: vi.fn(), returnTab: vi.fn(), resumeAgentSession: vi.fn(), openAppPage: vi.fn(), sessionReport: vi.fn() }))
+const calls = vi.hoisted(() => ({ boundTab: vi.fn(), returnTab: vi.fn(), resumeAgentSession: vi.fn(), openAppPage: vi.fn(), sessionReport: vi.fn(), sessionRun: vi.fn() }))
 vi.mock('./agent-tab-calls', () => ({ boundTab: calls.boundTab, returnTab: calls.returnTab, resumeAgentSession: calls.resumeAgentSession }))
 vi.mock('../apps/delegated-calls', () => ({ openAppPage: calls.openAppPage }))
 vi.mock('../apps/project-ref', () => ({ projectRefOf: (id: string) => ({ id }) }))
 vi.mock('../../stores/apps-store', () => ({ useAppsStore: { getState: () => ({ apps: [{ id: 'harbor', name: 'Harbor', unavailable: null }] }) } }))
-vi.stubGlobal('window', { pomade: { agents: { sessionReport: calls.sessionReport } } })
+vi.stubGlobal('window', { pomade: { agents: { sessionReport: calls.sessionReport, sessionRun: calls.sessionRun } } })
 
 const { openUserSession, resumeUserSession } = await import('./user-session')
 
@@ -26,6 +26,7 @@ beforeEach(() => {
   calls.resumeAgentSession.mockResolvedValue(done('resumed'))
   calls.openAppPage.mockResolvedValue(done('page'))
   reported(null)
+  calls.sessionRun.mockResolvedValue(null)
 })
 
 describe('a session reached by the user', () => {
@@ -42,6 +43,18 @@ describe('a session reached by the user', () => {
     expect(await openUserSession(project, session)).toEqual(done('resumed'))
     expect(await resumeUserSession(project, session)).toEqual(done('resumed'))
     expect(calls.resumeAgentSession).toHaveBeenCalledWith(project, session)
+  })
+
+  it('it runs now in no tab: refused with the reason; once it ended, a resume', async () => {
+    const refusal = (message: string): object => ({ ok: false, error: { code: 'not-ready', message } })
+    calls.sessionRun.mockResolvedValue({ job: 'Nightly notes' })
+    for (const reach of [openUserSession, resumeUserSession])
+      expect(await reach(project, session)).toEqual(refusal('it runs now in the Runner job “Nightly notes” and is in no agent tab. Try again when it ends'))
+    calls.sessionRun.mockResolvedValue({ job: null })
+    expect(await openUserSession(project, session)).toEqual(refusal('it runs now outside Pomade and is in no agent tab. Try again when it ends'))
+    expect(calls.resumeAgentSession).not.toHaveBeenCalled()
+    calls.sessionRun.mockResolvedValue(null)
+    expect(await openUserSession(project, session)).toEqual(done('resumed'))
   })
 
   it('an app runs it: its page, also when only a group’s own tab holds it', async () => {

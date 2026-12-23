@@ -201,6 +201,7 @@ sessions(agentId: string, cwdAbs: string): Promise<SessionRecord[]>
 validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boolean>
 projectSessions(projectId: Id): Promise<ProjectSession[] | null>
 sessionReport(sessionId: string): Promise<SessionReport | null>   // { app: string | null; page: AppPage | null }
+sessionRun(sessionId: string): Promise<SessionRun | null>   // { job: string | null }
 ```
 
 - `roster` — when the agents app (`pomade-agents`) is serving, its `roster.list` (1500 ms,
@@ -217,7 +218,8 @@ sessionReport(sessionId: string): Promise<SessionReport | null>   // { app: stri
   under its logical path.
 
 - `projectSessions` (`main/agent-sessions.ts`, `shared/project-sessions.ts`) — the project's sessions from the agents app's
-  `sessions.list` (1500 ms, the same 10 s quiet after a timeout as `sessions.forRepo`), the last active first:
+  `sessions.list` (1500 ms; a timeout silences `sessions.list` alone for 10 s, one of any other
+  call silences it too), the last active first:
   `{ id, agentId, title (name, else first message) | null, status | null, cwd | null, at, reported: SessionReport | null }`. Main keeps a copy and asks for the
   changes since it. Left out: a session Runner started (`record.startedByRunner`), one without a record (it
   cannot be told), one the app hides as empty, and an id that is not `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`. Null: the app is absent, did
@@ -227,6 +229,9 @@ sessionReport(sessionId: string): Promise<SessionReport | null>   // { app: stri
   `null`: no app is known to run it, or the agents app sends no `reported`. A malformed report still counts as one, with
   `app` or `page` null. Without an answer now, main's copy speaks; with no copy either, it rejects while the agents app
   does not respond, and is `null` when that app is absent or has no such method.
+- `sessionRun` — the session runs now outside agent tabs: the entry of `sessions.liveIn` for `/` with its id and a `source`
+  other than `tab`; `job` the Runner job's name. A closed tab that the agents app still lists is a `tab`, so it holds
+  nothing. `null`: nowhere, or no answer.
 
 ## Agent tabs on the Host API
 

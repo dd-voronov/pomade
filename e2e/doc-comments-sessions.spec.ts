@@ -432,6 +432,14 @@ test.describe('T-388 the session picker', () => {
     expect(await starts()).toBe(before)
     expect(await agentTabs()).toHaveLength(tabsBefore.length)
 
+    // A Runner run runs it now.
+    await answer(null)
+    await agentsApp.evaluate((s) => Object.assign(window.__agents, { live: s }), [{ sessionId: MATE, agent: 'claude-test', cwd: alphaDir, source: 'run', job: 'Nightly labels' }])
+    await sendButton().click()
+    await expect(strip()).toContainText('Valve labels did not start: it runs now in the Runner job “Nightly labels” and is in no agent tab. Try again when it ends. Your comments were not sent.')
+    expect(await starts()).toBe(before)
+    await agentsApp.evaluate(() => Object.assign(window.__agents, { live: [] }))
+
     // Its app does not run it any more: it resumes. Reported again, its tab shows it and takes the next comments.
     await answer(null)
     await sendButton().click()

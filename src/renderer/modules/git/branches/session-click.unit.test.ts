@@ -31,6 +31,6 @@ describe('what a click on the session does', () => {
 
   it('an ordinary session: a resume, or that it runs without a tab', () => {
     expect(sessionClick(closed, false, apps)).toEqual({ verb: 'Resume', how: 'click it to resume it in a new tab' })
-    expect(sessionClick({ live: 'working', reported: null }, false, apps).how).toBe('it runs without a tab')
+    expect(sessionClick({ live: 'working', reported: null }, false, apps)).toEqual({ verb: '', how: 'it runs without a tab' })
   })
 })

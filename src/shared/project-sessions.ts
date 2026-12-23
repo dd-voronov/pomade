@@ -25,6 +25,12 @@ export interface SessionReport {
   page: AppPage | null
 }
 
+/** A session that runs now outside agent tabs. */
+export interface SessionRun {
+  /** The name of the Runner job that runs it; null = not a Runner run. */
+  job: string | null
+}
+
 /** A session of a project, open in a tab or not. */
 export interface ProjectSession {
   /** The provider's session id. */

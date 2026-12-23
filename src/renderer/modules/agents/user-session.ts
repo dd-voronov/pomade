@@ -5,8 +5,10 @@
 //   1. a live agent tab shows the session: that tab, whoever runs it;
 //   2. an app runs the session: `openUserSession` opens the page the app named for it, and
 //      `resumeUserSession`, which carries comments, refuses; without a page that opens, nothing starts;
-//   3. otherwise the session is resumed (`resumeAgentSession`).
+//   3. it runs now outside agent tabs, as in a Runner run: refused;
+//   4. otherwise the session is resumed (`resumeAgentSession`).
 //
+// 2 and 3 are asked of the agents app at the call: a session that has ended since a row was read resumes.
 // An app's own `agentTabs.resume` does not come here: it may resume the sessions it runs.
 
 import type { AgentTabInfo } from 'pomade-kit/protocol'
@@ -42,8 +44,10 @@ async function reach(
 ): Promise<AppCallOutcome> {
   const tab = shownTab(session.agentId, session.sessionId)
   if (tab) return returnTab(tab, session.background)
-  const report = await window.pomade.agents.sessionReport(session.sessionId)
+  const { agents } = window.pomade
+  const [report, run] = await Promise.all([agents.sessionReport(session.sessionId), agents.sessionRun(session.sessionId)])
   if (report) return ofApp(report, reportingApp(report, useAppsStore.getState().apps))
+  if (run) return refused(`it runs now ${run.job === null ? 'outside Pomade' : `in the Runner job “${run.job}”`} and is in no agent tab. Try again when it ends`)
   return resumeAgentSession(project, session)
 }
 
@@ -56,7 +60,7 @@ export function openUserSession(project: Project, session: UserSession): Promise
   })
 }
 
-/** The session's tab, or a resume in `project`; refused when an app runs it and no tab shows it. */
+/** The session's tab, or a resume in `project`; refused when no tab shows it and an app runs it, or it runs elsewhere now. */
 export function resumeUserSession(project: Project, session: UserSession): Promise<AppCallOutcome> {
   return reach(project, session, (_report, name) => refused(`it belongs to ${name} and is in no agent tab`))
 }

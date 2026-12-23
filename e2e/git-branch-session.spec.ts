@@ -8,7 +8,7 @@
 // own checkout holds Merge into main and Pull, an idle tab there does not (T-339). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
 // responding): no link, and the platform's own answer stands. The rows follow the app starting or stopping to serve and its `sessions.changed` / `liveNow.changed` notices with no git change (T-252). A session that an app runs (`reported` in the stand-in's `sessions.list`)
-// opens that app's page, or says why not, and is never resumed (T-423; the app is a copy of the hello fixture). A real zsh — heavy partition.
+// opens that app's page, or says why not, and is never resumed (T-423; the app is a copy of the hello fixture); nor is one that a Runner run runs now. A real zsh — heavy partition.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
@@ -434,6 +434,32 @@ test('T-423 a reported session that an agent tab shows is reached through its ta
   await link('agent/t1').click()
   await expect.poll(() => activeIdOf(page, fx.projects.alpha)).toBe(tab.id)
   expect((await tabsOf(page, fx.projects.alpha)).filter((t) => t.appId === 'harbor-app').map((t) => t.route)).toEqual(['cards/QUIZ-3'])
+  await writePty(page, tab.termId, '/exit\r')
+  await expect.poll(() => readBuffer(page, tab.termId), { timeout: 15_000 }).toContain('To resume this session')
+})
+
+test('T-423 a session a Runner run runs now is not resumed; once it ended it is, also from a row that is behind', async () => {
+  const onSession = async (): Promise<string[]> => (await agentTabsOnSession()).map((t) => t.id)
+  const before = await onSession()
+  await setApp({
+    sessions: [{ id: SESSION, agent: 'claude-test', status: 'active', project: fx.projects.alpha, startedAt: '2026-11-09T14:00:00Z', name: 'Notes pass', live: 'working', cwd: fx.agentWt, branch: 'agent/t1', lastActiveAt: '2026-11-09T14:30:00Z' }],
+    list: [{ id: SESSION, reported: null }],
+    live: [{ sessionId: SESSION, agent: 'claude-test', cwd: fx.agentWt, source: 'run', job: 'Nightly notes' }]
+  })
+  await openRepoView()
+  await expect(link('agent/t1')).toHaveAttribute('data-live', 'true')
+  await link('agent/t1').click()
+  await expect(page.getByText('Could not open the session: it runs now in the Runner job “Nightly notes” and is in no agent tab. Try again when it ends')).toBeVisible()
+  await shot('t423-runner-run')
+  expect(await onSession()).toEqual(before)
+
+  // The run ends; the row still says it is live.
+  await setApp({ live: [] })
+  await expect(link('agent/t1')).toHaveAttribute('data-live', 'true')
+  await link('agent/t1').click()
+  await expect.poll(async () => (await onSession()).length, { timeout: 15_000 }).toBe(before.length + 1)
+  const tab = (await agentTabsOnSession()).find((t) => !before.includes(t.id))!
+  await expect.poll(() => readBuffer(page, tab.termId), { timeout: 20_000 }).toContain(`RESUMED ${SESSION}`)
   await writePty(page, tab.termId, '/exit\r')
   await expect.poll(() => readBuffer(page, tab.termId), { timeout: 15_000 }).toContain('To resume this session')
 })

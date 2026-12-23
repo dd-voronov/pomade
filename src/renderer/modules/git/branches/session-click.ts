@@ -21,5 +21,5 @@ export function sessionClick({ live, reported }: Pick<BranchSession, 'live' | 'r
     if (!apps.some((a) => a.id === reported.app && !a.unavailable)) return { verb: '', how: `it belongs to ${name}, which is not available` }
     return { verb: 'Open', how: `click it to open its page in ${name}` }
   }
-  return live === 'closed' ? { verb: 'Resume', how: 'click it to resume it in a new tab' } : { verb: 'Go to', how: 'it runs without a tab' }
+  return live === 'closed' ? { verb: 'Resume', how: 'click it to resume it in a new tab' } : { verb: '', how: 'it runs without a tab' }
 }
