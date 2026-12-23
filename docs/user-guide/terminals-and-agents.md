@@ -54,7 +54,7 @@ file, and your selected text is typed into its input for you to edit and send.
   your shell).
 - Every folder `Agents/<name>/` in your workspace that contains a `CLAUDE.md` is an agent named
   after the folder — a specialised Claude Code with its own configuration. Folders named `_shared`
-  or containing `template` are skipped.
+  or containing `template` are skipped, and so is a folder an app keeps for its own agents.
 - If the Agents app is installed and running, its roster replaces this list, with its launch modes and
   each agent's command; an agent it does not list is not offered.
 

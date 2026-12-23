@@ -2256,7 +2256,8 @@ behavior.
   ```
 
   A malformed answer is refused whole. Pomade's own roster is the fallback: the built-ins claude
-  and codex, plus one agent per `Agents/<name>/` folder with a `CLAUDE.md`. While the app answers,
+  and codex, plus one agent per `Agents/<name>/` folder with a `CLAUDE.md`, but for one with a file `.app-folder`, which an app
+  keeps for its own sessions. While the app answers,
   its answer is the whole roster: each agent's `command` is the one launched, and an agent it leaves
   out is hidden. The workspace's `.pomade/agents.json` command overrides and hidden agents apply to
   Pomade's own roster only. The project's visible agents (§4 `project.read`) filter the menu as
