@@ -99,6 +99,13 @@ test.describe("T-414 an app's own view in a popup", () => {
   const rolled = () => layer().getByTestId('popup-rolled')
   const field = (key = KEY) => slot().locator('iframe').contentFrame().locator(`[data-view="${key}"] input`)
 
+  /** Who has the keyboard: the view's field or its log while the app's frame has it, else a part of Pomade.
+   *  (A test window is never the system's focused one, so the frame's own `document.hasFocus()` says nothing.) */
+  const keyboard = async (): Promise<string> => {
+    const inPomade = await page.evaluate(() => (document.activeElement?.tagName === 'IFRAME' ? null : (document.activeElement?.tagName ?? 'none')))
+    return inPomade ?? screen.evaluate(() => (document.activeElement?.closest('.sv') ? (document.activeElement.tagName === 'INPUT' ? 'field' : 'log') : 'elsewhere'))
+  }
+
   async function resize(width: number, height: number): Promise<void> {
     await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!), [width, height])
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
@@ -187,10 +194,10 @@ test.describe("T-414 an app's own view in a popup", () => {
     expect(await hitAt(midX, bottom + 0.5)).toBe('popup-rim')
 
     // The view took the keyboard as it came; a click in the log and back in the field is the app's.
-    await expect(field()).toBeFocused()
+    await expect.poll(keyboard).toBe('field')
     await page.keyboard.type('Move the toggle')
     await page.mouse.click(midX, midY)
-    await expect(field()).not.toBeFocused()
+    await expect.poll(keyboard).toBe('log')
     await field().click()
     await page.keyboard.type(' to the top')
     await page.keyboard.press('Enter')
@@ -204,7 +211,7 @@ test.describe("T-414 an app's own view in a popup", () => {
     // A click on the edge reaches neither the app's scrim nor the field's focus.
     await field().click()
     await page.mouse.click(r.left - 0.5, midY)
-    await expect(field()).toBeFocused()
+    await expect.poll(keyboard).toBe('field')
     expect(await screen.evaluate(() => (window as unknown as ViewsWindow).__views.scrims)).toBe(0)
   })
 
@@ -229,7 +236,7 @@ test.describe("T-414 an app's own view in a popup", () => {
     // Its line opens it, and gives it the keyboard.
     await rolled().first().getByTestId('popup-unroll').click()
     await expect(pop()).toHaveCount(1)
-    await expect(field()).toBeFocused()
+    await expect.poll(keyboard).toBe('field')
     await expect(rolled()).toHaveCount(1)
     const lined = await expectMeets()
     // The gap between the view and the line under it is Pomade's.
@@ -251,7 +258,15 @@ test.describe("T-414 an app's own view in a popup", () => {
     await resize(1440, 900)
     await expectMeets()
 
-    await arrange({ swapped: true })
+    // Its header dragged across: the frame follows the pointer, closed, and the drop swaps the sides.
+    const head = present(await pop().getByTestId('popup-header').boundingBox(), 'the header')
+    await page.mouse.move(head.x + 200, head.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(head.x - 300, head.y + 20, { steps: 8 })
+    await expect(layer().getByTestId('popup-beside')).toHaveCSS('opacity', '0.9')
+    await saveShot(SHOTS, page, '07-header-dragged.png')
+    await page.mouse.up()
+    await expect(layer()).toHaveAttribute('data-swapped', 'true')
     const swapped = await expectMeets()
     expect(swapped.left).toBeLessThan(dragged.left)
     await arrange({ swapped: false })
@@ -272,6 +287,14 @@ test.describe("T-414 an app's own view in a popup", () => {
     const alone = await expectMeets()
     expect(alone.width).toBe(818)
     await saveShot(SHOTS, page, '05-alone.png')
+
+    // As the main popup with a file beside, then taking the whole area.
+    await open({ beside: { kind: 'file', path: 'Projects/alpha/README.md' } })
+    const main = await expectMeets()
+    await arrange({ expanded: 'main' })
+    expect((await expectMeets()).width).toBeGreaterThan(main.width)
+    await arrange({ expanded: null })
+    await expectMeets()
 
     // A narrow window: the button gives its words up.
     await resize(900, 700)
@@ -294,7 +317,7 @@ test.describe("T-414 an app's own view in a popup", () => {
     await expect(pop().getByTestId('popup-kind')).toHaveCount(0)
     await expect(pop().getByTestId('popup-open-in-project')).toHaveCount(0)
     await expect(field()).toHaveValue('half a message')
-    await expect(field()).toBeFocused()
+    await expect.poll(keyboard).toBe('field')
     await field().fill('')
     await open({ beside: VIEW })
   })

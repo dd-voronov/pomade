@@ -36,9 +36,6 @@
       if (e.key === 'Escape') window.__views.escapes++
     })
     document.getElementById('screen').appendChild(el)
-    var log = el.querySelector('.sv-log')
-    log.scrollTop = log.scrollHeight
-    input.focus()
     return el
   }
 
@@ -46,6 +43,7 @@
     var msg = e.data
     if (!msg || msg.channel !== 'pomade' || msg.type !== 'event' || msg.name !== 'popups.changed') return
     var now = msg.payload.views
+    var before = window.__views.keys
     window.__views.keys = now.map(function (v) {
       return v.key
     })
@@ -53,11 +51,16 @@
       views[key].hidden = window.__views.keys.indexOf(key) < 0
     })
     now.forEach(function (v) {
+      var isNew = !views[v.key]
       var el = views[v.key] || draw(v.key)
       el.style.left = v.rect.left + 'px'
       el.style.top = v.rect.top + 'px'
       el.style.width = v.rect.width + 'px'
       el.style.height = v.rect.height + 'px'
+      var log = el.querySelector('.sv-log')
+      if (isNew) log.scrollTop = log.scrollHeight
+      // Pomade gives this frame the keyboard for a view that comes to show; the field in it takes it.
+      if (before.indexOf(v.key) < 0) el.querySelector('input').focus()
     })
   })
 

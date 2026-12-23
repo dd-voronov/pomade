@@ -327,6 +327,7 @@ export function PopupLayer({ screenId, shown }: { screenId: string; shown: boole
       if (!two || e.button !== 0 || (e.target as HTMLElement).closest('button')) return
       const area = layout.main && layout.beside ? Math.max(layout.main.left + layout.main.width, layout.beside.left + layout.beside.width) - Math.min(layout.main.left, layout.beside.left) : 0
       const x0 = e.clientX
+      const popup = e.currentTarget.closest<HTMLElement>('[data-testid="popup"]')
       e.preventDefault()
       setShield('grabbing')
       const move = (v: PointerEvent): void => {
@@ -339,6 +340,8 @@ export function PopupLayer({ screenId, shown }: { screenId: string; shown: boole
         window.removeEventListener('pointercancel', up)
         setShield(null)
         setDragX(null)
+        // A click, not a drag: the popup takes the keyboard (Esc) as it does alone; a terminal keeps its own.
+        if (v.type === 'pointerup' && Math.abs(v.clientX - x0) <= DRAG_SLOP && popup?.dataset.kind !== 'terminal') popup?.focus()
         if (v.type === 'pointerup' && Math.abs(v.clientX - x0) > area / 4) {
           const current = usePopupsStore.getState().models[screenId]
           if (!current) return

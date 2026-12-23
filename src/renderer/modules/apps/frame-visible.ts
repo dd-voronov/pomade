@@ -1,8 +1,8 @@
 // Pomade — T-415: whether the person can see an app frame (docs/HOST-API.md §4 "Visibility"): no hidden
 // ancestor — an inactive tab's pane, a panel not shown, the columns behind an app's screen, a screen not
 // in front — and the window itself visible (main: not minimized, not fully covered). What hides a frame
-// is always a class, a style or `hidden` on one of its ancestors, so those are watched; a frame never
-// changes parents (that would load it again).
+// is always a class, a style or `hidden` on one of its ancestors, so those are watched. A frame that gets
+// other ancestors loads again.
 
 let windowVisible = true
 const windowListeners = new Set<() => void>()
@@ -38,7 +38,8 @@ export function isFrameVisible(iframe: HTMLIFrameElement): boolean {
 
 /** Call `changed` on each change of `isFrameVisible(iframe)` from now on; returns the stop function. */
 export function watchFrameVisible(iframe: HTMLIFrameElement, changed: (visible: boolean) => void): () => void {
-  let last = isFrameVisible(iframe)
+  let last = false
+  let stopped = false
   const look = (): void => {
     const now = isFrameVisible(iframe)
     if (now === last) return
@@ -46,11 +47,27 @@ export function watchFrameVisible(iframe: HTMLIFrameElement, changed: (visible: 
     changed(now)
   }
   const observer = new MutationObserver(look)
-  for (let el = iframe.parentElement; el; el = el.parentElement) {
-    observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+  const observe = (): void => {
+    observer.disconnect()
+    for (let el = iframe.parentElement; el; el = el.parentElement) {
+      observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+    }
   }
+  // A pane's body joins the document at the end of the commit that mounts its frame (PaneHost).
+  queueMicrotask(() => {
+    if (stopped) return
+    last = isFrameVisible(iframe)
+    observe()
+  })
+  const loaded = (): void => {
+    observe()
+    look()
+  }
+  iframe.addEventListener('load', loaded)
   windowListeners.add(look)
   return () => {
+    stopped = true
+    iframe.removeEventListener('load', loaded)
     observer.disconnect()
     windowListeners.delete(look)
   }
