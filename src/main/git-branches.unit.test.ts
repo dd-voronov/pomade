@@ -59,6 +59,11 @@ describe('agentsWorkingInCheckout (T-339)', () => {
     expect(await agentsWorkingInCheckout(repo)).toEqual([agent(join(repo, 'vendor'), 'working', 'gemini')])
   })
 
+  it('asked about a worktree inside the repository: an agent in it holds it, though the main checkout holds them both', async () => {
+    setLiveAgentsCheck(async () => [agent(worktree, 'working')])
+    expect(await agentsWorkingInCheckout(worktree)).toEqual([agent(worktree, 'working')])
+  })
+
   it('the block names each agent once and where it works', () => {
     expect(agentBlock([agent(repo, 'working'), agent(join(repo, 'src'), 'working')], repo).message).toBe(
       `An agent is working here (claude in ${repo}) — this waits until it ends, so nothing changes under its feet.`

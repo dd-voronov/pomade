@@ -192,30 +192,39 @@ export async function resolveBranch(cwd: string, branch: string): Promise<{ ref:
   return null
 }
 
-/** Busy agents (`isBusyAgent`) in the repository's own checkout, not counting those inside one of
- *  its worktrees (an agent's worktree under `.claude/worktrees/` is its own place) or in a
- *  repository nested in it (git there is another repository's: its files are not this checkout's).
- *  An agent whose folder git cannot read any more counts. */
-async function agentsInOwnCheckout(world: BranchWorld, cwd: string, worktrees: readonly WorktreeEntry[]): Promise<LiveAgent[]> {
-  const inside = (await world.liveIn(cwd)).filter(isBusyAgent)
-  if (inside.length === 0) return inside
+/** Those of `agents` that can change the files of the checkout at `cwd` — the one rule of the Git
+ *  panel and `pomade-git`. An agent below `cwd` is left out when it is inside one of the repository's
+ *  worktrees (an agent's worktree under `.claude/worktrees/` is its own place) or in a repository
+ *  nested in the checkout (git there is another repository's: its files are not this checkout's); one
+ *  whose folder git cannot read counts. An agent anywhere else counts: whoever asks brings only those
+ *  that reach `cwd`, so it stands in a folder that holds the checkout — for a linked worktree, that
+ *  may be the main checkout. */
+export async function agentsOnCheckout<A extends { cwd: string }>(cwd: string, agents: readonly A[], worktrees?: readonly WorktreeEntry[]): Promise<A[]> {
+  if (agents.length === 0) return []
   const own = await realpathOr(cwd)
-  const wtReal = await Promise.all(worktrees.map((w) => realpathOr(w.path)))
-  const out: LiveAgent[] = []
-  for (const a of inside) {
-    const cwdReal = await realpathOr(a.cwd)
-    if (wtReal.some((w) => cwdReal === w || cwdReal.startsWith(`${w}/`))) continue
-    const top = (await readOk(a.cwd, ['rev-parse', '--show-toplevel']))?.trim()
-    if (top && (await realpathOr(top)) !== own) continue
+  const inside = (await Promise.all((worktrees ?? (await worktreesOf(cwd))).map((w) => realpathOr(w.path)))).filter((w) => w.startsWith(`${own}/`))
+  const out: A[] = []
+  for (const a of agents) {
+    const at = await realpathOr(a.cwd)
+    if (at.startsWith(`${own}/`)) {
+      if (inside.some((w) => at === w || at.startsWith(`${w}/`))) continue
+      const top = (await readOk(a.cwd, ['rev-parse', '--show-toplevel']))?.trim()
+      if (top && (await realpathOr(top)) !== own) continue
+    }
     out.push(a)
   }
   return out
 }
 
+/** Busy agents (`isBusyAgent`) in the repository's own checkout. */
+async function agentsInOwnCheckout(world: BranchWorld, cwd: string, worktrees?: readonly WorktreeEntry[]): Promise<LiveAgent[]> {
+  return agentsOnCheckout(cwd, (await world.liveIn(cwd)).filter(isBusyAgent), worktrees)
+}
+
 /** Busy agents in the repository's own checkout at `cwd` — Merge into main, Pull, Get their
  *  changes then push, Rebase and Switch branch wait while any is (`agentBlock(agents, cwd)`). */
 export async function agentsWorkingInCheckout(world: BranchWorld, cwd: string): Promise<LiveAgent[]> {
-  return agentsInOwnCheckout(world, cwd, await worktreesOf(cwd))
+  return agentsInOwnCheckout(world, cwd)
 }
 
 /** "An agent is working here (…)": an operation waits for the agents in `where`. */

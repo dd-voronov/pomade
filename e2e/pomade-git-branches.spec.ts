@@ -171,3 +171,22 @@ test('a stop sent during a merge lets it finish: nothing half-done stays', async
   await fs.rm(hook)
   expect(pomadeGit('remove', 'alpha', 'slow').r.status).toBe('done')
 })
+
+test('T-422 a worktree made by hand in a folder git does not ignore is no change: the panel lists the new file beside it, and commit-push takes only that', async () => {
+  const hand = join(fx.alpha, '.crew', 'hand')
+  g(fx.alpha, 'worktree', 'add', '-q', '-b', 'hand', hand)
+  await write(join(hand, 'half-done.md'), 'half\n')
+  await write(join(fx.alpha, '.crew', 'plan.md'), '# Plan\n')
+  try {
+    await expect(view().getByTestId('git-change-letter-Projects/alpha/.crew/plan.md')).toBeVisible()
+    await expect(view().locator('[data-testid^="git-change-letter-"]')).toHaveCount(1)
+    await shot('t422-worktree-by-hand')
+    expect(pomadeGit('commit-push', 'alpha').r).toMatchObject({ status: 'done' })
+    expect(g(fx.alpha, 'show', '--format=', '--name-only', 'HEAD')).toBe('.crew/plan.md')
+    expect(g(fx.alpha, 'ls-files', '-s', '.crew')).not.toContain('160000')
+    await expect(view().getByTestId('git-changes-empty')).toBeVisible()
+  } finally {
+    g(fx.alpha, 'worktree', 'remove', '--force', hand)
+    g(fx.alpha, 'branch', '-D', 'hand')
+  }
+})

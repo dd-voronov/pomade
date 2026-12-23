@@ -294,11 +294,17 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   or without entries (`otherAgents`).
 - The `agents` step (`agentCheck`; probe: `AgentProbe.pomade` = `agents.liveIn`'s answer, null with
   Pomade closed; `AgentProbe.processes` = `agentProcessesIn`, agent processes whose working directory
-  is the repo, inside it or holds it — `reaches`) is skipped (`agent working: …`) for an
+  is the repo, inside it or holds it — `reaches`), in `commit-push` and `pull`, first drops from both sources whoever
+  is inside one of the repo's worktrees or in a repository nested in it (`agentsOnCheckout(cwd, agents)` in
+  `branches.ts`, the rule of the panel's `agentsWorkingInCheckout` and of `merge` too; a folder git cannot read, or one
+  that holds the repo — for a linked worktree, the main checkout above it — stays). It is skipped (`agent working: …`) for an
   entry whose `state` is not `idle` (absent included) and for an agent process unless the
-  entry that names the nearest of it and its ancestors (`entriesOf`: `terminalPids`, `pids`) is `idle`. Done: `no agent working here`, with
-  `— idle: <agent> in <cwd> (per Pomade)` naming idle entries. A needs-you entry reads
+  entry that names the nearest of it and its ancestors (`entriesOf`: `terminalPids`, `pids`) is `idle`, or names it in
+  `pids` and was dropped (a session works where its entry says). Done: `no agent working here`, with
+  `— idle: <agent> in <cwd> (per Pomade)` naming the idle entries that were not dropped. A needs-you entry reads
   `(per Pomade, waits for you)`.
+- `commit-push` commits what the repo's state lists (`commitAll`), so never a worktree of the repo as a new
+  gitlink ([git-state-and-history](./git-state-and-history.md)).
 - Each run appends to the run log ([git-state-and-history](./git-state-and-history.md)
   §"pomade-git runs"); its commits carry the `Pomade-Job` trailer.
 

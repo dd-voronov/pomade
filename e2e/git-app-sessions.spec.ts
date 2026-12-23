@@ -4,13 +4,15 @@
 // backend (`fixtures/crew.mjs`) has two crewmates under it, real processes that run `pomade-git`:
 //   - a commit is skipped under a working crewmate, for a person, for the backend and for the other
 //     crewmate; the working one itself, and anybody under an idle one, goes on;
+//   - a commit in the repository goes on while a crewmate, or an agent process Pomade does not know,
+//     works in a worktree inside it (T-422);
 //   - a merge waits only for one in the checkout it lands in, not in the branch's worktree, and goes
 //     through at once after the app has said that the session ended;
 //   - the Git panel shows such a session in its rows and holds what it holds for a tab.
 // Fixture repos in temp dirs, a test user data and home. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { promises as fs, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -160,6 +162,38 @@ test('a crewmate at work above the repo holds it too: Pomade asks the app about 
   await setLive(crewmate(0, 'working', above))
   expect((await pomadeGit(null, 'commit-push', 'alpha')).steps[0]).toMatchObject({ outcome: 'skipped', detail: `agent working: harbor in ${above} (per Pomade)` })
   expect(await pomadeGit(0, 'commit-push', 'alpha')).toMatchObject({ status: 'done' })
+})
+
+test('T-422 a commit in the repo goes on while agents work in a worktree inside it; the same crewmate in the checkout holds it', async () => {
+  const made = await pomadeGit(null, 'worktree', 'alpha', 'side', '--new')
+  expect(made).toMatchObject({ status: 'done' })
+  const side = realpathSync(join(fx.worktrees, 'side'))
+  expect(side.startsWith(`${alphaReal}/`)).toBe(true)
+  await write(join(side, 'side.md'), 'half done\n')
+  await write(join(fx.scratch, 'agent-bin', 'claude'), '#!/bin/sh\nwhile true; do sleep 1; done\n')
+  await fs.chmod(join(fx.scratch, 'agent-bin', 'claude'), 0o755)
+  const stray = spawn(join(fx.scratch, 'agent-bin', 'claude'), [], { cwd: side, stdio: 'ignore', detached: true })
+  try {
+    await write(join(fx.alpha, 'notes.md'), '# Notes\n\nWith a crew at work.\n')
+    await setLive(crewmate(0, 'working'))
+    const held = await pomadeGit(null, 'commit-push', 'alpha')
+    expect(held).toMatchObject({ status: 'skipped', reason: 'agent working' })
+    expect(held.steps[0].detail).toBe(`agent working: harbor in ${alphaReal} (per Pomade)`)
+
+    await setLive(crewmate(0, 'working', side))
+    const through = await pomadeGit(null, 'commit-push', 'alpha')
+    expect(through).toMatchObject({ status: 'done' })
+    expect(through.steps[0]).toEqual({ step: 'agents', outcome: 'done', detail: 'no agent working here' })
+    expect(gitIn(fx.scratch, fx.alpha, 'show', '--format=', '--name-only', 'HEAD').trim()).toBe('notes.md')
+    expect(gitIn(fx.scratch, side, 'status', '--porcelain').trim()).toBe('?? side.md')
+    // The process alone holds what it stands in: its own worktree.
+    await setLive()
+    expect((await pomadeGit(null, 'commit-push', side)).steps[0].detail).toBe(`agent working: claude in ${side} (pid ${stray.pid})`)
+  } finally {
+    process.kill(-stray.pid!, 'SIGKILL')
+    gitIn(fx.scratch, fx.alpha, 'worktree', 'remove', '--force', side)
+    gitIn(fx.scratch, fx.alpha, 'branch', '-D', 'side')
+  }
 })
 
 test('the Git panel: one in the checkout holds Merge, Pull and Switch while it works; one in a worktree holds Rebase, not Merge', async () => {

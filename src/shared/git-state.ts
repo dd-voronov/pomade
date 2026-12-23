@@ -277,18 +277,21 @@ export function parseStatusV2(stdout: string, repoRoot: string): ParsedStatus {
  *  dropped too (dimming it would dim another repo's live files). Untracked directories that hold
  *  a nested repo are returned in `expand` — the producer re-lists them file by file (`-uall`,
  *  bounded to those directories), because the collapsed entry would otherwise claim the nested
- *  repo's files. */
+ *  repo's files. The repo's own `worktrees` are left out of the untracked entries the same way: added,
+ *  one would be committed as a link to its commit. One the index holds already stays listed, and the
+ *  ignored entries do not change. */
 export function scopeRepoChanges(
   parsed: Pick<ParsedStatus, 'changes' | 'ignored'>,
-  nestedRoots: readonly string[]
+  nestedRoots: readonly string[],
+  worktrees: readonly string[] = []
 ): { changes: GitFileChange[]; ignored: GitIgnoredEntry[]; ignoredHolders: string[]; expand: string[] } {
   const insideNested = (p: string): boolean => nestedRoots.some((n) => isWithin(p, n))
   const holdsNested = (p: string): boolean => nestedRoots.some((n) => isWithin(n, p))
   const changes: GitFileChange[] = []
   const expand: string[] = []
   for (const c of parsed.changes) {
-    if (insideNested(c.path)) continue
-    if (c.dir && holdsNested(c.path)) {
+    if (insideNested(c.path) || (c.dir && worktrees.includes(c.path))) continue
+    if (c.dir && (holdsNested(c.path) || worktrees.some((w) => isWithin(w, c.path)))) {
       expand.push(c.path)
       continue
     }
