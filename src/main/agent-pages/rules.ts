@@ -5,6 +5,7 @@
 // The sign-ins and the private sites are the user's, not a workspace's: the pages that use a sign-in share
 // one profile in Pomade's user data, so there is one list of each beside it:
 //   <userData>/agent-pages/web-sign-ins/ · <userData>/agent-pages/private-sites.json
+// and of the sign-ins the user did not keep that are still to clear from that profile (`sign-outs.ts`).
 
 import { realpathSync } from 'node:fs'
 import { connect } from 'node:net'
@@ -20,6 +21,7 @@ import { PrivateSites } from './ported/core/browser/privateSites'
 import { TaskBrowsers, type TaskBrowsersOptions } from './ported/core/browser/taskBrowsers'
 import { WebSignIns } from './ported/core/browser/webSignIns'
 import type { Rules, RulesHooks } from './service'
+import { signOutsStore } from './sign-outs'
 import { agentPagesFolder } from './store'
 
 /** The user's own file picker, for a page they hold. */
@@ -60,6 +62,7 @@ export function startRules(hooks: RulesHooks, workspaceRoot: () => string | null
     ...hooks,
     host: createTaskBrowserHost(chooseFiles),
     signIns: new WebSignIns(join(folder, 'web-sign-ins')),
+    signOuts: signOutsStore(app.getPath('userData')),
     privateSites: () => privateSites.list(),
     mayUpload: (file, uploadFrom) => {
       const root = workspaceRoot()
@@ -68,5 +71,6 @@ export function startRules(hooks: RulesHooks, workspaceRoot: () => string | null
     ...testOptions()
   })
   privateSites.onChange((sites) => browsers.privateSitesChanged(sites))
+  void browsers.signOutUnkept()
   return { browsers, privateSites }
 }

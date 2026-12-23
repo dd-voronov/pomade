@@ -1,6 +1,7 @@
 // Pomade — T-420: the way in to the pages apps' agents work on (`service.ts`). The service loads on its
 // first use — an app's call or a view — and the engine only with the first page; until then this file is
-// all there is, so an app that opens no pages costs nothing. It also tells the service what happens around
+// all there is, so an app that opens no pages costs nothing. Only a sign-in the user did not keep, left by a
+// quit or a crash, loads them by itself, a moment after the start: it is cleared then. It also tells the service what happens around
 // it: an app's backend comes or goes, an app is removed, another workspace opens, Pomade quits.
 
 import { app } from 'electron'
@@ -15,6 +16,10 @@ import { publishPlatformEventTo } from '../event-bus'
 import { onBackendSession, socketSessionsOf } from '../host-socket'
 import { safeBroadcast } from '../windows'
 import type { AgentPages } from './service'
+import { signOutsLeft } from './sign-outs'
+
+/** Pomade's window opens first. */
+const SIGN_OUT_MS = 5_000
 
 let service: AgentPages | null = null
 let loading: Promise<AgentPages> | null = null
@@ -74,6 +79,13 @@ export function registerAgentPages(): void {
     void sweepRemoved().catch((err: unknown) => console.error('[agent-pages] sweep failed', err))
   })
   onWorkspaceTeardown(() => service?.closeWorkspace())
+  if (!signOutsLeft(app.getPath('userData'))) return
+  setTimeout(() => {
+    if (quitting) return
+    agentPages()
+      .then((pages) => pages.signOutUnkept())
+      .catch((err: unknown) => console.error('[agent-pages] could not clear a sign-in', err))
+  }, SIGN_OUT_MS)
 }
 
 /** Pomade quits: every page closes now, before the windows do. Nothing waits for it. */

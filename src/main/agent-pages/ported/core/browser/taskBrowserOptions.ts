@@ -23,7 +23,7 @@ import type {
 } from "./crewmateCommands";
 import type { KeptPages } from "./keptPages";
 import type { AnswerProbe } from "./pageAnswers";
-import type { SignInStore } from "./savedSignInGrants";
+import type { SignInStore, SignOutStore } from "./savedSignInGrants";
 
 /**
  * One task's browser, as its crewmate's command reaches it.
@@ -77,6 +77,8 @@ export type TaskBrowsersOptions = {
   lookup?: GuardLookup;
   /** The signed-in sites this computer keeps; with none, nothing is kept or offered. */
   signIns?: SignInStore;
+  /** Pomade: the sign-ins the captain did not keep, still to clear from the kept profile. */
+  signOuts?: SignOutStore;
   /**
    * The captain's private sites list (docs/task-browser.md, "Private
    * sites"), read as a task's browser opens and at each of its crewmate's opens.

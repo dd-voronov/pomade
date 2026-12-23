@@ -4,8 +4,8 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - A command is written with the name the caller gives, in place of the source's own command.
 //   - No page the captain opens himself, and no wait for the organization's rules.
-//   - Marked "Pomade:": where the page was when the captain took it is noted for a stop, and a request is
-//     checked again once the running step has ended.
+//   - Marked "Pomade:": where the page was when the captain took it is noted for a stop, a request is
+//     checked again once the running step has ended, and the captain may not keep the sign-in he returns from.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import {
@@ -218,7 +218,13 @@ export class BrowserControl {
         return { ok: false, text: "This browser stopped before control went back." };
       }
       // From the kept profile, the site signed in to stays, by the captain's rule.
-      const warning = browser.kept
+      // Pomade: or for this browser alone.
+      const unkept = browser.kept && options.keep === false;
+      if (unkept) {
+        const failed = await this.core.grants.dontKeep(taskId, browser, shownSite);
+        if (failed) return { ok: false, text: failed };
+      }
+      const warning = browser.kept && !unkept
         ? await this.core.grants.keep(browser, shownSite, options.automatic === true)
         : undefined;
       // The one fact of the captain's time the crewmate hears: a site asked for another app.

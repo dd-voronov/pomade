@@ -145,6 +145,8 @@ export type AgentPageInputResult = { ok: true; menu?: true } | { ok: false; text
 export interface AgentPageReturn {
   site?: string
   automatic?: boolean
+  /** False: the sign-in is for this browser alone, and goes from the profile when it stops. */
+  keep?: boolean
 }
 
 export type AgentPageTakeResult = { taken: true } | { taken: false; reason: 'stopped' | 'quit'; text: string }

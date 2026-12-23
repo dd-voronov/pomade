@@ -8,7 +8,8 @@
 //   - Marked "Pomade:": a step waits a bounded time for its turn (`TASK_BROWSER_QUEUE_MS`) and answers at once
 //     while the captain has the browser; `stopByApp`, `dropWaiting`, `heldAnswer`; a stop or a close cancels a
 //     start still going; `nextGeneration` may number the browsers; a browser stopped while the captain held
-//     it names the address they took it at.
+//     it names the address they took it at; a
+//     sign-in the captain did not keep goes when its browser stops or leaves the kept profile.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
@@ -710,6 +711,11 @@ export class TaskBrowsers {
     return this.grants.removeAll();
   }
 
+  /** Pomade: clears from the kept profile what the captain did not keep and no browser uses; false when it could not. */
+  signOutUnkept(): Promise<boolean> {
+    return this.grants.signOut();
+  }
+
   /** Whether the captain's handle names this browser; no handle is the one there is. */
   private isHandled(browser: Browser, handle: TaskBrowserHandle | undefined): boolean {
     return (
@@ -767,6 +773,7 @@ export class TaskBrowsers {
     this.quitting = true;
     for (const [taskId, browser] of [...this.browsers]) {
       const fact = this.fact(taskId);
+      this.grants.dropUnkept(browser);
       if (fact) {
         this.options.kept?.write(taskId, {
           fact: {
@@ -950,6 +957,8 @@ export class TaskBrowsers {
     entry: PageEntry,
     kept: boolean,
   ): Promise<HostBrowserPage | undefined> {
+    // Pomade: nothing opens in the kept profile before what the captain did not keep is gone from it.
+    if (kept && !(await this.grants.signOut())) return undefined;
     const guard = kept ? await this.keptGuardFor() : browser.guard;
     if (!guard) return undefined;
     const notices = browser.notices;
@@ -1036,6 +1045,7 @@ export class TaskBrowsers {
     else {
       browser.kept = undefined;
       browser.passed = undefined;
+      this.grants.dropUnkept(browser);
     }
     browser.stopWatching?.();
     browser.stopWatching = undefined;
@@ -1048,6 +1058,7 @@ export class TaskBrowsers {
         // A page that is already gone has nothing left to close.
       }
     }
+    if (!kept) void this.grants.signOut();
     const outcome = await loadOwn(entry, page.load(url)).catch(
       (): HostLoadOutcome => ({ ok: false, code: "ERR_FAILED" }),
     );
@@ -1086,6 +1097,7 @@ export class TaskBrowsers {
     const fact = why ? this.fact(taskId) : undefined;
     this.browsers.delete(taskId);
     this.dialogs.end(browser);
+    this.grants.dropUnkept(browser);
     // The captain's Stop browser and the task's close end what it may use; any other stop keeps it.
     if (why === "task-closed" || why === "captain") this.allowed.delete(taskId);
     else {
@@ -1104,6 +1116,8 @@ export class TaskBrowsers {
         // A page that is already gone has nothing left to close.
       }
     }
+    // The quit leaves it to the next start.
+    if (!this.quitting) void this.grants.signOut();
     browser.guard.close();
     // The kept profile's guard outlives this browser: what it let through for it ends now.
     this.endHttp(browser);

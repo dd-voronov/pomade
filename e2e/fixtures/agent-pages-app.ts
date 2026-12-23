@@ -39,7 +39,7 @@ export async function buildAgentPagesApp(dir: string, id: string, command: strin
 
 export const SECURE_HOST = 'shop.example'
 
-/** `https://shop.example/`: a page with one field. */
+/** `https://shop.example/`: a page with one field; `/sign-in` signs in, and `/account` says whether you are. */
 export class SecureSite {
   port = 0
   private server: Server | null = null
@@ -50,8 +50,18 @@ export class SecureSite {
     const subject = ['-subj', `/CN=${SECURE_HOST}`, '-days', '2', '-nodes']
     execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', key, '-out', cert, ...subject], { stdio: 'ignore' })
     const server = createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, (req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       const at = new URL(req.url ?? '/', `https://${SECURE_HOST}`)
+      if (at.pathname === '/sign-in') {
+        res.writeHead(302, { location: '/account', 'set-cookie': 'session=ann; Path=/; Max-Age=3600; Secure; HttpOnly' })
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      if (at.pathname === '/account') {
+        const who = req.headers.cookie?.includes('session=ann') ? 'Signed in as Ann' : 'Signed out'
+        res.end(`<!doctype html><title>${who}</title><h1>${who}</h1>`)
+        return
+      }
       res.end(
         at.pathname === '/find'
           ? `<!doctype html><title>Found ${at.searchParams.get('q')}</title><h1>Found</h1>`

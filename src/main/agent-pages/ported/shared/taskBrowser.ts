@@ -4,7 +4,7 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - Without an installed Chrome, the organization's rules, saved starts, places on a page, a page from the project, a request card's labels and other computers.
 //   - `browserDriverOf` takes whether the crewmate works in place of the source's task record.
-//   - A stop by the app the crewmate works for (`app`).
+//   - A stop by the app the crewmate works for (`app`); `keep` at Return control.
 //   - `TASK_BROWSER_PASTE_MAX` is a number of its own: there is no connection frame to fit.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
@@ -452,6 +452,8 @@ export type BrowserMenuPick = z.infer<typeof browserMenuPickSchema>;
 export const taskBrowserReturnSchema = z.object({
   site: z.string().optional(),
   automatic: z.boolean().optional(),
+  /** Pomade: false, the sign-in serves this browser alone and never joins the list. */
+  keep: z.boolean().optional(),
 });
 export type TaskBrowserReturn = z.infer<typeof taskBrowserReturnSchema>;
 

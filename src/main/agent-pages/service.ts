@@ -873,6 +873,11 @@ export class AgentPages {
     return (await this.loadRules()).browsers.removeAllSavedSignIns()
   }
 
+  /** The rules clear what the user did not keep as they load. */
+  async signOutUnkept(): Promise<void> {
+    if (!this.closing) await this.loadRules()
+  }
+
   async privateSites(): Promise<string[]> {
     return (await this.loadRules()).privateSites.list()
   }

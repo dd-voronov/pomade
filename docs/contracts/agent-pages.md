@@ -21,7 +21,7 @@ drawn(watchId): Promise<void>
 size(watchId, size: { width, height } | null): Promise<void>
 take(ref, handle): Promise<AgentPageTakeResult>
 input(ref, input: AgentPageInput): Promise<AgentPageInputResult>
-giveBack(ref, handle, options: { site?, automatic? }): Promise<AgentPageResult>
+giveBack(ref, handle, options: { site?, automatic?, keep? }): Promise<AgentPageResult>
 answerAsk(ref, handle, id: number, allow: boolean): Promise<AgentPageResult>
 stop(ref, handle): Promise<AgentPageResult>
 reopen(ref): Promise<AgentPageResult>
@@ -51,6 +51,10 @@ onFrame(watchId, cb: (frame: AgentPageFrame) => void): () => void
 - **`input`** — what the user does while they hold the page, the answer to its dialog included. Points are in the page's px. `text` says why it was
   not done; `menu`: show Copy, Paste and Select all; `http`: offer "Open over http".
 - **`giveBack`** — a page with `kept` asks first whether to keep the sign-in: `site` is the site that question named and `automatic` its answer.
+  `keep: false` is "Don't keep": this browser goes on signed in, and the site is on no list, in no `offer` and used by no other browser; one that was on the
+  list leaves it at once. Its data goes from the profile, as with `removeSignIn`, when this browser stops or leaves the profile (it opens a site it may not
+  use there), or when the last one that already used the site there does. `ok: false` with a page still open: that could not be noted on disk, and the user still has the page.
+  `kept` in `AgentPage` says where the page runs, not that its sign-in is kept: `rule` is there only for a site on the list.
 - A malformed argument rejects the call; a malformed `input` answers `{ ok: false }`. `view-checks.ts` holds the schemas.
 
 ## Tab
@@ -72,6 +76,7 @@ renderers' flush and before the windows close. That call is synchronous: nothing
 |---|---|
 | `workspaces/<hash of the workspace's path>/<app id>.json` | Per workspace and app: stopped pages (key, title, project, folders, address, handle) and `returned` wakes not heard yet |
 | `web-sign-ins/` | The list of kept sign-ins with their rules; the sign-ins themselves are in the `persist:task-browser-kept` profile |
+| `sign-outs.json` | Sign-ins the user did not keep that are still to clear from that profile; there only while one is. It is written before the page goes back. After a quit or a crash the service loads 5 s after the start to clear them, and no page opens in the profile before that is done |
 | `private-sites.json` | The private network's sites agents may open |
 
-The last two are one list for this Pomade, since the profile is one. An app that is removed takes its files with it, in every workspace.
+The last three are one list for this Pomade, since the profile is one. An app that is removed takes its files with it, in every workspace.

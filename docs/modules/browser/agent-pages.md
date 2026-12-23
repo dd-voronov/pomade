@@ -75,6 +75,7 @@ frame, so no call reaches another app's page.
 - **Wakes** wait in the service until the app says `heard`; `returned` also on disk.
 - **When an app goes.** Its backend's last connection ends: waiting steps are dropped, and after 60 s its pages stop, one the user holds when they give it back. The app is removed or loses its permission, or another workspace opens: they stop at once.
 - **Numbers.** A browser's `generation` is unique over the whole run of Pomade, so a handle never fits a later browser of the key.
+- **A sign-in the user did not keep** runs in the shared profile like a kept one, so it is noted on disk before the page goes back and cleared once no browser uses it (`savedSignInGrants.ts` `dontKeep`, `signOut`; `sign-outs.ts`).
 - **What is kept** and where: [contract](../../contracts/agent-pages.md) "Kept in user data".
 
 ## What the engine's caller owes
