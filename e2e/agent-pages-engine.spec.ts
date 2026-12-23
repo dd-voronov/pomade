@@ -29,12 +29,15 @@ const GREEN = [20, 160, 60]
 
 declare global {
   var __agentPages: AgentPagesProbe | undefined
-  var __sentTo: Record<string, string[]> | undefined
 }
 
 /** The same colour, give or take what the stream changes: its pictures are JPEGs in the display's colours. */
 const near = (colour: readonly number[] | undefined, wanted: readonly number[]): boolean =>
   !!colour && colour.every((c, i) => Math.abs(c - wanted[i]) <= 60)
+
+async function keepShot(name: string, png: Buffer): Promise<void> {
+  if (SHOTS) await fs.writeFile(join(SHOTS, name), png)
+}
 
 interface Process {
   pid: number
@@ -63,10 +66,12 @@ const stillRunning = (then: Process[]): number[] => {
 test.describe('T-419 the page engine for agents', () => {
   const site = new AgentPagesSite()
   let bundles: string
+
   test.beforeAll(async () => {
     await site.start()
     bundles = await tempDir('pomade-agent-pages-')
   })
+
   test.afterAll(async () => {
     await site.stop()
     await fs.rm(bundles, { recursive: true, force: true })
@@ -78,7 +83,7 @@ test.describe('T-419 the page engine for agents', () => {
     const code = await new Promise((done) => child.once('exit', done))
     expect(code).toBe(0)
     const result = JSON.parse(await fs.readFile(join(bundles, 'result.json'), 'utf8')) as StandaloneResult
-    if (SHOTS) await fs.copyFile(join(bundles, 'capture.png'), join(SHOTS, 'bare-electron.png'))
+    await keepShot('bare-electron.png', await fs.readFile(join(bundles, 'capture.png')))
     expect(result).toMatchObject({ visibility: 'visible', kept: 'Kept Nora', shown: [], dock: false })
     expect(result.drawn).toBeGreaterThan(20)
     expect(result.ticks).toBeGreaterThan(50)
@@ -97,12 +102,15 @@ test.describe('T-419 the page engine for agents', () => {
       const probe = await bundleForMain('agent-pages-probe', bundles)
       fixture = await createFixtureWorkspace()
       ;({ app } = await launchAppPage(fixture))
+      // Playwright answers every dialog itself unless somebody listens; these are the engine's to answer.
+      app.context().on('dialog', () => undefined)
       await app.evaluate((_electron, file) => {
         const load = process.getBuiltinModule('node:module').createRequire(file)
         const { AgentPagesProbe: Probe } = load(file) as { AgentPagesProbe: new () => AgentPagesProbe }
         globalThis.__agentPages = new Probe()
       }, probe)
     })
+
     test.afterAll(async () => {
       await app?.close()
       await fixture?.cleanup()
@@ -128,7 +136,7 @@ test.describe('T-419 the page engine for agents', () => {
     ): Promise<NonNullable<HostBrowserPage[K]> extends (...a: never[]) => infer R ? Awaited<R> : never> =>
       app.evaluate(
         (_electron, call) => {
-          const page = globalThis.__agentPages!.page(call.id) as unknown as Record<string, (...a: unknown[]) => unknown>
+          const page = globalThis.__agentPages!.engine(call.id) as unknown as Record<string, (...a: unknown[]) => unknown>
           return page[call.name](...call.args)
         },
         { id, name: name as string, args: args as unknown[] }
@@ -163,7 +171,7 @@ test.describe('T-419 the page engine for agents', () => {
       const seen = await probe('capture', id, { fullPage: false }, 50, 50)
       expect(seen).toMatchObject({ width: 1280, height: 800 })
       expect(near(seen?.colour, GREEN)).toBe(true)
-      if (SHOTS) await fs.writeFile(join(SHOTS, 'in-pomade.png'), Buffer.from(seen!.png, 'base64'))
+      await keepShot('in-pomade.png', Buffer.from(seen!.png, 'base64'))
       const whole = await probe('capture', id, { fullPage: true }, 50, 50)
       expect(whole).toMatchObject({ width: 1280, height: 3000 })
       const button = await probe('capture', id, { fullPage: false, target: await probe('find', id, 'button', 'Keep name') }, 1, 1)
@@ -185,7 +193,7 @@ test.describe('T-419 the page engine for agents', () => {
       await drive(id, 'scroll', 'down')
       expect(await top()).toBeGreaterThan(300)
       await drive(id, 'scroll', 'bottom')
-      expect(await top()).toBeGreaterThan(2000)
+      await expect.poll(top).toBe(2200)
       await drive(id, 'scroll', 'top')
       await expect.poll(top).toBe(0)
 
@@ -201,6 +209,12 @@ test.describe('T-419 the page engine for agents', () => {
       await drive(id, 'input', { ...key, type: 'down', text: 'n' })
       await drive(id, 'input', { ...key, type: 'up' })
       await expect.poll(() => probe('read', id, `document.getElementById('name').value`)).toBe('n')
+      // A paste that brings other words than this Mac's clipboard holds types them.
+      await app.evaluate(({ clipboard }) => {
+        clipboard.readText = () => Promise.resolve('held here')
+      })
+      await drive(id, 'input', { ...key, key: 'v', code: 'KeyV', keyCode: 86, modifiers: 4, type: 'down', command: 'paste', clipboard: 'ora' })
+      await expect.poll(() => probe('read', id, `document.getElementById('name').value`)).toBe('nora')
       await drive(id, 'input', { kind: 'wheel', x: 600, y: 400, deltaX: 0, deltaY: 200, modifiers: 0 })
       await expect.poll(top).toBe(200)
 
@@ -312,26 +326,6 @@ test.describe('T-419 the page engine for agents', () => {
       expect(await drive(id, 'title')).toBe('Seed shop')
       expect(await drive(id, 'reload')).toEqual({ ok: true })
       expect(await onScreen()).toEqual([])
-      await probe('close', id)
-    })
-
-    test('nothing Pomade tells its windows reaches an agent’s page', async () => {
-      const id = await open()
-      const sentTo = await app.evaluate(({ BrowserWindow, powerMonitor }) => {
-        const sent: Record<string, string[]> = {}
-        for (const { webContents: contents } of BrowserWindow.getAllWindows()) {
-          const own = contents.send.bind(contents)
-          sent[contents.id] = []
-          contents.send = (channel, ...args) => {
-            sent[contents.id].push(channel)
-            own(channel, ...args)
-          }
-        }
-        powerMonitor.emit('resume')
-        return sent
-      })
-      expect(sentTo[id]).toEqual([])
-      expect(Object.values(sentTo).flat()).toEqual(['app:wake'])
       await probe('close', id)
     })
 

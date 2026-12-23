@@ -161,7 +161,8 @@ export class AgentPagesProbe {
     return this.of(id).told.filter((each) => what === undefined || each.what === what)
   }
 
-  page(id: number): HostBrowserPage {
+  /** The engine's own handle of a page. */
+  engine(id: number): HostBrowserPage {
     return this.of(id).page
   }
 
@@ -175,9 +176,9 @@ export class AgentPagesProbe {
 
   /** A real click in the middle of an element. */
   async click(id: number, role: string, name: string): Promise<void> {
-    const box = await this.of(id).page.box(await this.find(id, role, name))
+    const box = await this.engine(id).box(await this.find(id, role, name))
     if (!box) throw new Error(`"${name}" has no box`)
-    await this.of(id).page.click({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+    await this.engine(id).click({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
   }
 
   /** Read out of the page by Electron, apart from the engine. */
