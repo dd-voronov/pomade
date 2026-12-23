@@ -53,7 +53,7 @@ import type {
   AppStateChanged,
   AppApiRequest
 } from '@shared/types'
-import { appFolder, appManifest, listApps, refreshApps } from './app-registry'
+import { appFolder, appManifest, findApp, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
 import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
@@ -64,6 +64,7 @@ import {
   negotiate,
   parseOpenAppParams,
   parseOpenScreenParams,
+  parseAppsOpenParams,
   checkPopupsCall,
   parseParams,
   parseSetGroupRowCountParams,
@@ -541,6 +542,14 @@ export async function call(
       }
       case 'apps.call':
         return await callFromApp(session.appId, rawParams)
+      case 'apps.open': {
+        // T-409 — a page of the app the call names, checked against THAT app's manifest here; the renderer
+        // checks the calling frame is shown and the project, then opens what the app's own call would. A
+        // backend or a command never gets here: the method is frame-only (`host-socket.ts`).
+        const p = parseAppsOpenParams(rawParams, findApp)
+        if (!p.ok) return p
+        return { delegate: { method: 'apps.open', params: p.params } }
+      }
       case 'api.serve':
         return serveApi(frameId, session.appId, session.target.surface === 'backend', (id, from, method, params) =>
           session.sink.request(id, from, method, params)

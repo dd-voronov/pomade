@@ -5,6 +5,9 @@
 import {
   HOST_API_VERSION,
   METHOD_CAPABILITY,
+  brokerErrors,
+  checkAppPageOf,
+  parseAppOpen,
   checkOpenAppParams,
   checkOpenScreenParams,
   checkSetGroupRowCountParams,
@@ -22,10 +25,12 @@ import {
   isPomadeFolderPath,
   normalizeWorkspacePath,
   pomadeFolderMessage,
+  type AppPageTarget,
   type AppScreen,
   type AppGroupRow,
   type AppTabKind,
   type Capability,
+  type CheckedAppPage,
   type ErrorPayload,
   type FileChange,
   type FrameTarget,
@@ -218,6 +223,22 @@ export function parseOpenScreenParams(
 ): { ok: true; params: { screen: string; key?: string; route?: string } } | { ok: false; error: ErrorPayload } {
   const r = checkOpenScreenParams(params, screens)
   return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
+}
+
+/** T-409 — `apps.open` params, checked against the manifest of the app they name (`find`: what the
+ *  registry knows of it): a missing or unavailable app is `app-absent`, a screen it does not declare
+ *  `not-found`, a tab kind it does not declare `invalid-params`. The project is the renderer's to check. */
+export function parseAppsOpenParams(
+  params: unknown,
+  find: (id: string) => AppPageTarget | { unavailable: string } | null
+): { ok: true; params: { app: string; page: CheckedAppPage } } | { ok: false; error: ErrorPayload } {
+  const p = parseAppOpen(params)
+  if (!p.ok) return p
+  const target = find(p.app)
+  if (target === null) return { ok: false, error: brokerErrors.notInstalled(p.app) }
+  if ('unavailable' in target) return { ok: false, error: brokerErrors.unavailable(p.app, target.unavailable) }
+  const page = checkAppPageOf(p.page, target)
+  return page.ok ? { ok: true, params: { app: p.app, page: page.value } } : page
 }
 
 /** T-405 — `groupRow.setCount` params, checked against the calling app's manifest `groupRow`: an app that

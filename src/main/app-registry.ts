@@ -336,6 +336,8 @@ function frameBase(r: AppRecord): string {
   return r.origin.kind === 'url' ? r.origin.url : `${APP_SCHEME}://${r.id}`
 }
 
+const NO_MANIFEST = 'The app has no valid manifest'
+
 export function listApps(): HostedApp[] {
   const shortcuts = resolveAppShortcuts(
     [...records.values()].filter((r) => r.manifest && !r.error).map((r) => ({ id: r.id, shortcuts: r.manifest!.shortcuts }))
@@ -355,7 +357,7 @@ export function listApps(): HostedApp[] {
         iconUrl: m?.icon && !r.error ? `${base}/${m.icon}` : null,
         iconTint: m?.icon && !r.error ? r.tints[m.icon] === true : false,
         revision: revisions.get(r.id) ?? 0,
-        unavailable: r.error ?? (m ? null : 'The app has no valid manifest'),
+        unavailable: r.error ?? (m ? null : NO_MANIFEST),
         strip:
           m && !r.error
             ? m.strip.map((s) => {
@@ -393,6 +395,14 @@ export function listApps(): HostedApp[] {
 export function appManifest(id: string): AppManifest | null {
   const r = records.get(id)
   return r && !r.error ? r.manifest : null
+}
+
+/** T-409 — an app as another app's call names it: its manifest when it is available, the reason when it
+ *  is not, null when it is not installed. */
+export function findApp(id: string): AppManifest | { unavailable: string } | null {
+  const r = records.get(id)
+  if (!r) return null
+  return r.manifest && r.error === null ? r.manifest : { unavailable: r.error ?? NO_MANIFEST }
 }
 
 /** E-028 — an available app's local build folder (installed copy or folder dev link); null for an
