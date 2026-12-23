@@ -5,6 +5,10 @@
 //   - A command is written with the name the caller gives, in place of the source's own command.
 //   - Left out: an installed Chrome, the organization's rules and audit, saved starts, Point at, a page from the project, browsers on other computers.
 //   - A browser still starting when the app quits is closed as soon as it opens.
+//   - Marked "Pomade:": a step waits a bounded time for its turn (`TASK_BROWSER_QUEUE_MS`) and answers at once
+//     while the captain has the browser; `stopByApp`, `dropWaiting`, `heldAnswer`; a stop or a close cancels a
+//     start still going; `nextGeneration` may number the browsers; a browser stopped while the captain held
+//     it names the address they took it at.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
@@ -50,7 +54,7 @@ import {
 import { CaptainInput } from "./captainInput";
 import { commandWords } from "./commandWords";
 import { type ConnectionGuardHandle, startConnectionGuard } from "./connectionGuard";
-import { CrewmateCommands } from "./crewmateCommands";
+import { type BrowserAnswer, CrewmateCommands, refused } from "./crewmateCommands";
 import { checkOpenable, decidePageRequest, originKey, pageBlock } from "./destinations";
 import { PageDiagnostics } from "./diagnostics";
 import { saveDownload } from "./evidenceFiles";
@@ -147,6 +151,9 @@ export type {
 /** A browser no command touched for this long stops, and says so on its task's record. */
 export const TASK_BROWSER_IDLE_MS = 30 * 60 * 1000;
 
+/** Pomade: how long a step waits for the ones before it. */
+export const TASK_BROWSER_QUEUE_MS = 25_000;
+
 export { RETURNED_NOTICE } from "./browserControl";
 export { FORM_RESEND_CAPTAIN_WORDS } from "./captainInput";
 
@@ -169,6 +176,16 @@ function reachesOrigin(browser: Browser, host: string, port: number): boolean {
       url !== null && (browser.origins.has(originKey(url)) || browser.reached.has(originKey(url)))
     );
   });
+}
+
+/**
+ * Pomade: the address a stopped browser is kept at: bare once it may hold a sign-in, and while the
+ * captain has it the one they took it at, since where they went is told to nobody.
+ */
+function stoppedAddress(browser: Browser, address: string): string {
+  const taken = browser.control === "captain" || browser.control === "taking";
+  const at = taken ? (browser.takenAt ?? address) : address;
+  return signedIn(browser) ? bareAddress(at) : at;
 }
 
 const reopenGone = () => ({ ok: false as const, text: "This task has no browser to open again." });
@@ -198,6 +215,8 @@ export class TaskBrowsers {
   private readonly allowed = new Map<string, Map<string, string>>();
   /** The tasks whose kept page this run has read, or no longer needs to. */
   private readonly restored = new Set<string>();
+  /** Pomade: the starts of each task still going; one cancelled closes what it opens. */
+  private readonly opening = new Map<string, Set<{ cancelled: boolean }>>();
   /** How many browsers each task has had in this run: the next one's generation follows. */
   private readonly generations = new Map<string, number>();
   /**
@@ -528,43 +547,86 @@ export class TaskBrowsers {
    * The browser one task's crewmate drives. Each command asks, as it starts,
    * whether the captain holds the browser, so a command queued behind the
    * one running when he took it refuses too.
+   * Pomade: `begins` runs as a command's turn comes; the command never begins when it says no.
    */
-  forTask(taskId: string): CrewmateBrowser {
+  forTask(taskId: string, begins: () => boolean = () => true): CrewmateBrowser {
     const commands = this.commands;
     return {
       navigate: (input) =>
-        this.queues
-          .run(taskId, async () => this.control.held(taskId) ?? commands.navigate(taskId, input))
-          .finally(() => this.outages.answeredAgain(taskId)),
-      inspect: (input) =>
-        this.queues.run(
-          taskId,
-          async () => this.control.held(taskId) ?? commands.inspect(taskId, input),
+        this.step(taskId, begins, () => commands.navigate(taskId, input)).finally(() =>
+          this.outages.answeredAgain(taskId),
         ),
-      act: (input) =>
-        this.queues.run(
-          taskId,
-          async () => this.control.held(taskId) ?? this.actions.act(taskId, input),
-        ),
-      capture: (input) =>
-        this.queues.run(
-          taskId,
-          async () => this.control.held(taskId) ?? commands.capture(taskId, input),
-        ),
+      inspect: (input) => this.step(taskId, begins, () => commands.inspect(taskId, input)),
+      act: (input) => this.step(taskId, begins, () => this.actions.act(taskId, input)),
+      capture: (input) => this.step(taskId, begins, () => commands.capture(taskId, input)),
       // A crewmate whose request still waits may withdraw it, keeping the browser, or stop it.
       close: (input) =>
-        this.queues.run(
+        this.step(
           taskId,
+          begins,
           async () =>
-            this.control.held(taskId, { waiting: false }) ??
-            (input?.withdraw ? this.control.withdraw(taskId) : commands.close(taskId, input?.page)),
+            input?.withdraw ? this.control.withdraw(taskId) : commands.close(taskId, input?.page),
+          // Closing the second page is a step on the page, which waits as every other.
+          { waiting: input?.page !== undefined },
         ),
-      pages: () =>
-        this.queues.run(
-          taskId,
-          async () => this.control.held(taskId) ?? commands.pages(taskId),
-        ),
+      pages: () => this.step(taskId, begins, () => commands.pages(taskId)),
     };
+  }
+
+  /**
+   * Pomade: one step of a crewmate: refused at once, and again at its turn, while the captain has the
+   * browser; answered `busy` when its turn does not come in time.
+   */
+  private step(
+    taskId: string,
+    begins: () => boolean,
+    run: () => Promise<BrowserAnswer>,
+    options?: { waiting: boolean },
+  ): Promise<BrowserAnswer> {
+    const held = (): BrowserAnswer | undefined => this.control.held(taskId, options);
+    const now = held();
+    if (now) return Promise.resolve(now);
+    const unbegun = (): BrowserAnswer =>
+      held() ??
+      refused(
+        "Another command of this task's browser is still running, so this one did nothing. Run it again once that one has answered.",
+        "busy",
+      );
+    return this.queues.runWithin(
+      taskId,
+      async () => (begins() ? (held() ?? run()) : unbegun()),
+      (giveUp) => this.timer(TASK_BROWSER_QUEUE_MS, giveUp),
+      unbegun,
+    );
+  }
+
+  /** Pomade: the refusal a step meets now because of who has the browser, or nothing. */
+  heldAnswer(taskId: string, options?: { waiting: boolean }): BrowserAnswer | undefined {
+    return this.control.held(taskId, options);
+  }
+
+  /** Pomade: the task's steps that have not begun are answered as `busy` and never begin. */
+  dropWaiting(taskId: string): void {
+    this.queues.drop(taskId);
+  }
+
+  /**
+   * Pomade: the app the task belongs to stops its browser, whoever holds it. Its page and the sign-ins
+   * it may use are kept, as at any stop but the captain's own.
+   */
+  stopByApp(taskId: string): void {
+    if (this.browsers.has(taskId)) {
+      this.stop(taskId, "app");
+      this.stopped.set(taskId, "was stopped by the app");
+      this.options.note?.(taskId, "its browser was stopped by the app");
+    }
+    this.cancelStarts(taskId);
+    this.dropWaiting(taskId);
+  }
+
+  /** Pomade: a browser of the task that still opens closes as soon as it has. */
+  private cancelStarts(taskId: string): void {
+    for (const start of this.opening.get(taskId) ?? []) start.cancelled = true;
   }
 
   /** The crewmate asks the captain to take over (`browserControl.ts`). */
@@ -630,8 +692,12 @@ export class TaskBrowsers {
   }
 
   /** The captain's click on a request card's signed-in site. */
-  grantSavedSignIn(taskId: string, handle: TaskBrowserHandle): Promise<TaskBrowserCommandResult> {
-    return this.grants.grant(taskId, handle);
+  grantSavedSignIn(
+    taskId: string,
+    handle: TaskBrowserHandle,
+    chosen?: string,
+  ): Promise<TaskBrowserCommandResult> {
+    return this.grants.grant(taskId, handle, chosen);
   }
 
   /** The captain's Remove in Settings: the kept profile signs the site out. */
@@ -681,6 +747,8 @@ export class TaskBrowsers {
         this.options.onChange?.(taskId);
       }
     }
+    this.cancelStarts(taskId);
+    this.dropWaiting(taskId);
     // Nothing is kept for a closed task.
     this.restored.add(taskId);
     this.options.kept?.remove(taskId);
@@ -703,8 +771,8 @@ export class TaskBrowsers {
         this.options.kept?.write(taskId, {
           fact: {
             state: "stopped",
-            site: fact.site,
-            url: signedIn(browser) ? bareAddress(pageAddress(browser)) : pageAddress(browser),
+            site: siteOf(stoppedAddress(browser, fact.url)),
+            url: stoppedAddress(browser, pageAddress(browser)),
             stopped: "gone",
             at: Date.now(),
             quit: true,
@@ -735,10 +803,14 @@ export class TaskBrowsers {
     // racing for the last room under the limit never both take it.
     if (this.quitting || this.full()) return undefined;
     this.starting += 1;
-    const claim = { held: true };
+    const claim = { held: true, cancelled: false };
+    const starts = this.opening.get(taskId) ?? new Set();
+    this.opening.set(taskId, starts.add(claim));
     try {
       return await this.startClaimed(taskId, url, opened, options, claim);
     } finally {
+      starts.delete(claim);
+      if (starts.size === 0) this.opening.delete(taskId);
       // A start that failed gives its room back, so a crewmate refused while
       // it held the room is woken; it has no browser to name the wake by.
       if (claim.held) {
@@ -758,7 +830,7 @@ export class TaskBrowsers {
     url: string,
     opened: string,
     options: { stillOpening?: () => boolean },
-    claim: { held: boolean },
+    claim: { held: boolean; cancelled: boolean },
   ): Promise<Browser | undefined> {
     const first = this.newEntry(taskId);
     const command = commandWords(this.options.command(taskId));
@@ -769,7 +841,8 @@ export class TaskBrowsers {
       current: first,
       guard: undefined as unknown as ConnectionGuardHandle,
       firstUrl: url,
-      generation: (this.generations.get(taskId) ?? 0) + 1,
+      // Given once it has opened.
+      generation: 0,
       booksFrom: (this.books.get(taskId) ?? 0) + 1,
       origins: new Set(),
       reached: new Set(),
@@ -800,7 +873,7 @@ export class TaskBrowsers {
       return undefined;
     }
     // A page that finishes opening after the app began to quit is closed at once.
-    const current = () => !this.quitting && options.stillOpening?.() !== false;
+    const current = () => !this.quitting && !claim.cancelled && options.stillOpening?.() !== false;
     const page = current() ? await this.openPageIn(taskId, browser, first, false) : undefined;
     if (!page || !current()) {
       page?.close();
@@ -808,6 +881,8 @@ export class TaskBrowsers {
       return undefined;
     }
     first.page = page;
+    browser.generation =
+      this.options.nextGeneration?.() ?? (this.generations.get(taskId) ?? 0) + 1;
     this.generations.set(taskId, browser.generation);
     this.browsers.set(taskId, browser);
     // The claim becomes the open browser in the same step, so no check sees it counted twice.
@@ -1035,9 +1110,9 @@ export class TaskBrowsers {
     if (why && fact) {
       const ended: Extract<TaskBrowserFact, { state: "stopped" }> = {
         state: "stopped",
-        site: fact.site,
+        site: siteOf(stoppedAddress(browser, fact.url)),
         // Open again starts fresh, so it carries nothing of a sign-in's address.
-        url: signedIn(browser) ? bareAddress(fact.url) : fact.url,
+        url: stoppedAddress(browser, fact.url),
         stopped: why,
         at: Date.now(),
         session: this.session,

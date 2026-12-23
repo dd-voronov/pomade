@@ -1,6 +1,7 @@
 // Copied from Infinitary (MIT, see ../../LICENSE):
 // src/core/browser/taskBrowserOptions.ts at commit 205dcebba.
 // Differs from the source:
+//   - Marked "Pomade:": `mayUpload` and `nextGeneration`.
 //   - `command` names the crewmate's command.
 //   - Without the options of an installed Chrome, the organization's rules, saved starts, a page from the project and other computers.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
@@ -49,6 +50,8 @@ export type TaskBrowsersOptions = {
    * for a file"). With none, it attaches nothing.
    */
   workingCopy?: (taskId: string) => string | undefined;
+  /** Pomade: whether a file of the working copy may be attached; both are real paths. */
+  mayUpload?: (file: string, workingCopy: string) => boolean;
   /** One line on the task's own timeline. */
   note?: (taskId: string, text: string) => void;
   /** A task's browser changed for the captain: it opened, moved, acted or stopped. */
@@ -66,6 +69,8 @@ export type TaskBrowsersOptions = {
   timer?: (ms: number, fn: () => void) => () => void;
   /** This run's name; a fresh one when absent. */
   session?: string;
+  /** Pomade: the number the next browser's handle has, unique over all tasks of the run; counted per task when absent. */
+  nextGeneration?: () => number;
   /** Starts a browser's connection guard; the real one on loopback when absent. */
   guard?: (options: ConnectionGuardOptions) => Promise<ConnectionGuardHandle>;
   /** How a guard resolves a name; the system's resolver when absent. */

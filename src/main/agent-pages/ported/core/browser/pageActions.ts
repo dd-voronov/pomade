@@ -3,6 +3,7 @@
 // Differs from the source:
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - A command is written with the name the caller gives, in place of the source's own command.
+//   - Marked "Pomade:": a refused ref says so in its `reason`, and `mayUpload` may refuse a file.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { realpath, stat } from "node:fs/promises";
@@ -66,13 +67,13 @@ export class PageActions {
     const refs = browser.current.refs;
     if (input.ref) {
       entry = refs.resolve(input.ref);
-      if (!entry) return refused(commands.refusedRef(taskId, browser, input.ref));
+      if (!entry) return refused(commands.refusedRef(taskId, browser, input.ref), "stale-ref");
     }
     let destination: RefEntry | undefined;
     if (input.action === "drag") {
       if (!input.to) return invalid("drag needs to: the destination element's ref.");
       destination = refs.resolve(input.to);
-      if (!destination) return refused(commands.refusedRef(taskId, browser, input.to));
+      if (!destination) return refused(commands.refusedRef(taskId, browser, input.to), "stale-ref");
     }
     let upload: { chooser: HostFileChooser; paths: string[] } | undefined;
     if (input.action === "upload") {
@@ -98,7 +99,7 @@ export class PageActions {
       // Resolve every ref before sending any input, so a stale later field changes nothing.
       for (const field of input.fields) {
         const target = refs.resolve(field.ref);
-        if (!target) return refused(commands.refusedRef(taskId, browser, field.ref));
+        if (!target) return refused(commands.refusedRef(taskId, browser, field.ref), "stale-ref");
         if (typeof field.text !== "string")
           return invalid("Each field needs text; empty text clears it.");
         fields.push({ entry: target, text: field.text });
@@ -331,6 +332,8 @@ export class PageActions {
           .includes(".git")
       )
         return { refusal: outside };
+      // Pomade: the workspace's own closed folders.
+      if (this.core.options.mayUpload?.(real, top) === false) return { refusal: outside };
       const kind = await stat(real).catch(() => undefined);
       if (!kind?.isFile())
         return { refusal: `${quoted(file)} is not a file in your working copy.` };

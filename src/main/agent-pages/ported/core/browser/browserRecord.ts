@@ -4,6 +4,8 @@
 //   - A command is written with the name the caller gives, in place of the source's own command.
 //   - Without the fields of an installed Chrome, the organization's rules, a page the captain opens himself and other computers.
 //   - One list of number words.
+//   - Marked "Pomade:": a queued step waits a bounded time and can be dropped (`Queues.runWithin`, `drop`);
+//     `takenAt`, the address a browser was on when the captain took it.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import type {
@@ -162,6 +164,8 @@ export type Browser = {
    * says so, every dialog is Cancel.
    */
   showsDialogs?: boolean;
+  /** Pomade: the address it was on when the captain took it, which a stop names: where they went is told to nobody. */
+  takenAt?: string;
   /** How many times the captain handed it back: the next return's wake is named by it. */
   returns: number;
   /** Handed back and not read since: the crewmate's next read is its fresh look. */
@@ -281,6 +285,48 @@ export type BrowsersCore = {
  */
 export class Queues<K> {
   private readonly tails = new Map<K, Promise<unknown>>();
+  /** Pomade: ends the wait of each step of a key that has not begun. */
+  private readonly waits = new Map<K, Set<() => void>>();
+
+  /**
+   * Pomade: `run`, but a step that has not begun when `wait` calls back, or when `drop` ends its
+   * wait, never begins, and `unbegun` answers it.
+   */
+  runWithin<T>(
+    key: K,
+    run: () => Promise<T>,
+    wait: (giveUp: () => void) => () => void,
+    unbegun: () => T,
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let waiting = true;
+      const settle = (): void => {
+        waiting = false;
+        cancel();
+        const waits = this.waits.get(key);
+        waits?.delete(giveUp);
+        if (waits?.size === 0) this.waits.delete(key);
+      };
+      const giveUp = (): void => {
+        if (!waiting) return;
+        settle();
+        resolve(unbegun());
+      };
+      const cancel = wait(giveUp);
+      const waits = this.waits.get(key) ?? new Set();
+      this.waits.set(key, waits.add(giveUp));
+      void this.run(key, async () => {
+        if (!waiting) return;
+        settle();
+        await run().then(resolve, reject);
+      });
+    });
+  }
+
+  /** Pomade: every step of the key that has not begun is answered at once and never begins. */
+  drop(key: K): void {
+    for (const giveUp of [...(this.waits.get(key) ?? [])]) giveUp();
+  }
 
   run<T>(key: K, run: () => Promise<T>): Promise<T> {
     const before = this.tails.get(key) ?? Promise.resolve();

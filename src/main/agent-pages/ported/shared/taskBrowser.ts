@@ -4,6 +4,7 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - Without an installed Chrome, the organization's rules, saved starts, places on a page, a page from the project, a request card's labels and other computers.
 //   - `browserDriverOf` takes whether the crewmate works in place of the source's task record.
+//   - A stop by the app the crewmate works for (`app`).
 //   - `TASK_BROWSER_PASTE_MAX` is a number of its own: there is no connection frame to fit.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
@@ -37,7 +38,7 @@ export type TaskBrowserSize = z.infer<typeof taskBrowserSizeSchema>;
 export const TASK_BROWSER_PAGES_MAX = 2;
 
 /** What stopped a task's browser, as the captain reads it (docs/task-browser.md, "The view"). */
-export const TASK_BROWSER_STOPS = ["captain", "crewmate", "idle", "gone", "task-closed"] as const;
+export const TASK_BROWSER_STOPS = ["captain", "crewmate", "app", "idle", "gone", "task-closed"] as const;
 export type TaskBrowserStop = (typeof TASK_BROWSER_STOPS)[number];
 
 /**
@@ -565,6 +566,7 @@ export const STOP_LINE_WORDS: Record<TaskBrowserStop, string> = {
   get crewmate() {
     return m.taskBrowserStoppedCrewmate();
   },
+  app: "stopped by the app",
   get idle() {
     return m.taskBrowserStoppedIdle();
   },
@@ -589,6 +591,10 @@ export const STOP_VIEW_WORDS: Record<TaskBrowserStop, { lead: string; detail: st
   captain: { lead: "You stopped this browser.", detail: STOPPED_KEPT_WORDS },
   crewmate: {
     lead: "The agent closed this browser.",
+    detail: STOPPED_KEPT_WORDS,
+  },
+  app: {
+    lead: "The app stopped this browser.",
     detail: STOPPED_KEPT_WORDS,
   },
   idle: {

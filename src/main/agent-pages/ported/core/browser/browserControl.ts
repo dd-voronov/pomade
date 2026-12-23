@@ -4,6 +4,8 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - A command is written with the name the caller gives, in place of the source's own command.
 //   - No page the captain opens himself, and no wait for the organization's rules.
+//   - Marked "Pomade:": where the page was when the captain took it is noted for a stop, and a request is
+//     checked again once the running step has ended.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import {
@@ -19,6 +21,7 @@ import {
   type BrowsersCore,
   type HandBack,
   onAllowedHttp,
+  pageAddress,
   siteNamed,
   siteOf,
 } from "./browserRecord";
@@ -71,6 +74,7 @@ export class BrowserControl {
       };
     }
     const asked = browser.control === "crewmate";
+    const before = browser.request;
     browser.control = "waiting";
     browser.request = {
       reason: request.reason,
@@ -82,6 +86,27 @@ export class BrowserControl {
     if (asked) this.core.options.note?.(taskId, `asked you to take over its browser at ${site}`);
     this.core.options.onChange?.(taskId);
     await this.core.serial(taskId, async () => undefined);
+    // Pomade: the step that ran may have moved the page, and the browser may have stopped.
+    if (this.core.browsers.get(taskId) !== browser) {
+      return {
+        ok: false,
+        text: `This task's browser stopped before the user could be asked. Open one with ${browser.command("open <url>")} first.`,
+      };
+    }
+    const now = siteOf(addressOf(browser, browser.current));
+    if (browser.control === "waiting" && siteNamed(request.site) !== now.toLowerCase()) {
+      // An earlier request, made on the site it named, stands.
+      browser.request = before;
+      if (!before) {
+        browser.control = "crewmate";
+        this.core.touch(taskId, browser);
+      }
+      this.core.options.onChange?.(taskId);
+      return {
+        ok: false,
+        text: `The request names ${request.site}, but this task's browser is on ${now}. Name the site it is on.`,
+      };
+    }
     return { ok: true, handle: { session: this.core.session, generation: browser.generation } };
   }
 
@@ -94,7 +119,7 @@ export class BrowserControl {
    */
   withdraw(taskId: string): BrowserAnswer {
     const browser = this.core.browsers.get(taskId);
-    if (!browser) return refused("No browser is open for this task, so no request waits.");
+    if (!browser) return refused("No browser is open for this task, so no request waits.", "no-browser");
     if (browser.control !== "waiting") {
       return refused(
         "No request for the user's help waits on this browser: it is yours to use as it is.",
@@ -128,6 +153,8 @@ export class BrowserControl {
     if (browser.control === "captain") return { ok: true };
     if (browser.control !== "taking") {
       browser.control = "taking";
+      // Pomade: a stop while they hold it names this address, not theirs.
+      browser.takenAt = pageAddress(browser);
       browser.cancelIdle?.();
       browser.cancelIdle = undefined;
       this.core.options.onChange?.(taskId);

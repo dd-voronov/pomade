@@ -3,6 +3,7 @@
 // Differs from the source:
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - Without other computers' sign-ins and a page the captain opens himself.
+//   - Marked "Pomade:": `grant` may name the one sign-in the captain was shown.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import {
@@ -400,7 +401,11 @@ export class SavedSignInGrants {
    * that site, never authority to spend. Refused in words unless that
    * browser still waits for the captain on a site the computer keeps.
    */
-  async grant(taskId: string, handle: TaskBrowserHandle): Promise<TaskBrowserCommandResult> {
+  async grant(
+    taskId: string,
+    handle: TaskBrowserHandle,
+    chosen?: string,
+  ): Promise<TaskBrowserCommandResult> {
     const browser = this.core.browsers.get(taskId);
     if (!browser || !this.core.isHandled(browser, handle)) {
       return {
@@ -416,6 +421,10 @@ export class SavedSignInGrants {
       const site = siteOf(address);
       const record = this.find(browser, site);
       if (!record) return { ok: false, text: `No sign-in for ${site} is kept on this Mac.` };
+      // Pomade: only the sign-in the captain read on the card.
+      if (chosen !== undefined && record.site !== chosen) {
+        return { ok: false, text: `The page no longer takes the sign-in kept for ${chosen}.` };
+      }
       const request = browser.request;
       const after = request?.after;
       browser.saved.set(record.site, record.id);

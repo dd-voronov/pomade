@@ -4,6 +4,8 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - A command is written with the name the caller gives, in place of the source's own command.
 //   - Without the organization's rules and audit, an installed Chrome's refusals, `--start` and a page the captain opens himself.
+//   - Marked "Pomade:": a refusal carries which one it is (`reason`), and opening the browser counts into the
+//     step's bound (`StepBound`).
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { mkdir } from "node:fs/promises";
@@ -113,6 +115,8 @@ export type BrowserPageFacts = {
  */
 export type BrowserAnswer = {
   text: string;
+  /** Pomade: with `refused: "refused"`, which refusal it is, so nothing reads its words. */
+  reason?: BrowserRefusalReason;
   image?: { data: string; mimeType: "image/png" };
   refused?: "refused" | "invalid";
   /**
@@ -133,14 +137,25 @@ export type BrowserAnswer = {
   pages?: { place: number; title: string; url: string; current: boolean }[];
 };
 
+/** Pomade: which refusal an answer is. */
+export type BrowserRefusalReason =
+  | "full"
+  | "held"
+  | "no-browser"
+  | "stale-ref"
+  | "address"
+  | "busy"
+  | "timeout"
+  | "other";
+
 /** A refusal: the words say why nothing was done, and what to do instead. */
-export function refused(text: string): BrowserAnswer {
-  return { text, refused: "refused" };
+export function refused(text: string, reason: BrowserRefusalReason = "other"): BrowserAnswer {
+  return { text, refused: "refused", reason };
 }
 
 /** A refusal because of who holds the browser, typed so nothing reads its words. */
 export function heldRefusal(text: string, held: "waiting" | "captain"): BrowserAnswer {
-  return { text, refused: "refused", held };
+  return { text, refused: "refused", reason: "held", held };
 }
 
 /** An ask that cannot be carried out as given: the words say how to ask. */
@@ -207,6 +222,14 @@ export type BrowserCaptureInput = {
 export type BrowserCloseInput = { page?: number; withdraw?: true };
 
 class BoundExceeded extends Error {}
+
+/** Pomade: a step's one bound, from its start to its answer. */
+type StepBound = {
+  /** Rejects with `BoundExceeded` once the step's time is over. */
+  over: Promise<never>;
+  exceeded: () => boolean;
+  cancel: () => void;
+};
 
 /** A page's ref book as its answer names it: `none` until a read has numbered it. */
 function refsOf(book: RefBook): string {
@@ -475,10 +498,21 @@ export class CrewmateCommands {
         );
       });
     }
+    // Pomade: a browser that opens takes its time from this step's.
+    const bound = this.bound();
+    try {
+      return await this.open(taskId, input.url as string, bound);
+    } finally {
+      bound.cancel();
+    }
+  }
+
+  /** Pomade: `navigate` to an address, within the step's `bound`. */
+  private async open(taskId: string, address: string, bound: StepBound): Promise<BrowserAnswer> {
     // The list as it stands now: one the captain just allowed opens at once.
     await this.core.readSites(taskId);
-    const check = checkOpenable(input.url as string, (host) => this.core.listed(host));
-    if (!check.ok) return refused(check.reason);
+    const check = checkOpenable(address, (host) => this.core.listed(host));
+    if (!check.ok) return refused(check.reason, "address");
     let browser = this.core.browsers.get(taskId);
     // The site the captain already reads, when this page is on another one.
     const site = browser ? siteOf(addressOf(browser, browser.current)) : undefined;
@@ -491,14 +525,25 @@ export class CrewmateCommands {
           this.core.max === 1
             ? `One task browser is already open on this Mac, the most it runs at once. This task's opens once it closes: try again later, or carry on without it.`
             : `${browserCountWord(this.core.max)} task browsers are already open on this Mac, the most it runs at once. This task's opens once one of them closes: try again later, or carry on without it.`,
+          "full",
         );
       }
       const why = this.core.stopped.get(taskId);
-      browser = await this.core.start(
+      const start = this.core.start(
         taskId,
         check.url.href,
         `opened its browser at ${check.url.origin}`,
+        { stillOpening: () => !bound.exceeded() },
       );
+      try {
+        browser = await Promise.race([start, bound.over]);
+      } catch {
+        // The start goes on, and closes what it opened.
+        return refused(
+          `This Mac did not open a browser within ${TASK_BROWSER_COMMAND_MS / 1000} seconds, so nothing was opened. Run ${this.core.command(taskId)("open <url>")} again.`,
+          "timeout",
+        );
+      }
       if (!browser) {
         return refused("This Mac could not open a browser for this task right now.");
       }
@@ -515,12 +560,13 @@ export class CrewmateCommands {
     if (check.origin) browser.origins.add(check.origin);
     const opened = browser;
     const href = check.url.href;
-    return this.guarded(taskId, opened, "load the page", async () => {
+    const load = async (): Promise<BrowserAnswer> => {
       // A site its task may use in the kept profile opens there; any other opens outside it.
       const inProfile = await this.core.grants.openIn(taskId, opened, href);
       const outcome = inProfile ?? (await loadOwn(opened.current, opened.current.page.load(href)));
       return answer(opened, () => `${fresh}${loadLead(opened, outcome, `Opened ${href}.`, href)}`);
-    });
+    };
+    return this.guarded(taskId, opened, "load the page", load, bound);
   }
 
   async inspect(taskId: string, input: BrowserInspectInput): Promise<BrowserAnswer> {
@@ -634,7 +680,7 @@ export class CrewmateCommands {
     if (input.ref) {
       if (input.fullPage) return invalid("Give an element's ref or the whole page, not both.");
       entry = browser.current.refs.resolve(input.ref);
-      if (!entry) return refused(this.refusedRef(taskId, browser, input.ref));
+      if (!entry) return refused(this.refusedRef(taskId, browser, input.ref), "stale-ref");
     }
     // A page that may show the captain's account is photographed only for a
     // reason the task has, and his record says so (docs/task-browser.md,
@@ -762,34 +808,47 @@ export class CrewmateCommands {
     browser: Browser,
     what: string,
     run: () => Promise<BrowserAnswer>,
+    bound = this.bound(),
   ): Promise<BrowserAnswer> {
     this.core.touch(taskId, browser);
     // Whatever the crewmate does first after a handoff, it has looked anew.
     browser.freshLook = undefined;
     // The captain's line says what the crewmate is doing as it starts.
     this.core.options.onChange?.(taskId);
-    let cancel: (() => void) | undefined;
-    const bound = new Promise<never>((_, reject) => {
-      cancel = this.core.timer(TASK_BROWSER_COMMAND_MS, () => reject(new BoundExceeded()));
-    });
     const work = run();
     // A command past its bound may still settle; its outcome has no one left to tell.
     work.catch(() => undefined);
     try {
-      return await Promise.race([work, bound]);
+      return await Promise.race([work, bound.over]);
     } catch (error) {
       if (this.core.browsers.get(taskId) !== browser) return this.noBrowser(taskId);
       if (error instanceof BoundExceeded) {
         return refused(
           `The browser did not ${what} within ${TASK_BROWSER_COMMAND_MS / 1000} seconds. The page may still be busy; run ${browser.command("snapshot")} to see where it stands.`,
+          "timeout",
         );
       }
       const message = error instanceof Error ? error.message : String(error);
       return refused(`The browser could not ${what}: ${clip(message)}.`);
     } finally {
-      cancel?.();
+      bound.cancel();
       if (this.core.browsers.get(taskId) === browser) this.core.options.onChange?.(taskId);
     }
+  }
+
+  /** Pomade: a step's bound, from now. */
+  private bound(): StepBound {
+    let exceeded = false;
+    let cancel = (): void => undefined;
+    const over = new Promise<never>((_, reject) => {
+      cancel = this.core.timer(TASK_BROWSER_COMMAND_MS, () => {
+        exceeded = true;
+        reject(new BoundExceeded());
+      });
+    });
+    // A step may end before anyone races it.
+    over.catch(() => undefined);
+    return { over, exceeded: () => exceeded, cancel };
   }
 
   noBrowser(taskId: string): BrowserAnswer {
@@ -799,6 +858,7 @@ export class CrewmateCommands {
       why
         ? `This task's browser ${why}. Run ${command("open <url>")} to open a fresh one.`
         : `No browser is open for this task. Run ${command("open <url>")} to open one.`,
+      "no-browser",
     );
   }
 
@@ -839,7 +899,7 @@ export class CrewmateCommands {
   /** The full text of one outline line, still hiding what the captain typed. */
   private async readPassage(taskId: string, browser: Browser, ref: string): Promise<BrowserAnswer> {
     const entry = browser.current.refs.resolve(ref);
-    if (!entry) return refused(this.refusedRef(taskId, browser, ref));
+    if (!entry) return refused(this.refusedRef(taskId, browser, ref), "stale-ref");
     const options = outlineOptions(browser);
     const page = await browser.current.page.nodes();
     const nodes = options.hideKeys ? keysHidden(page).nodes : page;
