@@ -45,7 +45,7 @@ export function updateAppTab(projectId: Id, appId: string, params: Omit<UpdateAp
   return true
 }
 
-/** An app's tab that comes in front — picked, its project opened, a screen left — is seen: its dot goes.
+/** An app's tab, or an agent's page tab, that comes in front — picked, its project opened, a screen left — is seen: its dot goes.
  *  A dot the user sets on the tab in front ("Mark unread") stays until they leave it and come back.
  *  The state of a tab that closed goes with it. Returns the stop function; mounted once, in `App`. */
 export function startAppTabMarks(): () => void {
@@ -58,7 +58,8 @@ export function startAppTabMarks(): () => void {
     front = now?.tabId ?? null
     if (!now) return
     const tabs = useTabsStore.getState()
-    if (tabs.tabsFor(now.projectId).some((t) => t.id === now.tabId && t.kind === 'app')) tabs.clearTabAttention(now.projectId, now.tabId)
+    const seen = tabs.tabsFor(now.projectId).some((t) => t.id === now.tabId && (t.kind === 'app' || t.kind === 'agent-page'))
+    if (seen) tabs.clearTabAttention(now.projectId, now.tabId)
   }
   // Once the whole move is done: a project and its tab brought in front together pass by the tab that
   // was active there.

@@ -33,6 +33,7 @@ import { useScreenStore } from './stores/screen-store'
 import { startPopups } from './stores/popups-store'
 import { AgentPagePane } from './modules/agent-pages/AgentPagePane'
 import { followAgentPages } from './modules/agent-pages/agent-page-tabs'
+import { startAgentPageMarks } from './modules/agent-pages/agent-pages-store'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
@@ -186,6 +187,8 @@ export function App(): React.JSX.Element {
   useEffect(() => startPopups(), [])
   // T-420 — an agent's page tabs and popups follow what its app does with it.
   useEffect(() => followAgentPages(), [])
+  // T-421 — what each such page is now, and the red dot of a tab whose agent asks for help.
+  useEffect(() => startAgentPageMarks(), [])
   // T-244 — app tab titles follow the manifests (a reinstall that renames an icon retitles its tabs).
   useEffect(() => startAppTabTitles(), [])
   // T-415 — an app's tab that comes in front is seen; each app frame told whether it can be seen.

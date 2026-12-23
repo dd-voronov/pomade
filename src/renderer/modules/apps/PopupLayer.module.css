@@ -85,6 +85,20 @@
   color: var(--text-muted);
 }
 
+.agentKind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+/* T-421 — an agent's page: its rows lie under the header, edge to edge. */
+.agentPage > .head {
+  padding-left: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
 .title {
   flex: 1;
   min-width: 0;
@@ -153,6 +167,30 @@
   }
 
   .btn span {
+    display: none;
+  }
+}
+
+/* An agent's page has the longer label. */
+@container popup (max-width: 459px) {
+  .agentPage .btn {
+    width: 24px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+  }
+
+  .agentPage .btn:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+  }
+
+  .agentPage .btn svg {
+    display: block;
+  }
+
+  .agentPage .btn span {
     display: none;
   }
 }

@@ -31,16 +31,20 @@ import {
   type PopupsModel
 } from 'pomade-kit/protocol'
 
-import type { Tab } from '@shared/types'
+import type { AgentPage } from '@shared/agent-pages'
+import { WORKSPACE_PROJECT_ID, type Tab } from '@shared/types'
 import { groupOfTabsKey } from '@shared/group-sessions'
 import { usePaneLendStore } from '../../stores/pane-lend-store'
 import { popupsLayoutOf, usePopupsStore } from '../../stores/popups-store'
 import { useScreenStore } from '../../stores/screen-store'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useWorkspaceStore } from '../../stores/workspace-store'
+import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useToastStore } from '../../hooks/useToast'
-import { NoAgentPage } from '../agent-pages/AgentPagePane'
+import { openAgentPageTab } from '../agent-pages/agent-page-tabs'
+import { useAgentPage } from '../agent-pages/agent-pages-store'
+import { AgentPageView } from '../agent-pages/AgentPageView'
+import { AgentStar } from '../agent-pages/icons'
 import { focusAppFrame } from './AppPane'
 import { openAppPage } from './delegated-calls'
 import { WORKSPACE_REF } from './project-ref'
@@ -66,12 +70,35 @@ function useItemTabId(item: PopupItem): string | undefined {
   return item.kind === 'terminal' ? item.tabId : doc
 }
 
+/** The agent's page a popup item shows: one of the app whose screen it lies over. */
+function useItemPage(screenId: string, item: PopupItem): { appId: string | undefined; page: AgentPage | null } {
+  const appId = useScreenStore((s) => s.frames.find((f) => f.id === screenId)?.appId)
+  const page = useAgentPage(appId, item.kind === 'browser' ? item.key : undefined)
+  return { appId, page: page ?? null }
+}
+
+/** "Candle shop · Discount code in the cart": the page's project, and what its app calls it. */
+function pageLabel(page: AgentPage | null): string {
+  if (!page) return ''
+  const project = buildAllProjects(useWorkspaceStore.getState().projects).find((p) => p.id === page.projectId)
+  return [project?.name, page.title].filter(Boolean).join(' · ')
+}
+
 /** What the header and the rolled-up line say: the word on the label (a view's own, or none) and the title. */
-function itemLabel(item: PopupItem, tab: Tab | undefined): { kind: string | undefined; title: string } {
+function itemLabel(item: PopupItem, tab: Tab | undefined, page: AgentPage | null): { kind: string | undefined; title: string } {
   if (item.kind === 'view') return { kind: item.label, title: item.title }
   if (item.kind === 'file') return { kind: 'File', title: item.path.slice(item.path.lastIndexOf('/') + 1) }
-  if (item.kind === 'browser') return { kind: "Agent's page", title: '' }
+  if (item.kind === 'browser') return { kind: 'Agent’s page', title: pageLabel(page) }
   return { kind: 'Terminal', title: tab?.title ?? '' }
+}
+
+function Kind({ item, word }: { item: PopupItem; word: string }): React.JSX.Element {
+  return (
+    <span className={`${styles.kind} ${item.kind === 'browser' ? styles.agentKind : ''}`} data-testid="popup-kind">
+      {item.kind === 'browser' && <AgentStar />}
+      {word}
+    </span>
+  )
 }
 
 function rectStyle(r: PopupRect): React.CSSProperties {
@@ -130,7 +157,8 @@ function PopupBox({
   const tabId = useItemTabId(item)
   const tab = useTab(tabId)
   const bodyRef = useRef<HTMLDivElement | null>(null)
-  const label = itemLabel(item, tab)
+  const { appId, page } = useItemPage(ctx.screenId, item)
+  const label = itemLabel(item, tab, page)
 
   // While the screen is in front the popup shows the tab itself; otherwise the tab is back in its pane.
   useLayoutEffect(() => {
@@ -158,9 +186,15 @@ function PopupBox({
   }
   const expanded = ctx.model.expanded === side
   // T-403 — a group's session has no project to open it in.
-  const canOpen = item.kind === 'view' ? item.page !== undefined : tab !== undefined && groupOfTabsKey(tab.projectId) === null
+  const canOpen =
+    item.kind === 'view' ? item.page !== undefined : item.kind === 'browser' ? page !== null : tab !== undefined && groupOfTabsKey(tab.projectId) === null
   const openInProject = (): void => {
     if (item.kind === 'view' && item.page) void openViewPage(ctx.screenId, item.page)
+    if (page) {
+      const known = buildAllProjects(useWorkspaceStore.getState().projects).some((p) => p.id === page.projectId)
+      void openAgentPageTab({ ...page, projectId: known ? page.projectId : WORKSPACE_PROJECT_ID }, 'front')
+      return
+    }
     if (!tab) return
     useWorkspaceStore.getState().setActiveProject(tab.projectId)
     useTabsStore.getState().setActive(tab.projectId, tab.id)
@@ -168,7 +202,7 @@ function PopupBox({
 
   return (
     <section
-      className={`${styles.pop} ${item.kind === 'view' ? styles.view : ''}`}
+      className={`${styles.pop} ${item.kind === 'view' ? styles.view : ''} ${item.kind === 'browser' ? styles.agentPage : ''}`}
       // Focusable, so a click on its header gives it the keyboard (Esc).
       tabIndex={-1}
       data-testid="popup"
@@ -177,7 +211,8 @@ function PopupBox({
       data-tab-id={tabId ?? ''}
       aria-label={[label.kind, label.title].filter(Boolean).join(' ')}
       onKeyDown={(e) => {
-        // Esc closes a file's popup, and a view's from its header; in a terminal it is the agent's, inside a
+        // Esc closes a file's popup, an agent's page while the user does not have it, and a view's from its
+        // header; in a terminal it is the agent's, on a page the user has the page's, inside a
         // view the app's (its frame has the keyboard then, and nothing arrives here).
         if (e.key !== 'Escape' || e.defaultPrevented || item.kind === 'terminal') return
         if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
@@ -190,11 +225,7 @@ function PopupBox({
         data-testid="popup-header"
         onPointerDown={onHeaderDown}
       >
-        {label.kind !== undefined && (
-          <span className={styles.kind} data-testid="popup-kind">
-            {label.kind}
-          </span>
-        )}
+        {label.kind !== undefined && <Kind item={item} word={label.kind} />}
         <span className={styles.title} data-testid="popup-title">
           {label.title}
         </span>
@@ -235,7 +266,9 @@ function PopupBox({
         </div>
       )}
       <div ref={bodyRef} className={styles.body} data-testid="popup-body">
-        {item.kind === 'browser' && <NoAgentPage />}
+        {item.kind === 'browser' && appId !== undefined && (
+          <AgentPageView key={item.key} appId={appId} pageKey={item.key} enlarged={expanded} />
+        )}
       </div>
     </section>
   )
@@ -257,7 +290,8 @@ function Rim({ box, hole }: { box: PopupRect; hole: PopupRect }): React.JSX.Elem
 /** A popup rolled up to one line: a click opens it in its place, its × closes it. */
 function RolledLine({ ctx, item, index }: { ctx: Ctx; item: PopupItem; index: number }): React.JSX.Element {
   const tab = useTab(useItemTabId(item))
-  const label = itemLabel(item, tab)
+  const { page } = useItemPage(ctx.screenId, item)
+  const label = itemLabel(item, tab, page)
   return (
     <div className={styles.roll} data-testid="popup-rolled" data-kind={item.kind}>
       <button
@@ -267,7 +301,7 @@ function RolledLine({ ctx, item, index }: { ctx: Ctx; item: PopupItem; index: nu
         data-testid="popup-unroll"
         onClick={() => ctx.change(openBesideAt(ctx.model, index))}
       >
-        {label.kind !== undefined && <span className={styles.kind}>{label.kind}</span>}
+        {label.kind !== undefined && <Kind item={item} word={label.kind} />}
         <span className={styles.rollTitle}>{label.title}</span>
       </button>
       <button

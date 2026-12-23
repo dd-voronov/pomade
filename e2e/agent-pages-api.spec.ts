@@ -162,7 +162,7 @@ test.describe('T-420 the Host API for agents’ pages', () => {
     expect(await callIn(screen, 'browsers.stop', { key: 't1' })).toMatchObject({ ok: false, error: { code: 'capability-denied' } })
     expect(await callIn(screen, 'popups.open', { main: { kind: 'card', key: 'help' }, beside: { kind: 'browser', key: 't3' } })).toMatchObject({ ok: true })
     const popup = page.locator('[data-testid="popup"][data-kind="browser"]')
-    await expect(popup.getByTestId('popup-kind')).toHaveText("Agent's page")
+    await expect(popup.getByTestId('popup-kind')).toHaveText('Agent’s page')
     await expect(popup).toContainText('No page yet')
   })
 
