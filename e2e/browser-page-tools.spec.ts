@@ -92,9 +92,11 @@ test.describe('T-370 page tools', () => {
   }
 
   /** From now on, the developer tools of every page load in web contents that no window shows. Electron
-   *  neither closes such tools nor calls them open, and its Inspect does not open them: done here. */
+   *  neither closes such tools nor calls them open, and its Inspect does not open them: done here. The view
+   *  is held as long as its tools live: Electron ends the web contents of a view that is garbage-collected. */
   const toolsWithoutWindow = (): Promise<void> =>
     app.evaluate(({ app, WebContentsView }) => {
+      const views = new Set<Electron.WebContentsView>()
       app.on('web-contents-created', (_event, page) => {
         if (page.getType() !== 'webview') return
         let tools: Electron.WebContents | null = null
@@ -103,8 +105,13 @@ test.describe('T-370 page tools', () => {
         page.isDevToolsOpened = () => tools !== null
         page.openDevTools = () => {
           if (tools) return
-          tools = new WebContentsView().webContents
-          tools.once('destroyed', () => (tools = null))
+          const view = new WebContentsView()
+          views.add(view)
+          tools = view.webContents
+          tools.once('destroyed', () => {
+            views.delete(view)
+            tools = null
+          })
           page.setDevToolsWebContents(tools)
           open()
         }
