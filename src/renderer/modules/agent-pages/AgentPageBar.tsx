@@ -92,6 +92,8 @@ export const AgentPageBar = forwardRef<
           onKeyDown={(e) => {
             if (isLocked || e.nativeEvent.isComposing) return
             if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+              // The page gets the keyboard now; this Enter is not for it.
+              e.preventDefault()
               onSubmit(e.currentTarget.value.trim())
               onLeave()
             } else if (e.key === 'Escape') {

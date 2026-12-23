@@ -76,9 +76,9 @@ describe('chords with Cmd', () => {
 })
 
 describe('text no single key typed', () => {
-  it('goes in whole characters, four units at most, a line break as Enter', () => {
+  it('goes in whole characters, three units at most, a line break as Enter', () => {
     expect(textKeys('é').map((k) => k.text)).toEqual(['é'])
-    expect(textKeys('こんにちは').map((k) => k.text)).toEqual(['こんにち', 'は'])
+    expect(textKeys('こんにちは').map((k) => k.text)).toEqual(['こんに', 'ちは'])
     expect(textKeys('a😀😀').map((k) => k.text)).toEqual(['a😀', '😀'])
     expect(textKeys('a\r\nb').map((k) => [k.key, k.text])).toEqual([
       ['a', 'a'],

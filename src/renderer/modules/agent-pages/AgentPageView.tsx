@@ -93,15 +93,18 @@ export function AgentPageView({
 
   const isHeld = useRef(held)
   isHeld.current = held
+  const sent = useRef(0)
   const send = useCallback(
     (input: AgentPageInput): void => {
       const passing = (input.kind === 'pointer' && input.type === 'move') || ('type' in input && input.type === 'up')
+      // A load answers late: only the newest thing done says what the line over the page is.
+      const turn = passing ? sent.current : ++sent.current
       window.pomade.agentPages.input(ref, input).then(
         (answer) => {
           if (answer.ok) {
             if (answer.menu) setMenuAt({ ...rightClick.current })
-            if (!passing) setRefusal(null)
-          } else if (!passing && isHeld.current) {
+            if (!passing && turn === sent.current) setRefusal(null)
+          } else if (!passing && turn === sent.current && isHeld.current) {
             setRefusal({ text: answer.text, ...(answer.http && input.kind === 'open' ? { http: input.url } : {}) })
           }
         },

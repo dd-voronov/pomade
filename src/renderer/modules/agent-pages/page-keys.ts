@@ -104,8 +104,9 @@ export function commandKey(command: 'copy' | 'cut' | 'paste' | 'selectAll'): Pag
   return { key: letter, code: `Key${letter.toUpperCase()}`, keyCode: letter.toUpperCase().charCodeAt(0), modifiers: 4, command }
 }
 
-/** The most a key carries (docs/contracts/agent-pages.md `input`). */
-const TEXT_MAX = 4
+/** The most a key carries, in UTF-16 units. The contract takes 4; Chromium drops the text of a key with more
+ *  than 3. */
+const TEXT_MAX = 3
 
 /** Text that no single key typed (a composition, a dead key's letter, an emoji, dictation), as the keys
  *  that carry it: whole characters, a few at a time. */

@@ -1,8 +1,8 @@
 // Pomade — T-415: whether the person can see an app frame (docs/HOST-API.md §4 "Visibility") or the view of an
 // agent's page (T-421): no hidden ancestor — an inactive tab's pane, a panel not shown, the columns behind an
-// app's screen, a screen not in front — and the window itself visible (main: not minimized, not fully
-// covered). What hides one is always a class, a style or `hidden` on one of its ancestors, so those are
-// watched. A frame that gets other ancestors loads again.
+// app's screen, a screen not in front — and the window itself visible (main: not minimized, not fully covered).
+// What hides one is always a class, a style or `hidden` on one of its ancestors, so those are watched. A frame
+// that gets other ancestors loads again.
 
 let windowVisible = true
 const windowListeners = new Set<() => void>()
