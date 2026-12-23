@@ -138,7 +138,10 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   an agent started in another terminal app counts too. **Reaches** = the repo's folder, inside it, **or a folder that
   holds it** (`reaches`; real paths): an agent working in a project can change a repo nested in that project, and one
   at the workspace root holds every repo. Both sources are cut to this rule (`agents-live.ts` `agentsReaching`, the
-  socket's `agents.liveIn`). The repo is **skipped**, reason `agent working`, for an
+  socket's `agents.liveIn`). From both, whoever is inside one of the repo's worktrees or in a repository nested in it is
+  then dropped: it works on another checkout (`agentsOnCheckout`, `git-core/branches.ts`, the rule of `merge` and the Git
+  panel too). A folder git cannot read stays, and so does one that holds the repo: a commit in a linked worktree waits
+  for a busy agent in the main checkout above it. The repo is **skipped**, reason `agent working`, for an
   agent that works or waits for the person: an entry whose `state` is `working` or `needs-you`, or has none
   (not known counts as working), and an agent process unless it runs under the terminal shell or the root process of an entry Pomade
   reports `idle`. An `idle` agent and its own process do not hold the repo; the step is done
@@ -151,6 +154,8 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   counts only agents in the folder or below it, not above (`agentsLiveIn`); in a branch's worktree it counts every live
   agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?"). The run's `agents`
   step names an agent by its own folder (`agent working: claude in …/delta (per Pomade)`).
+- **A repo's own worktrees are never committed** as new links: commit-push commits what the repo's state lists, and that leaves
+  them out ([git-state-and-history](../../contracts/git-state-and-history.md)).
 - **Nothing changes unless their changes can come in.** commit-push fetches first; a fetch that fails (network,
   auth) commits nothing. A rebase that conflicts is aborted, the commit this run made is taken back
   (`reset --soft` to the commit before + the index file restored byte for byte) and the repository is checked
@@ -260,4 +265,4 @@ code. Lint refuses an `electron`, main-process or renderer import there.
 | `branch-command.ts` | the command's operations on branches and worktrees |
 | `pomade-git.ts` | the entry: environment, the socket probe; built to `out/main/pomade-git.js` |
 
-Tickets: E-042, E-053, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356, T-364, T-386.
+Tickets: E-042, E-053, T-199, T-248, T-320, T-321, T-322, T-323, T-353, T-354, T-355, T-356, T-364, T-386, T-422.

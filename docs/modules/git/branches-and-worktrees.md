@@ -40,9 +40,17 @@ there, the agent session, and whether the work is in main.
 **The agent session behind it.** With `pomade-agents` installed and answering, a local row gets a
 third line — *agent · session name* (*unnamed session* in italics) — naming the session working on it: the one
 live there, else the latest. A worktree is matched by its folder (`sessions.forRepo { folder }`), a branch by the
-repository's folder and its name (`{ folder, branch }`); a remote row has none. Clicking it goes to the session's
-live agent tab, or resumes the session in a new agent tab in its start folder, in its project (the Workspace project when it
-has none or that project is gone — PLATFORM rule 9) — the same as `agentTabs.resume`; a session that cannot be resumed says why in a toast. The row's hover says which of the two a click does, and of a live session no agent tab holds that *it runs without a tab*. Without the app (absent, not
+repository's folder and its name (`{ folder, branch }`); a remote row has none. A click (`openUserSession`) goes to the
+first of these that holds:
+
+1. the session's live agent tab;
+2. for a session an app runs or ran itself (`reported`, HOST-API §4 `sessions.list`), the page that app named. With no page, or one
+   that does not open, nothing starts: such a session is never resumed;
+3. for a session that runs now outside agent tabs, such as a Runner run, nothing starts;
+4. the session resumed in a new agent tab in its start folder, in its project (the Workspace project when it
+   has none or that project is gone — PLATFORM rule 9), the same as `agentTabs.resume`.
+
+Where nothing starts, a toast says why. The row's hover says what a click does (`session-click.ts`), and of a live session no agent tab holds that *it runs without a tab*. Without the app (absent, not
 responding, a malformed answer) there is no line and nothing else changes.
 
 The list is read when the repo view shows and again whenever the repo's git state moves, a `pomade-git` run in that repo ends (a run can check a branch out to a worktree without any change git state follows), an agent starts or
@@ -253,4 +261,4 @@ GitHub `https://<host>/<owner>/<repo>/compare/<main>...<branch>?expand=1`, GitLa
 The remote is the branch's upstream's, else `origin`. Hidden for any other host or a local remote. No in-app
 review (P-034).
 
-Tickets: E-041, E-043, E-053, T-225, T-252, T-339, T-340, T-362, T-363, T-364, T-386.
+Tickets: E-041, E-043, E-053, T-225, T-252, T-339, T-340, T-362, T-363, T-364, T-386, T-422, T-423.
