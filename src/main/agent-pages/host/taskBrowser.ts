@@ -5,6 +5,7 @@
 //     is left out, and with it the page's word of which engine draws it.
 //   - No headers of an organization's are added to a request, and `allow` is not told of frames.
 //   - An empty profile's in-memory partition has a name of its own.
+//   - The kept profile's sign-in to its guard is let through: the source refuses it before the first kept page.
 //   - Windows are marked in ../window-mark.ts, which Pomade's window code reads without loading the engine.
 //   - The user agent drops Pomade's name in place of the source app's.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
@@ -347,9 +348,11 @@ async function keptProfileSession(proxy: HostBrowserOpen["proxy"]): Promise<Sess
         ...topPageOf(details),
       };
       const open = keptOpenOf(details.webContents);
+      // The session's own sign-in to its guard comes before its first page, so no page answers for it.
+      const signIn = !details.webContents && details.url === GUARD_SIGN_IN_URL;
       const allowed = open
         ? open.allow(request)
-        : [...new Set(keptPages.values())].some((each) => each.allow(request));
+        : signIn || [...new Set(keptPages.values())].some((each) => each.allow(request));
       callback({ cancel: !allowed });
     });
     ses.setSpellCheckerEnabled(false);
