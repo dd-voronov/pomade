@@ -49,15 +49,30 @@ function invoke<K extends keyof ChannelMap>(
 }
 
 /** Subscribe to a broadcast event (main → every renderer). The callback receives the
- *  event's payload args verbatim; returns an unsubscribe fn. Same on/removeListener
- *  bookkeeping as the hand-rolled wrappers it replaces (one listener per subscription). */
+ *  event's payload args verbatim; returns an unsubscribe fn.
+ *
+ *  ONE shared `ipcRenderer.on` listener per channel, registered here at api-construction time
+ *  (makeEvent is called exactly once per broadcast channel), dispatching over a callback set — the
+ *  shape makeTermEvent has for per-terminal events. A broadcast can have one subscriber per live
+ *  owner (every mounted terminal pane subscribes to `app:wake`), so the count of subscribers is
+ *  unbounded; keeping them off `ipcRenderer` keeps its listener count fixed, so many owners never
+ *  trip MaxListenersExceededWarning, and the default limit stays in force to flag a real leak on
+ *  `ipcRenderer`. An emit reaches every callback subscribed when it starts (a snapshot, as
+ *  EventEmitter emits over a copy of its listener array); an unsubscribe removes exactly its own
+ *  callback, even when the same function is subscribed twice. */
 function makeEvent<A extends unknown[] = []>(
   event: string
 ): (cb: (...args: A) => void) => () => void {
+  const subscribers = new Set<{ cb: (...args: A) => void }>()
+  ipcRenderer.on(event, ((_e: unknown, ...args: A): void => {
+    for (const sub of [...subscribers]) sub.cb(...args)
+  }) as (...a: unknown[]) => void)
   return (cb) => {
-    const handler = (_e: unknown, ...args: A): void => cb(...args)
-    ipcRenderer.on(event, handler as (...a: unknown[]) => void)
-    return () => ipcRenderer.removeListener(event, handler as (...a: unknown[]) => void)
+    const sub = { cb }
+    subscribers.add(sub)
+    return () => {
+      subscribers.delete(sub)
+    }
   }
 }
 
