@@ -150,7 +150,7 @@ Moving a tab to another project, and a preview being replaced, are not closes, a
 | Mark | Meaning |
 |---|---|
 | Blue dot | The document has **unsaved** changes. |
-| Red dot | The tab is **unread**: an agent or terminal finished something while you were elsewhere, a tab arrived from another project, or you chose **Mark unread**. |
+| Red dot | The tab is **unread**: an agent or terminal finished something while you were elsewhere, a tab arrived from another project, an agent needs your help on a web page, or you chose **Mark unread**. |
 | Hollow dot and italic title | An agent session that an app marked as unnamed. |
 | ⚠ orange triangle | The document is **outside this project**: not in its folder and not in a folder in its scope. Tooltip: `Outside this project`. |
 | ⚠ red triangle | The document is **outside the workspace**, and not in a folder in the project's scope. Tooltip: `Outside the workspace`. |

@@ -242,14 +242,28 @@ is overwritten without you.
 An app whose install summary says **Web pages: opens web pages for its agents** lets its agents work on
 websites in pages of their own, apart from your browser tabs and their sign-ins. An agent opens public
 websites over https and servers it started on this Mac; other addresses on your network stay closed to it.
-Its pictures and downloads go into the app's own folder. When it needs you, for a code or a sign-in, the app
-asks, and you take control of the page; what you type there is not shown to the app or its agent. A sign-in you
-choose not to keep serves that page alone and is gone when the page stops. The pages stop
-when you quit Pomade, switch the workspace or remove the app.
+Its pictures and downloads go into the app's own folder. The pages stop when you quit Pomade, switch the workspace
+or remove the app.
 
 Apps that read outside the workspace say so in the install summary and in a notice (above).
 This is for you to see what an app touches: Pomade shows the permissions, it does not fence the
 app in, and a program running as you can always do what you can do.
+
+## Watch an agent's page
+
+The app shows an agent's page in a tab, titled `… · Agent`, or in a popup beside its own card. You see it live. The row
+at the top says who has it:
+
+- **The agent is using this page** — you watch. **Take control** gives you the page once the agent's step has ended.
+- **The agent needs your help** — it says why, and what the agent does after that. A tab behind others gets a red dot.
+- **You have control** — click, type, copy and paste as in any page, use the address and Back, answer what the page asks.
+  What you type is not shown to the app or its agent. **Return control** gives the page back.
+
+If you signed in, Pomade may ask **Keep your sign-in for …?** **Keep** saves it for the next time, and you choose whether
+agents ask you first. **Don't keep** lets this page alone go on signed in, until it stops. Kept sign-ins are in
+**Settings ▸ Agents’ pages**.
+
+⋯ ▸ `Stop this page` stops it. A page also stops after 30 minutes without use. **Open again** opens it at the same address.
 
 ## Shortcuts
 

@@ -10,7 +10,7 @@ kind: reference
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
 `src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`, `GeneralSection`,
 `FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `picture-local-versions.spec.ts` (the pictures' space), `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
+`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `agent-pages-view.spec.ts` (Agents’ pages), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `picture-local-versions.spec.ts` (the pictures' space), `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
 
 ## What it does
 
@@ -24,7 +24,7 @@ same surface (`useSettingsStore.openSettings(sectionId?)`):
   the *File tree* section.
 
 Sections come from an extensible registry (`SETTINGS_SECTIONS` in `sections.ts`): **General** (the
-default) and **File tree**. A new section is one registry entry plus its component; the modal shell
+default), **File tree** and **Agents’ pages** ([the view](../browser/agent-pages-view.md) "Settings ▸ Agents' pages"). A new section is one registry entry plus its component; the modal shell
 needs no change.
 
 ## General

@@ -57,6 +57,10 @@ onFrame(watchId, cb: (frame: AgentPageFrame) => void): () => void
   `kept` in `AgentPage` says where the page runs, not that its sign-in is kept: `rule` is there only for a site on the list.
 - A malformed argument rejects the call; a malformed `input` answers `{ ok: false }`. `view-checks.ts` holds the schemas.
 
+## The view
+
+`AgentPageView` ([the view](../modules/browser/agent-pages-view.md)) is the one caller of `watch`, `drawn`, `size`, `take`, `input`, `giveBack`, `answerAsk`, `stop` and `reopen` in the tab and the popup; `AgentPagesSection` of the lists.
+
 ## Tab
 
 `AgentPageTab` (`agent-page`, [types](./types.md) "Tabs"): one per app and key in the page's project. `modules/agent-pages/agent-page-tabs.ts` opens it

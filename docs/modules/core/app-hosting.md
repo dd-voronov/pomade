@@ -309,6 +309,9 @@ gives the app's frame the keyboard; Esc typed there is the app's, and closes the
 focus. While a header is dragged the frame moves empty, and the app draws the view at its new place after the
 drop.
 
+An **agent's page** (`{ kind: "browser", key }`) is Pomade's own view of a page the app's agent works on
+([agent-pages-view](../browser/agent-pages-view.md)), labelled "Agent’s page". "Open in project" opens its tab.
+
 A popup's body is the tab's own pane, moved into the popup while it shows there and moved back after
 (`pane-lend-store`): the terminal keeps running, and its scrollback, the editor's undo and scroll
 position stay. A terminal restored from the previous run and not brought back yet comes back when a

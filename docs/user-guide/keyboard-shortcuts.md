@@ -100,6 +100,8 @@ In a browser tab. A page that has the keyboard gets its own keys first; Pomade t
 | Esc | In a page's dialog (message, file or leave question): answer no — Cancel, Don’t allow, Stay |
 | Cmd+W · Cmd+R | In a sign-in window: close it · reload it |
 
+On an agent's page while you have control, Cmd+L and Cmd+R work as above. Pomade's own shortcuts and the apps' stay Pomade's; every other key, Esc too, goes to the page.
+
 ## Git
 
 | Keys | What it does |

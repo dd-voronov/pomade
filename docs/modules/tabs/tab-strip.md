@@ -65,6 +65,9 @@ Each kind (`TabKind`) has its own left icon:
   path lookups, scope mark, rename, move, the preview slot; back on the web it is a browser tab again,
   which no file lookup finds. A doc tab whose html file shows Rendered is drawn by the browser, in Raw by the editor.
 
+- **agent-page** — a page an app's agent works on ([the view](../browser/agent-pages-view.md)); a globe with the
+  agent's star. Titled by the page, then a muted `· Agent`. Only apps open it; there is no menu entry.
+
 New tabs insert **immediately right of the active tab** (Chrome-like) on every open path: Cmd+T,
 the "+" menu, docs opened from the file tree, agent launches. The exceptions: a tab **copied or
 moved in from another project** lands at the end of the target's strip; a **reopened** tab returns
@@ -94,7 +97,8 @@ Two small dots can sit right of the title; each means one thing:
   save.
 - **Red — unread.** Any tab kind. Set automatically when a terminal/agent that is
   not the active tab of the active project signals attention (turn ended, permission prompt — see
-  [agent providers](../agents/agent-providers.md)), when a tab is **copied or moved in from another
+  [agent providers](../agents/agent-providers.md)), when the agent of an **agent-page** tab asks for the user's
+  help (cleared also when they take the page or the request is withdrawn), when a tab is **copied or moved in from another
   project** (arrival, below), or manually via the context menu's **Mark unread**.
   On a doc tab the red dot *replaces* the blue one while set (dirty state itself is untouched —
   blue returns when red clears). Cleared two ways: (1) the **activation edge** — activating a

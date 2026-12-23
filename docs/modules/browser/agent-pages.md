@@ -8,7 +8,7 @@ kind: reference
 # Agent pages — the engine, the rules and the service
 
 **Module:** `browser` · **Code:** `src/main/agent-pages/`: `host/` (the engine), `ported/` (the rules), `service.ts` with `facts.ts` and `store.ts` (the service), `rules.ts` (starts the
-rules), `index.ts` (the way in), `api.ts` and `folders.ts` (the Host API), `ipc.ts` and `view-checks.ts` (Pomade's window), `window-mark.ts` (which windows are agents' pages); `src/renderer/modules/agent-pages/` ·
+rules), `index.ts` (the way in), `api.ts` and `folders.ts` (the Host API), `ipc.ts` and `view-checks.ts` (Pomade's window), `window-mark.ts` (which windows are agents' pages); `src/renderer/modules/agent-pages/` ([the view](./agent-pages-view.md)) ·
 **e2e:** `agent-pages-engine.spec.ts`, `agent-pages-rules.spec.ts`, `agent-pages-api.spec.ts`
 
 ## What it does

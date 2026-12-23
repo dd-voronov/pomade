@@ -10,7 +10,7 @@ kind: reference
 ## Opening Settings
 
 Open **Settings** with **Cmd+,** (File ▸ `Settings…`) or the **Settings** button at the bottom of the
-Projects panel. The window has two sections in a list on the left — **General** and **File tree**. Esc or **×**
+Projects panel. The window has three sections in a list on the left — **General**, **File tree** and **Agents’ pages**. Esc or **×**
 closes it. Changes apply at once; there is no Save button.
 
 To jump straight to the File tree section, open the file tree's **File tree options** (⋯) menu and choose
@@ -22,6 +22,7 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 |---|---|---|
 | General | in the workspace, in `.pomade/settings.json` | applies to all projects of this workspace |
 | File tree | in the workspace, in `.pomade/workspace.json` | shared with the workspace (and git, if you commit `.pomade/`) |
+| Agents’ pages | on this Mac, outside the workspace | applies to every workspace on this Mac |
 
 ## General
 
@@ -158,6 +159,16 @@ To look at the ignored items without changing the list, open **File tree options
 they appear dimmed. This list only decides what the tree shows. Pomade's file watching and the search
 behind terminal file links skip some extra folders (build output, caches) on their own, whatever this list
 says.
+
+## Agents’ pages
+
+For the pages apps open for their agents ([apps.md](./apps.md) "Watch an agent's page").
+
+**Private addresses** — an agent opens public websites and servers it started on this Mac. Add an address of your own
+network to let agents open it too. A name that starts with a dot, such as `.home.example`, stands for every name that ends with it.
+
+**Kept sign-ins** — websites whose sign-in you chose to keep, each with `Ask me each time` or `Use without asking`.
+**Remove** takes one away at once; **Remove all** asks first.
 
 ## Settings changed outside the Settings window
 
