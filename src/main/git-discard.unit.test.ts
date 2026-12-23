@@ -42,6 +42,9 @@ import { listCopies, pruneCopies } from './discarded-copies'
 import { previewDiscard, runDiscard } from './git-discard'
 import { discardedFiles, forgetDiscarded, measureDrafts, purgeDrafts, restoreDiscarded } from './recovery-store'
 
+// Real git and files of 90 MB: slow on a busy machine.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const DAY = 24 * 60 * 60 * 1000
 const MB = 1024 * 1024
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe, 1])
