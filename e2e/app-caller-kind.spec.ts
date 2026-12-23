@@ -5,12 +5,13 @@
 // long-lived child processes → heavy project.
 
 import { promises as fs } from 'node:fs'
+import { createConnection } from 'node:net'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
-import { connectSocket } from 'pomade-kit/node'
 import type { HostClient } from 'pomade-kit/sdk'
-import { ROSTER_APP_ID, ROSTER_METHOD } from 'pomade-kit/protocol'
+import { HOST_API_VERSION, ROSTER_APP_ID, ROSTER_METHOD } from 'pomade-kit/protocol'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
@@ -35,6 +36,21 @@ test.describe('T-413 the kind of client that calls', () => {
   const kinds = async (from: string): Promise<unknown[]> => [
     ...new Set((await served.lines('caller')).filter((l) => l.from === from).map((l) => l.client))
   ]
+
+  /** Say each message over a bare socket, the next one after an answer; every line Pomade sent back. */
+  const raw = async (...messages: Record<string, unknown>[]): Promise<Record<string, unknown>[]> => {
+    const socket = createConnection(socketPathOf(fixture.userDataDir))
+    const lines: Record<string, unknown>[] = []
+    const input = createInterface({ input: socket })[Symbol.asyncIterator]()
+    for (const message of messages) {
+      socket.write(`${JSON.stringify({ channel: 'pomade', ...message })}\n`)
+      const answer = await input.next()
+      if (answer.done) break
+      lines.push(JSON.parse(answer.value) as Record<string, unknown>)
+    }
+    socket.destroy()
+    return lines
+  }
 
   test.beforeAll(async () => {
     fixture = await createFixtureWorkspace()
@@ -98,8 +114,14 @@ test.describe('T-413 the kind of client that calls', () => {
     expect(await callIn(frame, 'apps.call', said)).toMatchObject({ ok: true, value: { from: 'hello-kind', client: 'frame' } })
     const key = await appKeyOf(fixture.userDataDir, 'caller-life')
     for (const role of ['frame', 'pomade']) {
-      const r = await connectSocket({ socketPath: socketPathOf(fixture.userDataDir), appId: 'caller-life', key, role: role as 'command', env: {} })
-      expect(r.status).toBe('rejected')
+      const answer = await raw({ type: 'hello', hostApi: HOST_API_VERSION, client: { appId: 'caller-life', key, role } })
+      expect(answer.at(-1)).toMatchObject({ type: 'reject', reason: 'unauthorized' })
     }
+    // Welcomed as a command, whatever else it says in its hello and its call.
+    const lines = await raw(
+      { type: 'hello', hostApi: HOST_API_VERSION, surface: 'frame', client: { appId: 'caller-life', key, role: 'command', surface: 'frame', kind: 'frame' } },
+      { type: 'call', id: 'c1', method: 'apps.call', client: 'frame', params: { ...said, client: 'frame' } }
+    )
+    expect(lines.at(-1)).toMatchObject({ type: 'result', id: 'c1', ok: true, value: { from: 'caller-life', client: 'command' } })
   })
 })
