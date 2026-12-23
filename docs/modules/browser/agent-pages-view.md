@@ -8,7 +8,7 @@ kind: reference
 # The view of an agent's page
 
 **Module:** `browser` · **UI:** `agent-page`, in a tab (`agent-page` kind) or a popup of the app's screen · **Code:** `src/renderer/modules/agent-pages/`:
-`AgentPageView` with `WhoRow`, `AgentPageBar` and `AgentPageDialogs`; `usePagePicture` over `page-watch.ts`, `usePageInput` over `page-keys.ts` and `page-points.ts`,
+`AgentPageView` with `WhoRow`, `AgentPageBar` and `AgentPageDialogs`; `usePagePicture` over `page-watch.ts`, `usePageInput` over `page-keys.ts` and `page-points.ts`, `page-refusals.ts`,
 the words in `page-words.ts`, the state in `agent-pages-store.ts`; `AgentPagesSection` (settings) ·
 **e2e:** `agent-pages-view.spec.ts` · **Contract:** [agent-pages](../../contracts/agent-pages.md) · The pages themselves: [agent-pages](./agent-pages.md)
 
@@ -33,7 +33,7 @@ the address work. With two pages a strip lets the user choose one; while the age
 **A stopped page** says why (the user, 30 minutes unused, a crash, the app, Pomade's quit) with **Open again**, which opens it at its address, signed out.
 
 **What a page asks** appears only while the user holds it: its dialogs over the page, its permission questions in the browser tab's row (a permission holds until control is returned), a file through the Mac's own file window.
-A refused address says why, with **Open over http** where the rules offer it.
+Any input that could not be done, a click or a key too, says why in the same row; a refused address does so with **Open over http** where the rules offer it.
 
 **Return control** asks "Keep your sign-in for \<site\>?" when the page runs in the lasting profile and the site is not on the list yet. "Ask me each time" is chosen beforehand.
 **Cancel** leaves the page with the user; **Don't keep** and **Keep** return it, and the agent goes on signed in either way.
@@ -72,7 +72,7 @@ Both lists live in user data, not in the workspace ([contract](../../contracts/a
 
 ## Tests
 
-`agent-pages-view.spec.ts` drives the view over a stand-in app and two local sites, clipboard commands answered in main so the Mac's clipboard is not touched. Units beside the code hold the points, the keys, the words and the watching.
+`agent-pages-view.spec.ts` drives the view over a stand-in app and two local sites, clipboard commands answered in main so the Mac's clipboard is not touched. Units beside the code hold the points, the keys, the refusals, the words and the watching.
 
 ## Known limits
 

@@ -4,7 +4,7 @@
 // (`agent-pages-store.ts`), but for what the user is doing right now: a refused input, the question about the
 // sign-in, an open menu.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { AgentPageInput, AgentPageResult, AgentPageReturn, OpenAgentPage } from '@shared/agent-pages'
 import { ContextMenu } from '../../components/ContextMenu'
@@ -18,17 +18,12 @@ import { AgentPageBar, type AgentPageBarHandle } from './AgentPageBar'
 import { KeepSignIn, PageDialogBox } from './AgentPageDialogs'
 import { useAgentPage } from './agent-pages-store'
 import { fitPage } from './page-points'
+import { followRefusals, type Refusal } from './page-refusals'
 import { addressText, askWish, cannotShow, holderOf, lockedBecause, refusedWords, stoppedWords } from './page-words'
 import { usePageInput } from './usePageInput'
 import { usePagePicture, useRoom, useVisible } from './usePagePicture'
 import { WhoRow } from './WhoRow'
 import styles from './AgentPageView.module.css'
-
-interface Refusal {
-  text: string
-  /** The address "Open over http" would open. */
-  http?: string
-}
 
 export function AgentPageView({
   appId,
@@ -93,25 +88,19 @@ export function AgentPageView({
 
   const isHeld = useRef(held)
   isHeld.current = held
-  const sent = useRef(0)
+  const follow = useMemo(() => followRefusals((said) => setRefusal(isHeld.current ? said : null)), [])
   const send = useCallback(
     (input: AgentPageInput): void => {
-      const passing = (input.kind === 'pointer' && input.type === 'move') || ('type' in input && input.type === 'up')
-      // A load answers late: only the newest thing done says what the line over the page is.
-      const turn = passing ? sent.current : ++sent.current
+      const answered = follow(input)
       window.pomade.agentPages.input(ref, input).then(
         (answer) => {
-          if (answer.ok) {
-            if (answer.menu) setMenuAt({ ...rightClick.current })
-            if (!passing && turn === sent.current) setRefusal(null)
-          } else if (!passing && turn === sent.current && isHeld.current) {
-            setRefusal({ text: answer.text, ...(answer.http && input.kind === 'open' ? { http: input.url } : {}) })
-          }
+          if (answer.ok && answer.menu) setMenuAt({ ...rightClick.current })
+          answered(answer)
         },
         () => undefined // the window is going
       )
     },
-    [ref]
+    [ref, follow]
   )
 
   const blocked = browser ? cannotShow(browser, page?.working ?? false) : null
