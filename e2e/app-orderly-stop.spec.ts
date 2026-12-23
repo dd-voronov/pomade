@@ -76,7 +76,7 @@ test.describe('T-411 quit', () => {
 
   test.afterAll(() => stand.cleanup())
 
-  test('a backend that saves for 5 s and calls Pomade meanwhile finishes, and its last word reaches the app it calls; one that refuses is killed after its time', async () => {
+  test('a backend that saves for 5 s and calls Pomade meanwhile finishes, and its last word reaches the app it calls; one that refuses is killed after its time; a second quit does not cut it short', async () => {
     test.slow()
     // `agents-life` sorts first and would be gone first if all were told at once.
     await stand.install('agents-life', { subscribe: ['app.backend'] })
@@ -90,8 +90,16 @@ test.describe('T-411 quit', () => {
     expect(key).not.toBe('')
 
     const asked = Date.now()
-    const closing = stand.app!.close()
+    const closing = stand.app!.waitForEvent('close')
+    await stand.app!.evaluate(({ app }) => app.quit())
     await expect.poll(async () => (await crew.lines('saved')).length, { timeout: 10_000 }).toBeGreaterThan(2)
+    // A quit asked again and a click on the Dock icon change nothing: no early end, no new window.
+    const windows = await stand.app!.evaluate(({ app, BrowserWindow }) => {
+      app.quit()
+      app.emit('activate')
+      return BrowserWindow.getAllWindows().length
+    })
+    expect(windows).toBe(0)
     // Nobody new is let in while the backends settle.
     expect((await connectAs(userDataDir, 'crew-life')).status).toBe('not-running')
     expect(existsSync(socketPathOf(userDataDir))).toBe(false)

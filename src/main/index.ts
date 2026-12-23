@@ -612,8 +612,10 @@ void app.whenReady().then(async () => {
   // T-334 — one line a minute in the workspace's perf folder.
   startPerfLog()
 
-  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it.
+  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it — not while
+  // a quit waits for the backends: its window is gone for good.
   app.on('activate', () => {
+    if (flushingForQuit) return
     if (BrowserWindow.getAllWindows().length === 0) createWindow(true)
   })
 
@@ -695,6 +697,9 @@ function quitOnStopSignals(): void {
 
 let quitting = false
 app.on('will-quit', (event) => {
+  // Prevented each time: a quit asked again (Cmd+Q, the Dock, a signal) while this one waits for the
+  // backends would end Pomade under them. `app.exit(0)` below does not come through here.
+  event.preventDefault()
   if (quitting) return
   quitting = true
   // Flush any debounced config/state writes (incl. what renderers just flushed) AND drain the
@@ -702,7 +707,6 @@ app.on('will-quit', (event) => {
   // for each node-pty child to actually exit, so app.exit() never force-terminates the process
   // while a child is still dying (whose late exit event, racing the window teardown, was the
   // source of the intermittent "error was not a part of any test" flake).
-  event.preventDefault()
   // T-253 — the watchdog that bounds Chromium's teardown starts now, idle, so it is up by app.exit.
   armExitDeadline()
   // T-116 (E-022) — scrollback snapshots are flushed HERE, synchronously, BEFORE killAll: a

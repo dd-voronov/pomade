@@ -250,6 +250,7 @@ async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, 
     return { ok: true, value: {} }
   }
   const { projectId: named } = page.tab
+  await workspaceLoaded()
   const projectId = targetProject(named, home)
   if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
   await openTabPage(app, page.tab, projectId, bring)
@@ -439,6 +440,7 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'tabs.openApp': {
+      await workspaceLoaded()
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
@@ -448,6 +450,7 @@ export async function serveDelegated(
     }
     case 'tabs.update': {
       const { projectId: _named, ...change } = call.params
+      await workspaceLoaded()
       const projectId = targetProject(named, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
       await showProject(projectId, true)
