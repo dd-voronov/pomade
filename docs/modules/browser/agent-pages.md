@@ -1,26 +1,27 @@
 ---
 doc: docs/modules/browser/agent-pages.md
 audience: engineers
-holds: the engine that runs web pages for agents in hidden windows — what a page can do, its profile and network, how it stays off the screen, where the copied code comes from, what a caller owes it, invariants, tests, known limits
+holds: the engine that runs web pages for agents in hidden windows and the rules above it — what a page can do, its profile and network, what an agent may open and read, who holds a page, how it stays off the screen, where the copied code comes from, what a caller owes it, invariants, tests, known limits
 kind: reference
 ---
 
-# Agent pages — the engine
+# Agent pages — the engine and the rules
 
-**Module:** `browser` · **UI:** none · **Code:** `src/main/agent-pages/host/` (the engine), `src/main/agent-pages/window-mark.ts` (which windows are agents' pages),
-`appWindows` in `src/main/windows.ts` · **e2e:** `agent-pages-engine.spec.ts`
+**Module:** `browser` · **UI:** none · **Code:** `src/main/agent-pages/host/` (the engine), `src/main/agent-pages/ported/` (the rules), `src/main/agent-pages/window-mark.ts` (which
+windows are agents' pages), `appWindows` in `src/main/windows.ts` · **e2e:** `agent-pages-engine.spec.ts`, `agent-pages-rules.spec.ts`
 
 ## What it does
 
 The engine opens a web page in a hidden window that paints, runs and takes input while nobody sees it, and drives it: load, read, click, type, choose, scroll, capture, stream pictures.
 It is a second kind of page beside the [browser tabs](./browser-tabs.md): it shares no sign-in, cookie or window with them.
 
-The engine only carries out. Which addresses may open, how many pages, when they close and who holds one are its caller's rules. **Nothing in Pomade opens an agent page yet**, and
-nothing imports the engine, so it is not in the app's build and costs no start time. Whoever starts it loads it on first use (`await import(…)`).
+The engine only carries out. Which addresses may open, how many pages, when they close, what an agent reads and who holds a page are the rules (`TaskBrowsers`), which drive the engine and answer an agent
+in words. **Nothing in Pomade opens an agent page**, and nothing imports the engine or the rules, so they are not in the app's build and cost no start time. Whoever starts them loads both on first use
+(`await import(…)`); `zod` comes with the rules and must not reach the start either.
 
-## The interface
+## The engine's interface
 
-`createTaskBrowserHost()` (`host/taskBrowser.ts`) answers a `HostTaskBrowser`; `open` answers a `HostBrowserPage`. Both types, with every function described, are in `host/core/host.ts`.
+`createTaskBrowserHost()` (`host/taskBrowser.ts`) answers a `HostTaskBrowser`; `open` answers a `HostBrowserPage`. Both types, with every function described, are in `ported/core/host.ts`.
 
 | Part | What it is |
 |---|---|
@@ -41,11 +42,38 @@ nothing imports the engine, so it is not in the app's build and costs no start t
 - **Nothing of the Mac's opens.** Alerts, prompts, file pickers, print and colour pickers are caught before the system shows a window, and told to the caller.
 - **A frame of another site** runs in a process of its own and is read and used through its own protocol session (`host/taskBrowserFrames.ts`).
 
-## What the caller owes
+## The rules
+
+One `TaskBrowsers` (`ported/core/browser/taskBrowsers.ts`) serves the whole app. A **task** is one agent's piece of work, named by its caller; it has at most one browser, with two pages at most. The code's
+"crewmate" is the agent and its "captain" the user.
+
+| Part | What it is |
+|---|---|
+| `new TaskBrowsers(options)` | `host` (the engine), `command` (the name of the command the agent runs, written into every answer), `evidenceDir` (where a task's pictures go). The other options are optional: `signIns`, `kept`, `workingCopy`, `max`, `note`, `onChange`, `onReturned` and more (`taskBrowserOptions.ts`) |
+| The agent | `forTask(id)`: `navigate`, `inspect`, `act`, `capture`, `close`, `pages`. Each answers a `BrowserAnswer`: words, the page's facts, and `refused` when nothing was done (`held` when that is because of the user) |
+| The user's hold | `requestHelp`, `takeControl`, `captainInput`, `returnControl`; `captainShows` tells whether their window shows a page's dialogs, `answerAsk` answers a permission |
+| The view | `fact` (what a task's browser is now), `watch` (its pictures), `sizeView`, `stopByCaptain`, `reopen` |
+| Signed-in sites | `savedSignIns`, `savedSignInFor`, `grantSavedSignIn`, `allowAutomaticSignIn`, `removeSavedSignIn`, `removeAllSavedSignIns` |
+| The end | `closeTask(id)`, `closeAll()` |
+
+- **Where a page may go** (`destinations.ts`). Public websites over https; pages served on this Mac once the agent opened their address; a private site only by a name on the user's list (`PrivateSites`).
+- **The connection guard** (`connectionGuard.ts`) is a proxy on the loopback with a password of its own for each browser. It looks a name up once, refuses one that leads to a private address, and connects to the address it checked.
+- **What an agent reads** (`outline.ts`, `window.ts`). The page as numbered lines; each control has a reference such as `g2:e5`. A reference of an earlier page, or from before the user's hold, is refused.
+- **What it does not read.** Passwords, text it did not type itself on a page the user handed back, and words shaped like keys (`keyShapes.ts`); such a page is not photographed either.
+- **How many and how long.** One browser per 4 GB of memory, from 1 to 16 and at most one per processor (`browserLimit.ts`). An unused one closes after 30 minutes; a command ends after 30 seconds.
+- **Signing in.** When the agent asked for a sign-in, the page the user takes opens in the lasting profile, and later tasks may use that site as the user allowed.
+
+## What the engine's caller owes
+
+The rules pay the first two; whoever starts the rules owes the rest.
+
 
 - `allow` admits `https://sign-in.task-browser.invalid/` (`GUARD_SIGN_IN_HOST`). The session signs in to its proxy with that request before the first page; refused, the proxy turns away a page's pictures from other sites.
 - `onDialog` answers a `beforeunload` question with yes, so a page cannot hold up a move or Pomade's quit.
-- The mouse, wheel and key input it passes to `input` is checked by the caller: points inside the page, text lengths.
+- The mouse, wheel and key input it passes to `input` is checked by the caller: points inside the page, text lengths. `captainInput` does not check it: parse it with `taskBrowserInputSchema`
+  (`ported/shared/taskBrowser.ts`) first, and a view's size with the size schema beside it.
+- `closeAll()` before Pomade quits: it closes every page, and one still starting as soon as it opens.
+- `watch` only while somebody looks.
 
 ## Pomade's own windows
 
@@ -54,8 +82,10 @@ the flush at quit, dialogs' anchor window and the Dock click that reopens the wi
 
 ## Where the code comes from
 
-`host/` is copied from Infinitary (MIT, its licence is `host/LICENSE`). Each file names its source path, the commit and how it differs; the source's formatting is kept, so a later version compares line by line.
-Under `host/core/` and `host/shared/` are the parts of the source's shared code the engine names, by the source's paths. The source's driver for an installed Chrome is not here: an open with `installedOnly` is refused.
+`host/` and `ported/` are copied from Infinitary (MIT; its licence is the `LICENSE` in each). Each file names its source path, the commit and how it differs; the source's formatting is kept, so a later version
+compares line by line. `ported/` keeps the source's folders, with its tests and their stand-in engine (`ported/tests/helpers/`); `ported/shared/i18n/messages.ts` holds the few words taken from its message catalog.
+
+Not here: its driver for an installed Chrome, an organization's rules and audit, browsers on other computers, starting a project's server again, pointing at a place on a page, and opening a page from the project.
 
 ## Invariants
 
@@ -67,11 +97,14 @@ Under `host/core/` and `host/shared/` are the parts of the source's shared code 
 ## Tests
 
 `agent-pages-engine.spec.ts` loads the engine into the main process itself (`e2e/fixtures/agent-pages-*.ts`, bundled for the run, never part of the build): once in a bare Electron without the test switches
-that keep Pomade's pages awake, then in Pomade. The source's own tests of the copied files are beside them (`host/**/*.unit.test.ts`).
+that keep Pomade's pages awake, then in Pomade. `agent-pages-rules.spec.ts` runs the rules over the real
+engine and guard the same way. The source's own tests of the copied files are beside them (`**/*.unit.test.ts`); those of the rules use a stand-in engine.
 
 ## Known limits
 
-- `createTaskBrowserHost()` sets Electron's fallback user agent, for all of Pomade, to one without Electron's and Pomade's names: a second page has no other way to get it before its first request.
+- `createTaskBrowserHost()` sets Electron's fallback user agent, for all of Pomade, to one without Electron's and Pomade's names: a second page has no other way to get it before its first
+  request. The browser tabs do not take it: their profile has a user agent of its own from the start (`registerBrowser`). Pomade's own window and the apps' pages
+  in it do.
 - Google refuses a sign-in in an embedded browser.
 - Watching costs graphics memory, about 300 MB for one 1280×800 page that moves all the time; a page nobody watches costs about 45 MB in all. Stop watching a page nobody looks at.
 - A `beforeunload` question does not stop `close`: it destroys the window.
