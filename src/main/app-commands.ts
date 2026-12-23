@@ -35,7 +35,7 @@ import {
   terminalEnv,
   type ShimSpec
 } from './app-commands-core'
-import { appFolder, appManifest, knownAppIds, onAppsChanged } from './app-registry'
+import { appFolder, appManifest, appStablePath, knownAppIds, onAppsChanged } from './app-registry'
 import { configStore, onWorkspaceReady } from './config-store'
 import { mainEnv, mainFlavor } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
@@ -86,6 +86,7 @@ async function wantedShims(homeDir: string): Promise<Map<string, ShimSpec>> {
   for (const id of knownAppIds().sort()) {
     const m = appManifest(id)
     const folder = appFolder(id)
+    const stable = appStablePath(id)
     if (!m || !folder || m.commands.length === 0) continue
     await ensureAppKey(userData, id)
     for (const c of m.commands) {
@@ -100,7 +101,9 @@ async function wantedShims(homeDir: string): Promise<Map<string, ShimSpec>> {
           [POMADE_ENV.appState]: ensureAppStateFolder(userData, id),
           ELECTRON_RUN_AS_NODE: '1'
         },
-        argv: [process.execPath, join(folder, c.entry)]
+        argv: [process.execPath, join(folder, c.entry)],
+        // A held app's build may be deleted once this Pomade is gone; the command still runs then.
+        ...(stable && stable !== folder ? { fallbackEntry: join(stable, c.entry) } : {})
       })
     }
   }

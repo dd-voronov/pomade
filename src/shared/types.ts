@@ -10,6 +10,7 @@ import type {
   AppGroupRow,
   ErrorPayload,
   BackendMode,
+  ClientKind,
   CommandTab,
   FileChange,
   CheckedAppPage,
@@ -111,7 +112,7 @@ export interface AgentInfo {
   modes: RosterMode[]
 }
 
-export type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser'
+export type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser' | 'agent-page'
 
 export interface TabBase {
   id: Id
@@ -287,6 +288,9 @@ export interface AppTab extends TabBase {
   // T-268 — a keyed tab's title came from the app (`title`, `tabs.setTitle`): it no longer follows
   // the manifest (its kind's title, the app's name).
   appTitled?: boolean
+  // T-415 — a keyed tab its app keeps out of its project's unread count (`tabs.update` `quiet`): the
+  // tab still shows its dot.
+  quiet?: boolean
 }
 
 // E-037 — a commit's details (message, author, date, hash, changed files), opened from the Git
@@ -366,12 +370,24 @@ export interface BrowserTab extends TabBase {
   attention?: boolean
 }
 
+// T-420 — the page an app's agent works on (`tabs.openBrowser`), named by the app and its key. Persists only
+// the two and the title, which follows the page's until the user renames the tab; a key whose browser is
+// gone shows "No page yet".
+export interface AgentPageTab extends TabBase {
+  kind: 'agent-page'
+  appId: string
+  key: string
+  renamed?: boolean
+  color?: TabColor
+  attention?: boolean
+}
+
 /** T-402 — a tab the strip shows: every tab but a popup's own (`DocTab.inPopup`). */
 export function isStripTab(tab: { kind: string; inPopup?: true }): boolean {
   return tab.inPopup !== true
 }
 
-export type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
+export type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab | AgentPageTab
 
 // ─── E-004 (T-021) append — tab colors ────────────────────────────────────────
 // A small fixed palette of soft, token-derived tints for terminal/agent tabs. Stored as a
@@ -922,7 +938,8 @@ const APP_TAB_FIELDS = {
   renamed: 'boolean',
   key: 'string',
   tabKind: 'string',
-  appTitled: 'boolean'
+  appTitled: 'boolean',
+  quiet: 'boolean'
 } satisfies Record<keyof AppTab, TabFieldType>
 
 const COMMIT_TAB_FIELDS = {
@@ -992,6 +1009,18 @@ const BROWSER_TAB_FIELDS = {
   attention: 'boolean'
 } satisfies Record<keyof BrowserTab, TabFieldType>
 
+const AGENT_PAGE_TAB_FIELDS = {
+  id: 'string',
+  projectId: 'string',
+  kind: 'string',
+  title: 'string',
+  appId: 'string',
+  key: 'string',
+  renamed: 'boolean',
+  color: 'string',
+  attention: 'boolean'
+} satisfies Record<keyof AgentPageTab, TabFieldType>
+
 /** Per-kind runtime field → JSON-primitive-type map (T-150 validator). Terminal and agent share
  *  the TerminalTab surface. */
 export const TAB_FIELD_TYPES: Record<TabKind, Record<string, TabFieldType>> = {
@@ -1004,7 +1033,8 @@ export const TAB_FIELD_TYPES: Record<TabKind, Record<string, TabFieldType>> = {
   attached: ATTACHED_TAB_FIELDS,
   conflict: CONFLICT_TAB_FIELDS,
   branch: BRANCH_TAB_FIELDS,
-  browser: BROWSER_TAB_FIELDS
+  browser: BROWSER_TAB_FIELDS,
+  'agent-page': AGENT_PAGE_TAB_FIELDS
 }
 
 /** Per-kind allowed persisted keys, derived from TAB_FIELD_TYPES (the Save validator rejects any
@@ -1019,7 +1049,8 @@ export const TAB_FIELD_ALLOWLIST: Record<TabKind, string[]> = {
   attached: Object.keys(ATTACHED_TAB_FIELDS),
   conflict: Object.keys(CONFLICT_TAB_FIELDS),
   branch: Object.keys(BRANCH_TAB_FIELDS),
-  browser: Object.keys(BROWSER_TAB_FIELDS)
+  browser: Object.keys(BROWSER_TAB_FIELDS),
+  'agent-page': Object.keys(AGENT_PAGE_TAB_FIELDS)
 }
 
 /** T-150 — the two fields shown but never editable (a change or removal rejects on Save). */
@@ -1162,6 +1193,8 @@ export type AppDelegatedCall =
   | { method: 'project.activate'; params: MethodParams<'project.activate'> }
   | { method: 'files.pickFolder'; params: MethodParams<'files.pickFolder'> }
   | { method: 'tabs.openApp'; params: MethodParams<'tabs.openApp'>; appId: string }
+  // T-415 — `appId`: the app whose keyed tab it is.
+  | { method: 'tabs.update'; params: MethodParams<'tabs.update'>; appId: string }
   | { method: 'overlay.open'; params: MethodParams<'overlay.open'>; appId: string }
   | { method: 'overlay.resize'; params: MethodParams<'overlay.resize'> }
   | { method: 'overlay.close'; params: MethodParams<'overlay.close'> }
@@ -1211,6 +1244,11 @@ export type AppDelegatedCall =
   | { method: 'popups.close'; params: MethodParams<'popups.close'> }
   | { method: 'popups.arrange'; params: MethodParams<'popups.arrange'> }
   | { method: 'popups.forget'; params: MethodParams<'popups.forget'> }
+  // T-420 — the page an app's agent works on: taken by the user, given a kept sign-in, or opened as a tab
+  // (`page`: what its tab is called and where it belongs, from main).
+  | { method: 'browsers.take'; params: MethodParams<'browsers.take'>; appId: string }
+  | { method: 'browsers.useSignIn'; params: MethodParams<'browsers.useSignIn'>; appId: string }
+  | { method: 'tabs.openBrowser'; params: MethodParams<'tabs.openBrowser'>; appId: string; page: { title: string; projectId: Id } }
   // T-407 — main checked the params and the folder on disk; the name, the folder and the group are checked here.
   | { method: 'project.create'; params: CheckedProjectCreate }
 
@@ -1243,6 +1281,8 @@ export interface AppApiRequest {
   frameId: string
   requestId: string
   from: string
+  /** The kind of client that called, from its connection. */
+  client: ClientKind
   method: string
   params: JsonValue
 }

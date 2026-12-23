@@ -4,7 +4,8 @@
 // (`POMADE_MAIN_LAUNCH_AGENTS`) — never ~/Library/LaunchAgents. The test app's backend is loaded when the
 // app appears, keeps running after Pomade quits, launches Pomade on request (the test build, as
 // Pomade recorded in its temp home) and is reached through it; an app update leaves it running
-// unless the manifest asks for a restart; a changed plist restarts it. "Starts at login" is checked on the plist (RunAtLoad).
+// unless the manifest asks for a restart; a changed plist restarts it. `app.backend` (T-411) tells each
+// start and stop of its process, a crash included, and nothing at a quit. "Starts at login" is checked on the plist (RunAtLoad).
 // Teardown boots the job out, kills whatever the portable build runs and asserts none of this run's
 // jobs is left. Long-lived processes → heavy project.
 //
@@ -66,6 +67,16 @@ test.describe('E-028 always-on backends', () => {
   let agentsDir: string
   const pids = new Set<number>()
   let env: Record<string, string>
+  let eventLog: string
+
+  /** The `app.backend` events Pomade published, in order. */
+  const told = async (): Promise<string[]> =>
+    (await fs.readFile(eventLog, 'utf8').catch(() => ''))
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { name: string; payload: { app: string; state: string } })
+      .filter((e) => e.name === 'app.backend' && e.payload.app === APP_ID)
+      .map((e) => e.payload.state)
 
   const report = async (): Promise<Report | null> => {
     try {
@@ -125,7 +136,8 @@ test.describe('E-028 always-on backends', () => {
       await fs.cp(resolve(__dirname, '../node_modules', pkg), join(appDir, 'node_modules', pkg), { recursive: true, dereference: true })
     }
     pomade('install', appDir)
-    env = { POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_LAUNCH_AGENTS: agentsDir, POMADE_MAIN_LAUNCHD_PREFIX: PREFIX }
+    eventLog = join(tmp, 'events.jsonl')
+    env = { POMADE_TEST_EVENT_LOG: eventLog, POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_LAUNCH_AGENTS: agentsDir, POMADE_MAIN_LAUNCHD_PREFIX: PREFIX }
     portable = await portableBuild()
     await launch()
   })
@@ -153,6 +165,16 @@ test.describe('E-028 always-on backends', () => {
     await expect.poll(() => launchctl('print', `gui/${UID}/${LABEL}`).ok, { timeout: 15000 }).toBe(true)
     await expect.poll(async () => (await report())?.connected, { timeout: 20000 }).toBe(true)
     await expect(page.getByTestId(`strip-app-${APP_ID}-main`)).toHaveAttribute('data-backend-state', 'running')
+    await expect.poll(told).toEqual(['started'])
+  })
+
+  test('T-411 a crash and the restart by launchd are told', async () => {
+    test.slow()
+    const { pid } = (await report())!
+    process.kill(pid, 'SIGKILL')
+    // launchd starts a job again at most every 10 s.
+    await expect.poll(async () => { const r = await report(); return r !== null && r.pid !== pid && r.connected }, { timeout: 30000 }).toBe(true)
+    await expect.poll(told).toEqual(['started', 'stopped', 'started'])
   })
 
   test('it keeps running after Pomade quits', async () => {
@@ -162,6 +184,7 @@ test.describe('E-028 always-on backends', () => {
     await expect.poll(async () => (await report())?.connected, { timeout: 10000 }).toBe(false)
     expect(alive(before.pid)).toBe(true)
     expect((await report())!.pid).toBe(before.pid)
+    expect(await told()).toEqual(['started', 'stopped', 'started'])
   })
 
   test('it launches Pomade on request and reaches it', async () => {
@@ -216,5 +239,8 @@ test.describe('E-028 always-on backends', () => {
       .poll(() => fs.stat(join(agentsDir, `${LABEL}.plist`)).then(() => 'present', (e: NodeJS.ErrnoException) => e.code), { timeout: 5000 })
       .toBe('ENOENT')
     await expect.poll(() => alive(last.pid), { timeout: 10000 }).toBe(false)
+    // The restarts by an update and by a changed plist, then the removal.
+    const restarts = ['stopped', 'started']
+    await expect.poll(told, { timeout: 15000 }).toEqual(['started', ...restarts, ...restarts, ...restarts, 'stopped'])
   })
 })

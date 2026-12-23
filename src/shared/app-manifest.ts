@@ -11,6 +11,7 @@ import {
   launchPanelIcon,
   parseManifest as parseKitManifest,
   type AppBackend,
+  type AppBrowsers,
   type AppCommand,
   type AppShortcut,
   type AppSkill,
@@ -58,6 +59,8 @@ export interface AppManifest {
   events: ManifestEvents
   /** E-028 — the app's background process; null when it has none. */
   backend: AppBackend | null
+  /** T-410 — `backend.update: "next-start"`: while this version runs, a new one waits for Pomade's next start. */
+  updatesAtNextStart: boolean
   /** E-028 — the methods it serves through the broker; `[]` when none. */
   api: string[]
   /** E-028 — the apps whose APIs it calls; `[]` when none. */
@@ -70,6 +73,8 @@ export interface AppManifest {
   screens: Record<string, AppScreen>
   /** T-405 — the app's row first in every top-level group (`groupRow.setCount`), its screen resolved; null when none. */
   groupRow: AppGroupRow | null
+  /** T-420 — it opens web pages for its agents (`browsers.*`), and the command they run; null when it does not. */
+  browsers: AppBrowsers | null
 }
 
 export type ManifestResult =
@@ -105,12 +110,14 @@ export function validateManifest(raw: unknown): ManifestResult {
       skills: m.skills ?? [],
       events: m.events ?? { publish: [], subscribe: [] },
       backend: m.backend ?? null,
+      updatesAtNextStart: m.backend?.update === 'next-start',
       api: m.api ?? [],
       calls: m.calls ?? [],
       commands: m.commands ?? [],
       outsideWorkspace: m.outsideWorkspace ?? [],
       screens: m.screens ?? {},
-      groupRow: m.groupRow ?? null
+      groupRow: m.groupRow ?? null,
+      browsers: m.browsers ?? null
     },
     unsupportedKeys: r.unsupportedKeys
   }
@@ -148,6 +155,7 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
     const opens = manifest.screens[manifest.groupRow.screen]?.title ?? manifest.groupRow.screen
     lines.push(`  Group row:     ${manifest.groupRow.title} (opens ${opens})`)
   }
+  if (manifest.browsers !== null) lines.push(`  Web pages:     opens web pages for its agents (${manifest.browsers.command})`)
   if (manifest.symlinks.length > 0) lines.push(`  Symlinks in:   ${manifest.symlinks.join(', ')}`)
   if (manifest.launchPanel !== null) {
     const icon = manifest.strip.find((s) => s.id === manifest.launchPanel)
@@ -185,7 +193,7 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
         : `  Warning: this Pomade has no events ${unknownEvents.join(', ')} — ignored; the app never hears them`
     )
   }
-  lines.push(`  Backend:       ${backendLine(manifest.backend)}`)
+  lines.push(`  Backend:       ${backendLine(manifest.backend, manifest.updatesAtNextStart)}`)
   lines.push(`  API offered:   ${manifest.api.length > 0 ? manifest.api.join(', ') : '(none)'}`)
   lines.push(`  Calls apps:    ${manifest.calls.length > 0 ? manifest.calls.join(', ') : '(none)'}`)
   lines.push(
@@ -206,9 +214,11 @@ export function outsideLine(paths: readonly string[]): string {
 }
 
 /** E-028 — what the summary says about the backend. */
-function backendLine(backend: AppBackend | null): string {
+function backendLine(backend: AppBackend | null, nextStart: boolean): string {
   if (backend === null) return '(none)'
-  if (backend.mode === 'with-pomade') return `${backend.entry} — runs while Pomade runs, restarted if it crashes`
+  if (backend.mode === 'with-pomade') {
+    return `${backend.entry} — runs while Pomade runs, restarted if it crashes${nextStart ? "; an update waits for Pomade's next start" : ''}`
+  }
   return `${backend.entry} — always on: a login item that keeps running when Pomade quits${
     backend.restartOnUpdate ? '; an update restarts it' : '; an update does not restart it'
   }`

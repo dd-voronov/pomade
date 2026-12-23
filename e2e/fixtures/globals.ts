@@ -81,7 +81,7 @@ export interface HelloState {
   project: { id: string; kind: string; name: string; root: string } | null
   rows: HelloRow[]
   events: HelloEvent[]
-  requests: unknown[]
+  requests: { from: string; client: string; method: string; params?: unknown }[]
   copyResult: string | null
   lastOverlayOpen?: unknown
   lastScreenOpen?: unknown

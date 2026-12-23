@@ -30,7 +30,7 @@ import { defineHandler } from './ipc'
 import { registerLocalHistory, startLocalHistory } from './local-history'
 import { pruneDrafts, registerRecoveryStore } from './recovery-store'
 import { stopDocWatch } from './doc-watch'
-import { focusedOrFirstWindow, safeBroadcast } from './windows'
+import { appWindows, focusedOrFirstWindow, safeBroadcast } from './windows'
 // E-027: app hosting — the app registry (pomade-app:// + discovery) and the Host API.
 import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
@@ -38,15 +38,21 @@ import { registerEventBus } from './event-bus'
 import { registerThemeTestHook } from './theme'
 import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
-import { registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
+import { closeHostSocketToNewClients, registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
 import { reapLeftoverBackends, registerAppBackends, stopAllBackends } from './app-backends'
+import { registerPowerEvents } from './power'
+import { workReports } from './work-reports'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
 import { rendererProblem } from './app-commands-core'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
+// T-420 — the pages apps' agents work on.
+import { closeAgentPages, registerAgentPages } from './agent-pages'
+import { registerAgentPagesIpc } from './agent-pages/ipc'
 import { installBundledApps } from './bundled-apps'
 import { registerAppKeepers } from './app-keepers'
+import { followWindowVisible } from './window-visible'
 import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
@@ -194,8 +200,7 @@ function parkOffScreen(win: BrowserWindow): void {
 function requestQuitConfirm(): boolean {
   // In test mode the window is deliberately never activated (T-078), so getFocusedWindow()
   // is null there — the first live window is the fallback.
-  const win =
-    BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+  const win = focusedOrFirstWindow()
   if (!win || win.isDestroyed()) return false
   const wc = win.webContents
   if (!rendererLoaded || wc.isDestroyed() || wc.isCrashed()) return false
@@ -213,9 +218,12 @@ function requestQuitConfirm(): boolean {
     .list()
     .filter((t) => t.alive)
     .map((t) => t.termId)
-  wc.send(EV.confirmQuit, { liveTerms: liveTermIds.length, liveTermIds })
+  wc.send(EV.confirmQuit, { liveTerms: liveTermIds.length, liveTermIds, reported: workReports.agents() })
   return true
 }
+
+/** T-415 — whether the main window can be seen (window-visible.ts). */
+let windowVisible = (): boolean => true
 
 /** Create the main window. `ownerAsked`: the Owner reopened it (a Dock click), so the app is
  *  active already and the window shows as usual, background start or not. */
@@ -245,6 +253,13 @@ function createWindow(ownerAsked = false): void {
     }
   })
   attachBrowser(mainWindow)
+  const win = mainWindow
+  windowVisible = followWindowVisible(win, {
+    occlusion: !unobtrusive,
+    changed: (visible) => {
+      if (!win.isDestroyed()) win.webContents.send(EV.windowVisible, visible)
+    }
+  })
 
   // T-083 — ship the spell context of every right-click to the renderer. Chromium computes
   // misspelledWord/dictionarySuggestions only here (main), while the context MENU is renderer-
@@ -325,7 +340,7 @@ function sendToWindow(win: unknown, channel: string): void {
   const target =
     win instanceof BrowserWindow
       ? win
-      : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])
+      : (BrowserWindow.getFocusedWindow() ?? appWindows()[0])
   if (target && !target.isDestroyed()) target.webContents.send(channel)
 }
 
@@ -497,6 +512,8 @@ function registerServices(): void {
   registerAppKeepers()
   // E-047 (T-291) — app scope folders: a removed app's go.
   registerAppScopeFolders()
+  registerAgentPages()
+  registerAgentPagesIpc(ipcMain)
   // E-035 — unsaved-doc recovery copies + discarded drafts (user data only).
   registerRecoveryStore(ipcMain)
   // E-044 — local history snapshots of project files (user data only).
@@ -506,6 +523,8 @@ function registerServices(): void {
   // E-054 — the browser's session and page icons (browser.*).
   registerBrowser(ipcMain)
   registerPictures(ipcMain)
+
+  defineHandler(ipcMain, CH.app.windowVisible, () => windowVisible())
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.
@@ -597,9 +616,11 @@ void app.whenReady().then(async () => {
   // T-334 — one line a minute in the workspace's perf folder.
   startPerfLog()
 
-  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it.
+  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it — not while
+  // a quit waits for the backends: its window is gone for good.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(true)
+    if (flushingForQuit) return
+    if (appWindows().length === 0) createWindow(true)
   })
 
   // T-081 — after a sleep/wake cycle the renderer's picture of a terminal can be stale
@@ -610,6 +631,7 @@ void app.whenReady().then(async () => {
   }
   powerMonitor.on('resume', notifyWake)
   powerMonitor.on('unlock-screen', notifyWake)
+  registerPowerEvents()
 })
 
 app.on('window-all-closed', () => {
@@ -620,7 +642,7 @@ app.on('window-all-closed', () => {
  *  by a 1s timeout so a wedged renderer can't block the quit). Windows are still alive
  *  during `before-quit`, so this is where the renderer→main flush IPC can round-trip. */
 function flushRenderers(): Promise<void> {
-  const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+  const wins = appWindows().filter((w) => !w.isDestroyed())
   if (wins.length === 0) return Promise.resolve()
   return new Promise<void>((resolve) => {
     let remaining = wins.length
@@ -657,7 +679,12 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   // T-334 — the performance log's minute in progress and its `quit` line, while the window can
   // still answer (bounded like the flush).
-  void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => app.quit())
+  // T-420 — then the agents' pages go, before the windows do: their app hears no stop, and finds them
+  // stopped by the quit at the next start.
+  void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => {
+    closeAgentPages()
+    app.quit()
+  })
 })
 
 // T-349 — a stop by signal: Ctrl+C in the terminal Pomade was started from (SIGINT), `kill`
@@ -679,6 +706,9 @@ function quitOnStopSignals(): void {
 
 let quitting = false
 app.on('will-quit', (event) => {
+  // Prevented each time: a quit asked again (Cmd+Q, the Dock, a signal) while this one waits for the
+  // backends would end Pomade under them. `app.exit(0)` below does not come through here.
+  event.preventDefault()
   if (quitting) return
   quitting = true
   // Flush any debounced config/state writes (incl. what renderers just flushed) AND drain the
@@ -686,7 +716,6 @@ app.on('will-quit', (event) => {
   // for each node-pty child to actually exit, so app.exit() never force-terminates the process
   // while a child is still dying (whose late exit event, racing the window teardown, was the
   // source of the intermittent "error was not a part of any test" flake).
-  event.preventDefault()
   // T-253 — the watchdog that bounds Chromium's teardown starts now, idle, so it is up by app.exit.
   armExitDeadline()
   // T-116 (E-022) — scrollback snapshots are flushed HERE, synchronously, BEFORE killAll: a
@@ -696,9 +725,14 @@ app.on('will-quit', (event) => {
   // state/scrollback/<tab>) and neither waits on the other. The T-037/T-098 ordering below is
   // untouched: this adds a synchronous step, it does not reorder the awaited pipeline.
   ptyManager.flushSnapshots()
-  // E-028 — no new socket clients from here on; the socket file goes with the process.
-  stopHostSocket()
-  void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()]).finally(() => {
+  // T-411 — no new socket clients from here on; the backends are answered until they have exited, so
+  // each can settle its work, tell another app and have its last writes land.
+  closeHostSocketToNewClients()
+  void (async () => {
+    await Promise.allSettled([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()])
+    stopHostSocket()
+    await flushPendingWrites()
+  })().finally(() => {
     // T-134 — the workspace is let go only once its last state write has landed.
     releaseAllLocks()
     // T-253 — Chromium's teardown after this has no bound of its own; the exit deadline is it.

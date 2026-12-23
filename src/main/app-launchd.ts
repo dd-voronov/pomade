@@ -8,10 +8,15 @@
 // `restartOnUpdate`; a job whose plist changed (its environment, its program) is restarted with the
 // new one; when the app goes away the job is booted out and its plist removed. Pomade
 // manages only plists whose label carries its own prefix.
+//
+// T-411 — launchd runs the process, so `app.backend` (started, stopped) comes from the pid launchd
+// names: looked at when Pomade loads or removes the job and when the backend's connection opens or
+// ends. A backend that was running before Pomade did is not news.
 
 import { promises as fs, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { app } from 'electron'
 
@@ -22,8 +27,9 @@ import { clientEnv } from './app-backends'
 import { ensureAppKey } from './app-keys'
 import { plistText, resolveLaunchd, type LaunchdConfig } from './app-launchd-core'
 import { appFolder, appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
-import { bootout, isLoaded, launchctl, launchdDomain, loadedLabels, orphanLabels, removeLoginItem, writeLoginItemsRecord } from './app-teardown-core'
-import { socketSessionsOf } from './host-socket'
+import { bootout, isLoaded, jobPid, launchctl, launchdDomain, loadedLabels, orphanLabels, removeLoginItem, writeLoginItemsRecord } from './app-teardown-core'
+import { publishPlatformEvent } from './event-bus'
+import { onBackendSession, socketSessionsOf } from './host-socket'
 import { mainEnv, mainFlavor } from './main-inputs'
 
 let config: LaunchdConfig | null = null
@@ -32,6 +38,46 @@ const loaded = new Set<string>()
 
 function labelOf(appId: string): string {
   return `${config!.labelPrefix}${appId}`
+}
+
+/** How often and how long Pomade looks for the end of a backend whose connection ended: launchd gives a
+ *  job 20 s to stop. */
+const EXIT_POLL_MS = 500
+const EXIT_WATCH_MS = 25_000
+
+/** The process of each always-on backend as last seen, by app id; null = none. */
+const seenPids = new Map<string, number | null>()
+let looking: Promise<unknown> = Promise.resolve()
+
+/** Compare the job's process with the one last seen and tell what happened between (looks run one
+ *  after another). An app seen for the first time is only noted. */
+function look(appId: string): Promise<number | null> {
+  const next = looking.then(async () => {
+    const pid = await jobPid(labelOf(appId))
+    const known = seenPids.has(appId)
+    const before = seenPids.get(appId) ?? null
+    seenPids.set(appId, pid)
+    if (!known || pid === before) return pid
+    if (before !== null) publishPlatformEvent('app.backend', { app: appId, state: 'stopped' })
+    if (pid !== null) publishPlatformEvent('app.backend', { app: appId, state: 'started' })
+    return pid
+  })
+  looking = next.catch(() => undefined)
+  return next
+}
+
+/** The backend's connection ended: it may be exiting, or only connecting anew. */
+async function watchForExit(appId: string): Promise<void> {
+  const before = seenPids.get(appId) ?? null
+  if (before === null) return
+  for (const end = Date.now() + EXIT_WATCH_MS; Date.now() < end; await sleep(EXIT_POLL_MS)) {
+    if (seenPids.get(appId) !== before || (await look(appId)) !== before) return
+  }
+}
+
+function followBackend(appId: string, open: boolean): void {
+  if (!config || !loaded.has(appId)) return
+  void (open ? look(appId) : watchForExit(appId)).catch((err: unknown) => console.error('[always-on] looking at the job failed', err))
 }
 
 function plistPath(label: string): string {
@@ -78,15 +124,18 @@ async function install(appId: string, folder: string, entry: string, version: st
   const previous = await fs.readFile(stampFile(appId), 'utf8').catch(() => null)
   await fs.mkdir(join(stampFile(appId), '..'), { recursive: true })
   await fs.writeFile(stampFile(appId), stamp)
+  if (!seenPids.has(appId)) await look(appId)
   if (!(await isLoaded(label))) {
     await bootstrap(label)
   } else if (changed || (restartOnUpdate && previous !== null && previous !== stamp)) {
     // A loaded job keeps the plist it was loaded with until it is loaded again: a changed plist (its
     // environment, its program) restarts it. And the app asked: an update restarts its backend.
     await bootout(label)
+    await look(appId)
     await bootstrap(label)
   }
   loaded.add(appId)
+  await look(appId)
 }
 
 async function uninstall(label: string): Promise<void> {
@@ -94,6 +143,14 @@ async function uninstall(label: string): Promise<void> {
   const appId = label.slice(config.labelPrefix.length)
   const removed = await removeLoginItem(config, label)
   loaded.delete(appId)
+  if (seenPids.has(appId)) {
+    // Its process may take longer to exit than launchd takes to forget the job's plist.
+    void look(appId)
+      .then((pid) => (pid === null ? undefined : watchForExit(appId)))
+      .finally(() => {
+        if (!loaded.has(appId)) seenPids.delete(appId)
+      })
+  }
   await fs.rm(stampFile(appId), { force: true })
   if (removed.loaded || removed.plist) console.log(`[always-on] removed the login item ${label} (its app is gone)`)
 }
@@ -157,5 +214,6 @@ export function registerAppLaunchd(): void {
   config = resolveLaunchd(mainEnv(), mainFlavor(), homedir())
   void writeLoginItemsRecord(app.getPath('userData'), config).catch((err: unknown) => console.error('[always-on] launchd record', err))
   onAppsChanged(scheduleReconcile)
+  onBackendSession(followBackend)
   void appsScanned().then(scheduleReconcile)
 }

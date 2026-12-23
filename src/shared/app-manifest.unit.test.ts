@@ -143,6 +143,19 @@ describe('validateManifest', () => {
     expect(errorsOf({ ...VALID, groupRow: { title: 'First mate' } })).toHaveLength(1)
   })
 
+  it('T-420: keeps the command of an app that opens web pages, and says so in the install summary', () => {
+    const r = validateManifest({ ...VALID, browsers: { command: 'shop-browser' } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.browsers).toEqual({ command: 'shop-browser' })
+    expect(r.unsupportedKeys).toEqual([])
+    expect(manifestSummary(r.manifest, [])).toContain('  Web pages:     opens web pages for its agents (shop-browser)')
+    const none = validateManifest(VALID)
+    if (!none.ok) throw new Error('invalid')
+    expect(none.manifest.browsers).toBeNull()
+    expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Web pages:'))).toBe(false)
+    expect(errorsOf({ ...VALID, browsers: { command: 'two words' } })).toHaveLength(1)
+  })
+
   it('E-030: keeps the symlink folders and lists them in the install summary', () => {
     const r = validateManifest({ ...VALID, symlinks: ['Agents/*/skills'] })
     if (!r.ok) throw new Error('invalid')
@@ -359,6 +372,23 @@ describe('shortcuts', () => {
 })
 
 describe('E-028 backend, api, calls', () => {
+  it('T-410: an update waits for the next start only when a with-Pomade backend says so', () => {
+    const of = (backend: unknown): ReturnType<typeof validateManifest> =>
+      validateManifest({ id: 'quizlab', name: 'QuizLab', version: '1.0.0', hostApi: 0, capabilities: [], strip: [], ...(backend ? { backend } : {}) })
+    const waits = (backend: unknown): boolean | null => {
+      const r = of(backend)
+      return r.ok ? r.manifest.updatesAtNextStart : null
+    }
+    const withPomade = { entry: 'b/main.js', mode: 'with-pomade' }
+    expect(waits({ ...withPomade, update: 'next-start' })).toBe(true)
+    expect(waits({ ...withPomade, update: 'now' })).toBe(false)
+    expect(waits(withPomade)).toBe(false)
+    expect(waits(null)).toBe(false)
+    expect(waits({ entry: 'b/main.js', mode: 'always-on', update: 'next-start' })).toBeNull()
+    const r = of({ ...withPomade, update: 'next-start' })
+    expect(r.ok && manifestSummary(r.manifest, []).join('\n')).toContain("restarted if it crashes; an update waits for Pomade's next start")
+  })
+
   it('summarizes the backend, the API it offers and the apps it calls', () => {
     const r = validateManifest({
       ...VALID,

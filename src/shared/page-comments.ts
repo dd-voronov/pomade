@@ -14,7 +14,8 @@ export interface PageCommentsSaid {
   messages: PageMessage[]
 }
 
-function runsOnThisMac(host: string): boolean {
+/** Whether a host without its port names this Mac itself. */
+export function runsOnThisMac(host: string): boolean {
   return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]'
 }
 

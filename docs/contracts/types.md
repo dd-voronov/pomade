@@ -119,27 +119,28 @@ main; on load main keeps only finite overlay positions and string repo roots.
 ## Tabs
 
 ```ts
-type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser'
+type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser' | 'agent-page'
 interface TabBase { id: Id; projectId: Id; kind: TabKind; title: string }
-type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
+type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab | AgentPageTab
 type TabColor = 'red' | 'amber' | 'green' | 'teal' | 'blue' | 'purple'   // TAB_COLORS; a palette key, not a hex
 ```
 
 Every kind carries `color?: TabColor` (user tint) and `attention?: boolean` (the red unread dot).
 Tabs persist in `ProjectState.openTabs`; a kind that shows external data (commit, compare,
-conflict, branch, app, attached) persists only the reference and re-reads on mount, so a target
+conflict, branch, app, attached, agent-page) persists only the reference and re-reads on mount, so a target
 that is gone restores to a notice.
 
 | Kind | Fields beyond `TabBase` |
 |---|---|
 | `DocTab` (`doc`) | `path` (workspace-relative, or **absolute = outside the workspace**); `mode: 'raw' \| 'rendered' \| 'live'`; `richView?: 'live' \| 'rendered'` (this doc's rich-view target; absent = the app setting); `dirty`; `symlink?`; `pageSuffix?` (an html file's `?query#fragment`, where its page stands); `viewport?: DocViewport` (reading position); `version?: DocVersion` (a version tab — see [documents](./documents.md)); `commentsTo?: SessionChoice` (where its comments go, [documents](./documents.md) §"Comments"; dropped when the tab closes); `inPopup?: true` — a **popup's own tab** (T-402): opened for a popup over an app's screen, in no tab strip (`isStripTab`), never saved or reopened, closed with the popup; activating it puts it in the strip |
 | `TerminalTab` (`terminal` \| `agent`) | `termId`; `agentId?`; `cwd` (live last-known directory); `status: 'live' \| 'dead'`; `lastCommand?` (re-run on Relaunch); `resumeSessionId?`; `lastExec?` (last command the shell ran; pre-typed, never run, on revive); `renamed?`; `cwdAtLaunch?` (the agent CLI's launch directory, realpath); `bindState?: 'bound' \| 'unbound'`; `launchedAt?` (ISO); `appTitled?`; `unnamed?`; `startedByApp?` (the app that opened it through the Host API); `model?` (the model an app launched or resumed the agent on; passed again on a revive or resume of the tab); `effort?` (the effort level an app launched or resumed the agent at; passed again on a revive); `agentMode?` (the roster mode id the agent runs in: a launch's, a resume's when named, a typed launch's when its args match a mode; a revive runs in it); `crewmate?` (an app launched the agent as a crewmate: its dot is not counted on the project's row, a quit names it while it works, and keeps it) |
-| `AppTab` (`app`) | `appId`; `icon?` (strip icon id it was opened for); `route?` (the route the tab renders: set by Pomade's navigation or the app's `tabs.setRoute`; absent = `""` for the icon-less tab, the icon's route for an icon tab); `renamed?`; T-268: `key?` (a keyed tab: one per app, key, project), `tabKind?` (its app tab kind, kept when the manifest drops it), `appTitled?` (the title came from the app: `title`, `tabs.setTitle`) |
+| `AppTab` (`app`) | `appId`; `icon?` (strip icon id it was opened for); `route?` (the route the tab renders: set by Pomade's navigation or the app's `tabs.setRoute`; absent = `""` for the icon-less tab, the icon's route for an icon tab); `renamed?`; T-268: `key?` (a keyed tab: one per app, key, project), `tabKind?` (its app tab kind, kept when the manifest drops it), `appTitled?` (the title came from the app: `title`, `tabs.setTitle`, `tabs.update`); T-415: `quiet?` (its dot is not in the project's count) |
 | `CommitTab` (`commit`) | `repo` (ws-relative root); `hash` (full) |
 | `CompareTab` (`compare`) | `left`, `right: CompareSource` — changed in place by its version chips (T-224; [documents](./documents.md) "Comparison sources") |
 | `AttachedTab` (`attached`) | `session: SessionRef`; `renamed?` |
 | `ConflictTab` (`conflict`) | `repo` |
 | `BranchTab` (`branch`) | `repo`; `branch` (`feature` or `origin/feature`) |
+| `AgentPageTab` (`agent-page`) | `appId`; `key` (the page an app's agent works on, [agent-pages](./agent-pages.md)); `renamed?` (its title no longer follows the page's) |
 | `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. On a local html file the tab is that file's `DocTab` instead, under the same id (`tabShowing`, `src/shared/page-tab.ts`). `iconUrl?` is the address of its page's icon (`http(s)` only, dropped when the site changes), fetched for the tab strip after a restart until the page loads; the icon itself is runtime state (`modules/browser/page-icons-store.ts`); `commentsTo?: SessionChoice` (where its comments go, [documents](./documents.md) §"Comments"; dropped when the tab closes) |
 
 ```ts
@@ -281,7 +282,7 @@ with a workspace waits for the scheduled prune.
 | `AppCallContext` | `{ activeProject: ProjectRef }` |
 | `AppStateChanged` | `{ frameId, key, value /* null = removed */ }` |
 | `AppDelegatedServe` | `{ requestId, call }` (a socket client's delegated call) |
-| `AppApiRequest` | `{ frameId, requestId, from, method, params }` (a broker request to a frame) |
+| `AppApiRequest` | `{ frameId, requestId, from, client: ClientKind, method, params }` (a broker request to a frame) |
 | `AppFilesChanged` | `{ frameId, watchId, changes: FileChange[] }` |
 | `AppBusEvent` | `{ frameId, name, payload }` |
 | `PathLineStatus` | `{ rcFile, binDir, lineTarget /* null = no line, '' = unrecognisable marked line */ }` |

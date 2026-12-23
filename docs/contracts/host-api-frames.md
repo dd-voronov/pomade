@@ -74,6 +74,11 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   watches `apps/` (one recursive descriptor) and `app-links.json`. A changed manifest or origin, or
   any file event under an installed app, bumps `revision`; `AppPane` keys the `<iframe>` on it.
   `onAppsChanged(fn)` notifies main-side listeners.
+- **Held apps** (T-410): an installed app no dev link overrides, whose running manifest has
+  `AppManifest.updatesAtNextStart` (`backend.update: "next-start"`), keeps its record — manifest,
+  revision, `held` build folder — over every rescan while it stays installed; `appFolder(id)` and
+  `pomade-app://` use `held`. `appStablePath(id)` is `<userData>/apps/<id>` (or the dev link's
+  folder), for paths handed out to be kept (skills). A successful scan releases the holds no record uses.
 - `shared/app-manifest.ts` wraps the kit's `parseManifest`: every invalid field reported with its
   name and value; `entry` defaults to `index.html`, `capabilities` deduped, `strip` / `shortcuts` /
   `skills` / `symlinks` default to `[]`; unknown top-level keys come back as `unsupportedKeys`. It
@@ -81,7 +86,10 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
 - **Installs** (`main/app-install-core.ts`, also used by the CLI): a build is copied to
   `apps/.builds/<id>-<stamp>` and `apps/<id>` becomes a relative symlink to it;
   `collectRetiredBuilds` deletes `.builds/` entries no link targets and no open file lies in
-  (`lsof`), never a `.staging-*` younger than 10 minutes. `<userData>/app-removals.json` records a
+  (`lsof`; nothing when it lists nothing), never a `.staging-*` younger than 10 minutes.
+  `holdBuild(build)` keeps the build's `manifest.json` open until released or the process ends;
+  `heldBuild(userData, id, openPaths)` finds an app's held build from any process — `pomade apps
+  install` prints the "next start" line by it. `<userData>/app-removals.json` records a
   removed app's version so a bundled install does not bring it back.
 - **Bundled apps** (`bundled-apps.ts`, awaited before the registry's first scan): source
   `POMADE_BUNDLED_APPS`, else `<resourcesPath>/bundled-apps` when packaged. Per app: install,
@@ -129,6 +137,21 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   focus. `AppPane` passes `key`/`kind` in the `AppFrameRequest`; main's `openFrame` puts them on the
   session's `FrameTarget`, so `welcome` and `host.info` carry them. The tab strip's `AppIcon` takes
   `tabKind`: `HostedApp.tabKinds[kind].iconUrl` (the kind's image, else the app's), else the app's.
+- **How far a tab comes in front** (T-415) — `BringTab`, the last argument of `openAppRoute`, `openAppTab` and
+  `openKeyedAppTab`: `front` (tab and project), `in-project` (a tab frame's call without `projectId`: active in
+  its project, which stays where it is; the unread dot stays while that project is behind) or `background`
+  (`params.background`: neither; a new tab goes through `background-start.ts#openTabInBackground`). The tab is
+  made active before its project, so the tab active there before never comes in front.
+- **`tabs.update`** (T-415) — no capability, frames and socket. Main checks with the kit's `checkUpdateAppTab`
+  (`parseUpdateAppTabParams`) and delegates `{ method, params, appId }`. The renderer hydrates the target project
+  and runs `modules/apps/app-tab-marks.ts#updateAppTab(projectId, appId, params)`: `title` + `appTitled` unless
+  `renamed`, `attention` (never set on the tab in front, `tab-in-front.ts#isTabInFront`), `AppTab.quiet`, and the
+  state in `useAppTabStates` (by tab id, this run only, dropped with the tab). Nothing reads the state but the
+  strip's `data-app-state`. `startAppTabMarks()` (from `App`) clears the dot of an app tab that comes in front.
+- **`visible`** (T-415) — `FrameBridge` adds it to main's `host.info` answer and posts `visibility.changed`
+  (`sendVisible`). `modules/apps/frame-visible.ts`: `isFrameVisible(iframe)` = `isFrameShown` (its
+  `checkVisibility`) and the window visible; `watchFrameVisible` looks again when a `class`, `style` or `hidden`
+  of an ancestor changes, or the window's visibility ([ipc-app](./ipc-app.md) `app:window-visible`).
 - **`tabs.setTitle` / `tabs.close`** (T-268) — main: only from a `tab` session (`invalid-params`
   otherwise), frame-only (socket → `capability-denied`); `setTitle`'s `title` trimmed, non-empty.
   Delegated to the calling frame's bridge, which passes its `tabId` (`CallerFrame.tabId`): `setTitle`
@@ -199,6 +222,11 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   `checkForgetPopups` (`host-api-core.ts#checkPopupsCall`), stats an opened file
   (`host-api-data.ts#requirePopupFile`: missing → `not-found`, a folder → `io-error`, `.pomade` →
   `capability-denied`) and delegates `{ method, params }`. The renderer: see "Delegated calls".
+- **`browsers.*` and `tabs.openBrowser`** (`agent-pages/api.ts#callBrowsers`). `call` refuses them without the manifest's `browsers`
+  (the kit's `needsBrowsers`), and `browsers.take` / `useSignIn` for a backend's or command's session even if the socket let one
+  through. The app's id comes from the session. Params: the kit's checks; then the project, then the folders on their
+  real paths (`agent-pages/folders.ts`), then the service ([agent-pages](./agent-pages.md)). `take`, `useSignIn` and
+  `openBrowser` are delegated. `popups.open` with a `browser` item needs `browsers` too. While Pomade quits, `not-ready`.
 - **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
   `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
   with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
@@ -256,7 +284,7 @@ Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTe
 normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `tabs.update`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target
@@ -314,6 +342,9 @@ app's id on the call, never a param.
   `terminals-store.handleAttention` counts no tab as in front. `AppOverlay` is mounted twice —
   `where="panes"` in `PaneHost`, `where="screen"` in `ScreenHost` — and renders only in the place in
   front; the panes one closes the overlay when the place changes.
+- `browsers.take` / `useSignIn` — only while the calling frame is shown; `modules/agent-pages/hand-over.ts` shows the page (a popup of
+  the calling screen, else its tab), and calls `agentPages.take` / `useSignIn` (this one first: a refusal shows nothing). A `handle` that is not the key's open browser
+  shows nothing. `tabs.openBrowser` — `agent-page-tabs.ts#openAgentPageTab`; a project that is gone gives the Workspace project.
 - `popups.*` — refused unless the caller has a `screenId`; `modules/apps/popup-calls.ts#servePopups`
   checks a terminal item's tab (none → `not-found`; not a terminal or agent tab → `invalid-params`),
   applies the kit's pure change (`openPopups`, `closePopups`, `arrangePopups`, `forgetPopups`) to the
@@ -331,6 +362,12 @@ app's id on the call, never a param.
   (`DocTab.inPopup`) — and closes it when no popup wants it (unhides it when dirty). Owner:
   `ownerProjectOf(path)`, the deepest project whose `rootPath` holds it, else `__workspace__`. A
   terminal tab that closes leaves every model (`dropGoneTerminals`).
+  A **view** (T-414) has no tab: its popup is a frame without a background, `pointer-events: none` but
+  on the header. A `Rim` behind it, clipped to the column minus the view's rectangle (`popupsState`
+  `views`, the numbers the app hears), takes the pointer on the edge and in the gaps. A view's box that
+  mounts or comes in front focuses the screen frame (`focusAppFrame`). Its "Open in project" is
+  `delegated-calls.ts#openAppPage(appId, page, home)`: `checkAppPageOf` against the app's manifest, then
+  the same `openTabPage` / `openScreenPage` as `apps.open`, always in front.
 - `pictures.show` — main refuses an overlay session, runs the kit's `checkShowPictures` and stats each path
   (`host-api-data.ts#requirePictures`: a folder is `io-error`, a missing file passes). The renderer
   refuses a frame that is not visible (`FrameBridge.isShown()`), then calls `showPictures`

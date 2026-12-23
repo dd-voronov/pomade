@@ -163,6 +163,9 @@ Quitting always asks first, whichever way you do it — Cmd+Q, the app menu's Qu
 
 Esc, `Cancel` or clicking outside at any step stops the quit.
 
+After you confirm, the window closes at once, and Pomade waits for apps that are still saving their work, up to about
+20 seconds. Quitting again or clicking the Dock icon in that time changes nothing.
+
 **When you reopen Pomade**, it opens your last workspace and the project you were in, and brings back:
 
 | Comes back | How |

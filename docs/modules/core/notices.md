@@ -32,7 +32,10 @@ action, runs the action; clicking a notice's row in the Notices panel always run
 
 - **Open the app's tab** at a route — exactly what the app's own `tabs.openApp` (without a `key`)
   does: the strip icon's tab for that route, else the app's plain tab, navigated to the route when the
-  tab's recorded route differs. A notice never reaches a keyed tab.
+  tab's recorded route differs. It never reaches a keyed tab.
+- **Open a page of the app** (`openPage`) — a tab, keyed or not, or a screen of the posting app, opened as the app's own
+  `tabs.openApp` or `screen.open` would. It is checked against the app's manifest at the click; a page that cannot
+  open says why in a toast. A tab without a project opens in the project the notice was posted from.
 - **Open a file** in an editor tab, **a terminal** in a folder (optionally running a command), or
   **an app's attached terminal** (`openAttached`: a session reference and an optional title — exactly
   `tabs.openAttached`, [attached terminals](../terminal/attached-terminals.md)) — only for an app that
@@ -166,7 +169,8 @@ sources added up, red if any of them is urgent.
   icon (accent, red when urgent, grey when quiet, `99+` at most), and the icon's name read aloud includes the count.
   Counts change live: each new mark redraws the badge at once.
 - **Project rows.** A project row (and its launcher on the collapsed rail) counts its tabs that
-  carry the red unread dot — a terminal or agent that finished or asked something, a tab marked unread; any
+  carry the red unread dot — a terminal or agent that finished or asked something, a tab marked unread, an app's tab
+  the app marked; a crewmate's tab and an app's quiet tab are left out; any
   mark set on that row adds to it, and so do the marks of the repos the project holds (the repos its Git
   panel lists), so a failed git run shows on the project to open. The count is derived live from the tabs,
   the marks, the git snapshot and the projects (`repo-holders.ts`), and falls as the dotted tabs are read

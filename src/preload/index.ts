@@ -12,6 +12,7 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
+import type { AgentPageChanged, AgentPageFrame } from '@shared/agent-pages'
 import type { GitSnapshot } from '@shared/git-state'
 import type { GitRunSummary } from '@shared/git-runs'
 import type { PerfProfileStatus } from '@shared/perf-log'
@@ -139,6 +140,20 @@ function onAttachedEvent(tabId: string, cb: (event: AttachedEvent) => void): () 
     if (!current) return
     current.delete(cb)
     if (current.size === 0) attachedListeners.delete(tabId)
+  }
+}
+
+// T-420 — one listener for every picture of an agent's page, dispatched to the view that watches.
+const agentPageViews = new Map<string, Set<(frame: AgentPageFrame) => void>>()
+ipcRenderer.on(EV.agentPageFrame, (_e, frame: AgentPageFrame) => {
+  for (const cb of [...(agentPageViews.get(frame.watchId) ?? [])]) cb(frame)
+})
+function onAgentPageFrame(watchId: string, cb: (frame: AgentPageFrame) => void): () => void {
+  const views = agentPageViews.get(watchId) ?? new Set()
+  agentPageViews.set(watchId, views.add(cb))
+  return () => {
+    views.delete(cb)
+    if (views.size === 0 && agentPageViews.get(watchId) === views) agentPageViews.delete(watchId)
   }
 }
 
@@ -297,7 +312,9 @@ const api: PomadeApi = {
     onToggleFileTree: makeEvent(EV.toggleFileTree),
     // T-098 — quit confirmation: main asks, the renderer's dialogs answer.
     onConfirmQuit: makeEvent<[req: QuitRequest]>(EV.confirmQuit),
-    confirmQuit: invoke(CH.app.confirmQuit)
+    confirmQuit: invoke(CH.app.confirmQuit),
+    windowVisible: invoke(CH.app.windowVisible),
+    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible)
   },
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {
@@ -460,6 +477,29 @@ const api: PomadeApi = {
     stop: invoke(CH.attached.stop),
     action: invoke(CH.attached.action),
     onEvent: onAttachedEvent
+  },
+  agentPages: {
+    get: invoke(CH.agentPages.get),
+    onChanged: makeEvent<[change: AgentPageChanged]>(EV.agentPageChanged),
+    watch: invoke(CH.agentPages.watch),
+    unwatch: invoke(CH.agentPages.unwatch),
+    onFrame: onAgentPageFrame,
+    drawn: invoke(CH.agentPages.drawn),
+    size: invoke(CH.agentPages.size),
+    take: invoke(CH.agentPages.take),
+    input: invoke(CH.agentPages.input),
+    giveBack: invoke(CH.agentPages.giveBack),
+    answerAsk: invoke(CH.agentPages.answerAsk),
+    stop: invoke(CH.agentPages.stop),
+    reopen: invoke(CH.agentPages.reopen),
+    useSignIn: invoke(CH.agentPages.useSignIn),
+    signIns: invoke(CH.agentPages.signIns),
+    setSignInRule: invoke(CH.agentPages.setSignInRule),
+    removeSignIn: invoke(CH.agentPages.removeSignIn),
+    removeAllSignIns: invoke(CH.agentPages.removeAllSignIns),
+    privateSites: invoke(CH.agentPages.privateSites),
+    addPrivateSite: invoke(CH.agentPages.addPrivateSite),
+    removePrivateSite: invoke(CH.agentPages.removePrivateSite)
   },
   notices: {
     attach: invoke(CH.notices.attach),

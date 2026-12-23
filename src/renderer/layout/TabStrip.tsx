@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
-import type { AttachedTab, Id, Tab, TabColor } from '@shared/types'
+import type { AgentPageTab, AttachedTab, Id, Tab, TabColor } from '@shared/types'
 import { isStripTab } from '@shared/types'
 import { classifyScope } from '@shared/paths'
 import { ScopeMark } from '../components/ScopeMark'
@@ -29,6 +29,7 @@ import { cleanIpcError } from '../lib/ipc-errors'
 import { TAB_DRAG_MIME } from '../dnd'
 import { TerminalActions } from '../modules/terminal/TerminalActions'
 import { UnboundPopover } from '../modules/terminal/UnboundPopover'
+import { useAppTabStates } from '../modules/apps/app-tab-marks'
 import { useUnboundStore } from '../stores/unbound-store'
 import { FileIcon, TerminalIcon, AgentIcon, SymlinkGlyph } from '../modules/filetree/icons'
 import { SymlinkPopover } from '../modules/filetree/SymlinkPopover'
@@ -38,6 +39,8 @@ import { useAppsStore } from '../stores/apps-store'
 import { useOwnerName } from '../modules/terminal/owner-name'
 import { BranchTabIcon, CommitIcon, CompareIcon, ConflictIcon } from '../modules/git/icons'
 import { PageIcon } from '../modules/browser/PageIcon'
+import { useAgentPageTitle } from '../modules/agent-pages/agent-pages-store'
+import { AgentPageIcon } from '../modules/agent-pages/icons'
 import { InlineRenameInput } from '../components/InlineRenameInput'
 import { basename, parentOf } from '../lib/path-display'
 import { docAbsolutePath } from '../modules/editor/doc-io'
@@ -56,17 +59,51 @@ import styles from './TabStrip.module.css'
 // across calls whenever the project genuinely still has no tabs.
 const EMPTY_TABS: Tab[] = []
 
-/** E-034 — an attached tab's title with its owner ("Coda web · Runner"); its own component so an
- *  app-list change re-renders only these titles. */
-function AttachedTabTitle({ tab, className, ownerClassName }: { tab: AttachedTab; className: string; ownerClassName: string }): React.JSX.Element {
-  const owner = useOwnerName(tab.session.app)
+interface OwnedTitleProps<T extends Tab> {
+  tab: T
+  className: string
+  ownerClassName: string
+}
+
+const overflows = (el: Element): boolean => el.scrollWidth > el.clientWidth
+
+/** A tab's title with whose it is after it, both in its tooltip once they do not fit. With `titleClassName` the
+ *  title alone gives way, and the owner stays in sight. */
+function OwnedTitle({
+  tab,
+  title,
+  owner,
+  className,
+  titleClassName,
+  ownerClassName
+}: OwnedTitleProps<Tab> & { title: string; owner: string; titleClassName?: string }): React.JSX.Element {
   return (
-    <Tooltip lines={[`${tab.title} · ${owner}`]} showIf={(el) => el.scrollWidth > el.clientWidth} testId={`tab-title-tooltip-${tab.id}`}>
+    <Tooltip lines={[`${title} · ${owner}`]} showIf={(el) => [el, ...el.children].some(overflows)} testId={`tab-title-tooltip-${tab.id}`}>
       <span className={className} data-testid={`tab-title-${tab.id}`}>
-        {tab.title}
+        {titleClassName === undefined ? title : <span className={titleClassName}>{title}</span>}
         <span className={ownerClassName}> · {owner}</span>
       </span>
     </Tooltip>
+  )
+}
+
+/** E-034 — an attached tab's title with its owner ("Coda web · Runner"); its own component so an
+ *  app-list change re-renders only these titles. */
+function AttachedTabTitle(props: OwnedTitleProps<AttachedTab>): React.JSX.Element {
+  const owner = useOwnerName(props.tab.session.app)
+  return <OwnedTitle {...props} title={props.tab.title} owner={owner} />
+}
+
+/** T-421 — an agent's page: its page's own title, "Your cart · Agent". */
+function AgentPageTabTitle(props: OwnedTitleProps<AgentPageTab>): React.JSX.Element {
+  return (
+    <OwnedTitle
+      {...props}
+      title={useAgentPageTitle(props.tab)}
+      owner="Agent"
+      className={`${props.className} ${styles.agentPageTitle}`}
+      titleClassName={styles.tabTitle}
+    />
   )
 }
 
@@ -79,6 +116,7 @@ function TabIcon({ tab }: { tab: Tab }): React.JSX.Element {
   if (tab.kind === 'conflict') return <ConflictIcon />
   if (tab.kind === 'branch') return <BranchTabIcon />
   if (tab.kind === 'browser') return <PageIcon tabId={tab.id} />
+  if (tab.kind === 'agent-page') return <AgentPageIcon />
   return <TerminalIcon />
 }
 
@@ -135,6 +173,7 @@ export function TabStrip(): React.JSX.Element {
     [projectTabs]
   )
   // T-228 — the project's preview tab shows its title in italics until it is used.
+  const appTabStates = useAppTabStates((s) => s.states)
   const previewTabId = useTabsStore((s) => s.previewTabByProject[activeProjectId])
   // T-101 — doc paths open as tabs in ≥2 DIFFERENT projects (the duplicate-open indicator). Built
   // across ALL projects (the Workspace project counts as one), so a copy in another project's
@@ -285,8 +324,8 @@ export function TabStrip(): React.JSX.Element {
         }
       })()
     }
-    // T-244 — an app tab the user names stops following its manifest's title.
-    if (tab.kind === 'app') {
+    // T-244 — an app tab the user names stops following its manifest's title; an agent's page tab, its page's.
+    if (tab.kind === 'app' || tab.kind === 'agent-page') {
       updateTab(activeProjectId, tab.id, { title: value, renamed: true })
       setRename(null)
       return
@@ -512,6 +551,7 @@ export function TabStrip(): React.JSX.Element {
               data-active={active}
               data-preview={preview || undefined}
               data-color={color ?? undefined}
+              data-app-state={appTabStates[tab.id]}
               data-drop={dropSide}
               // T-048: HTML5 drag-and-drop reorder. The tab is draggable except while its
               // rename input is open (the input keeps its own drag/selection behavior).
@@ -581,6 +621,8 @@ export function TabStrip(): React.JSX.Element {
                 />
               ) : tab.kind === 'attached' ? (
                 <AttachedTabTitle tab={tab} className={styles.tabTitle} ownerClassName={styles.tabOwner} />
+              ) : tab.kind === 'agent-page' ? (
+                <AgentPageTabTitle tab={tab} className={styles.tabTitle} ownerClassName={styles.tabOwner} />
               ) : (
                 // T-148 — full-name tooltip, shown ONLY when the title span is truncated
                 // (`scrollWidth > clientWidth`, measured live at hover). Same string that is

@@ -18,7 +18,12 @@ import { join } from 'node:path'
 import type { IpcMain, WebContents } from 'electron'
 
 import {
+  BACKEND_ONLY_METHODS,
+  FRAME_ONLY_METHODS,
   HOST_API_VERSION,
+  checkPowerHold,
+  checkWorkReport,
+  clientKindOf,
   isMarkdownPath,
   isPomadeFolderPath,
   readFrontmatter,
@@ -26,6 +31,7 @@ import {
   checkNotice,
   checkShowPictures,
   checkWithdrawNotice,
+  needsBrowsers,
   noticeActionCapability,
   panelShowIcon,
   panelShowNotFound,
@@ -33,7 +39,6 @@ import {
   type FileEntry,
   type BusMember,
   type FrameTarget,
-  type JsonValue,
   type MethodParams,
   type MethodResult,
   type ProjectRef
@@ -53,7 +58,7 @@ import type {
   AppStateChanged,
   AppApiRequest
 } from '@shared/types'
-import { appFolder, appManifest, findApp, listApps, refreshApps } from './app-registry'
+import { appManifest, appStablePath, backendManifest, findApp, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
 import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
@@ -63,6 +68,7 @@ import {
   gateMethod,
   negotiate,
   parseOpenAppParams,
+  parseUpdateAppTabParams,
   parseOpenScreenParams,
   parseAppsOpenParams,
   checkPopupsCall,
@@ -80,7 +86,10 @@ import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder }
 import { callAgentTabs, callData, callProjectCreate, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
-import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
+import { callBrowsers } from './agent-pages/api'
+import { callFromApp, dropSession, respond as brokerRespond, serveApi, type RequestSink } from './app-broker'
+import { powerHolds } from './power'
+import { workReports } from './work-reports'
 
 /** Changes reach the app batched: one message per watch per window (§4 "within ~1 s"). */
 const WATCH_BATCH_MS = 120
@@ -119,7 +128,7 @@ export interface SessionSink {
   /** E-031/E-028 — a bus event for a socket client (frames get theirs through `apps:event`). */
   event(name: string, payload: unknown): void
   /** E-028 — another app's call to the API this session serves (`api.serve`). */
-  request(requestId: string, from: string, method: string, params: JsonValue): void
+  request: RequestSink
 }
 
 interface Session {
@@ -415,12 +424,25 @@ export async function call(
 ): Promise<AppCallResult> {
   const session = frames.get(frameId)
   if (!session) return { ok: false, error: { code: 'not-ready', message: 'No handshake for this frame' } }
-  const manifest = appManifest(session.appId)
+  const manifest = session.target.surface === 'backend' ? backendManifest(session.appId) : appManifest(session.appId)
   if (!manifest) {
     return { ok: false, error: { code: 'not-ready', message: `App "${session.appId}" is not available` } }
   }
   const gate = gateMethod(method, manifest.capabilities)
   if (!gate.ok) return gate
+  if (BACKEND_ONLY_METHODS.includes(gate.method) && session.target.surface !== 'backend') {
+    return { ok: false, error: { code: 'capability-denied', message: `${gate.method} is only for an app's backend` } }
+  }
+  // T-420 — the manifest's `browsers` is the permission for the pages of the app's agents. The two calls
+  // that hand one to the user come from a frame, never from a socket (`host-socket.ts` refuses them first).
+  if (needsBrowsers(gate.method)) {
+    if (!manifest.browsers) {
+      return { ok: false, error: { code: 'capability-denied', message: `${gate.method} needs "browsers" in the manifest` } }
+    }
+    if (FRAME_ONLY_METHODS.includes(gate.method) && ['backend', 'command'].includes(session.target.surface)) {
+      return { ok: false, error: { code: 'capability-denied', message: `${gate.method} needs an app frame` } }
+    }
+  }
   try {
     switch (gate.method) {
       case 'host.info':
@@ -491,6 +513,10 @@ export async function call(
         if (!p.ok) return p
         return { delegate: { method: 'tabs.openApp', params: p.params, appId: session.appId } }
       }
+      case 'tabs.update': {
+        const p = parseUpdateAppTabParams(rawParams)
+        return p.ok ? { delegate: { method: 'tabs.update', params: p.params, appId: session.appId } } : p
+      }
       case 'tabs.setRoute':
       case 'tabs.setTitle':
       case 'tabs.close': {
@@ -541,7 +567,7 @@ export async function call(
         return { delegate: { method: 'notices.withdraw', params: w.value, appId: session.appId } }
       }
       case 'apps.call':
-        return await callFromApp(session.appId, rawParams)
+        return await callFromApp(session.appId, clientKindOf(session.target.surface), rawParams)
       case 'apps.open': {
         // T-409 — a page of the app the call names, checked against THAT app's manifest here; the renderer
         // checks the calling frame is shown and the project, then opens what the app's own call would. A
@@ -551,8 +577,8 @@ export async function call(
         return { delegate: { method: 'apps.open', params: p.params } }
       }
       case 'api.serve':
-        return serveApi(frameId, session.appId, session.target.surface === 'backend', (id, from, method, params) =>
-          session.sink.request(id, from, method, params)
+        return serveApi(frameId, session.appId, session.target.surface === 'backend', (id, caller, method, params) =>
+          session.sink.request(id, caller, method, params)
         )
       case 'agents.liveIn':
         // Unreachable for an app (the gate refused it): the platform client is served by the socket.
@@ -639,10 +665,46 @@ export async function call(
         if (p.delegate.method === 'popups.open') {
           for (const item of [p.delegate.params.main, p.delegate.params.beside]) {
             if (item?.kind === 'file') await requirePopupFile(item.path)
+            if (item?.kind === 'browser' && !manifest.browsers) {
+              throw new CallError('capability-denied', 'A browser popup needs "browsers" in the manifest')
+            }
           }
         }
         return { delegate: p.delegate }
       }
+      case 'browsers.run':
+      case 'browsers.request':
+      case 'browsers.turn':
+      case 'browsers.stop':
+      case 'browsers.close':
+      case 'browsers.heard':
+      case 'browsers.list':
+      case 'browsers.get':
+      case 'browsers.take':
+      case 'browsers.useSignIn':
+      case 'tabs.openBrowser':
+        return await callBrowsers(gate.method, rawParams, {
+          appId: session.appId,
+          filesRead: manifest.capabilities.includes('files.read'),
+          alive: () => session.sink.alive()
+        })
+      case 'work.report': {
+        const p = checkWorkReport(rawParams)
+        if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }
+        workReports.report(session.appId, frameId, p.value.agents)
+        return { ok: true, value: {} }
+      }
+      case 'power.hold': {
+        const p = checkPowerHold(rawParams)
+        if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }
+        if (!(await powerHolds.hold(session.appId, frameId, p.value.reason))) {
+          throw new CallError('io-error', 'macOS refused to keep the Mac awake')
+        }
+        return { ok: true, value: {} }
+      }
+      case 'power.release':
+        powerHolds.release(session.appId)
+        return { ok: true, value: {} }
       case 'screen.close':
         if (session.target.surface !== 'screen') {
           return { ok: false, error: { code: 'invalid-params', message: 'screen.close is only for a screen frame' } }
@@ -701,7 +763,7 @@ async function pickFolderFor(frameId: string, root: unknown, initial: unknown): 
 /** E-027 — where each shipped skill is: its folder's absolute path in the installed or folder-linked
  *  build; null for a dev-server link (no local folder). */
 function skillLocations(appId: string, skills: readonly { name: string; path: string }[]): { name: string; path: string | null }[] {
-  const folder = appFolder(appId)
+  const folder = appStablePath(appId)
   return skills.map((k) => ({ name: k.name, path: folder ? join(folder, k.path) : null }))
 }
 
@@ -720,8 +782,8 @@ function frameSink(wc: WebContents, frameId: string): SessionSink {
     badge: (badge) => wc.send(EV.appsBadge, badge),
     // A frame's bus events go through its bus connection's own delivery (`apps:event`).
     event: () => undefined,
-    request: (requestId, from, method, params) => {
-      const req: AppApiRequest = { frameId, requestId, from, method, params }
+    request: (requestId, caller, method, params) => {
+      const req: AppApiRequest = { frameId, requestId, ...caller, method, params }
       wc.send(EV.appsApiRequest, req)
     }
   }
@@ -749,9 +811,12 @@ export function openSession(sessionId: string, appId: string, target: FrameTarge
   frames.set(sessionId, session)
 }
 
-/** E-028 — end a socket client's session: its watches go with it. */
+/** E-028 — end a socket client's session: its watches, its report of agents at work and its hold on
+ *  the Mac go with it. */
 export function closeSession(sessionId: string): void {
   dropFrame(sessionId)
+  workReports.endSession(sessionId)
+  powerHolds.endSession(sessionId)
 }
 
 function openFrame(

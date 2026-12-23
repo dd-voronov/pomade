@@ -12,7 +12,7 @@ History; the **branch tab** a row opens; the operation dialog · **Code:** `src/
 the panel's list, the branch tab's reads, what this process injects), `src/main/git-fetch-scope.ts`
 (Electron-free), `src/main/agents-live.ts`, `src/main/agent-sessions.ts`, `src/shared/git-branches.ts`, `src/shared/worktree-folders.ts`,
 the UI in `src/renderer/modules/git/branches/` · **e2e:** `git-branches.spec.ts`, `git-branches-agent.spec.ts`,
-`git-branch-session.spec.ts`, `git-remote-branches.spec.ts`, `git-fetch-scope.spec.ts`, `pomade-git-branches.spec.ts` (the same operations by `pomade-git`) · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
+`git-branch-session.spec.ts`, `git-app-sessions.spec.ts`, `git-remote-branches.spec.ts`, `git-fetch-scope.spec.ts`, `pomade-git-branches.spec.ts` (the same operations by `pomade-git`) · **Contract:** [contracts/git-operations](../../contracts/git-operations.md) "In progress and branches", "Rails", [HOST-API](../../HOST-API.md) §4 `apps` (Platform reads of app APIs)
 
 ## What it does
 
@@ -42,7 +42,7 @@ third line — *agent · session name* (*unnamed session* in italics) — naming
 live there, else the latest. A worktree is matched by its folder (`sessions.forRepo { folder }`), a branch by the
 repository's folder and its name (`{ folder, branch }`); a remote row has none. Clicking it goes to the session's
 live agent tab, or resumes the session in a new agent tab in its start folder, in its project (the Workspace project when it
-has none or that project is gone — PLATFORM rule 9) — the same as `agentTabs.resume`; a session that cannot be resumed says why in a toast. Without the app (absent, not
+has none or that project is gone — PLATFORM rule 9) — the same as `agentTabs.resume`; a session that cannot be resumed says why in a toast. The row's hover says which of the two a click does, and of a live session no agent tab holds that *it runs without a tab*. Without the app (absent, not
 responding, a malformed answer) there is no line and nothing else changes.
 
 The list is read when the repo view shows and again whenever the repo's git state moves, a `pomade-git` run in that repo ends (a run can check a branch out to a worktree without any change git state follows), an agent starts or
@@ -124,8 +124,9 @@ And the actions, each opening the operation dialog with its preview:
 | **Open on GitHub / GitLab** | a remote on github.com or a GitLab host | the pull / merge request page in the browser; off (with the reason) until the branch is on that remote |
 | **Remove branch and worktree…** (**Remove branch…** without a worktree) | a branch whose work is in main | below |
 
-Merge, Rebase and Remove are **off while an agent is live** in the worktree that holds the branch, and the note
-says so: *An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* Merge is also **off
+An operation waits only for the agents in the folder it changes. Rebase and Remove are **off while an agent is
+live** in the worktree that holds the branch, and the note says so: *An agent is working here (claude) — Rebase and
+Remove wait until it ends.* Merge leaves that worktree as it is and does not wait for it; Merge is **off
 while an agent is busy in the repository's own checkout**, where it lands (the note: *An agent is working in this
 repository's checkout (claude), where a merge lands — Merge waits until it ends.*). The operations refuse on their
 own too.
@@ -140,19 +141,22 @@ API's `agents.liveIn`, which is `agentsReaching(folder)`: the same two sources c
 - agents running in Pomade's terminals whose **folder at launch** is the folder or inside it. An agent counts
   where it started, so the way to work in a worktree is to open a terminal there (**Open terminal there**) and
   start the agent in it;
-- with `pomade-agents` installed and answering, its `sessions.liveIn` — agent tabs (also one not prompted yet)
-  and unattended Runner runs there. An app that is absent, lets a call time out (then it is left alone
-  for 10 s) or answers malformed adds nothing.
+- with `pomade-agents` installed and answering, its `sessions.liveIn` — agent tabs (also one not prompted yet),
+  unattended Runner runs and the sessions apps run themselves, without a terminal (`source: "provider"`), there. It is
+  asked afresh for every question, so a session reported as ended holds nothing from then on. An app that is absent, lets a call time out (then it is left alone
+  for 10 s) or answers malformed adds nothing: for those 10 s the panel does not see an app's own sessions, at work
+  or ended. A session that changes no folder (`cwd: null`) is no live agent here; `pomade-git` alone hears of it, by
+  its root processes (`noFolderPids`), so as not to wait for them.
 
-Each entry is `{ agentId, cwd, state?, terminalPids? }` (`LiveAgentEntry`): `state` is `working`, `needs-you` or
+Each entry is `{ agentId, cwd, state?, terminalPids?, pids? }` (`LiveAgent`): `state` is `working`, `needs-you` or
 `idle` when known, from the app for its sessions and from the terminal's agent scanner for Pomade's terminals
 (`idle` only at the agent's empty prompt; nothing before the first reading); `terminalPids` are the shells of the
-Pomade terminals the agent runs in. `joinLiveAgents` (`shared/git-branches.ts`) keeps one entry per agent and folder
+Pomade terminals the agent runs in, `pids` the root processes of a session outside them. `joinLiveAgents` (`shared/git-branches.ts`) keeps one entry per agent and folder
 with the busiest state (working, not known, needs-you, idle), takes no `idle` from a run, and lets an app tab without
-a `state` take the terminal's reading. `isBusyAgent` (`shared/git-branches.ts`) is the reading that tells a busy
+a `state` take the terminal's reading; an app's own session stays an entry of its own. `isBusyAgent` (`shared/git-branches.ts`) is the reading that tells a busy
 agent from an idle one: `state` is not `idle` (an absent `state` is busy). Two places count differently:
 
-- **A worktree** — its row's pill, the branch tab and the blocks of Merge, Rebase and Remove count **every** entry,
+- **A worktree** — its row's pill, the branch tab and the blocks of Rebase and Remove count **every** entry,
   idle or not. An agent in a branch's own worktree holds it however still it stands.
 - **The repository's own checkout** (`agentsWorkingInCheckout(cwd)`, also `InProgress.checkout` and the pill of the
   row whose branch is checked out) counts only **busy** entries, the reading [`pomade-git`](./pomade-git.md) "Rails"

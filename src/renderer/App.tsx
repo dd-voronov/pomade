@@ -31,6 +31,9 @@ import { AppPane } from './modules/apps/AppPane'
 import { ScreenHost } from './modules/apps/ScreenHost'
 import { useScreenStore } from './stores/screen-store'
 import { startPopups } from './stores/popups-store'
+import { AgentPagePane } from './modules/agent-pages/AgentPagePane'
+import { followAgentPages } from './modules/agent-pages/agent-page-tabs'
+import { startAgentPageMarks } from './modules/agent-pages/agent-pages-store'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
@@ -42,6 +45,8 @@ import { useSocketBridge } from './modules/apps/socket-bridge'
 import { startOpenDocWatch } from './modules/editor/open-doc-watch'
 import { startPlatformEvents } from './modules/apps/platform-events'
 import { startAppTabTitles } from './modules/apps/open-app'
+import { startAppTabMarks } from './modules/apps/app-tab-marks'
+import { startWindowVisible } from './modules/apps/frame-visible'
 import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
@@ -80,6 +85,8 @@ registerPane('conflict', ConflictPane)
 registerPane('branch', BranchPane)
 // E-034 — a terminal tab attached to a session an app's keeper holds.
 registerPane('attached', AttachedTerminalPane)
+// T-420 — the page an app's agent works on.
+registerPane('agent-page', AgentPagePane)
 
 // e2e hook: Playwright specs reach the stores directly for setup the UI doesn't cover yet
 // (e.g. simulating a tab rename until T-021 ships its UI). Not part of the app surface.
@@ -178,8 +185,15 @@ export function App(): React.JSX.Element {
   useEffect(() => startPtyTabRefs(), [])
   // T-402 — popups over apps' screens: their tabs, and each screen frame told of every change.
   useEffect(() => startPopups(), [])
+  // T-420 — an agent's page tabs and popups follow what its app does with it.
+  useEffect(() => followAgentPages(), [])
+  // T-421 — what each such page is now, and the red dot of a tab whose agent asks for help.
+  useEffect(() => startAgentPageMarks(), [])
   // T-244 — app tab titles follow the manifests (a reinstall that renames an icon retitles its tabs).
   useEffect(() => startAppTabTitles(), [])
+  // T-415 — an app's tab that comes in front is seen; each app frame told whether it can be seen.
+  useEffect(() => startAppTabMarks(), [])
+  useEffect(() => startWindowVisible(), [])
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
   useEffect(() => startAgentLiveStates(), [])
   useEffect(() => startAgentTabEvents(), [])

@@ -397,8 +397,9 @@ that asks. "Is an agent live in this folder?" (`agents.liveIn`, used by the Git 
 `pomade-git`) joins the agents app's answer with Pomade's own terminals (an agent and its launch
 folder) and answers from the terminals alone when the app is absent. Both sources are cut to the caller's
 rule: the Git panel counts an agent at or below the folder (`agentsLiveIn`), `agents.liveIn` also one whose
-folder holds it (`agentsReaching`: a project's agent can change the repos nested in it). Each entry carries `state` and
-`terminalPids` ([HOST-API](../../HOST-API.md) §3 "Socket", `agents.liveIn`). The state of a terminal's agent is
+folder holds it (`agentsReaching`: a project's agent can change the repos nested in it). Each entry carries `state`,
+`terminalPids` and, for a session an app runs itself, `pids` ([HOST-API](../../HOST-API.md) §3 "Socket", `agents.liveIn`). A session that changes no folder is no entry:
+`agents.liveIn` tells only its root processes (`noFolderPids`). The state of a terminal's agent is
 the scanner's last reading (`pty-manager.ts#liveAgents`, `git-branches.ts#readAgentState`): `idle`
 only when the scanner has seen the agent's empty prompt, and nothing before its first reading — the
 tab's own dot starts idle, this reading does not, and an unknown state counts as working. Where the

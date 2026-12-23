@@ -21,7 +21,7 @@ import { promises as fs, rmSync } from 'node:fs'
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { isAbsolute, join } from 'node:path'
 
-import { app, BrowserWindow, type IpcMain } from 'electron'
+import { app, type IpcMain } from 'electron'
 
 import {
   APP_ID_RE,
@@ -51,13 +51,14 @@ import { CH, EV } from '@shared/ipc-api'
 import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@shared/types'
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
-import { pomadeStartId, pomadeVersion } from './config-store'
+import { configStore, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
 import { call, closeSession, openSession, type SessionSink } from './host-api'
 import { callFromPlatform, dropSession, respond as brokerRespond } from './app-broker'
 import { negotiate } from './host-api-core'
 import { agentsReaching } from './agents-live'
 import { defineHandler } from './ipc'
+import { appWindows } from './windows'
 
 /** The socket, relative to user data. */
 export const SOCKET_DIR = 'run'
@@ -81,6 +82,8 @@ interface Connection {
 }
 
 let server: Server | null = null
+/** Pomade is quitting: the welcomed clients are answered on, nobody else is. */
+let closing = false
 let socketPath: string | null = null
 const connections = new Set<Connection>()
 let connectionSeq = 0
@@ -127,8 +130,9 @@ function notReady(message: string): AppCallOutcome {
 
 /** Serve a delegated call in the window (renderer-owned state), as a frame's bridge would. */
 async function serveInRenderer(delegate: AppDelegatedCall): Promise<AppCallOutcome> {
+  if (closing) return notReady('Pomade is quitting')
   if (!(await waitForRenderer(DELEGATE_TIMEOUT_MS))) return notReady("Pomade's window is not ready")
-  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
+  const win = appWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
   if (!win) return notReady("Pomade's window is closed")
   const requestId = `d${++delegateSeq}`
   return new Promise((resolve) => {
@@ -181,9 +185,9 @@ function socketSink(c: Connection): SessionSink {
     stateChanged: (key, value) => send(c, { channel: CHANNEL, type: 'event', name: 'state.changed', payload: { key, value } }),
     // A backend has no frame: its badge goes to every window, like the strip itself.
     badge: (badge) => {
-      for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(EV.appsBadge, badge)
+      for (const w of appWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(EV.appsBadge, badge)
     },
-    request: (id, from, method, params) => send(c, { channel: CHANNEL, type: 'request', id, from, method, params }),
+    request: (id, caller, method, params) => send(c, { channel: CHANNEL, type: 'request', id, ...caller, method, params }),
     // E-031 — a bus event the client subscribed to (sent after the reply of the call that caused it).
     event: (name, payload) => send(c, { channel: CHANNEL, type: 'event', name, payload } as EventMessage)
   }
@@ -210,12 +214,25 @@ async function authenticate(client: SocketClient | undefined, userData: string):
   return { ok: true, appId: client.appId, role: client.role }
 }
 
+const backendSessionListeners: ((appId: string, open: boolean) => void)[] = []
+
+/** `listener` hears each connection of an app's backend open and end. */
+export function onBackendSession(listener: (appId: string, open: boolean) => void): void {
+  backendSessionListeners.push(listener)
+}
+
+/** A backend that connects or goes changes its app's status. */
+function backendSession(appId: string, open: boolean): void {
+  broadcastApps()
+  for (const l of backendSessionListeners) l(appId, open)
+}
+
 function endSession(c: Connection): void {
   if (!c.welcomed) return
   if (c.appId === PLATFORM_CLIENT_ID) dropSession(c.sessionId)
   else closeSession(c.sessionId)
   c.welcomed = false
-  if (c.role === 'backend') broadcastApps()
+  if (c.role === 'backend') backendSession(c.appId, false)
 }
 
 async function onHello(
@@ -233,7 +250,11 @@ async function onHello(
     send(c, { channel: CHANNEL, type: 'reject', reason: verdict, hostApi: HOST_API_VERSION })
     return
   }
-  const auth = await authenticate(client, userData)
+  const auth = closing ? null : await authenticate(client, userData)
+  if (!auth || closing) {
+    c.socket.destroy()
+    return
+  }
   if (!auth.ok) {
     send(c, { channel: CHANNEL, type: 'reject', reason: 'unauthorized', hostApi: HOST_API_VERSION })
     return
@@ -244,8 +265,7 @@ async function onHello(
   c.sessionId = `socket:${++connectionSeq}`
   c.welcomed = true
   if (auth.appId !== PLATFORM_CLIENT_ID) openSession(c.sessionId, auth.appId, { surface: auth.role, route: '' }, socketSink(c))
-  // A backend that connects changes its app's status.
-  if (auth.role === 'backend') broadcastApps()
+  if (auth.role === 'backend') backendSession(auth.appId, true)
   send(c, {
     channel: CHANNEL,
     type: 'welcome',
@@ -265,13 +285,14 @@ function errorOutcome(code: ErrorPayload['code'], message: string): AppCallOutco
 
 /** `agents.liveIn` — agents that can change an absolute folder (the answer `pomade-git` asks before
  *  committing): running in it, below it, or in a folder that holds it — Pomade's terminals and the
- *  agents app's tabs and runs (agents-live.ts), each with its state when known and the shells of the
- *  Pomade terminals it runs in. */
+ *  agents app's tabs, runs and apps' own sessions (agents-live.ts), each with its state when known, and
+ *  the shells of the Pomade terminals it runs in or the session's root processes; and, apart, the root
+ *  processes of the sessions that change no folder. */
 async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
   const folder = (params as { folder?: unknown } | null)?.folder
   if (typeof folder !== 'string' || !isAbsolute(folder)) return errorOutcome('invalid-params', '"folder" must be an absolute path')
-  const agents = await agentsReaching(folder)
-  return { ok: true, value: { live: agents.length > 0, agents } }
+  const { agents, noFolderPids } = await agentsReaching(folder, configStore.getRoot())
+  return { ok: true, value: { live: agents.length > 0, agents, ...(noFolderPids.length > 0 ? { noFolderPids } : {}) } }
 }
 
 /** `notices.post` from a platform command: the same check as an app's (its action needs no
@@ -436,10 +457,29 @@ export function hostSocketPath(): string | null {
   return socketPath
 }
 
-/** Close every connection and remove the socket file (quit). */
+/** T-411 — Pomade quits: the socket file goes and no new client is let in, while the ones already
+ *  welcomed are answered until `stopHostSocket` — a backend settles its work meanwhile. The windows are
+ *  gone by now, so a call that needs one is `not-ready` at once. */
+export function closeHostSocketToNewClients(): void {
+  closing = true
+  for (const c of connections) if (!c.welcomed) c.socket.destroy()
+  for (const p of pendingDelegates.values()) {
+    clearTimeout(p.timer)
+    p.resolve(notReady('Pomade is quitting'))
+  }
+  pendingDelegates.clear()
+  stopListening()
+}
+
+/** Close every connection (the end of the quit). */
 export function stopHostSocket(): void {
+  closing = true
   for (const c of connections) c.socket.destroy()
   connections.clear()
+  stopListening()
+}
+
+function stopListening(): void {
   server?.close()
   server = null
   if (socketPath) {

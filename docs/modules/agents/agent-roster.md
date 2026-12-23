@@ -32,7 +32,8 @@ launch command can be remapped without touching your shell config.
 - Built-ins `claude` / `codex` are always present in the scan (`kind: 'claude'` / `'codex'`). Their
   session stores are `$CLAUDE_CONFIG_DIR` / `$CODEX_HOME` when Pomade's own environment sets them,
   else `~/.claude` / `~/.codex`.
-- The `Agents/` scan skips `_shared` and any folder whose name contains `template`; a folder
+- The `Agents/` scan (`agent-folders.ts`) skips `_shared`, any folder whose name contains `template`, and a folder
+  that holds a file `.app-folder`: an app keeps its own sessions there, as Crew in `Agents/Crew-agent/`. A folder
   shadowing a built-in id is ignored. Folder agents are `kind: 'custom'`, run the command named after
   the folder, and use the folder as their config dir — which is what surfaces their session history
   and resume exactly like the built-in claude (see [session-history](./session-history.md)).

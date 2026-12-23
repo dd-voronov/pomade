@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
-import { callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
+import { afterFiveFrames, callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { saveShot, shotsDir } from './fixtures/shots'
 
@@ -411,6 +411,8 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
     // Back to the full window, and to the place the restart test expects.
     await setWindowSize(app, 1280, 760)
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1280)
+    // The handle takes the pointer once the window is drawn at its new size.
+    await afterFiveFrames(page)
     w = await at()
     await dragHandle(40 - w.left, 200 - w.top)
     expect(await at()).toMatchObject({ left: 40, top: 200 })

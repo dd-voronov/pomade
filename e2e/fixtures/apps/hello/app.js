@@ -181,7 +181,7 @@
       }
     } else if (msg.type === 'request') {
       // E-028 — a broker request (after `api.serve`): echo it back, recorded for the spec.
-      state.requests.push({ from: msg.from, method: msg.method, params: msg.params })
+      state.requests.push({ from: msg.from, client: msg.client, method: msg.method, params: msg.params })
       send({ type: 'response', id: msg.id, ok: true, value: { echo: msg.params, from: msg.from, method: msg.method, surface: state.welcome && state.welcome.surface } })
     }
   }

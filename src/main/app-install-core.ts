@@ -10,13 +10,18 @@
 // under it. A build that is no longer current is a retired build: it is deleted once no process has
 // a file, a mapped library or its working directory in it (`collectRetiredBuilds`).
 //
+// Held builds: a running Pomade keeps an app that asks for it (`backend.update: "next-start"`) on the
+// build it runs, whatever the link points at by then. It holds that build by keeping the build's
+// manifest open (`holdBuild`): every process sees the hold through `lsof`, the collector and
+// `pomade apps install` (`heldBuild`) alike, and it ends with the Pomade that took it, however that ends.
+//
 // Removals: `pomade apps remove` records the removed version in `<userData>/app-removals.json`, so
 // a bundled app the user removed is not put back by the Pomade release that carries the same build
 // (`bundled-apps-core.ts`). Installing the app again by hand clears the record.
 
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { promises as fs, type Stats } from 'node:fs'
+import { closeSync, openSync, promises as fs, type Stats } from 'node:fs'
 import { join } from 'node:path'
 
 /** Installed apps live in `<userData>/<APPS>/<id>`. */
@@ -25,6 +30,8 @@ const APPS = 'apps'
 export const BUILDS_DIR = '.builds'
 /** A staging folder younger than this may belong to an install under way: never collected. */
 const STAGING_GRACE_MS = 10 * 60 * 1000
+/** The file of a build that is open while a Pomade holds the build. */
+const HOLD_FILE = 'manifest.json'
 /** Removed apps and the version each had: `{ "<id>": "<version>" }`. */
 export const APP_REMOVALS_FILE = 'app-removals.json'
 
@@ -117,12 +124,47 @@ export async function removeInstalled(userData: string, id: string): Promise<boo
   return true
 }
 
-/** Every path some process has open — files, mapped libraries, working directories (`lsof`). */
-function openPaths(): Promise<string[]> {
-  return new Promise((done) => {
-    execFile('/usr/sbin/lsof', ['-n', '-P', '-w', '-F', 'n'], { maxBuffer: 256 * 1024 * 1024 }, (_err, stdout) => {
+/** The build folder `<userData>/apps/<id>` links to; null when it is not a link to one. */
+export async function linkedBuild(userData: string, id: string): Promise<string | null> {
+  const dest = join(appsDir(userData), id)
+  return (await lstatOrNull(dest))?.isSymbolicLink() ? join(appsDir(userData), await fs.readlink(dest)) : null
+}
+
+/** Hold the build folder `build` for as long as this process lives or until the returned function
+ *  is called. Throws when the build is gone. */
+export function holdBuild(build: string): () => void {
+  const fd = openSync(join(build, HOLD_FILE), 'r')
+  return () => closeSync(fd)
+}
+
+/** The build of app `id` that a running Pomade holds, `open` being the open paths; null when none. */
+export async function heldBuild(userData: string, id: string, open: readonly string[]): Promise<string | null> {
+  const builds = join(appsDir(userData), BUILDS_DIR)
+  const real = await fs.realpath(builds).catch(() => builds)
+  const paths = new Set(open)
+  for (const name of await fs.readdir(builds).catch(() => [] as string[])) {
+    if (!name.startsWith(`${id}-`)) continue
+    if (![real, builds].some((root) => paths.has(join(root, name, HOLD_FILE)))) continue
+    // The name alone does not tell the app `a` from an app `a-b`.
+    try {
+      const manifest = JSON.parse(await fs.readFile(join(builds, name, HOLD_FILE), 'utf8')) as { id?: unknown }
+      if (manifest.id === id) return join(builds, name)
+    } catch {
+      /* gone meanwhile: held no more */
+    }
+  }
+  return null
+}
+
+/** Every path some process has open — files, mapped libraries, working directories (`lsof`).
+ *  Rejects when `lsof` tells nothing: that is no proof that nothing is open. */
+export function openPaths(): Promise<string[]> {
+  return new Promise((done, fail) => {
+    execFile('/usr/sbin/lsof', ['-n', '-P', '-w', '-F', 'n'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
       // lsof exits 1 when some process could not be read; what it printed still holds.
-      done(String(stdout ?? '').split('\n').filter((l) => l.startsWith('n/')).map((l) => l.slice(1)))
+      const paths = String(stdout ?? '').split('\n').filter((l) => l.startsWith('n/')).map((l) => l.slice(1))
+      if (paths.length > 0) done(paths)
+      else fail(err ?? new Error('lsof listed no open file'))
     })
   })
 }
@@ -159,8 +201,14 @@ export async function collectRetiredBuilds(userData: string, inUse: () => Promis
   }
   if (retired.length === 0) return []
   const real = await fs.realpath(builds)
+  let open: string[]
+  try {
+    open = await inUse()
+  } catch {
+    return []
+  }
   const used = new Set<string>()
-  for (const p of await inUse()) {
+  for (const p of open) {
     for (const root of [real, builds]) {
       if (p.startsWith(`${root}/`)) used.add(p.slice(root.length + 1).split('/')[0])
     }

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { isGitBranchOutput, type GitBranchOutput, type GitBranchResult, type LiveAgentEntry } from 'pomade-kit/protocol'
 
+import type { LiveAgent } from '@shared/git-branches'
 import { summarizeRuns } from '@shared/git-runs'
 
 import { agentProcessesIn, type AgentProcess } from './agent-processes'
@@ -384,27 +385,27 @@ describe('what it refuses', () => {
 })
 
 describe('agents', () => {
-  const says = (entries: LiveAgentEntry[], processes: AgentProcess[] = [], self: number[] = []): AgentProbe => ({
-    pomade: async () => entries,
+  const says = (entries: LiveAgentEntry[], processes: AgentProcess[] = [], self: number[] = [], noFolderPids: number[] = []): AgentProbe => ({
+    pomade: async () => ({ agents: entries, noFolderPids }),
     processes: async () => processes,
     self: async () => self
   })
 
-  it('merge, rebase and remove wait for an agent in the worktree, idle or not; merge for a busy one in the checkout', async () => {
+  it('rebase and remove wait for an agent in the worktree, idle or not; merge only for a busy one in the checkout', async () => {
     const folder = await branchWith(f, 'fix')
     await commitIn(f.repo, 'main.md', 'main\n', 'Main moves')
     const inFolder = says([{ agentId: 'claude', cwd: folder, state: 'idle' }])
-    for (const op of ['merge', 'rebase']) {
-      const { code, r } = await run(f, [op, 'quizlab', 'fix'], inFolder)
-      expect([code, r.status, r.reason]).toEqual([0, 'skipped', 'agent working'])
-      expect(r.steps).toEqual([
-        { step: 'agents', outcome: 'skipped', detail: `An agent is working here (claude in ${folder}) — this waits until it ends, so nothing changes under its feet.` }
-      ])
-    }
+    const { code, r } = await run(f, ['rebase', 'quizlab', 'fix'], inFolder)
+    expect([code, r.status, r.reason]).toEqual([0, 'skipped', 'agent working'])
+    expect(r.steps).toEqual([
+      { step: 'agents', outcome: 'skipped', detail: `An agent is working here (claude in ${folder}) — this waits until it ends, so nothing changes under its feet.` }
+    ])
     expect((await run(f, ['merge', 'quizlab', 'fix'], says([{ agentId: 'codex', cwd: f.repo, state: 'working' }]))).r.reason).toBe('agent working')
     expect((await run(f, ['list', 'quizlab'], inFolder)).r.list?.branches[0].agents).toEqual(['claude'])
-    // Idle in the checkout, or in the folder above it: neither holds a merge, as in the panel.
-    expect((await run(f, ['merge', 'quizlab', 'fix'], says([{ agentId: 'codex', cwd: f.repo, state: 'idle' }, { agentId: 'claude', cwd: f.ws }]))).r.status).toBe('done')
+    // Working in the branch's worktree, idle in the checkout, or in the folder above it: none holds a
+    // merge, as in the panel.
+    const beside: LiveAgentEntry[] = [{ agentId: 'claude', cwd: folder, state: 'working' }, { agentId: 'codex', cwd: f.repo, state: 'idle' }, { agentId: 'claude', cwd: f.ws }]
+    expect((await run(f, ['merge', 'quizlab', 'fix'], says(beside))).r.status).toBe('done')
     expect((await run(f, ['remove', 'quizlab', 'fix'], inFolder)).r.reason).toBe('agent working')
     expect((await run(f, ['remove', 'quizlab', 'fix'])).r.status).toBe('done')
   })
@@ -442,6 +443,27 @@ describe('agents', () => {
     expect(git(f.repo, 'status', '--porcelain')).toBe('')
   })
 
+  it('an app’s session is known by its root process: it goes on, and waits for another one of that app (T-418)', async () => {
+    const folder = await branchWith(f, 'fix')
+    const self = [22, 21, 20, 10]
+    const crew = (pid: number, cwd = f.repo): LiveAgent => ({ agentId: 'crew', cwd, state: 'working', pids: [pid] })
+    expect((await run(f, ['merge', 'quizlab', 'fix'], says([crew(20), crew(30)], [], self))).r.reason).toBe('agent working')
+    expect((await run(f, ['merge', 'quizlab', 'fix'], says([crew(20)], [], self))).r.status).toBe('done')
+    // Its own worktree it cannot remove.
+    expect((await run(f, ['remove', 'quizlab', 'fix'], says([crew(20, folder)], [], self))).r).toMatchObject({ status: 'failed', reason: expect.stringContaining('is the folder you work in') })
+  })
+
+  it('a session that changes no folder holds nothing, wherever its process stands; an unreported process there does', async () => {
+    const folder = await branchWith(f, 'fix')
+    await commitIn(f.repo, 'main.md', 'main\n', 'Main moves')
+    const mates = [f.repo, folder].map((cwd, i): AgentProcess => ({ pid: 20 + i, agent: 'claude', cwd, ancestors: [10] }))
+    const mate = says([], mates, [], [20, 21])
+    for (const op of ['rebase', 'merge', 'remove']) {
+      expect((await run(f, [op, 'quizlab', 'fix'], says([], mates))).r.reason).toBe('agent working')
+      expect((await run(f, [op, 'quizlab', 'fix'], mate)).r.status).toBe('done')
+    }
+  })
+
   it('an agent process in the worktree holds it with Pomade closed', async () => {
     const folder = await branchWith(f, 'fix')
     const agent = join(f.root, 'bin', 'claude')
@@ -450,7 +472,8 @@ describe('agents', () => {
     try {
       const closed: AgentProbe = { pomade: async () => null, processes: agentProcessesIn }
       await expect.poll(async () => (await agentProcessesIn(folder)).length, { timeout: 10_000 }).toBe(1)
-      expect((await run(f, ['merge', 'quizlab', 'fix'], closed)).r.reason).toBe('agent working')
+      expect((await run(f, ['merge', 'quizlab', 'fix'], closed)).r.status).toBe('done')
+      expect((await run(f, ['remove', 'quizlab', 'fix'], closed)).r.reason).toBe('agent working')
     } finally {
       process.kill(-proc.pid!, 'SIGKILL')
     }

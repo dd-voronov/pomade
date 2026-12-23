@@ -143,6 +143,8 @@ src/
 │   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told
 │   ├── host-socket.ts · app-keys.ts · app-broker.ts   # the socket; per-app keys; app-to-app calls
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
+│   ├── app-stop-order.ts · work-reports.ts   # which backend stops first; the agents apps report at work
+│   ├── power.ts · power-holds.ts   # apps keep the Mac awake; power.sleep / power.wake
 │   ├── app-commands.ts · app-commands-core.ts · shell-path-line.ts   # command folder, home, host record, PATH line
 │   ├── owner-paths.ts       # the Owner's real places outside the workspace; a test run refuses them
 │   ├── main-inputs.ts · main-inputs-core.ts   # main's own POMADE_MAIN_* inputs, taken first; inherited POMADE_* dropped
@@ -152,6 +154,7 @@ src/
 │   ├── visited-pages.ts · browser-data.ts   # visited pages; Clear browser data
 │   ├── page-script.ts · page-windows.ts   # Pomade's script in every page; sign-in windows
 │   ├── page-comments.ts     # the kit's comment script in the pages that take comments, and its messages
+│   ├── agent-pages/        # pages for agents in hidden windows: host/ the engine (copied, MIT), window-mark.ts which windows they are
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: changes to its files, the Editor's text it is served
 │   ├── pictures.ts          # pictures: the pomade-picture:// scheme, copying one, the zoom of the focused one

@@ -32,7 +32,8 @@
 //   files.pickFolder   — resolves the root project to its folder, then main's native picker
 //                        (`apps.pickFolder`, which re-checks the frame and the paths)
 //   tabs.openApp       — E-027: open or focus the calling app's own tab at a route (`openAppRoute`);
-//                        T-268: with `key`, that keyed tab
+//                        T-268: with `key`, that keyed tab; T-415: `background` brings nothing in front
+//   tabs.update        — T-415: the calling app's keyed tab: title, unread dot, `quiet`, state
 //   tabs.setRoute      — T-269: the calling tab frame navigated by itself — its tab records the route,
 //                        and the frame gets no `route.changed` for it
 //   tabs.setTitle      — T-268: the calling tab frame retitles its own tab, unless the user renamed it
@@ -53,6 +54,10 @@
 //   screen.close       — T-401: the calling screen frame goes away, after the answer
 //   apps.open          — T-409: a page of the app it names — what that app's own `tabs.openApp` or
 //                        `screen.open` opens, by the same code — only while the calling frame is shown
+//   browsers.take / useSignIn — T-420: the page an agent works on comes to show beside the calling frame and
+//                        the user takes it, or lets it use a kept sign-in (`modules/agent-pages`) — only while
+//                        the calling frame is shown
+//   tabs.openBrowser   — T-420: that page's tab, in its own project
 //   groupRow.setCount  — T-405: the number on the app's group row in a top-level group (a mark,
 //                        `group-rows.ts`), once the workspace's groups are loaded
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
@@ -71,9 +76,12 @@
 
 import {
   brokerErrors,
+  checkAppPageOf,
   mergeProjectSettings,
   projectCreateRefusal,
   settingsSizeProblem,
+  type AppPage,
+  type CheckedAppPage,
   type CheckedOpenScreenParams,
   type JsonValue,
   type OpenAppParams,
@@ -108,12 +116,15 @@ import { useGitPanelStore } from '../git/panel/git-panel-store'
 import { serveGit } from './git-calls'
 import { afterQueuedNotices, useNoticesStore } from '../../stores/notices-store'
 import { showPictures } from '../editor/picture/picture-popup-store'
-import { openAppRoute } from './open-app'
+import { updateAppTab } from './app-tab-marks'
+import { openAppRoute, type BringTab } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
 import { linkPlace, openLinkAt } from '../browser/web-links'
 import { loadIcons } from './project-icons'
 import { buildProjectList } from './project-list'
+import { openAgentPageTab } from '../agent-pages/agent-page-tabs'
+import { serveHandOver } from '../agent-pages/hand-over'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { appStripKey } from '../side-panels/strip-model'
@@ -217,8 +228,9 @@ function withAppSettings(
 }
 
 /** Open or focus `app`'s own tab as `tabs.openApp` with `params` does, in `projectId` (checked). */
-async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id, stayPut: boolean): Promise<void> {
-  await showProject(projectId, stayPut)
+async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id, bring: BringTab): Promise<void> {
+  // The tab first, its project after it: the tab active there before never comes in front on the way.
+  await showProject(projectId, true)
   const { route, key, title, kind } = params
   openAppRoute(
     app,
@@ -227,13 +239,37 @@ async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id,
     key === undefined
       ? undefined
       : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) },
-    stayPut
+    bring
   )
 }
 
 /** Bring `app`'s screen in front as `screen.open` with `params` does. */
 function openScreenPage(app: HostedApp, { screen, key, route }: CheckedOpenScreenParams): void {
   useScreenStore.getState().open(app.id, screen, key, route)
+}
+
+/** Open a page of `app`, checked: what the app's own `tabs.openApp` or `screen.open` opens. A tab that names
+ *  no project opens in `home`. */
+async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, bring: BringTab): Promise<AppCallOutcome> {
+  if ('screen' in page) {
+    openScreenPage(app, page.screen)
+    return { ok: true, value: {} }
+  }
+  const { projectId: named } = page.tab
+  await workspaceLoaded()
+  const projectId = targetProject(named, home)
+  if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
+  await openTabPage(app, page.tab, projectId, bring)
+  return { ok: true, value: {} }
+}
+
+/** T-414 — the user opens a page an app named beforehand (a view's "Open in project", a notice): checked
+ *  against the app's manifest now, and always brought in front. */
+export async function openAppPage(appId: string, page: AppPage, home: ProjectRef): Promise<AppCallOutcome> {
+  const app = useAppsStore.getState().apps.find((a) => a.id === appId && !a.unavailable)
+  if (!app) return notFound(`App "${appId}" is not available`)
+  const checked = checkAppPageOf(page, app)
+  return checked.ok ? openPage(app, checked.value, home, 'front') : { ok: false, error: checked.error }
 }
 
 export async function serveDelegated(
@@ -410,12 +446,22 @@ export async function serveDelegated(
       return { ok: true, value: {} }
     }
     case 'tabs.openApp': {
+      await workspaceLoaded()
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
-      await openTabPage(app, call.params, projectId, stayPut)
+      await openTabPage(app, call.params, projectId, call.params.background ? 'background' : stayPut ? 'in-project' : 'front')
       return { ok: true, value: {} }
+    }
+    case 'tabs.update': {
+      const { projectId: _named, ...change } = call.params
+      await workspaceLoaded()
+      const projectId = targetProject(named, home)
+      if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
+      await showProject(projectId, true)
+      if (updateAppTab(projectId, call.appId, change)) return { ok: true, value: {} }
+      return notFound(`No open tab with key ${JSON.stringify(change.key)} in project ${JSON.stringify(projectId)}`)
     }
     case 'tabs.setRoute': {
       const own = caller?.tabId === undefined ? null : findTab(caller.tabId)
@@ -492,14 +538,22 @@ export async function serveDelegated(
       const app = useAppsStore.getState().apps.find((a) => a.id === appId)
       if (!app) return { ok: false, error: brokerErrors.notInstalled(appId) }
       if (app.unavailable) return { ok: false, error: brokerErrors.unavailable(appId, app.unavailable) }
-      if ('screen' in page) {
-        openScreenPage(app, page.screen)
-        return { ok: true, value: {} }
+      return openPage(app, page, home, 'tab' in page && page.tab.projectId === undefined && caller.tabId !== undefined ? 'in-project' : 'front')
+    }
+    case 'browsers.take':
+    case 'browsers.useSignIn': {
+      // A hidden frame never puts a page in front of the user, nor hands it to them.
+      if (!caller?.isShown()) {
+        return invalid(`${call.method} needs a visible frame: an active tab, the shown panel, the overlay or the screen in front`)
       }
-      const { projectId: pageProject } = page.tab
-      const projectId = targetProject(pageProject, home)
-      if (projectId === null) return notFound(`No project ${JSON.stringify(pageProject)}`)
-      await openTabPage(app, page.tab, projectId, pageProject === undefined && caller.tabId !== undefined)
+      return serveHandOver(call, caller.screenId)
+    }
+    case 'tabs.openBrowser': {
+      await workspaceLoaded()
+      // Its project may be gone since the agent named it.
+      const projectId = targetProject(call.page.projectId, home) ?? WORKSPACE_PROJECT_ID
+      const { key, background } = call.params
+      await openAgentPageTab({ appId: call.appId, key, title: call.page.title, projectId }, background === true ? 'background' : 'front')
       return { ok: true, value: {} }
     }
     case 'groupRow.setCount': {

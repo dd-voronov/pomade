@@ -96,8 +96,8 @@ pomade-git remove QuizLab fix-login --json
   branch since, or a squash commit that was rewritten — amended, or replayed by a pull that rebases main before it
   was pushed — makes the branch not landed: **run `remove` right after `merge`**. A branch with no commit of its own
   counts as landed.
-- **Agents.** merge, rebase and remove are skipped while an agent is live in the branch's worktree, idle or not; merge
-  also while a busy one is in the repo's own checkout. Only agents in the folder or below it count, as in the panel.
+- **Agents.** Each waits for the folder it changes: rebase and remove are skipped while an agent is live in the
+  branch's worktree, idle or not; merge while a busy one is in the repo's own checkout. Only agents in the folder or below it count, as in the panel.
 - **remove refuses the folder you are in**: a worktree the command, or the agent that runs it, works in.
 - **Locks.** All but list hold the repo's lock; merge, rebase and remove also the lock of the branch's worktree.
 - **A stop** (Ctrl-C, SIGTERM) sent during one of them waits until it has finished or put everything back. A `SIGKILL`
@@ -110,7 +110,7 @@ pomade-git remove QuizLab fix-login --json
 | all | the repo is not found · not a git repository · a worktree of a repository with no checkout of its own · busy for longer than `--wait` (**skipped**, not for list) |
 | worktree | no such branch (without `--new`) · the branch exists (with `--new`) · not a valid branch name · no main to start from · checked out here or in another worktree (it names the folder) · a local branch of the remote one's name exists |
 | rebase | no main · no such local branch · main itself · the branch of the repo's own checkout · an agent in its worktree (**skipped**) · an operation in progress or uncommitted changes in its worktree · no git identity · it would overwrite ignored files · a conflict |
-| merge | an operation in progress · no main · no such branch · main itself · the checkout is not on main · an agent in the worktree or a busy one in the checkout (**skipped**) · uncommitted changes in the branch's worktree or in the checkout · no git identity · it would overwrite ignored files · a conflict · a hook refuses the commit |
+| merge | an operation in progress · no main · no such branch · main itself · the checkout is not on main · a busy agent in the checkout (**skipped**) · uncommitted changes in the branch's worktree or in the checkout · no git identity · it would overwrite ignored files · a conflict · a hook refuses the commit |
 | remove | no such local branch · main itself · **not landed** · the checkout is on it · an agent in its worktree (**skipped**) · its worktree is locked, has uncommitted changes, or is the folder you work in |
 
 ## Rails
@@ -123,12 +123,16 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   holder whose process is gone, or a lock older than any operation can run, blocks nobody. The Git panel's
   background fetch is asked to give way and does (at most 5 s, whatever `--wait` says).
 - **The agent that runs the command never holds it** (`git-core/live-agents.ts`), for every operation: a process is
-  the caller's when the command descends from it; an entry of Pomade's when the command descends from every terminal
-  shell behind it, or — a Runner run, which has no terminal — when it has the folder and the name of the caller's
-  process. Any other agent holds it, one with the same name in the same folder included.
+  the caller's when the command descends from it; an entry of Pomade's when it names the nearest process above the
+  command that any entry names — a terminal's shell (then the command must descend from every shell behind the
+  entry) or a session's root process (`pids`) — or, for an entry that names none (a Runner run), when it has the
+  folder and the name of the caller's process. Nearest counts because the sessions an app runs itself all descend from
+  that app's backend. Any other agent holds it, one with the same name in the same folder included.
 - **Agent live here?** commit-push and pull ask (push and fetch touch no file; branches and worktrees: above): Pomade over its socket
-  (`agents.liveIn` — the agents in its terminals and, when `pomade-agents` answers, its agent tabs and Runner runs,
-  each with its `state` when known and the shells of the Pomade terminals it runs in, `terminalPids`)
+  (`agents.liveIn` — the agents in its terminals and, when `pomade-agents` answers, its agent tabs, Runner runs
+  and apps' own sessions, each with its `state` when known and the shells of the Pomade terminals it runs in,
+  `terminalPids`, or its root processes, `pids`; and, apart, the root processes of the sessions that change no
+  folder, `noFolderPids`)
   **and** the `claude` / `codex` processes on this Mac whose
   working directory reaches the repo (`ps` + `lsof`, `git-core/agent-processes.ts`, each with its ancestors' pids) —
   an agent started in another terminal app counts too. **Reaches** = the repo's folder, inside it, **or a folder that
@@ -136,10 +140,13 @@ step bounded, stdin closed), never `--force`, `reset --hard`, `clean` or stash. 
   at the workspace root holds every repo. Both sources are cut to this rule (`agents-live.ts` `agentsReaching`, the
   socket's `agents.liveIn`). The repo is **skipped**, reason `agent working`, for an
   agent that works or waits for the person: an entry whose `state` is `working` or `needs-you`, or has none
-  (not known counts as working), and an agent process unless it runs under the terminal shell of an entry Pomade
-  reports `idle`. An `idle` agent and the process in its own terminal do not hold the repo; the step is done
-  and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). Pomade closed → only the
-  processes answer, and every one holds the repo. The Git panel reads the repository's own checkout by the same busy / idle
+  (not known counts as working), and an agent process unless it runs under the terminal shell or the root process of an entry Pomade
+  reports `idle`. An `idle` agent and its own process do not hold the repo; the step is done
+  and names them (`no agent working here — idle: claude in <cwd> (per Pomade)`). A process whose nearest named root is
+  one of `noFolderPids` holds nothing, working or idle, wherever it stands. Pomade closed → only the
+  processes answer, and every one holds the repo. The same goes for the sessions of an app while `pomade-agents` is
+  absent or left alone after a timeout: a `claude` or `codex` process holds the repo, working or idle, and a session
+  whose program has another name is missed. The Git panel reads the repository's own checkout by the same busy / idle
   reading (`isBusyAgent`: Merge into main, Pull, Rebase and Switch branch wait for a busy agent, not an idle one), but
   counts only agents in the folder or below it, not above (`agentsLiveIn`); in a branch's worktree it counts every live
   agent, idle or not ([branches and worktrees](./branches-and-worktrees.md) "Agent live here?"). The run's `agents`

@@ -11,8 +11,6 @@
 import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 
-import { BrowserWindow } from 'electron'
-
 import { EV } from '@shared/ipc-api'
 import type { DrainedNotice } from '@shared/types'
 
@@ -26,7 +24,7 @@ import {
   type MacPtySample,
   type PtyHolder
 } from './pty-pressure-core'
-import { safeBroadcast } from './windows'
+import { appWindows, safeBroadcast } from './windows'
 
 /** The most the pool-size and holder reads may take. */
 const SYSCTL_TIMEOUT_MS = 2_000
@@ -107,7 +105,7 @@ export function notePtySample(sample: MacPtySample | null): void {
   if (!sample) return
   try {
     const next = nextPtyAlarm(armed, sample.used)
-    if (next.warn && !BrowserWindow.getAllWindows().some((w) => !w.isDestroyed())) return
+    if (next.warn && !appWindows().some((w) => !w.isDestroyed())) return
     armed = next.armed
     if (next.warn) void postWarning(sample).catch((err: unknown) => warnOnce('notice', err))
   } catch (err) {

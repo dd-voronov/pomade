@@ -142,7 +142,10 @@ it is not counted, whoever started it. Of those kept, the ones on a turn (`worki
 not watching are named: crewmates (`crewmate`, counted per project, in workspace order) and group sessions
 (the first mates, counted apart: "So is the first mate of Tools." after the crewmates' sentence, "So are the
 first mates of Tools and Notes." for several, in workspace order; with no crewmate at work, "The first mate
-of Tools is in the middle of work."). The sentence is the same in both stages.
+of Tools is in the middle of work."). Agents that apps' backends run themselves and report to be at work
+(HOST-API §4 `work`) count with them: the same words are one count, other words get a sentence of the same
+shape ("So are 2 reviewers: 2 in Notes."), and an agent whose project or group is gone is counted without a
+place. The sentence is the same in both stages.
 3. **Unsaved documents** — only when a doc tab is dirty in any project (hidden panes included):
    `Cancel` / `Discard all changes` / `Save all docs`. Save-all runs each doc's normal save pipeline
    (on-disk conflict guard, refusal guard); a doc that cannot be saved unattended (untitled, refused,
@@ -155,9 +158,9 @@ stage 1. In test mode the gate is bypassed unless a spec sets `POMADE_TEST_QUIT_
 closed window leaves the process running (macOS) and a dock click (`activate`) recreates the window.
 
 After confirmation the shutdown pipeline runs: `before-quit` asks each window to flush its in-flight
-saves (acks, 1 s timeout), then `will-quit` writes the terminals' scrollback snapshots, stops the
-host socket, and drains the config write queue while killing PTYs and stopping app backends, then
-`app.exit(0)` ([workspaces and persistence](./workspaces-and-persistence.md) "Write discipline").
+saves (acks, 1 s timeout), then `will-quit` writes the terminals' scrollback snapshots, closes the
+host socket to new clients, and drains the config write queue while killing PTYs and stopping app backends
+([app backends](./app-backends.md) "Stopping"), then closes the socket and calls `app.exit(0)` ([workspaces and persistence](./workspaces-and-persistence.md) "Write discipline").
 Chromium's own teardown after `app.exit(0)` has the exit deadline (`exit-deadline.ts`): a
 watchdog started with the quit kills Pomade and its helper processes if it is still alive 3 s later
 — a helper starved of CPU on a heavily loaded Mac otherwise holds the quit for 30 s and more.

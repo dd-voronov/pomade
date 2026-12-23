@@ -1,0 +1,237 @@
+/* T-421 — the view of an agent's page: who has it, its two pages, the bar, what a site asks, the picture. */
+
+.view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-raised);
+  container-type: inline-size;
+}
+
+/* ── Who has the page ── */
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  min-height: 36px;
+  padding: 5px var(--space-2) 5px var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.words strong {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.line {
+  display: flex;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.line span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent .dot,
+.user .dot {
+  background: var(--accent);
+}
+
+.user {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.help {
+  align-items: flex-start;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.help .dot {
+  margin-top: 5px;
+  background: var(--warning);
+}
+
+.request {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: var(--space-1) 0 0;
+}
+
+.request dt {
+  color: var(--text-muted);
+}
+
+.request dd {
+  margin: 0;
+}
+
+.button {
+  color: var(--text);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Its two pages: the tab strip's look, a step lower ── */
+
+.pages {
+  display: flex;
+  flex: none;
+  height: 32px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.pageTab {
+  display: flex;
+  align-items: center;
+  max-width: 200px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.pageTab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pageTab:hover:not([aria-disabled='true']) {
+  background: var(--hover-bg);
+}
+
+.pageTab[aria-disabled='true'] {
+  cursor: default;
+}
+
+.pageTab[aria-selected='true'],
+.pageTab[aria-selected='true']:hover {
+  background: var(--panel-raised);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.pageTab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+/* ── The bar while it is locked: an address to read, no field ── */
+
+.addressLocked,
+.addressLocked:focus-within {
+  border-color: var(--border);
+  background: transparent;
+  box-shadow: none;
+}
+
+.addressLocked input {
+  color: var(--text-muted);
+}
+
+/* ── The picture ── */
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.sheet {
+  position: absolute;
+  top: 0;
+  user-select: none;
+}
+
+.sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Has the keyboard for the page and is never seen: the page shows its own caret and text. */
+.keys {
+  position: absolute;
+  width: 1px;
+  height: 1em;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.message p {
+  max-width: 380px;
+  margin: 0;
+}
+
+.message button {
+  margin-top: var(--space-1);
+}
+
+/* ── "Keep your sign-in" ── */
+
+.rules {
+  margin: 0 0 var(--space-4);
+}
+
+.rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  color: var(--text);
+  font-size: var(--fs-base);
+  cursor: pointer;
+}
+
+.rule input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* Cancel stands apart from the two answers. */
+.apart {
+  margin-right: auto;
+}

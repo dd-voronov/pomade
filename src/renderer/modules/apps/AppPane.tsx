@@ -15,6 +15,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
+import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
 import { AppGlyph } from './AppIcon'
@@ -96,7 +97,9 @@ export function AppFrame({
     window.addEventListener('message', bridge.handleMessage)
     // T-402 — a screen frame hears its popups' changes.
     const offPopups = screenId === undefined ? () => {} : onPopupsChanged(screenId, (state) => bridge.sendPopups(state))
+    const offVisible = watchFrameVisible(iframe, (visible) => bridge.sendVisible(visible))
     return () => {
+      offVisible()
       offPopups()
       window.removeEventListener('message', bridge.handleMessage)
       bridge.dispose()

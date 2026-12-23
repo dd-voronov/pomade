@@ -46,6 +46,21 @@ import type {
 } from './types'
 import type { ZoomStep } from './browser'
 import type { EditorText, PageChanged } from './local-pages'
+import type {
+  AgentPage,
+  AgentPageChanged,
+  AgentPageFrame,
+  AgentPageInput,
+  AgentPageInputResult,
+  AgentPageRef,
+  AgentPageResult,
+  AgentPageReturn,
+  AgentPageSignInResult,
+  AgentPageSize,
+  AgentPageTakeResult,
+  AgentPrivateSitesResult,
+  AgentSignIn
+} from './agent-pages'
 import type { PageAnswer, PageQuestion, SiteAnswer, SiteAnswers, SitePermission, SitePermissions } from './page-questions'
 import type { VisitedPage } from './visited-pages'
 import type { PurgeGroup, PurgePreview, RemovalSize, SnapshotRef, VersionKind } from './local-history'
@@ -58,7 +73,7 @@ import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, Draf
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
 import type { HostMessage } from 'pomade-kit/page-comments'
-import type { NameScope, ProjectRef, RepoJob, SessionRef, WordMatches } from 'pomade-kit/protocol'
+import type { BrowserHandle, NameScope, ProjectRef, RepoJob, SessionRef, WordMatches, WorkingAgent } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
@@ -332,7 +347,8 @@ export const CH = {
     // T-098 — the renderer's FINAL "yes, quit" (both confirmations accepted). Main flips its
     // quit gate and re-enters the normal shutdown pipeline (flush renderers →
     // flushPendingWrites → killAll). Nothing else may flip that gate.
-    confirmQuit: 'app.confirmQuit'
+    confirmQuit: 'app.confirmQuit',
+    windowVisible: 'app.windowVisible'
   },
   // E-027 — app hosting: the app list and the host side of the Host API (docs/HOST-API.md). The
   // renderer owns each app frame and relays its protocol messages; main owns discovery, the
@@ -376,6 +392,29 @@ export const CH = {
     resize: 'attached.resize',
     stop: 'attached.stop',
     action: 'attached.action'
+  },
+  // T-420 — the pages apps' agents work on (main/agent-pages): the view of one, the user's input while
+  // they hold it, and the lists they keep for all of them.
+  agentPages: {
+    get: 'agentPages.get',
+    watch: 'agentPages.watch',
+    unwatch: 'agentPages.unwatch',
+    drawn: 'agentPages.drawn',
+    size: 'agentPages.size',
+    take: 'agentPages.take',
+    input: 'agentPages.input',
+    giveBack: 'agentPages.giveBack',
+    answerAsk: 'agentPages.answerAsk',
+    stop: 'agentPages.stop',
+    reopen: 'agentPages.reopen',
+    useSignIn: 'agentPages.useSignIn',
+    signIns: 'agentPages.signIns',
+    setSignInRule: 'agentPages.setSignInRule',
+    removeSignIn: 'agentPages.removeSignIn',
+    removeAllSignIns: 'agentPages.removeAllSignIns',
+    privateSites: 'agentPages.privateSites',
+    addPrivateSite: 'agentPages.addPrivateSite',
+    removePrivateSite: 'agentPages.removePrivateSite'
   },
   // T-334 — the performance log: the window's answer to `perf:collect` (main/perf-log.ts).
   perf: {
@@ -515,6 +554,8 @@ export const EV = {
   // Cmd+Shift+W — and re-sent on each further attempt while the dialogs are open (main keeps
   // no dialog state); the renderer ignores a repeat so dialogs never stack.
   confirmQuit: 'app:confirm-quit',
+  // T-415 — the window became visible or not (minimized, fully covered): boolean.
+  windowVisible: 'app:window-visible',
   // T-083 — spell context of the most recent right-click: {misspelledWord, suggestions}.
   // Fired by main's webContents 'context-menu' listener for EVERY right-click (empty word =
   // nothing misspelled), a beat after the renderer's own contextmenu event — the open editor
@@ -547,6 +588,10 @@ export const EV = {
   appsApiRequest: 'apps:api-request',
   // E-034 — what the keeper sent for one attached tab: AttachedEventPayload.
   attachedEvent: 'attached:event',
+  // T-420 — an agent's page changed: AgentPageChanged; and a picture of one, to the window that watches it
+  // only: AgentPageFrame.
+  agentPageChanged: 'agent-pages:changed',
+  agentPageFrame: 'agent-pages:frame',
   // E-047 (T-291) — a project's app scope folders changed: AppScopeFoldersChanged.
   appScopeFolders: 'state:app-scope-folders',
   // T-334 — main asks the window for its minute of the performance log: payload = the request's seq.
@@ -582,10 +627,12 @@ export type DiffMode = 'working-vs-head' | 'head-vs-prev'
 /** Snapshot of main's LIVE ptys at the instant a quit was attempted. `ptyManager` is the
  *  authority on liveness; the renderer crosses `liveTermIds` with the tab kinds only it knows
  *  to split the number into agents vs terminals (dead/restored-dead tabs never count).
- *  `liveTerms` is that set's size — main's own total. */
+ *  `liveTerms` is that set's size — main's own total. `reported` are the agents apps' backends say are
+ *  in the middle of work (`work.report`). */
 export interface QuitRequest {
   liveTerms: number
   liveTermIds: string[]
+  reported: WorkingAgent[]
 }
 
 // ─── The typed API exposed on window.pomade ───────────────────────────────────
@@ -862,6 +909,10 @@ export interface PomadeApi {
     onConfirmQuit(cb: (req: QuitRequest) => void): () => void
     /** T-098 — both confirmations accepted: let main proceed with the orderly quit. */
     confirmQuit(): Promise<void>
+    /** T-415 — whether the window can be seen now: not minimized, not fully covered. */
+    windowVisible(): Promise<boolean>
+    /** T-415 — each change of `windowVisible`. Returns unsubscribe. */
+    onWindowVisible(cb: (visible: boolean) => void): () => void
   }
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {
@@ -1145,6 +1196,44 @@ export interface PomadeApi {
      *  owning app only. */
     action(session: SessionRef, action: string, projectId: Id): Promise<void>
     onEvent(tabId: Id, cb: (event: AttachedEvent) => void): () => void
+  }
+  /** T-420 — the pages apps' agents work on (docs/contracts/agent-pages.md). A `text` is for the user. */
+  agentPages: {
+    /** The key's browser, open or stopped; null while it has none ("No page yet"). */
+    get(ref: AgentPageRef): Promise<AgentPage | null>
+    /** Every change of a page, the user's own moves on it included; null once its app closed the key. */
+    onChanged(cb: (change: AgentPageChanged) => void): () => void
+    /** The page of `ref` is on the user's screen now, open or not: pictures come through `onFrame` until
+     *  `unwatch`. `watchId` is the view's own; a window that goes or reloads ends its watches. */
+    watch(watchId: string, ref: AgentPageRef): Promise<void>
+    unwatch(watchId: string): Promise<void>
+    /** The newest picture, whenever the page changed; the next one waits for `drawn`. */
+    onFrame(watchId: string, cb: (frame: AgentPageFrame) => void): () => void
+    drawn(watchId: string): Promise<void>
+    /** The room an enlarged view gives the page, 320x240 to 3840x2400; null gives it its own size back. */
+    size(watchId: string, size: AgentPageSize | null): Promise<void>
+    /** The user takes control of the browser of `handle`; resolves once they have it. */
+    take(ref: AgentPageRef, handle: BrowserHandle): Promise<AgentPageTakeResult>
+    /** The user's input while they have control, the answer to a page's dialog included. */
+    input(ref: AgentPageRef, input: AgentPageInput): Promise<AgentPageInputResult>
+    /** The user gives the page back; its agent is woken. */
+    giveBack(ref: AgentPageRef, handle: BrowserHandle, options: AgentPageReturn): Promise<AgentPageResult>
+    /** Allow once, or not now, what the site asks for (`OpenAgentPage.ask`). */
+    answerAsk(ref: AgentPageRef, handle: BrowserHandle, id: number, allow: boolean): Promise<AgentPageResult>
+    stop(ref: AgentPageRef, handle: BrowserHandle): Promise<AgentPageResult>
+    /** Open a stopped page again at the address it had. */
+    reopen(ref: AgentPageRef): Promise<AgentPageResult>
+    /** Let the browser that waits for the user use the sign-in kept for `site` (`OpenAgentPage.offer`). */
+    useSignIn(ref: AgentPageRef, handle: BrowserHandle, site: string): Promise<AgentPageSignInResult>
+    /** The sign-ins kept for agents' pages. */
+    signIns(): Promise<AgentSignIn[]>
+    setSignInRule(site: string, id: string, automatic: boolean): Promise<AgentPageResult>
+    removeSignIn(site: string): Promise<AgentPageResult>
+    removeAllSignIns(): Promise<AgentPageResult>
+    /** The private network's sites agents may open. */
+    privateSites(): Promise<string[]>
+    addPrivateSite(site: string): Promise<AgentPrivateSitesResult>
+    removePrivateSite(site: string): Promise<AgentPrivateSitesResult>
   }
   /** E-035 — unsaved-doc recovery (user data only). A doc is keyed by the current workspace +
    *  its path, or `untitled:<tabId>` for an Untitled doc (path ''). */

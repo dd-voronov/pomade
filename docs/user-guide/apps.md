@@ -29,7 +29,9 @@ come back by themselves when it does.
 ## Install, link and remove an app
 
 All three are done with the `pomade` command in a terminal. They take effect at once — no restart.
-Open tabs and panels of an updated app reload on the new build. To reload one by hand, right-click
+Open tabs and panels of an updated app reload on the new build. Some apps ask to keep the version that is
+running, so that an update does not cut off work inside them: their new version starts with the next start
+of Pomade. A first install and a removal take effect at once for these too. To reload one by hand, right-click
 the app's tab ▸ **Reload**, or use **Reload** in the `⋯` menu of the app's panel header.
 
 ```
@@ -237,9 +239,31 @@ tells you — **File changed since your edits** (with **Compare**) when you have
 **This file changed on disk outside Pomade.** (with **Reload** and **Dismiss**) when you do not; nothing
 is overwritten without you.
 
+An app whose install summary says **Web pages: opens web pages for its agents** lets its agents work on
+websites in pages of their own, apart from your browser tabs and their sign-ins. An agent opens public
+websites over https and servers it started on this Mac; other addresses on your network stay closed to it.
+Its pictures and downloads go into the app's own folder. The pages stop when you quit Pomade, switch the workspace
+or remove the app.
+
 Apps that read outside the workspace say so in the install summary and in a notice (above).
 This is for you to see what an app touches: Pomade shows the permissions, it does not fence the
 app in, and a program running as you can always do what you can do.
+
+## Watch an agent's page
+
+The app shows an agent's page in a tab, titled `… · Agent`, or in a popup beside its own card. You see it live. The row
+at the top says who has it:
+
+- **The agent is using this page** — you watch. **Take control** gives you the page once the agent's step has ended.
+- **The agent needs your help** — it says why, and what the agent does after that. A tab behind others gets a red dot.
+- **You have control** — click, type, copy and paste as in any page, use the address and Back, answer what the page asks.
+  What you type is not shown to the app or its agent. **Return control** gives the page back.
+
+If you signed in, Pomade may ask **Keep your sign-in for …?** **Keep** saves it for the next time, and you choose whether
+agents ask you first. **Don't keep** lets this page alone go on signed in, until it stops. Kept sign-ins are in
+**Settings ▸ Agents’ pages**.
+
+⋯ ▸ `Stop this page` stops it. A page also stops after 30 minutes without use. **Open again** opens it at the same address.
 
 ## Shortcuts
 

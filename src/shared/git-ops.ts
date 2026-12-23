@@ -397,8 +397,8 @@ export interface MergeBranchPreview extends PreviewBase {
   files: number
   /** The worktree it is checked out in (absolute), if any. */
   worktree: string | null
-  /** Agents that hold it: every live one in that worktree, and the busy ones in the repository's
-   *  own checkout, where it lands — the merge waits. */
+  /** Agents that hold it: the busy ones in the repository's own checkout, where it lands — the merge
+   *  waits. */
   agents: LiveAgent[]
 }
 

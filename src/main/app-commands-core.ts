@@ -37,6 +37,8 @@ export interface ShimSpec {
   env: Record<string, string>
   /** The program and its fixed arguments. */
   argv: string[]
+  /** T-410 — run instead of the last of `argv` (the entry) once that file is gone. */
+  fallbackEntry?: string
 }
 
 /** A command shim: sets the command's identity, then execs the program with the user's arguments. */
@@ -44,9 +46,13 @@ export function shimText(spec: ShimSpec): string {
   const assigns = Object.entries(spec.env)
     .map(([k, v]) => `${k}=${shQuote(v)}`)
     .join(' ')
+  const entry = spec.argv[spec.argv.length - 1]
   return [
     '#!/bin/sh',
     `${SHIM_MARKER} — ${spec.label}. Written by Pomade; rewritten whenever its apps change.`,
+    ...(spec.fallbackEntry !== undefined
+      ? [`[ -f ${shQuote(entry)} ] || ${assigns} exec ${[...spec.argv.slice(0, -1), spec.fallbackEntry].map(shQuote).join(' ')} "$@"`]
+      : []),
     `${assigns} exec ${spec.argv.map(shQuote).join(' ')} "$@"`,
     ''
   ].join('\n')

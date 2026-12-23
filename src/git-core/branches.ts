@@ -16,9 +16,9 @@
 //     is deleted against that exact tip (`update-ref -d <ref> <tip>`); the worktree with `git
 //     worktree remove` — never --force, so git refuses a dirty one too. An unmerged branch is never
 //     deleted.
-//   - Merge, rebase and removal wait while an agent is live in the worktree that holds the branch.
-//     Merge into main also waits while an agent is busy in the repository's own checkout, where it
-//     lands (`agentsWorkingInCheckout`).
+//   - An operation waits for the agents in the folder it changes. Rebase and removal: any agent live
+//     in the worktree that holds the branch. Merge into main: one busy in the repository's own
+//     checkout, where it lands (`agentsWorkingInCheckout`); the branch's worktree stays as it is.
 //   - Never force, `reset --hard`, `clean` or `stash`.
 
 import { createHash } from 'node:crypto'
@@ -496,7 +496,6 @@ async function previewMerge(world: BranchWorld, state: RepoState, branch: string
   const mainRev = main ? await revOf(cwd, `refs/heads/${main}`) : null
   const wt = target && !target.remote ? await worktreeOf(cwd, branch) : null
   const wtStatus = wt ? await checkoutStatus(wt.path) : ''
-  const agents = wt ? await world.liveIn(wt.path) : []
   const here = await agentsWorkingInCheckout(world, cwd)
   const commits = target && mainRev ? await count(cwd, `${mainRev}..${target.tip}`) : 0
   const subjects =
@@ -509,7 +508,7 @@ async function previewMerge(world: BranchWorld, state: RepoState, branch: string
     target && mainRev
       ? ((await readOk(cwd, ['diff', '--name-only', '-z', `${mainRev}...${target.tip}`])) ?? '').split('\0').filter(Boolean).length
       : 0
-  const token = await repoToken(cwd, `merge\0${branch}\0${mode}\0${target?.tip ?? ''}\0${wt ? await checkoutKey(wt.path) : ''}\0${agents.length}\0${here.length}`)
+  const token = await repoToken(cwd, `merge\0${branch}\0${mode}\0${target?.tip ?? ''}\0${wt ? await checkoutKey(wt.path) : ''}\0${here.length}`)
   const blocked = await (async (): Promise<GitBlock | null> => {
     if (state.error) return { message: state.error, copy: state.error }
     const busy = await inProgress(cwd)
@@ -523,7 +522,6 @@ async function previewMerge(world: BranchWorld, state: RepoState, branch: string
       }
     }
     if (commits === 0) return { message: `“${branch}” has nothing ${main} doesn’t have — nothing to merge.`, why: 'nothing' }
-    if (agents.length > 0 && wt) return agentBlock(agents, wt.path)
     if (here.length > 0) return agentBlock(here, cwd)
     if (wt && wtStatus) {
       const n = countStatusEntries(wtStatus)
@@ -552,7 +550,7 @@ async function previewMerge(world: BranchWorld, state: RepoState, branch: string
     subjects,
     files,
     worktree: wt?.path ?? null,
-    agents: [...agents, ...here],
+    agents: here,
     blocked
   }
 }

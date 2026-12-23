@@ -25,6 +25,7 @@ import {
 } from 'pomade-kit/protocol'
 
 import type { AgentInfo, AgentOverrides, SessionRecord } from '@shared/types'
+import { scanAgentFolders } from './agent-folders'
 import { callAppApi, isServing } from './app-broker'
 import { configStore } from './config-store'
 import { writeJsonAtomic } from './atomic-write'
@@ -100,32 +101,6 @@ async function writeOverrides(next: AgentOverrides): Promise<void> {
 // ─── roster ───────────────────────────────────────────────────────────────────
 /** A roster agent before its command check. */
 type RosterEntry = Omit<AgentInfo, 'resolved'>
-
-async function scanAgentFolders(): Promise<{ id: string; name: string }[]> {
-  const root = configStore.getRoot()
-  if (!root) return []
-  const agentsDir = join(root, 'Agents')
-  let entries: import('node:fs').Dirent[]
-  try {
-    entries = await fs.readdir(agentsDir, { withFileTypes: true })
-  } catch {
-    return []
-  }
-  const found: { id: string; name: string }[] = []
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue
-    const name = entry.name
-    if (name === '_shared') continue
-    if (name.toLowerCase().includes('template')) continue
-    try {
-      await fs.access(join(agentsDir, name, 'CLAUDE.md'))
-    } catch {
-      continue
-    }
-    found.push({ id: name, name })
-  }
-  return found
-}
 
 /** How long the "+" menu waits for the agents app before it falls back to the scan (rule 7). */
 const APP_ROSTER_TIMEOUT_MS = 1500
@@ -206,7 +181,7 @@ async function scannedRoster(overrides: AgentOverrides): Promise<RosterEntry[]> 
   ]
 
   const root = configStore.getRoot()
-  const folders = await scanAgentFolders()
+  const folders = root ? await scanAgentFolders(join(root, 'Agents')) : []
   for (const f of folders) {
     if (f.id === 'claude' || f.id === 'codex') continue
     base.push({
