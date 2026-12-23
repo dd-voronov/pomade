@@ -285,12 +285,13 @@ function errorOutcome(code: ErrorPayload['code'], message: string): AppCallOutco
 /** `agents.liveIn` — agents that can change an absolute folder (the answer `pomade-git` asks before
  *  committing): running in it, below it, or in a folder that holds it — Pomade's terminals and the
  *  agents app's tabs, runs and apps' own sessions (agents-live.ts), each with its state when known, and
- *  the shells of the Pomade terminals it runs in or the session's root processes. */
+ *  the shells of the Pomade terminals it runs in or the session's root processes; and, apart, the root
+ *  processes of the sessions that change no folder. */
 async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
   const folder = (params as { folder?: unknown } | null)?.folder
   if (typeof folder !== 'string' || !isAbsolute(folder)) return errorOutcome('invalid-params', '"folder" must be an absolute path')
-  const agents = await agentsReaching(folder, configStore.getRoot())
-  return { ok: true, value: { live: agents.length > 0, agents } }
+  const { agents, noFolderPids } = await agentsReaching(folder, configStore.getRoot())
+  return { ok: true, value: { live: agents.length > 0, agents, ...(noFolderPids.length > 0 ? { noFolderPids } : {}) } }
 }
 
 /** `notices.post` from a platform command: the same check as an app's (its action needs no

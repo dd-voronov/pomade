@@ -622,7 +622,7 @@ ones above; what differs:
 
   | Method | Params | Result |
   |---|---|---|
-  | `agents.liveIn` | `{ folder: string }` — absolute | `{ live: boolean, agents: LiveAgentEntry[] }` |
+  | `agents.liveIn` | `{ folder: string }` — absolute | `{ live: boolean, agents: LiveAgentEntry[], noFolderPids?: number[] }` |
 
   The agents that can change `folder` now: those running in Pomade's terminals whose launch
   directory (physical path) is `folder`, below it, or holds it (a project holds the repos nested in
@@ -652,6 +652,11 @@ ones above; what differs:
   A Runner run is never `idle`. `pomade-git` skips a repo for an entry that is not `idle`, and for an
   agent process (`claude` / `codex`) in the repo unless it belongs to an `idle` entry. The Git panel
   counts every entry in a branch's worktree, idle or not, and only busy ones in the repository's own checkout.
+
+  `noFolderPids`: the root processes of the sessions that change no folder (`sessions.liveIn`'s `cwd: null`),
+  whatever `folder` is; absent when there are none. They are no live agents: not in `agents`, not counted in `live`.
+  `pomade-git` finds agent processes by their working directory, so it is told which not to wait for: those whose
+  nearest named ancestor, itself included, is one of these.
 - **Notices posted while Pomade is closed** go into the notice queue, which Pomade
   drains at launch: `postNotice()` chooses the socket or the queue, so callers never choose.
 - **Threat model.** The socket is for one user's own Mac. The folder's mode keeps other local users
@@ -2308,11 +2313,11 @@ behavior.
   // checkout), rebase / remove (the branch's worktree), the In progress rows and `pomade-git` (through
   // `agents.liveIn`).
   { folder: string }
-  { live: boolean; sessions: LiveSession[] } // live === (sessions.length > 0)
+  { live: boolean; sessions: LiveSession[] } // live: true exactly when a session here has a folder
   interface LiveSession {
     sessionId: string | null;                // null: an agent tab not prompted yet
     agent: string;
-    cwd: string;
+    cwd: string | null;                      // null, only with `pids`: it changes no folder (below)
     source: "tab" | "run" | "provider";      // a Pomade agent tab, an unattended Runner run, or a session an app runs itself, without a terminal
     job: string | null;                      // the Runner job of a run; null for the others
     state?: "working" | "needs-you" | "idle"; // what it is doing, when the app knows; a run is never idle
@@ -2326,7 +2331,10 @@ behavior.
   one not answering → no link. "Agent live here?" joins the app's answer with Pomade's own terminals, both cut to
   the caller's rule (at or below the folder for the Git panel; also a session whose folder holds it for `agents.liveIn`); a malformed
   `liveIn` answer, an absent app or one not answering leaves Pomade's terminals alone. A session's `state`
-  is optional; any other value refuses the answer whole. A `source` Pomade's kit does not know is read as
+  is optional; any other value refuses the answer whole. **`cwd: null`** is a session that changes no folder: the app
+  sends it whatever folder was asked, with at least one of its `pids` (without, the answer is malformed). It is no live
+  agent — no row, no block, no count — and all it says is that its processes are not to be waited for, wherever they
+  stand (`noFolderPids` of `agents.liveIn`, for `pomade-git`). A `source` Pomade's kit does not know is read as
   a session at work. Pomade asks afresh each time and keeps no answer: once `provider.reportSessions` has answered a
   report without `live`, a merge started right after does not meet that session. While an app that timed out is left
   alone, its sessions are not known: the Git panel sees Pomade's terminals only, `pomade-git` also the `claude` and `codex` processes. Pomade takes no `idle` from a run, and a tab with no

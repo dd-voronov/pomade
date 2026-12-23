@@ -288,7 +288,7 @@ describe('pomade-git commit-push', () => {
     const probe: AgentProbe = {
       pomade: async (folder) => {
         asked.push(folder)
-        return [{ agentId: 'claude', cwd: f.repo }]
+        return { agents: [{ agentId: 'claude', cwd: f.repo }] }
       },
       processes: async () => []
     }
@@ -299,7 +299,7 @@ describe('pomade-git commit-push', () => {
 
   // T-323 — an idle agent does not hold the repo; one that works, waits for the person, or whose
   // state Pomade does not know does.
-  const pomadeSays = (agents: LiveAgentEntry[]): AgentProbe => ({ pomade: async () => agents, processes: async () => [] })
+  const pomadeSays = (agents: LiveAgentEntry[]): AgentProbe => ({ pomade: async () => ({ agents }), processes: async () => [] })
 
   it('goes on past an agent Pomade reports idle; its agents step says no agent works and names it', async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
@@ -339,7 +339,7 @@ describe('pomade-git commit-push', () => {
       const tabAgent = inRepo[0]
       expect(tabAgent.ancestors[0]).toBe(shell.pid)
       const tab = (state: LiveAgentEntry['state'], pid = shell.pid!): AgentProbe => ({
-        pomade: async () => [{ agentId: 'claude', cwd: f.repo, state, terminalPids: [pid] }],
+        pomade: async () => ({ agents: [{ agentId: 'claude', cwd: f.repo, state, terminalPids: [pid] }] }),
         processes: agentProcessesIn
       })
 
@@ -371,8 +371,9 @@ describe('pomade-git commit-push', () => {
 
   it('an idle session of an app does not hold the repo, nor does its process, known by its root; a working one does (T-418)', async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
+    const crew = (state: LiveAgent['state']): LiveAgent => ({ agentId: 'crew', cwd: f.repo, state, pids: [70] })
     const session = (state: LiveAgent['state']): AgentProbe => ({
-      pomade: async () => [{ agentId: 'crew', cwd: f.repo, state, pids: [70] }],
+      pomade: async () => ({ agents: [crew(state)] }),
       processes: async () => [{ pid: 71, agent: 'claude', cwd: f.repo, ancestors: [70, 60] }]
     })
     const works = await run(f, ['commit-push', 'Knowledge'], session('working'))
@@ -406,6 +407,30 @@ describe('pomade-git commit-push', () => {
     }
   })
 
+  it('a session that changes no folder, standing above the repo, does not hold it; an unreported process there does', async () => {
+    await theyPush(f)
+    const agent = await standIn(f, f.ws)
+    let stray: StandIn | null = null
+    try {
+      const mate: AgentProbe = { pomade: async () => ({ agents: [], noFolderPids: [agent.proc.pid!] }), processes: agentProcessesIn }
+      const pulled = await run(f, ['pull', 'Knowledge'], mate)
+      expect(pulled.json.results[0]).toMatchObject({ status: 'done' })
+      expect(pulled.json.results[0].steps[0]).toEqual({ step: 'agents', outcome: 'done', detail: 'no agent working here' })
+      await write(join(f.repo, 'notes.md'), 'changed\n')
+      stray = await standIn(f, f.ws)
+      const held = await run(f, ['commit-push', 'Knowledge'], mate)
+      expect(held.json.results[0].steps).toEqual([{ step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${await fs.realpath(f.ws)} (pid ${stray.proc.pid})` }])
+      stray.stop()
+      stray = null
+      await expect.poll(async () => (await agentProcessesIn(f.repo)).length, { timeout: 10_000 }).toBe(1)
+      const pushed = await run(f, ['commit-push', 'Knowledge'], mate)
+      expect(pushed.json.results[0]).toMatchObject({ status: 'done' })
+    } finally {
+      stray?.stop()
+      agent.stop()
+    }
+  })
+
   it('an agent beside the repo, not above it, does not hold it', async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
     const agent = await standIn(f, f.other)
@@ -423,7 +448,7 @@ describe('pomade-git commit-push', () => {
     const tabShell = await standIn(f, f.ws, true)
     try {
       const tab = (state: LiveAgentEntry['state']): AgentProbe => ({
-        pomade: async () => [{ agentId: 'claude', cwd: f.ws, state, terminalPids: [tabShell.proc.pid!] }],
+        pomade: async () => ({ agents: [{ agentId: 'claude', cwd: f.ws, state, terminalPids: [tabShell.proc.pid!] }] }),
         processes: agentProcessesIn
       })
       const working = await run(f, ['commit-push', 'Knowledge'], tab('working'))

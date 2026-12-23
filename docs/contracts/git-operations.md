@@ -239,7 +239,8 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   nothing while it reads `unknown` or has not read yet (the tab's dot starts idle; this does not). The
   join keeps one entry per agent and folder with the busiest state (working > not known > needs-you >
   idle), takes no `idle` from a run, and lets an app tab without `state` take the terminal's reading. A session of
-  source `provider`, and any other but a tab's with `pids`, stays an entry of its own.
+  source `provider`, and any other but a tab's with `pids`, stays an entry of its own. A session that changes no
+  folder (`cwd: null`) is no entry; `agentsReaching` answers `{ agents, noFolderPids }`, its root processes in the latter.
   A worktree's row and the blocks of rebase and remove count every entry regardless of `state`; the repository's own
   checkout counts only busy ones (`isBusyAgent`, the reading `pomade-git` uses): `InProgress.checkout`,
   which is also the `current` branch row's `agents`, and what a merge waits for.
@@ -268,7 +269,7 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
 
 - Modules: `repo-state.ts` (discovery, status, remotes, `operationOf`), `rails.ts`, `lock.ts`,
   `branches.ts` (branch and worktree operations over a `BranchWorld { liveIn, projectRoots, unattended }`;
-  `readLocalRows`), `landings.ts`, `live-agents.ts` (`AgentProbe`, `otherAgents`, `otherAgentsIn`),
+  `readLocalRows`), `landings.ts`, `live-agents.ts` (`AgentProbe`, `PomadeAgents`, `otherAgents`, `otherAgentsIn`),
   `commit.ts` (`commitAll`, `takeBackCommit`, index snapshot and restore), `sync.ts` (`catchUp`),
   `agent-processes.ts` (agent processes in a folder via `ps` + `lsof`, each with its ancestors' pids),
   `run-log.ts`,
@@ -287,8 +288,11 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   `GitBranchResult`; the others `GitRunResult`. `unattended` makes `branches.ts` put a conflicting merge, a
   refused commit (`reset --merge` to the same HEAD, what `merge --abort` runs) and a failed `worktree add` back.
 - The agent that runs the command is left out of both sources (`AgentProbe.self`: its process and ancestors,
-  nearest first; the entry that names the nearest of them in `terminalPids` or `pids`).
-- The `agents` step (`agentCheck`; probe: `AgentProbe.pomade` = `agents.liveIn`'s entries, null with
+  nearest first; the entry that names the nearest of them in `terminalPids` or `pids`; none when that nearest one is in
+  `noFolderPids`).
+- A process whose nearest named one, itself or an ancestor, is in `noFolderPids` is left out for every operation, with
+  or without entries (`otherAgents`).
+- The `agents` step (`agentCheck`; probe: `AgentProbe.pomade` = `agents.liveIn`'s answer, null with
   Pomade closed; `AgentProbe.processes` = `agentProcessesIn`, agent processes whose working directory
   is the repo, inside it or holds it — `reaches`) is skipped (`agent working: …`) for an
   entry whose `state` is not `idle` (absent included) and for an agent process unless the

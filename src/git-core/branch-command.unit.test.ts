@@ -385,8 +385,8 @@ describe('what it refuses', () => {
 })
 
 describe('agents', () => {
-  const says = (entries: LiveAgentEntry[], processes: AgentProcess[] = [], self: number[] = []): AgentProbe => ({
-    pomade: async () => entries,
+  const says = (entries: LiveAgentEntry[], processes: AgentProcess[] = [], self: number[] = [], noFolderPids: number[] = []): AgentProbe => ({
+    pomade: async () => ({ agents: entries, noFolderPids }),
     processes: async () => processes,
     self: async () => self
   })
@@ -451,6 +451,17 @@ describe('agents', () => {
     expect((await run(f, ['merge', 'quizlab', 'fix'], says([crew(20)], [], self))).r.status).toBe('done')
     // Its own worktree it cannot remove.
     expect((await run(f, ['remove', 'quizlab', 'fix'], says([crew(20, folder)], [], self))).r).toMatchObject({ status: 'failed', reason: expect.stringContaining('is the folder you work in') })
+  })
+
+  it('a session that changes no folder holds nothing, wherever its process stands; an unreported process there does', async () => {
+    const folder = await branchWith(f, 'fix')
+    await commitIn(f.repo, 'main.md', 'main\n', 'Main moves')
+    const mates = [f.repo, folder].map((cwd, i): AgentProcess => ({ pid: 20 + i, agent: 'claude', cwd, ancestors: [10] }))
+    const mate = says([], mates, [], [20, 21])
+    for (const op of ['rebase', 'merge', 'remove']) {
+      expect((await run(f, [op, 'quizlab', 'fix'], says([], mates))).r.reason).toBe('agent working')
+      expect((await run(f, [op, 'quizlab', 'fix'], mate)).r.status).toBe('done')
+    }
   })
 
   it('an agent process in the worktree holds it with Pomade closed', async () => {

@@ -160,6 +160,8 @@ describe('joinLiveAgents (T-323)', () => {
     const entry = { agentId: 'claude', cwd: '/ws/repo' }
     expect(joinLiveAgents([crew([7], 'working'), crew([8], 'idle'), crew()], [own('idle')])).toEqual([own('idle'), { ...entry, state: 'working', pids: [7] }, { ...entry, state: 'idle', pids: [8] }, entry])
     expect(joinLiveAgents([crew([])], []).map(isBusyAgent)).toEqual([true])
+    // One that changes no folder is no live agent.
+    expect(joinLiveAgents([{ ...crew([7], 'working'), cwd: null }], [])).toEqual([])
   })
 
   it('root processes of a run or of an unknown source are kept; a tab is known by its terminal (T-418)', () => {

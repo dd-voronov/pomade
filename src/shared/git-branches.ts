@@ -346,7 +346,7 @@ export function isBusyAgent(agent: Pick<LiveAgent, 'state'>): boolean {
 const BUSY: Record<LiveAgentState | 'unknown', number> = { idle: 0, 'needs-you': 1, unknown: 2, working: 3 }
 
 /** The agents app's live sessions (null = no answer) and Pomade's own terminals' agents, each agent
- *  and folder once. Entries for the same agent and folder are one entry with the busiest state:
+ *  and folder once. A session that changes no folder (`cwd` null) is no live agent, so no entry. Entries for the same agent and folder are one entry with the busiest state:
  *  working, then not known, then needs-you, then idle — so an idle tab never hides a busy one. A
  *  state the app does not give for a tab defers to Pomade's own reading of its terminals when there
  *  is one; a run's missing state is not known, and a run's `idle` is not taken (a run is never idle).
@@ -371,6 +371,7 @@ export function joinLiveAgents(app: readonly LiveSession[] | null, own: readonly
   }
   const alone: LiveAgent[] = []
   for (const s of app ?? []) {
+    if (s.cwd === null) continue
     const state = s.source === 'run' && s.state === 'idle' ? undefined : s.state
     const pids = s.source === 'tab' ? [] : (s.pids ?? [])
     if (s.source === 'provider' || pids.length > 0) {

@@ -15,7 +15,6 @@ import { PLATFORM_CLIENT_ID } from 'pomade-kit/protocol'
 import { connectSocket } from 'pomade-kit/node'
 import type { HostClient } from 'pomade-kit/sdk'
 
-import type { LiveAgent } from '@shared/git-branches'
 
 import { agentProcesses, ownAncestors, processesReaching, type AgentProcess } from './agent-processes'
 import { main, type CommandDeps } from './command'
@@ -47,8 +46,7 @@ function probe(userData: string): AgentProbe {
       client ??= connect()
       const host = await client
       if (!host) return null
-      const agents: LiveAgent[] = (await host.agents.liveIn(folder)).agents
-      return agents
+      return host.agents.liveIn(folder)
     },
     processes: async (folder) => {
       if (!read || Date.now() - read.at > PROCESSES_FRESH_MS) read = { at: Date.now(), processes: agentProcesses() }

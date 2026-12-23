@@ -12,15 +12,26 @@
 //   - an entry that names none (a Runner run) is the caller's when it has the folder and the name of
 //     a caller's process, unless the caller is known by its roots already. Another `claude` or
 //     `codex` with the caller's folder still counts by its own process.
+//
+// A session that changes no folder is no entry: Pomade tells only its root processes
+// (`noFolderPids`). A process whose nearest named one is such a root is nobody's to wait for,
+// wherever it stands; and a command run by such a session has no entry to leave out.
 
 import { isBusyAgent, type LiveAgent } from '@shared/git-branches'
 
 import { isAtOrBelow, type AgentProcess } from './agent-processes'
 
+/** What Pomade says of the agents live (`agents.liveIn`): the ones that can change the folder, and
+ *  the root processes of the sessions that change none. */
+export interface PomadeAgents {
+  agents: LiveAgent[]
+  noFolderPids?: readonly number[]
+}
+
 /** Who can change a folder now — an agent in it, below it, or in a folder that holds it: Pomade's
  *  answer (`agents.liveIn`; null = Pomade is not running), and the agent processes. */
 export interface AgentProbe {
-  pomade(folder: string): Promise<LiveAgent[] | null>
+  pomade(folder: string): Promise<PomadeAgents | null>
   processes(folder: string): Promise<AgentProcess[]>
   /** The command's own process and its ancestors, nearest first: what tells the agent that runs it. */
   self?(): Promise<readonly number[]>
@@ -36,18 +47,21 @@ export interface OtherAgents {
 }
 
 /** The entries that name the nearest process of `chain` (a process, then its ancestors, nearest
- *  first) any entry names; none when no entry does. */
-function nearestOf(entries: readonly LiveAgent[], chain: readonly number[]): LiveAgent[] {
+ *  first) any entry names; none when no entry does; null when a root of `noFolder` is nearer. */
+function nearestOf(entries: readonly LiveAgent[], chain: readonly number[], noFolder: readonly number[]): LiveAgent[] | null {
   for (const pid of chain) {
     const named = entries.filter((e) => e.terminalPids?.includes(pid) || e.pids?.includes(pid))
     if (named.length > 0) return named
+    if (noFolder.includes(pid)) return null
   }
   return []
 }
 
-/** The entries an agent process belongs to. */
+const chainOf = (p: AgentProcess): number[] => [p.pid, ...p.ancestors]
+
+/** The entries an agent process of `OtherAgents` belongs to. */
 export function entriesOf(entries: readonly LiveAgent[], p: AgentProcess): LiveAgent[] {
-  return nearestOf(entries, [p.pid, ...p.ancestors])
+  return nearestOf(entries, chainOf(p), []) ?? []
 }
 
 const namesProcesses = (e: LiveAgent): boolean => (e.terminalPids?.length ?? 0) + (e.pids?.length ?? 0) > 0
@@ -61,18 +75,19 @@ export async function otherAgents(probe: AgentProbe, folder: string): Promise<Ot
   ])
   const own = new Set(self)
   const mine = processes.filter((p) => own.has(p.pid))
-  const entries = fromPomade ?? []
-  const nearest = nearestOf(entries, self)
-  const knownByRoot = nearest.some((e) => e.pids)
+  const entries = fromPomade?.agents ?? []
+  const noFolder = fromPomade?.noFolderPids ?? []
+  const nearest = nearestOf(entries, self, noFolder)
+  const knownByRoot = nearest === null || nearest.some((e) => e.pids)
   const isCaller = (e: LiveAgent): boolean =>
     namesProcesses(e)
-      ? nearest.includes(e) && (e.terminalPids ?? []).every((pid) => own.has(pid))
+      ? !!nearest?.includes(e) && (e.terminalPids ?? []).every((pid) => own.has(pid))
       : !knownByRoot && mine.some((p) => p.cwd === e.cwd && (e.agentId === p.agent || e.agentId.startsWith(`${p.agent}-`)))
   const callers = entries.filter(isCaller)
   const isCallers = (p: AgentProcess): boolean => own.has(p.pid) || entriesOf(entries, p).some((e) => e.pids && callers.includes(e))
   return {
     entries: entries.filter((e) => !callers.includes(e)),
-    processes: processes.filter((p) => !isCallers(p)),
+    processes: processes.filter((p) => !isCallers(p) && nearestOf(entries, chainOf(p), noFolder) !== null),
     callers: [...mine, ...callers].map((a) => a.cwd)
   }
 }

@@ -223,7 +223,8 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   answered by `agentsReaching(folder, workspace root)` — agents at, below or above `folder` ([git-operations](./git-operations.md)
   §"In progress", "Agents live") — as
   `{ live, agents: LiveAgentEntry[] }` — each with `state?` and `terminalPids?` (kit `pomade-kit/protocol`), and `pids?` (`LiveAgent`,
-  `shared/git-branches.ts`): the root processes of a session outside Pomade's terminals.
+  `shared/git-branches.ts`): the root processes of a session outside Pomade's terminals. Beside them `noFolderPids?`: the
+  root processes of the sessions that change no folder, which are in neither `agents` nor `live`.
 - `notices.post` from the platform client: `checkNotice`, then served in the window with `appId` =
   the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`, and the
   connection's `origin`. `notices.withdraw` from it (`checkWithdrawNotice`) takes its `source` the same way.

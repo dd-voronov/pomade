@@ -39,6 +39,7 @@ vi.mock('./pty-manager', () => ({ ptyManager: { liveAgents: () => h.terminals } 
 
 const { agentsLiveIn, agentsReaching } = await import('./agents-live')
 const { isBusyAgent } = await import('@shared/git-branches')
+type LiveAgent = import('@shared/git-branches').LiveAgent
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'pomade-t339-')))
 const repo = join(root, 'alpha')
@@ -83,7 +84,7 @@ describe('agentsLiveIn — a Runner run (T-339)', () => {
 describe('agentsReaching — an agent above a nested repo', () => {
   const project = join(root, 'delta')
   const nested = join(project, 'delta-notes')
-  const reaching = (folder: string): ReturnType<typeof agentsReaching> => agentsReaching(folder, root)
+  const reaching = async (folder: string): Promise<LiveAgent[]> => (await agentsReaching(folder, root)).agents
 
   it("counts a Pomade terminal's agent working in the project that holds the repo; the panel's answer does not", async () => {
     h.serving = false
@@ -134,6 +135,17 @@ describe("agentsLiveIn — an app's own sessions", () => {
     const agents = await agentsLiveIn(repo)
     expect(agents).toEqual([{ agentId: 'crew', cwd: repo, state: 'working', pids: [710] }, { agentId: 'crew', cwd: repo, state: 'idle', pids: [720] }, { agentId: 'crew', cwd: repo }])
     expect(agents.map(isBusyAgent)).toEqual([true, false, true])
+  })
+
+  it('one that changes no folder is no live agent, idle or working: only its root processes are told, for any folder', async () => {
+    const mates = [session({ cwd: null }), session({ sessionId: 's2', cwd: null, state: 'idle', pids: [720, 721] })]
+    h.answer = { live: false, sessions: mates }
+    expect(await agentsLiveIn(repo)).toEqual([])
+    expect(await agentsReaching(repo, root)).toEqual({ agents: [], noFolderPids: [710, 720, 721] })
+    h.answer = { live: true, sessions: [...mates, session({ sessionId: 's3', pids: [730] })] }
+    const crew = [{ agentId: 'crew', cwd: repo, state: 'working', pids: [730] }]
+    expect(await agentsLiveIn(repo)).toEqual(crew)
+    expect(await agentsReaching(repo, root)).toEqual({ agents: crew, noFolderPids: [710, 720, 721] })
   })
 
   it('a source this Pomade does not know counts as working', async () => {
