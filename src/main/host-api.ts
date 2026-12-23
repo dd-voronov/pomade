@@ -53,7 +53,7 @@ import type {
   AppStateChanged,
   AppApiRequest
 } from '@shared/types'
-import { appFolder, appManifest, findApp, listApps, refreshApps } from './app-registry'
+import { appManifest, appStablePath, findApp, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
 import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
@@ -701,7 +701,7 @@ async function pickFolderFor(frameId: string, root: unknown, initial: unknown): 
 /** E-027 — where each shipped skill is: its folder's absolute path in the installed or folder-linked
  *  build; null for a dev-server link (no local folder). */
 function skillLocations(appId: string, skills: readonly { name: string; path: string }[]): { name: string; path: string | null }[] {
-  const folder = appFolder(appId)
+  const folder = appStablePath(appId)
   return skills.map((k) => ({ name: k.name, path: folder ? join(folder, k.path) : null }))
 }
 

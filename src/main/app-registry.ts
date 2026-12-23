@@ -8,7 +8,10 @@
 //      install at start (each a link to its current build folder, app-install-core.ts)
 // `<userData>/apps/` and `app-links.json` are watched, so install / update / remove / (un)link
 // take effect without a restart: EV.appsChanged carries the new list, and an app whose files or
-// manifest changed gets a new `revision` (its open frames reload).
+// manifest changed gets a new `revision` (its open frames reload). The exception (T-410): an
+// installed app whose running version declares `backend.update: "next-start"` stays on the build it
+// runs — manifest, frames, commands and backend — until Pomade starts again; that build is held
+// (app-install-core.ts), so nothing deletes it meanwhile.
 
 import { promises as fs, watch as fsWatch, type FSWatcher } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
@@ -29,7 +32,7 @@ import {
 } from '@shared/app-manifest'
 import { EV } from '@shared/ipc-api'
 import { isTintableIcon } from './app-icon-tint'
-import { installedIds, readOrAbsent } from './app-install-core'
+import { holdBuild, installedIds, isAbsent, linkedBuild, readOrAbsent } from './app-install-core'
 import { MIME } from './mime'
 import type { AppBackendStatus, HostedApp } from '@shared/types'
 import { safeBroadcast } from './windows'
@@ -49,7 +52,9 @@ interface AppRecord {
   error: string | null
   /** T-244 — per icon path (the app's, its strip icons' and its tab kinds'): Pomade may tint it (app-icon-tint.ts). */
   tints: Record<string, boolean>
-  /** Change detector for `revision`: the manifest text, origin, error and icon tints. */
+  /** T-410 — the build folder the app stays on while Pomade runs; null = it follows `origin`. */
+  held: string | null
+  /** Change detector for `revision`: the manifest text, origin, error, icon tints and held build. */
   signature: string
 }
 
@@ -168,7 +173,7 @@ async function loadTarget(target: DevTarget, expectId: string | null): Promise<L
   return { ...loaded, tints }
 }
 
-function record(id: string, source: HostedApp['source'], origin: DevTarget, loaded: Loaded): AppRecord {
+function record(id: string, source: HostedApp['source'], origin: DevTarget, loaded: Loaded, held: string | null = null): AppRecord {
   return {
     id,
     source,
@@ -176,18 +181,49 @@ function record(id: string, source: HostedApp['source'], origin: DevTarget, load
     manifest: loaded.manifest,
     error: loaded.error,
     tints: loaded.tints,
-    signature: JSON.stringify([source, origin, loaded.text, loaded.error, loaded.tints])
+    held,
+    signature: JSON.stringify([source, origin, loaded.text, loaded.error, loaded.tints, held])
   }
 }
 
-async function scanInstalled(): Promise<AppRecord[]> {
+/** The builds this Pomade holds, each with its release. Taken during a scan; a successful scan
+ *  releases the ones no record stays on. */
+const holds = new Map<string, () => void>()
+
+/** T-410 — the record that keeps app `id` on the build it is linked to now; null when that version
+ *  does not ask for it. Rejects when the build went away meanwhile (the scan is tried again). */
+async function holdLinked(id: string, origin: DevTarget): Promise<AppRecord | null> {
+  const build = await linkedBuild(userData(), id)
+  if (!build) return null
+  if (!holds.has(build)) holds.set(build, holdBuild(build))
+  // Read from the build itself: the link may have moved since the manifest was read through it.
+  const loaded = await loadTarget({ kind: 'folder', path: build }, id)
+  return loaded.manifest?.updatesAtNextStart ? record(id, 'installed', origin, loaded, build) : null
+}
+
+/** Whether the held app `r` can stay on its build: false once the build's files are gone. */
+async function stillThere(r: AppRecord): Promise<boolean> {
+  try {
+    await fs.stat(join(r.held!, r.manifest!.entry))
+    return true
+  } catch (err) {
+    return !isAbsent(err)
+  }
+}
+
+/** `linked`: the ids a dev link takes over — their installed copy does not run, so it is not held. */
+async function scanInstalled(linked: ReadonlySet<string>): Promise<AppRecord[]> {
   // Each install is a link to its current build folder; dot-entries (the build folders) are skipped.
   const names = await installedIds(userData())
   return Promise.all(
     names.map(async (name) => {
       const dir = join(appsDir(), name)
       const origin: DevTarget = { kind: 'folder', path: dir }
-      return record(name, 'installed', origin, await loadTarget(origin, name))
+      const prev = records.get(name)
+      if (prev?.held && !linked.has(name) && (await stillThere(prev))) return prev
+      const loaded = await loadTarget(origin, name)
+      const held = loaded.manifest?.updatesAtNextStart && !linked.has(name) ? await holdLinked(name, origin) : null
+      return held ?? record(name, 'installed', origin, loaded)
     })
   )
 }
@@ -276,14 +312,14 @@ function notifyChanged(): void {
 async function scan(): Promise<boolean> {
   const next = new Map<string, AppRecord>()
   // Lowest precedence first; a later source overwrites the same id.
-  for (const r of await scanInstalled()) next.set(r.id, r)
-  for (const r of await scanLinksFile()) next.set(r.id, r)
-  for (const r of await scanEnvLinks()) next.set(r.id, r)
+  const links = [...(await scanLinksFile()), ...(await scanEnvLinks())]
+  for (const r of await scanInstalled(new Set(links.map((l) => l.id)))) next.set(r.id, r)
+  for (const r of links) next.set(r.id, r)
 
   let changed = next.size !== records.size
   for (const [id, r] of next) {
     const prev = records.get(id)
-    const contentTouched = r.source === 'installed' && touched.has(id)
+    const contentTouched = r.source === 'installed' && r.held === null && touched.has(id)
     if (!prev || prev.signature !== r.signature || contentTouched) {
       revisions.set(id, (revisions.get(id) ?? 0) + 1)
       changed = true
@@ -293,6 +329,12 @@ async function scan(): Promise<boolean> {
   touched.clear()
   records.clear()
   for (const [id, r] of next) records.set(id, r)
+  const used = new Set([...next.values()].map((r) => r.held))
+  for (const [build, release] of holds) {
+    if (used.has(build)) continue
+    holds.delete(build)
+    release()
+  }
   return changed
 }
 
@@ -405,9 +447,16 @@ export function findApp(id: string): AppManifest | { unavailable: string } | nul
   return r.manifest && r.error === null ? r.manifest : { unavailable: r.error ?? NO_MANIFEST }
 }
 
-/** E-028 — an available app's local build folder (installed copy or folder dev link); null for an
- *  unavailable app or a dev-server link. */
+/** E-028 — the folder an available app runs from (installed copy, the build it is held on, or folder
+ *  dev link); null for an unavailable app or a dev-server link. */
 export function appFolder(id: string): string | null {
+  const r = records.get(id)
+  return r && !r.error && r.manifest && r.origin.kind === 'folder' ? (r.held ?? r.origin.path) : null
+}
+
+/** The path under which an available app's files stay reachable across updates — for paths handed
+ *  out to be kept: a held app's `appFolder` goes away with its build. Null as for `appFolder`. */
+export function appStablePath(id: string): string | null {
   const r = records.get(id)
   return r && !r.error && r.manifest && r.origin.kind === 'folder' ? r.origin.path : null
 }
@@ -452,7 +501,7 @@ async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const r = records.get(url.hostname)
   if (!r || r.origin.kind !== 'folder' || !r.manifest || r.error) return notFound()
-  const dir = r.origin.path
+  const dir = r.held ?? r.origin.path
   let rel: string
   try {
     rel = decodeURIComponent(url.pathname)

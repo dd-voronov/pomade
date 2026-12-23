@@ -9,8 +9,12 @@ import {
   BUILDS_DIR,
   clearRemoval,
   collectRetiredBuilds,
+  heldBuild,
+  holdBuild,
   installBuild,
   installedIds,
+  linkedBuild,
+  openPaths,
   readOrAbsent,
   readRemovals,
   recordRemoval,
@@ -82,6 +86,48 @@ describe('installBuild', () => {
     await installBuild(ud, 'a', await build('1'))
     await fs.mkdir(join(ud, 'apps', BUILDS_DIR, '.staging-a-x'))
     expect(await collectRetiredBuilds(ud, none)).toEqual([])
+  })
+})
+
+describe('a held build (T-410)', () => {
+  it('is seen through the real lsof, is not collected, and is free once released', async () => {
+    await installBuild(ud, 'a', await build('1'))
+    const first = (await linkedBuild(ud, 'a'))!
+    const release = holdBuild(first)
+    try {
+      await installBuild(ud, 'a', await build('2'))
+      expect(await linkedBuild(ud, 'a')).not.toBe(first)
+      expect(await heldBuild(ud, 'a', await openPaths())).toBe(first)
+      expect(await collectRetiredBuilds(ud)).toEqual([])
+    } finally {
+      release()
+    }
+    expect(await heldBuild(ud, 'a', await openPaths())).toBeNull()
+    expect(await collectRetiredBuilds(ud)).toEqual([first.split('/').pop()])
+  })
+
+  it('belongs to its own app, not to one whose id it starts with; another open file is no hold', async () => {
+    await installBuild(ud, 'a', await build('1'))
+    const a = (await linkedBuild(ud, 'a'))!
+    expect(await heldBuild(ud, 'a', [join(a, 'bin', 'helper'), a])).toBeNull()
+    await fs.cp(a, join(ud, 'apps', BUILDS_DIR, 'a-b-1'), { recursive: true })
+    await fs.writeFile(join(ud, 'apps', BUILDS_DIR, 'a-b-1', 'manifest.json'), JSON.stringify({ id: 'a-b', version: '1' }))
+    const held = join(ud, 'apps', BUILDS_DIR, 'a-b-1')
+    expect(await heldBuild(ud, 'a', [join(held, 'manifest.json')])).toBeNull()
+    expect(await heldBuild(ud, 'a-b', [join(held, 'manifest.json')])).toBe(held)
+  })
+
+  it('a build that is gone cannot be held; an install that is a real folder has no build', async () => {
+    expect(() => holdBuild(join(ud, 'apps', BUILDS_DIR, 'a-gone'))).toThrow(/ENOENT/)
+    await fs.mkdir(join(ud, 'apps', 'a'), { recursive: true })
+    expect(await linkedBuild(ud, 'a')).toBeNull()
+  })
+
+  it('nothing is deleted when the open files cannot be listed', async () => {
+    await installBuild(ud, 'a', await build('1'))
+    await installBuild(ud, 'a', await build('2'))
+    expect(await collectRetiredBuilds(ud, () => Promise.reject(new Error('no lsof')))).toEqual([])
+    expect(await builds()).toHaveLength(2)
   })
 })
 

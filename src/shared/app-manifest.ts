@@ -58,6 +58,8 @@ export interface AppManifest {
   events: ManifestEvents
   /** E-028 — the app's background process; null when it has none. */
   backend: AppBackend | null
+  /** T-410 — `backend.update: "next-start"`: while this version runs, a new one waits for Pomade's next start. */
+  updatesAtNextStart: boolean
   /** E-028 — the methods it serves through the broker; `[]` when none. */
   api: string[]
   /** E-028 — the apps whose APIs it calls; `[]` when none. */
@@ -80,6 +82,13 @@ export type ManifestResult =
       unsupportedKeys: string[]
     }
   | { ok: false; errors: string[] }
+
+/** T-410 — `backend.update: "next-start"` of a with-Pomade backend, read from the manifest itself:
+ *  the pinned kit's `AppBackend` does not carry the field. */
+function updatesAtNextStart(raw: unknown): boolean {
+  const backend = (raw as { backend?: { mode?: unknown; update?: unknown } }).backend
+  return backend?.mode === 'with-pomade' && backend.update === 'next-start'
+}
 
 /** Validate a parsed `manifest.json` with the kit's rules (HOST-API §1, `strip` included). Every
  *  invalid field is reported; each message names the field and the value received. */
@@ -105,6 +114,7 @@ export function validateManifest(raw: unknown): ManifestResult {
       skills: m.skills ?? [],
       events: m.events ?? { publish: [], subscribe: [] },
       backend: m.backend ?? null,
+      updatesAtNextStart: updatesAtNextStart(raw),
       api: m.api ?? [],
       calls: m.calls ?? [],
       commands: m.commands ?? [],
@@ -185,7 +195,7 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
         : `  Warning: this Pomade has no events ${unknownEvents.join(', ')} — ignored; the app never hears them`
     )
   }
-  lines.push(`  Backend:       ${backendLine(manifest.backend)}`)
+  lines.push(`  Backend:       ${backendLine(manifest.backend, manifest.updatesAtNextStart)}`)
   lines.push(`  API offered:   ${manifest.api.length > 0 ? manifest.api.join(', ') : '(none)'}`)
   lines.push(`  Calls apps:    ${manifest.calls.length > 0 ? manifest.calls.join(', ') : '(none)'}`)
   lines.push(
@@ -206,9 +216,11 @@ export function outsideLine(paths: readonly string[]): string {
 }
 
 /** E-028 — what the summary says about the backend. */
-function backendLine(backend: AppBackend | null): string {
+function backendLine(backend: AppBackend | null, nextStart: boolean): string {
   if (backend === null) return '(none)'
-  if (backend.mode === 'with-pomade') return `${backend.entry} — runs while Pomade runs, restarted if it crashes`
+  if (backend.mode === 'with-pomade') {
+    return `${backend.entry} — runs while Pomade runs, restarted if it crashes${nextStart ? "; an update waits for Pomade's next start" : ''}`
+  }
   return `${backend.entry} — always on: a login item that keeps running when Pomade quits${
     backend.restartOnUpdate ? '; an update restarts it' : '; an update does not restart it'
   }`

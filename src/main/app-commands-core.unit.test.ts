@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import { SHIM_MARKER, launchSpec, rendererProblem, resolvePomadeHome, shimText, terminalEnv } from './app-commands-core'
@@ -34,6 +39,22 @@ describe('shims', () => {
       `A='it'\\''s' B='/p q' exec '/bin/node' '/app/cli.js' "$@"`,
       ''
     ])
+  })
+
+  it('run the fallback entry once the entry is gone', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pomade-shim-'))
+    try {
+      const file = (name: string): string => join(dir, name)
+      await writeFile(file('held.sh'), 'echo "held $A $1"\n')
+      await writeFile(file('new.sh'), 'echo "new $A $1"\n')
+      await writeFile(file('shim'), shimText({ label: 'x', env: { A: 'a b' }, argv: ['/bin/sh', file('held.sh')], fallbackEntry: file('new.sh') }))
+      const run = (): string => execFileSync('/bin/sh', [file('shim'), 'c d'], { encoding: 'utf8' })
+      expect(run()).toBe('held a b c d\n')
+      await rm(file('held.sh'))
+      expect(run()).toBe('new a b c d\n')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

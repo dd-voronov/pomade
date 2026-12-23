@@ -76,6 +76,7 @@ const HEAVY_ZSH_NAMES = [
   'app-broker',
   'app-commands',
   'app-socket',
+  'app-next-start',
   'app-open-terminal',
   'app-popups',
   'app-popup-revive',

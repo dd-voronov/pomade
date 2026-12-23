@@ -33,7 +33,7 @@ import { HOME_FILES } from 'pomade-kit/protocol'
 import { missingSkills, skillLines } from './app-skills.ts'
 import { projectLines, projectsWorkspace, readProjects } from './projects.ts'
 import { ensureAppKey, removeAppKey } from '../main/app-keys.ts'
-import { clearRemoval, collectRetiredBuilds, installBuild, installedIds, readOrAbsent, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
+import { clearRemoval, collectRetiredBuilds, heldBuild, installBuild, installedIds, openPaths, readOrAbsent, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
 import { refusedUnderTest, resolveShellRc } from '../main/owner-paths.ts'
 import {
   readLoginItemsRecord,
@@ -180,10 +180,17 @@ async function install(ud: string, folderArg: string, print: Print): Promise<voi
   // app's keeper) keeps its files until it is done with them.
   const { replaced, dest } = await installBuild(ud, manifest.id, folder)
   await clearRemoval(ud, manifest.id)
-  await collectRetiredBuilds(ud)
+  // One `lsof` answers both: which old builds are in use, and which one a running Pomade stays on.
+  const open = await openPaths().catch(() => null)
+  if (open) await collectRetiredBuilds(ud, () => Promise.resolve(open))
+  const held = await heldBuild(ud, manifest.id, open ?? [])
   // E-028 — the app's key for its backend and commands on the Host API socket (kept on update).
   await ensureAppKey(ud, manifest.id)
   print(`${replaced ? 'Updated' : 'Installed'} into ${dest}`)
+  if (held) {
+    const running = await readFolderManifest(held)
+    print(`${manifest.version} starts with Pomade's next start: the running Pomade stays on ${running.ok ? running.manifest.version : 'the version it runs'}.`)
+  }
   await reportCycles(ud, manifest, print)
   for (const line of skillLines(manifest, dest)) print(line)
   if ((await readLinks(ud)).some((l) => l.id === manifest.id)) {
