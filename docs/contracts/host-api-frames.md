@@ -343,7 +343,7 @@ app's id on the call, never a param.
   `where="panes"` in `PaneHost`, `where="screen"` in `ScreenHost` — and renders only in the place in
   front; the panes one closes the overlay when the place changes.
 - `browsers.take` / `useSignIn` — only while the calling frame is shown; `modules/agent-pages/hand-over.ts` shows the page (a popup of
-  the calling screen, else its tab), then calls `agentPages.take` / `useSignIn`. A `handle` that is not the key's open browser
+  the calling screen, else its tab), and calls `agentPages.take` / `useSignIn` (this one first: a refusal shows nothing). A `handle` that is not the key's open browser
   shows nothing. `tabs.openBrowser` — `agent-page-tabs.ts#openAgentPageTab`; a project that is gone gives the Workspace project.
 - `popups.*` — refused unless the caller has a `screenId`; `modules/apps/popup-calls.ts#servePopups`
   checks a terminal item's tab (none → `not-found`; not a terminal or agent tab → `invalid-params`),

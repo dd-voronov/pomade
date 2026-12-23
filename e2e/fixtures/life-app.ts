@@ -39,7 +39,7 @@ export interface LifeLine {
   [key: string]: unknown
 }
 
-const BACKEND = `import { appendFileSync, readFileSync } from 'node:fs'
+export const LIFE_BACKEND = `import { appendFileSync, readFileSync } from 'node:fs'
 const { stayConnected } = await import(${JSON.stringify(KIT_NODE)})
 const options = JSON.parse(readFileSync(new URL('./options.json', import.meta.url), 'utf8'))
 const say = (what, more = {}) =>
@@ -81,7 +81,7 @@ export async function buildLifeApp(dir: string, id: string, options: LifeAppOpti
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(join(dir, 'index.html'), `<!doctype html><title>${id}</title><p>${id}</p>`)
   await fs.writeFile(join(dir, 'cli.mjs'), '')
-  await fs.writeFile(join(dir, 'backend.mjs'), BACKEND)
+  await fs.writeFile(join(dir, 'backend.mjs'), LIFE_BACKEND)
   await fs.writeFile(join(dir, 'options.json'), JSON.stringify({ ...options, version }))
   await fs.writeFile(
     join(dir, 'manifest.json'),
