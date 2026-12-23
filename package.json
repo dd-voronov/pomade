@@ -14,11 +14,13 @@
     "build": "electron-vite build",
     "test:unit": "vitest run",
     "lint": "eslint . --max-warnings 0",
+    "lint:changed": "npm run lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.e2e.json && tsc --noEmit -p tsconfig.scripts.json && tsc --noEmit -p tsconfig.cli.json",
     "dist:mac": "electron-vite build && node scripts/bundle-apps.mjs && electron-builder --mac",
     "bundle-apps": "node scripts/bundle-apps.mjs",
     "e2e": "node scripts/e2e.mjs",
     "e2e:affected": "node scripts/e2e-affected.mjs",
+    "e2e:times": "node scripts/spec-times.mjs",
     "smoke:scale": "electron-vite build && node scripts/smoke-scale.mjs"
   },
   "dependencies": {
