@@ -29,7 +29,9 @@ come back by themselves when it does.
 ## Install, link and remove an app
 
 All three are done with the `pomade` command in a terminal. They take effect at once — no restart.
-Open tabs and panels of an updated app reload on the new build. To reload one by hand, right-click
+Open tabs and panels of an updated app reload on the new build. Some apps ask to keep the version that is
+running, so that an update does not cut off work inside them: their new version starts with the next start
+of Pomade. A first install and a removal take effect at once for these too. To reload one by hand, right-click
 the app's tab ▸ **Reload**, or use **Reload** in the `⋯` menu of the app's panel header.
 
 ```

@@ -10,8 +10,8 @@ kind: reference
 **Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
 `src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts` (`launchSpec`, `rendererProblem`), `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
-**unit:** `src/main/app-broker.unit.test.ts`, `src/main/app-stop-order.unit.test.ts`, `src/main/work-reports.unit.test.ts`, `src/main/power-holds.unit.test.ts`, `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
-**e2e:** `app-caller-kind.spec.ts`, `app-orderly-stop.spec.ts`, `app-power.spec.ts`, `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
+**unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/main/app-broker.unit.test.ts`, `src/main/app-stop-order.unit.test.ts`, `src/main/work-reports.unit.test.ts`, `src/main/power-holds.unit.test.ts`, `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
+**e2e:** `app-next-start.spec.ts`, `app-caller-kind.spec.ts`, `app-orderly-stop.spec.ts`, `app-power.spec.ts`, `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
 ## What it does
@@ -72,7 +72,9 @@ An app can ship a backend: a Node program in its build, for work a page cannot d
 outside the workspace, writing config files, keeping watch while no frame is open. A backend in
 `with-pomade` mode runs exactly while Pomade runs. Pomade starts it at launch and whenever the app
 appears, restarts it when the app is updated or the workspace is switched, and stops it when the
-app is removed and when Pomade quits. If it crashes, Pomade starts it again after a short pause that
+app is removed and when Pomade quits. An app whose backend must not be cut off by an update declares
+`backend.update: "next-start"`: its running version, backend included, stays until Pomade starts again, and
+a new one takes over then ([app hosting](./app-hosting.md)). If it crashes, Pomade starts it again after a short pause that
 grows with each crash in a row (1 s, 2 s, 4 s … at most 30 s). A backend left behind by a Pomade
 that crashed is stopped the next time Pomade starts.
 

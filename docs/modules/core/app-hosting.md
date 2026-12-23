@@ -12,10 +12,10 @@ kind: reference
 `src/main/app-install-core.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
 `src/main/app-state.ts`, `src/main/theme.ts`, `src/main/app-icon-tint.ts`, `src/shared/app-manifest.ts`, `src/cli/`,
 `bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them), `src/renderer/stores/popups-store.ts` + `modules/apps/PopupLayer.tsx` + `modules/apps/popup-calls.ts` (popups over a screen), `src/renderer/stores/pane-lend-store.ts` ·
-**unit:** `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
+**unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
 `src/main/app-icon-tint.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
-**e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
+**e2e:** `app-hosting.spec.ts`, `app-next-start.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
 `app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
@@ -56,7 +56,9 @@ in several takes the highest:
 one rescan 150 ms later. An install, update, removal or (un)link takes effect without a restart:
 main pushes the new list to the window, and an app whose manifest text, origin, icon colours or
 files changed gets a new `revision`, which replaces its open frames, so they reload on the new
-build. The user's **Reload** (an app tab's menu, an app panel's `⋯`) replaces one frame the same
+build. The exception is an installed app whose running version declares `backend.update: "next-start"`: all
+of it — manifest, frames, commands and backend — stays on the build it runs, and the newest version
+installed meanwhile takes over at Pomade's next start (HOST-API §2 "Backends"). The user's **Reload** (an app tab's menu, an app panel's `⋯`) replaces one frame the same
 way: a per-frame reload count joins the frame's key (`frame-reloads.ts`). A dev link to a folder serves from that folder and shows a change at the next frame load
 (files are served `no-store`).
 
