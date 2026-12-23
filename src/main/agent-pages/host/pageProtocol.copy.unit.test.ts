@@ -1,7 +1,8 @@
 // Copied from Infinitary (MIT, see ./LICENSE):
 // src/main/host/pageProtocol.copy.test.ts at commit 205dcebba.
-// Only its imports and fixture paths differ.
+// Only its imports differ.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
+/* eslint-disable prefer-const -- the source declares a page before the handler that names it */
 
 import type { HostBrowserInput, HostPageEvents } from "./core/host";
 import { describe, expect, it, vi } from "vitest";

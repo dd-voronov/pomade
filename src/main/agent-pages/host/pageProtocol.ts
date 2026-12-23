@@ -1,6 +1,7 @@
 // Copied from Infinitary (MIT, see ./LICENSE):
 // src/main/host/pageProtocol.ts at commit 205dcebba.
-// Only its imports differ.
+// Differs from the source: Electron 44 reads the clipboard with promises, so `PageClipboard` may answer
+// with one and each use awaits it. Where nothing reads the clipboard, no wait is added.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
@@ -562,7 +563,7 @@ export type ProtocolPage = {
 
 /** The part of the computer's clipboard a page's paste and copy use (`systemClipboard`). */
 export type PageClipboard = {
-  readText: () => string;
+  readText: () => string | Promise<string>;
   /**
    * What puts back every form Electron reads in it now, or nothing when it
    * lists another form, lists none, or holds a secret's marker.
@@ -570,7 +571,7 @@ export type PageClipboard = {
   keep: () => (() => void) | undefined;
   clear: () => void;
   /** It holds nothing, in any form. */
-  empty: () => boolean;
+  empty: () => boolean | Promise<boolean>;
 };
 
 /**
@@ -748,8 +749,10 @@ export function protocolMessage(
       // would leave this write running for good.
       state.copying.writes += 1;
       if (state.copying.beforeWrite.size > 0) {
-        const text = page.clipboard.readText();
-        for (const before of state.copying.beforeWrite) before(text);
+        const waiting = [...state.copying.beforeWrite];
+        void Promise.resolve(page.clipboard.readText()).then((text) => {
+          for (const before of waiting) before(text);
+        });
       }
       state.copying.settled?.();
     } else if (payload === "written") {
@@ -1507,7 +1510,14 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
           }
         }
         if (carry && watched && !putBack) copying.beforeWrite.add(beforeWrite);
-        ran = dispatchInput(input);
+        const own =
+          input.kind === "key" &&
+          input.type === "down" &&
+          input.command === "paste" &&
+          input.clipboard
+            ? await page.clipboard.readText()
+            : undefined;
+        ran = dispatchInput(input, own);
       });
       state.inputs = turn.catch(() => undefined);
       try {
@@ -1541,7 +1551,7 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
           // unless a later copy key took the put-back over.
           if (copying.putBack === putBack) {
             copying.putBack = undefined;
-            if (page.clipboard.empty()) putBack.restore();
+            if (await page.clipboard.empty()) putBack.restore();
           }
           if (text && text.length <= TASK_BROWSER_PASTE_MAX) answer.copied = text;
           return answer;
@@ -1560,7 +1570,7 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
         const text =
           wrote() && held !== undefined
             ? await changedText(page.clipboard, held)
-            : page.clipboard.readText();
+            : await page.clipboard.readText();
         if (text && text.length <= TASK_BROWSER_PASTE_MAX) answer.copied = text;
         return answer;
       } finally {
@@ -1579,8 +1589,9 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
   /**
    * Issues the input's commands at once and answers when the engine has run
    * them: the engine runs one session's input commands in the order they were sent.
+   * `own` is what this computer's clipboard holds, read for a paste that brings other words.
    */
-  function dispatchInput(input: HostBrowserInput): Promise<unknown> {
+  function dispatchInput(input: HostBrowserInput, own: string | undefined): Promise<unknown> {
     switch (input.kind) {
       case "pointer": {
         // A move with a button held is a drag, which selects words and moves sliders.
@@ -1617,7 +1628,7 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
           input.type === "down" &&
           input.command === "paste" &&
           input.clipboard &&
-          input.clipboard !== page.clipboard.readText()
+          input.clipboard !== own
             ? input.clipboard
             : undefined;
         const key = send("Input.dispatchKeyEvent", {
@@ -1655,7 +1666,7 @@ const WRITE_WAIT_MS = 1_000;
  */
 async function copiedText(clipboard: PageClipboard): Promise<string> {
   const until = Date.now() + WRITE_WAIT_MS;
-  while (clipboard.empty() && Date.now() < until) {
+  while ((await clipboard.empty()) && Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   return clipboard.readText();
@@ -1689,7 +1700,7 @@ function told(copying: Copying, ms: number): Promise<void> {
 async function changedText(clipboard: PageClipboard, held: string): Promise<string> {
   const until = Date.now() + WRITE_WAIT_MS;
   for (;;) {
-    const text = clipboard.readText();
+    const text = await clipboard.readText();
     if (text !== held || Date.now() >= until) return text;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

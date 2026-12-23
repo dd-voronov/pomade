@@ -1,61 +1,19 @@
-// Copied from Infinitary (MIT, see ./LICENSE):
-// src/main/host/pageClipboard.ts at commit 205dcebba.
-// Only its imports differ.
-// The docs/ paths and INF- numbers in the comments are Infinitary's.
+// The clipboard behind an agent's page, in place of Infinitary's src/main/host/pageClipboard.ts (MIT, see
+// ./LICENSE), which reads it through calls Electron 44 no longer has.
 
-import { hostPlatform } from "./core/platform";
 import { clipboard } from "electron";
 import type { PageClipboard } from "./pageProtocol";
 
 /**
- * The forms Electron reads and writes back whole. A clipboard listing any
- * other form, such as a copied file, is never emptied for a copy
- * (docs/task-browser.md, "Copy"), since nothing could put it back.
+ * This computer's own clipboard, as an agent's page pastes from it.
+ *
+ * `keep` never offers to put the clipboard back, so a carried copy
+ * (`HostBrowserPage.input` with `carry`, for a person at another computer)
+ * never empties it and reads the words the page put there instead.
  */
-const KEPT_FORMATS = new Set(["text/plain", "text/html", "text/rtf", "image/png", "image/tiff"]);
-
-/**
- * The nspasteboard.org markers a password manager and the app's own Copy
- * value set beside a secret (`darwinSecretClipboard.ts`). Electron lists
- * neither, and writing the secret back would end its timed clear, so a
- * clipboard holding one is never emptied.
- */
-const SECRET_MARKERS = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"];
-
-const HTML_CHARSET_PREFIX = /^<meta charset='utf-8'>/;
-const MAC_HTML_TYPE = "public.html";
-
-/** This computer's own clipboard, as a task's page pastes from it and copies to it. */
 export const systemClipboard: PageClipboard = {
   readText: () => clipboard.readText(),
-  keep: () => {
-    const formats = clipboard.availableFormats();
-    // Electron lists only the forms Chromium knows: a clipboard listing none
-    // may still hold another program's own form.
-    if (formats.length === 0 || !formats.every((format) => KEPT_FORMATS.has(format))) {
-      return undefined;
-    }
-    if (SECRET_MARKERS.some((marker) => clipboard.has(marker))) return undefined;
-    const text = clipboard.readText();
-    // Chromium on a Mac reads RTF or the plain words as HTML when the
-    // clipboard holds none, and prefixes the HTML it writes with a charset tag
-    // it reads back whole: writing what it read would add formatting the
-    // clipboard never held, or a second tag. Its has() and availableFormats
-    // name HTML for RTF alone; only the raw type's bytes tell.
-    const holdsHtml =
-      formats.includes("text/html") &&
-      (hostPlatform() !== "darwin" || clipboard.readBuffer(MAC_HTML_TYPE).length > 0);
-    const html = holdsHtml ? clipboard.readHTML().replace(HTML_CHARSET_PREFIX, "") : "";
-    const rtf = clipboard.readRTF();
-    const image = clipboard.readImage();
-    return () =>
-      clipboard.write({
-        ...(text ? { text } : {}),
-        ...(html ? { html } : {}),
-        ...(rtf ? { rtf } : {}),
-        ...(image.isEmpty() ? {} : { image }),
-      });
-  },
+  keep: () => undefined,
   clear: () => clipboard.clear(),
-  empty: () => clipboard.availableFormats().length === 0,
+  empty: async () => (await clipboard.read()).every((item) => item.types.length === 0),
 };
