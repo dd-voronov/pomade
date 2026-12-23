@@ -80,6 +80,7 @@ function TabIcon({ tab }: { tab: Tab }): React.JSX.Element {
   if (tab.kind === 'conflict') return <ConflictIcon />
   if (tab.kind === 'branch') return <BranchTabIcon />
   if (tab.kind === 'browser') return <PageIcon tabId={tab.id} />
+  if (tab.kind === 'agent-page') return <AppIcon appId={tab.appId} />
   return <TerminalIcon />
 }
 
@@ -287,8 +288,8 @@ export function TabStrip(): React.JSX.Element {
         }
       })()
     }
-    // T-244 — an app tab the user names stops following its manifest's title.
-    if (tab.kind === 'app') {
+    // T-244 — an app tab the user names stops following its manifest's title; an agent's page tab, its page's.
+    if (tab.kind === 'app' || tab.kind === 'agent-page') {
       updateTab(activeProjectId, tab.id, { title: value, renamed: true })
       setRename(null)
       return

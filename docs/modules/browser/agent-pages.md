@@ -1,14 +1,15 @@
 ---
 doc: docs/modules/browser/agent-pages.md
 audience: engineers
-holds: the engine that runs web pages for agents in hidden windows and the rules above it — what a page can do, its profile and network, what an agent may open and read, who holds a page, how it stays off the screen, where the copied code comes from, what a caller owes it, invariants, tests, known limits
+holds: how an app's agents work on web pages — the engine that runs them in hidden windows, the rules above it and the service that owns the pages: what a page can do, its profile and network, what an agent may open and read, who holds a page, how it stays off the screen, where the copied code comes from, what a caller owes it, invariants, tests, known limits
 kind: reference
 ---
 
-# Agent pages — the engine and the rules
+# Agent pages — the engine, the rules and the service
 
-**Module:** `browser` · **UI:** none · **Code:** `src/main/agent-pages/host/` (the engine), `src/main/agent-pages/ported/` (the rules), `src/main/agent-pages/window-mark.ts` (which
-windows are agents' pages), `appWindows` in `src/main/windows.ts` · **e2e:** `agent-pages-engine.spec.ts`, `agent-pages-rules.spec.ts`
+**Module:** `browser` · **Code:** `src/main/agent-pages/`: `host/` (the engine), `ported/` (the rules), `service.ts` with `facts.ts` and `store.ts` (the service), `rules.ts` (starts the
+rules), `index.ts` (the way in), `api.ts` and `folders.ts` (the Host API), `ipc.ts` and `view-checks.ts` (Pomade's window), `window-mark.ts` (which windows are agents' pages); `src/renderer/modules/agent-pages/` ·
+**e2e:** `agent-pages-engine.spec.ts`, `agent-pages-rules.spec.ts`, `agent-pages-api.spec.ts`
 
 ## What it does
 
@@ -16,8 +17,9 @@ The engine opens a web page in a hidden window that paints, runs and takes input
 It is a second kind of page beside the [browser tabs](./browser-tabs.md): it shares no sign-in, cookie or window with them.
 
 The engine only carries out. Which addresses may open, how many pages, when they close, what an agent reads and who holds a page are the rules (`TaskBrowsers`), which drive the engine and answer an agent
-in words. **Nothing in Pomade opens an agent page**, and nothing imports the engine or the rules, so they are not in the app's build and cost no start time. Whoever starts them loads both on first use
-(`await import(…)`); `zod` comes with the rules and must not reach the start either.
+in words. The service owns the pages of all apps: it speaks the Host API ([HOST-API](../../HOST-API.md) §4 `browsers`) and serves Pomade's own window ([contract](../../contracts/agent-pages.md)).
+
+None of it costs start time: `index.ts` is all that Pomade's start loads. The service loads with the first call, the engine and the rules, with `zod`, with the first page (`await import(…)`).
 
 ## The engine's interface
 
@@ -63,9 +65,21 @@ One `TaskBrowsers` (`ported/core/browser/taskBrowsers.ts`) serves the whole app.
 - **How many and how long.** One browser per 4 GB of memory, from 1 to 16 and at most one per processor (`browserLimit.ts`). An unused one closes after 30 minutes; a command ends after 30 seconds.
 - **Signing in.** When the agent asked for a sign-in, the page the user takes opens in the lasting profile, and later tasks may use that site as the user allowed.
 
+## The service
+
+One `AgentPages` for all apps, over one `TaskBrowsers`; the rules' name of a task is the app, its key and the workspace. The app's id comes from the connection or the
+frame, so no call reaches another app's page.
+
+- **Two facts.** `facts.ts` makes the app's `BrowserFact`, which stands still while the user has the page, and the window's `AgentPage`, which follows them.
+- **Order.** An app hears a change at most every 250 ms, and always before the answer or the wake that belongs to it.
+- **Wakes** wait in the service until the app says `heard`; `returned` also on disk.
+- **When an app goes.** Its backend's last connection ends: waiting steps are dropped, and after 60 s its pages stop, one the user holds when they give it back. The app is removed or loses its permission, or another workspace opens: they stop at once.
+- **Numbers.** A browser's `generation` is unique over the whole run of Pomade, so a handle never fits a later browser of the key.
+- **What is kept** and where: [contract](../../contracts/agent-pages.md) "Kept in user data".
+
 ## What the engine's caller owes
 
-The rules pay the first two; whoever starts the rules owes the rest.
+The rules pay the first two, the service the rest.
 
 
 - `allow` admits `https://sign-in.task-browser.invalid/` (`GUARD_SIGN_IN_HOST`). The session signs in to its proxy with that request before the first page; refused, the proxy turns away a page's pictures from other sites.
@@ -92,13 +106,16 @@ Not here: its driver for an installed Chrome, an organization's rules and audit,
 - No agent page's window is ever shown or focused.
 - An agent page never uses the browser tabs' profile, and gets no message Pomade sends its windows.
 - `src/main` calls `BrowserWindow.getAllWindows()` only inside `appWindows()`.
+- What the user types or opens while they hold a page is in no fact, event or answer an app gets.
+- No call takes an app's id from its params.
 - Changes of our own to the copied files are as few as possible, and each file's header names them.
 
 ## Tests
 
 `agent-pages-engine.spec.ts` loads the engine into the main process itself (`e2e/fixtures/agent-pages-*.ts`, bundled for the run, never part of the build): once in a bare Electron without the test switches
 that keep Pomade's pages awake, then in Pomade. `agent-pages-rules.spec.ts` runs the rules over the real
-engine and guard the same way. The source's own tests of the copied files are beside them (`**/*.unit.test.ts`); those of the rules use a stand-in engine.
+engine and guard the same way. `agent-pages-api.spec.ts` drives a stand-in app's backend and frames through the whole of it, with a website on https at a public name (`POMADE_TEST_AGENT_PAGES`).
+`service.unit.test.ts` holds the refusals, the order of events, the wakes, the grace and the quit; `folders.unit.test.ts` the folders. The source's own tests of the copied files are beside them (`**/*.unit.test.ts`); those of the rules use a stand-in engine.
 
 ## Known limits
 

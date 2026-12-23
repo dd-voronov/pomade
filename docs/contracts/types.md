@@ -119,15 +119,15 @@ main; on load main keeps only finite overlay positions and string repo roots.
 ## Tabs
 
 ```ts
-type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser'
+type TabKind = 'doc' | 'terminal' | 'agent' | 'app' | 'commit' | 'compare' | 'attached' | 'conflict' | 'branch' | 'browser' | 'agent-page'
 interface TabBase { id: Id; projectId: Id; kind: TabKind; title: string }
-type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab
+type Tab = DocTab | TerminalTab | AppTab | CommitTab | CompareTab | AttachedTab | ConflictTab | BranchTab | BrowserTab | AgentPageTab
 type TabColor = 'red' | 'amber' | 'green' | 'teal' | 'blue' | 'purple'   // TAB_COLORS; a palette key, not a hex
 ```
 
 Every kind carries `color?: TabColor` (user tint) and `attention?: boolean` (the red unread dot).
 Tabs persist in `ProjectState.openTabs`; a kind that shows external data (commit, compare,
-conflict, branch, app, attached) persists only the reference and re-reads on mount, so a target
+conflict, branch, app, attached, agent-page) persists only the reference and re-reads on mount, so a target
 that is gone restores to a notice.
 
 | Kind | Fields beyond `TabBase` |
@@ -140,6 +140,7 @@ that is gone restores to a notice.
 | `AttachedTab` (`attached`) | `session: SessionRef`; `renamed?` |
 | `ConflictTab` (`conflict`) | `repo` |
 | `BranchTab` (`branch`) | `repo`; `branch` (`feature` or `origin/feature`) |
+| `AgentPageTab` (`agent-page`) | `appId`; `key` (the page an app's agent works on, [agent-pages](./agent-pages.md)); `renamed?` (its title no longer follows the page's) |
 | `BrowserTab` (`browser`) | `url` (the page's address; `''` = a blank tab). `url` and `title` follow the page, the id never changes with them; the page loads again from `url` after a restart, without its back/forward list. On a local html file the tab is that file's `DocTab` instead, under the same id (`tabShowing`, `src/shared/page-tab.ts`). `iconUrl?` is the address of its page's icon (`http(s)` only, dropped when the site changes), fetched for the tab strip after a restart until the page loads; the icon itself is runtime state (`modules/browser/page-icons-store.ts`); `commentsTo?: SessionChoice` (where its comments go, [documents](./documents.md) §"Comments"; dropped when the tab closes) |
 
 ```ts

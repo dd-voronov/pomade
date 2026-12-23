@@ -19,6 +19,7 @@ import type { IpcMain, WebContents } from 'electron'
 
 import {
   BACKEND_ONLY_METHODS,
+  FRAME_ONLY_METHODS,
   HOST_API_VERSION,
   checkPowerHold,
   checkWorkReport,
@@ -30,6 +31,7 @@ import {
   checkNotice,
   checkShowPictures,
   checkWithdrawNotice,
+  needsBrowsers,
   noticeActionCapability,
   panelShowIcon,
   panelShowNotFound,
@@ -84,6 +86,7 @@ import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder }
 import { callAgentTabs, callData, callProjectCreate, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
+import { callBrowsers } from './agent-pages/api'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi, type RequestSink } from './app-broker'
 import { powerHolds } from './power'
 import { workReports } from './work-reports'
@@ -430,6 +433,16 @@ export async function call(
   if (BACKEND_ONLY_METHODS.includes(gate.method) && session.target.surface !== 'backend') {
     return { ok: false, error: { code: 'capability-denied', message: `${gate.method} is only for an app's backend` } }
   }
+  // T-420 — the manifest's `browsers` is the permission for the pages of the app's agents. The two calls
+  // that hand one to the user come from a frame, never from a socket (`host-socket.ts` refuses them first).
+  if (needsBrowsers(gate.method)) {
+    if (!manifest.browsers) {
+      return { ok: false, error: { code: 'capability-denied', message: `${gate.method} needs "browsers" in the manifest` } }
+    }
+    if (FRAME_ONLY_METHODS.includes(gate.method) && ['backend', 'command'].includes(session.target.surface)) {
+      return { ok: false, error: { code: 'capability-denied', message: `${gate.method} needs an app frame` } }
+    }
+  }
   try {
     switch (gate.method) {
       case 'host.info':
@@ -652,10 +665,29 @@ export async function call(
         if (p.delegate.method === 'popups.open') {
           for (const item of [p.delegate.params.main, p.delegate.params.beside]) {
             if (item?.kind === 'file') await requirePopupFile(item.path)
+            if (item?.kind === 'browser' && !manifest.browsers) {
+              throw new CallError('capability-denied', 'A browser popup needs "browsers" in the manifest')
+            }
           }
         }
         return { delegate: p.delegate }
       }
+      case 'browsers.run':
+      case 'browsers.request':
+      case 'browsers.turn':
+      case 'browsers.stop':
+      case 'browsers.close':
+      case 'browsers.heard':
+      case 'browsers.list':
+      case 'browsers.get':
+      case 'browsers.take':
+      case 'browsers.useSignIn':
+      case 'tabs.openBrowser':
+        return await callBrowsers(gate.method, rawParams, {
+          appId: session.appId,
+          filesRead: manifest.capabilities.includes('files.read'),
+          alive: () => session.sink.alive()
+        })
       case 'work.report': {
         const p = checkWorkReport(rawParams)
         if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }

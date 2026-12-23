@@ -222,6 +222,11 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   `checkForgetPopups` (`host-api-core.ts#checkPopupsCall`), stats an opened file
   (`host-api-data.ts#requirePopupFile`: missing → `not-found`, a folder → `io-error`, `.pomade` →
   `capability-denied`) and delegates `{ method, params }`. The renderer: see "Delegated calls".
+- **`browsers.*` and `tabs.openBrowser`** (`agent-pages/api.ts#callBrowsers`). `call` refuses them without the manifest's `browsers`
+  (the kit's `needsBrowsers`), and `browsers.take` / `useSignIn` for a backend's or command's session even if the socket let one
+  through. The app's id comes from the session. Params: the kit's checks; then the project, then the folders on their
+  real paths (`agent-pages/folders.ts`), then the service ([agent-pages](./agent-pages.md)). `take`, `useSignIn` and
+  `openBrowser` are delegated. `popups.open` with a `browser` item needs `browsers` too. While Pomade quits, `not-ready`.
 - **Shortcuts.** Manifest `shortcuts[]` (`AppShortcut { id, title, key, action: 'tab' | 'overlay', route, height? }`;
   `height` only on `overlay`). `runAppShortcut` opens an overlay shortcut through `useOverlayStore.show`
   with its `height`, so the card takes it from its first render, clamped by `frameHeight` like
@@ -337,6 +342,9 @@ app's id on the call, never a param.
   `terminals-store.handleAttention` counts no tab as in front. `AppOverlay` is mounted twice —
   `where="panes"` in `PaneHost`, `where="screen"` in `ScreenHost` — and renders only in the place in
   front; the panes one closes the overlay when the place changes.
+- `browsers.take` / `useSignIn` — only while the calling frame is shown; `modules/agent-pages/hand-over.ts` shows the page (a popup of
+  the calling screen, else its tab), then calls `agentPages.take` / `useSignIn`. A `handle` that is not the key's open browser
+  shows nothing. `tabs.openBrowser` — `agent-page-tabs.ts#openAgentPageTab`; a project that is gone gives the Workspace project.
 - `popups.*` — refused unless the caller has a `screenId`; `modules/apps/popup-calls.ts#servePopups`
   checks a terminal item's tab (none → `not-found`; not a terminal or agent tab → `invalid-params`),
   applies the kit's pure change (`openPopups`, `closePopups`, `arrangePopups`, `forgetPopups`) to the

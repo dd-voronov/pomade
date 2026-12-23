@@ -387,6 +387,7 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    `docs/modules/tabs/closing-tabs.md`) ends in `app.confirmQuit()`.
 4. `before-quit` (gate open) → `app:flush` to every window; each renderer awaits
    `flushAllProjectState()` and calls `flushAck()`; main waits for all acks or 1 s.
+   Then `closeAgentPages()` closes every page an app's agent works on ([agent-pages](./agent-pages.md)), before the windows.
 5. `will-quit` → `ptyManager.flushSnapshots()` (synchronous) → `closeHostSocketToNewClients()` →
    `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` + `finishPerfLog()` →
    `stopHostSocket()` → `flushPendingWrites()` (what the backends saved while they stopped) → the locks are

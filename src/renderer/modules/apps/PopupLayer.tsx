@@ -40,6 +40,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useToastStore } from '../../hooks/useToast'
+import { NoAgentPage } from '../agent-pages/AgentPagePane'
 import { focusAppFrame } from './AppPane'
 import { openAppPage } from './delegated-calls'
 import { WORKSPACE_REF } from './project-ref'
@@ -69,6 +70,7 @@ function useItemTabId(item: PopupItem): string | undefined {
 function itemLabel(item: PopupItem, tab: Tab | undefined): { kind: string | undefined; title: string } {
   if (item.kind === 'view') return { kind: item.label, title: item.title }
   if (item.kind === 'file') return { kind: 'File', title: item.path.slice(item.path.lastIndexOf('/') + 1) }
+  if (item.kind === 'browser') return { kind: "Agent's page", title: '' }
   return { kind: 'Terminal', title: tab?.title ?? '' }
 }
 
@@ -173,7 +175,7 @@ function PopupBox({
       data-kind={item.kind}
       data-side={side}
       data-tab-id={tabId ?? ''}
-      aria-label={label.kind === undefined ? label.title : `${label.kind} ${label.title}`}
+      aria-label={[label.kind, label.title].filter(Boolean).join(' ')}
       onKeyDown={(e) => {
         // Esc closes a file's popup, and a view's from its header; in a terminal it is the agent's, inside a
         // view the app's (its frame has the keyboard then, and nothing arrives here).
@@ -232,7 +234,9 @@ function PopupBox({
           {item.path}
         </div>
       )}
-      <div ref={bodyRef} className={styles.body} data-testid="popup-body" />
+      <div ref={bodyRef} className={styles.body} data-testid="popup-body">
+        {item.kind === 'browser' && <NoAgentPage />}
+      </div>
     </section>
   )
 }

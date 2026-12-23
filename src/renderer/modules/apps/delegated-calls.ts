@@ -54,6 +54,10 @@
 //   screen.close       — T-401: the calling screen frame goes away, after the answer
 //   apps.open          — T-409: a page of the app it names — what that app's own `tabs.openApp` or
 //                        `screen.open` opens, by the same code — only while the calling frame is shown
+//   browsers.take / useSignIn — T-420: the page an agent works on comes to show beside the calling frame and
+//                        the user takes it, or lets it use a kept sign-in (`modules/agent-pages`) — only while
+//                        the calling frame is shown
+//   tabs.openBrowser   — T-420: that page's tab, in its own project
 //   groupRow.setCount  — T-405: the number on the app's group row in a top-level group (a mark,
 //                        `group-rows.ts`), once the workspace's groups are loaded
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
@@ -119,6 +123,8 @@ import { openAttachedTab } from '../terminal/open-attached'
 import { linkPlace, openLinkAt } from '../browser/web-links'
 import { loadIcons } from './project-icons'
 import { buildProjectList } from './project-list'
+import { openAgentPageTab } from '../agent-pages/agent-page-tabs'
+import { serveHandOver } from '../agent-pages/hand-over'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { appStripKey } from '../side-panels/strip-model'
@@ -533,6 +539,22 @@ export async function serveDelegated(
       if (!app) return { ok: false, error: brokerErrors.notInstalled(appId) }
       if (app.unavailable) return { ok: false, error: brokerErrors.unavailable(appId, app.unavailable) }
       return openPage(app, page, home, 'tab' in page && page.tab.projectId === undefined && caller.tabId !== undefined ? 'in-project' : 'front')
+    }
+    case 'browsers.take':
+    case 'browsers.useSignIn': {
+      // A hidden frame never puts a page in front of the user, nor hands it to them.
+      if (!caller?.isShown()) {
+        return invalid(`${call.method} needs a visible frame: an active tab, the shown panel, the overlay or the screen in front`)
+      }
+      return serveHandOver(call, caller.screenId)
+    }
+    case 'tabs.openBrowser': {
+      await workspaceLoaded()
+      // Its project may be gone since the agent named it.
+      const projectId = targetProject(call.page.projectId, home) ?? WORKSPACE_PROJECT_ID
+      const { key, background } = call.params
+      await openAgentPageTab({ appId: call.appId, key, title: call.page.title, projectId }, background === true ? 'background' : 'front')
+      return { ok: true, value: {} }
     }
     case 'groupRow.setCount': {
       await workspaceLoaded()

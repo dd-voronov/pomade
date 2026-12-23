@@ -31,6 +31,8 @@ import { AppPane } from './modules/apps/AppPane'
 import { ScreenHost } from './modules/apps/ScreenHost'
 import { useScreenStore } from './stores/screen-store'
 import { startPopups } from './stores/popups-store'
+import { AgentPagePane } from './modules/agent-pages/AgentPagePane'
+import { followAgentPages } from './modules/agent-pages/agent-page-tabs'
 import { CommitPane } from './modules/git/commit/CommitPane'
 import { ComparePane } from './modules/git/compare/ComparePane'
 import { ConflictPane } from './modules/git/conflict/ConflictPane'
@@ -82,6 +84,8 @@ registerPane('conflict', ConflictPane)
 registerPane('branch', BranchPane)
 // E-034 — a terminal tab attached to a session an app's keeper holds.
 registerPane('attached', AttachedTerminalPane)
+// T-420 — the page an app's agent works on.
+registerPane('agent-page', AgentPagePane)
 
 // e2e hook: Playwright specs reach the stores directly for setup the UI doesn't cover yet
 // (e.g. simulating a tab rename until T-021 ships its UI). Not part of the app surface.
@@ -180,6 +184,8 @@ export function App(): React.JSX.Element {
   useEffect(() => startPtyTabRefs(), [])
   // T-402 — popups over apps' screens: their tabs, and each screen frame told of every change.
   useEffect(() => startPopups(), [])
+  // T-420 — an agent's page tabs and popups follow what its app does with it.
+  useEffect(() => followAgentPages(), [])
   // T-244 — app tab titles follow the manifests (a reinstall that renames an icon retitles its tabs).
   useEffect(() => startAppTabTitles(), [])
   // T-415 — an app's tab that comes in front is seen; each app frame told whether it can be seen.
