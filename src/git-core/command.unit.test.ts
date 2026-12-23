@@ -16,6 +16,7 @@ import type { GitRunOutput, LiveAgentEntry } from 'pomade-kit/protocol'
 
 import type { LiveAgent } from '@shared/git-branches'
 import { JOB_TRAILER, summarizeRuns } from '@shared/git-runs'
+import { worktreesExcludeLine } from '@shared/worktree-folders'
 
 import { agentProcessesIn } from './agent-processes'
 import { main, parseArgs, type CommandDeps } from './command'
@@ -474,6 +475,8 @@ describe('pomade-git commit-push', () => {
       worktree = join(f.repo, '.pomade', 'worktrees', 'x')
       nested = join(f.repo, 'vendor', 'lib')
       git(f.repo, 'worktree', 'add', '-q', '-b', 'x', worktree)
+      // As Check out to a worktree leaves it: git does not list the folder among the changes.
+      await fs.appendFile(join(f.repo, '.git', 'info', 'exclude'), `\n${worktreesExcludeLine('')}\n`)
       await write(join(nested, 'lib.md'), 'lib\n')
       git(nested, 'init', '-q', '-b', 'main')
       git(nested, 'add', '-A')
