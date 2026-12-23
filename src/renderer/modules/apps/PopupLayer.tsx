@@ -1,14 +1,20 @@
 // Pomade — T-402: the popups over an app's screen (docs/HOST-API.md §4 `popups`), laid over the screen
 // frame inside its slot. The app's own card is the app's to draw, where the frame hears it is
-// (`popups.changed`); this layer draws the rest — a terminal or a file as the main popup, the stack
-// beside the main popup (the open one, the others rolled up to a line each), the divider between the
-// two sides, and a header dragged across to swap them. Where everything lies is the kit's layout
-// (`layoutPopups`), the same numbers the app hears for its card, so both sides meet exactly. Between
-// and around the popups the pointer reaches the frame: a click on the screen's background is the
-// app's.
+// (`popups.changed`); this layer draws the rest — a terminal, a file or the frame of a view of the
+// app's own (T-414) as the main popup, the stack beside the main popup (the open one, the others
+// rolled up to a line each), the divider between the two sides, and a header dragged across to swap
+// them. Where everything lies is the kit's layout (`layoutPopups`), the same numbers the app hears for
+// its card and its views, so both sides meet exactly. Between and around the popups the pointer reaches
+// the frame: a click on the screen's background is the app's.
 //
 // A popup shows the very tab — a terminal, kept running, or the file's tab in Pomade's own viewer —
 // by lending the tab's pane body into its box while the screen is in front (`pane-lend-store.ts`).
+//
+// A view's inside is a hole: the app draws it on its own screen, in the rectangle it hears
+// (`PopupsState.views`), and pointer, wheel and focus there go to the frame under this layer. The rest
+// of the view's side — header, edge, rolled lines, the gaps between them — stays Pomade's, so a click
+// there never lands on the app's scrim. A view that comes to show takes the keyboard, as a terminal
+// does: the screen frame gets it, and Esc typed there is the app's.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -16,7 +22,11 @@ import {
   openBesideAt,
   popupRatioAt,
   arrangePopups,
+  popupKey,
+  popupsState,
+  type AppPage,
   type PopupItem,
+  type PopupMain,
   type PopupRect,
   type PopupsModel
 } from 'pomade-kit/protocol'
@@ -25,9 +35,14 @@ import type { Tab } from '@shared/types'
 import { groupOfTabsKey } from '@shared/group-sessions'
 import { usePaneLendStore } from '../../stores/pane-lend-store'
 import { popupsLayoutOf, usePopupsStore } from '../../stores/popups-store'
+import { useScreenStore } from '../../stores/screen-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { cleanIpcError } from '../../lib/ipc-errors'
+import { useToastStore } from '../../hooks/useToast'
 import { focusAppFrame } from './AppPane'
+import { openAppPage } from './delegated-calls'
+import { WORKSPACE_REF } from './project-ref'
 import styles from './PopupLayer.module.css'
 
 /** A header dragged this far (px) is a drag, not a click. */
@@ -50,19 +65,34 @@ function useItemTabId(item: PopupItem): string | undefined {
   return item.kind === 'terminal' ? item.tabId : doc
 }
 
-function itemKey(item: PopupItem): string {
-  if (item.kind === 'view') return `view:${item.key}`
-  return item.kind === 'terminal' ? `terminal:${item.tabId}` : `file:${item.path}`
-}
-
-function itemLabel(item: PopupItem, tab: Tab | undefined): { kind: string; title: string } {
-  if (item.kind === 'view') return { kind: 'View', title: item.title }
+/** What the header and the rolled-up line say: the word on the label (a view's own, or none) and the title. */
+function itemLabel(item: PopupItem, tab: Tab | undefined): { kind: string | undefined; title: string } {
+  if (item.kind === 'view') return { kind: item.label, title: item.title }
   if (item.kind === 'file') return { kind: 'File', title: item.path.slice(item.path.lastIndexOf('/') + 1) }
   return { kind: 'Terminal', title: tab?.title ?? '' }
 }
 
 function rectStyle(r: PopupRect): React.CSSProperties {
   return { left: r.left, top: r.top, width: r.width, height: r.height }
+}
+
+/** "Open in project" of a view: the page its app named, as the app's own call from this screen opens it. */
+async function openViewPage(screenId: string, page: AppPage): Promise<void> {
+  const appId = useScreenStore.getState().frames.find((f) => f.id === screenId)?.appId
+  if (appId === undefined) return
+  try {
+    const res = await openAppPage(appId, page, WORKSPACE_REF)
+    if (!res.ok) useToastStore.getState().push(res.error.message, 'error')
+  } catch (err) {
+    useToastStore.getState().push(cleanIpcError(err), 'error')
+  }
+}
+
+/** All of `box` but `hole` (both in the screen frame's px), as a clip in the box's own px. */
+function clipAround(box: PopupRect, hole: PopupRect): string {
+  const x = hole.left - box.left
+  const y = hole.top - box.top
+  return `path(evenodd, "M0 0H${box.width}V${box.height}H0Z M${x} ${y}H${x + hole.width}V${y + hole.height}H${x}Z")`
 }
 
 interface Ctx {
@@ -74,7 +104,16 @@ interface Ctx {
   focusFrame: () => void
 }
 
-/** One popup Pomade draws, open: a header and the tab's pane, lent into its body. */
+/** "Open in project" where the header has no room for the words. */
+function OpenGlyph(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6.5 3.5H4a1 1 0 0 0-1 1V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5M9 3h4v4M13 3 7.5 8.5" />
+    </svg>
+  )
+}
+
+/** One popup Pomade draws, open: a header, and the tab's pane lent into its body or a view's see-through one. */
 function PopupBox({
   ctx,
   item,
@@ -99,13 +138,27 @@ function PopupBox({
     return () => usePaneLendStore.getState().giveBack(tabId, body)
   }, [ctx.shown, tabId])
 
+  // A view that comes to show — opened, unrolled, back in front — takes the keyboard.
+  const { focusFrame } = ctx
+  const viewKey = item.kind === 'view' ? item.key : undefined
+  const focusRef = useRef(focusFrame)
+  focusRef.current = focusFrame
+  useEffect(() => {
+    if (!ctx.shown || viewKey === undefined) return
+    const raf = requestAnimationFrame(() => focusRef.current())
+    return () => cancelAnimationFrame(raf)
+  }, [ctx.shown, viewKey])
+
   const close = (): void => {
     const hadFocus = bodyRef.current?.parentElement?.contains(document.activeElement) ?? false
     ctx.change(closePopups(ctx.model, { item }))
     if (hadFocus) ctx.focusFrame()
   }
   const expanded = ctx.model.expanded === side
+  // T-403 — a group's session has no project to open it in.
+  const canOpen = item.kind === 'view' ? item.page !== undefined : tab !== undefined && groupOfTabsKey(tab.projectId) === null
   const openInProject = (): void => {
+    if (item.kind === 'view' && item.page) void openViewPage(ctx.screenId, item.page)
     if (!tab) return
     useWorkspaceStore.getState().setActiveProject(tab.projectId)
     useTabsStore.getState().setActive(tab.projectId, tab.id)
@@ -113,16 +166,17 @@ function PopupBox({
 
   return (
     <section
-      className={styles.pop}
+      className={`${styles.pop} ${item.kind === 'view' ? styles.view : ''}`}
       // Focusable, so a click on its header gives it the keyboard (Esc).
       tabIndex={-1}
       data-testid="popup"
       data-kind={item.kind}
       data-side={side}
       data-tab-id={tabId ?? ''}
-      aria-label={`${label.kind} ${label.title}`}
+      aria-label={label.kind === undefined ? label.title : `${label.kind} ${label.title}`}
       onKeyDown={(e) => {
-        // Esc closes a file's popup; in a terminal it is the agent's.
+        // Esc closes a file's popup, and a view's from its header; in a terminal it is the agent's, inside a
+        // view the app's (its frame has the keyboard then, and nothing arrives here).
         if (e.key !== 'Escape' || e.defaultPrevented || item.kind === 'terminal') return
         if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
         e.preventDefault()
@@ -134,14 +188,25 @@ function PopupBox({
         data-testid="popup-header"
         onPointerDown={onHeaderDown}
       >
-        <span className={styles.kind}>{label.kind}</span>
+        {label.kind !== undefined && (
+          <span className={styles.kind} data-testid="popup-kind">
+            {label.kind}
+          </span>
+        )}
         <span className={styles.title} data-testid="popup-title">
           {label.title}
         </span>
-        {/* T-403 — a group's session has no project to open it in. */}
-        {tab && groupOfTabsKey(tab.projectId) === null && (
-          <button type="button" className={styles.btn} data-testid="popup-open-in-project" onClick={openInProject}>
-            Open in project
+        {canOpen && (
+          <button
+            type="button"
+            className={styles.btn}
+            data-testid="popup-open-in-project"
+            title="Open in project"
+            aria-label="Open in project"
+            onClick={openInProject}
+          >
+            <OpenGlyph />
+            <span>Open in project</span>
           </button>
         )}
         <button
@@ -172,6 +237,19 @@ function PopupBox({
   )
 }
 
+/** Takes the pointer on a view's side everywhere but inside the view. */
+function Rim({ box, hole }: { box: PopupRect; hole: PopupRect }): React.JSX.Element {
+  return (
+    <div
+      className={styles.rim}
+      style={{ clipPath: clipAround(box, hole) }}
+      data-testid="popup-rim"
+      // Not a click that moves focus: the app's frame keeps typing.
+      onMouseDown={(e) => e.preventDefault()}
+    />
+  )
+}
+
 /** A popup rolled up to one line: a click opens it in its place, its × closes it. */
 function RolledLine({ ctx, item, index }: { ctx: Ctx; item: PopupItem; index: number }): React.JSX.Element {
   const tab = useTab(useItemTabId(item))
@@ -185,7 +263,7 @@ function RolledLine({ ctx, item, index }: { ctx: Ctx; item: PopupItem; index: nu
         data-testid="popup-unroll"
         onClick={() => ctx.change(openBesideAt(ctx.model, index))}
       >
-        <span className={styles.kind}>{label.kind}</span>
+        {label.kind !== undefined && <span className={styles.kind}>{label.kind}</span>}
         <span className={styles.rollTitle}>{label.title}</span>
       </button>
       <button
@@ -295,6 +373,15 @@ export function PopupLayer({ screenId, shown }: { screenId: string; shown: boole
     window.addEventListener('pointercancel', up)
   }
 
+  // Where the app draws its views, as it hears it: the holes in this layer.
+  const views = size ? popupsState(model, size.width, size.height).views : []
+  const holeOf = (item: PopupMain | undefined): PopupRect | undefined =>
+    item?.kind === 'view' ? views.find((v) => v.key === item.key)?.rect : undefined
+  const mainHole = holeOf(model.main)
+  const besideHole = holeOf(model.beside[model.open])
+  const colClass = (side: 'main' | 'beside', hole: PopupRect | undefined): string =>
+    `${styles.col} ${hole ? styles.through : ''} ${dragX?.side === side ? styles.dragged : ''}`
+
   const shift = (side: 'main' | 'beside'): React.CSSProperties =>
     dragX?.side === side ? { transform: `translateX(${dragX.dx}px)`, zIndex: 2, opacity: 0.9 } : {}
 
@@ -309,7 +396,8 @@ export function PopupLayer({ screenId, shown }: { screenId: string; shown: boole
       data-expanded={model.expanded ?? ''}
     >
       {model.main.kind !== 'card' && layout.main && (
-        <div className={styles.col} style={{ ...rectStyle(layout.main), ...shift('main') }} data-testid="popup-main">
+        <div className={colClass('main', mainHole)} style={{ ...rectStyle(layout.main), ...shift('main') }} data-testid="popup-main">
+          {mainHole && <Rim box={layout.main} hole={mainHole} />}
           <PopupBox ctx={ctx} item={model.main} side="main" {...(two ? { onHeaderDown: headerDown('main') } : {})} />
         </div>
       )}
@@ -326,18 +414,19 @@ export function PopupLayer({ screenId, shown }: { screenId: string; shown: boole
       )}
       {shield && <div className={styles.shield} style={{ cursor: shield }} data-testid="popup-drag-shield" />}
       {layout.beside && (
-        <div className={styles.col} style={{ ...rectStyle(layout.beside), ...shift('beside') }} data-testid="popup-beside">
+        <div className={colClass('beside', besideHole)} style={{ ...rectStyle(layout.beside), ...shift('beside') }} data-testid="popup-beside">
+          {besideHole && <Rim box={layout.beside} hole={besideHole} />}
           {model.beside.map((item, i) =>
             i === model.open ? (
               <PopupBox
-                key={itemKey(item)}
+                key={popupKey(item)}
                 ctx={ctx}
                 item={item}
                 side="beside"
                 {...(two ? { onHeaderDown: headerDown('beside') } : {})}
               />
             ) : (
-              <RolledLine key={itemKey(item)} ctx={ctx} item={item} index={i} />
+              <RolledLine key={popupKey(item)} ctx={ctx} item={item} index={i} />
             )
           )}
         </div>

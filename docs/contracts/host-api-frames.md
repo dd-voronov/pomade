@@ -339,6 +339,12 @@ app's id on the call, never a param.
   (`DocTab.inPopup`) — and closes it when no popup wants it (unhides it when dirty). Owner:
   `ownerProjectOf(path)`, the deepest project whose `rootPath` holds it, else `__workspace__`. A
   terminal tab that closes leaves every model (`dropGoneTerminals`).
+  A **view** (T-414) has no tab: its popup is a frame without a background, `pointer-events: none` but
+  on the header. A `Rim` behind it, clipped to the column minus the view's rectangle (`popupsState`
+  `views`, the numbers the app hears), takes the pointer on the edge and in the gaps. A view's box that
+  mounts or comes in front focuses the screen frame (`focusAppFrame`). Its "Open in project" is
+  `delegated-calls.ts#openAppPage(appId, page, home)`: `checkAppPageOf` against the app's manifest, then
+  the same `openTabPage` / `openScreenPage` as `apps.open`, always in front.
 - `pictures.show` — main refuses an overlay session, runs the kit's `checkShowPictures` and stats each path
   (`host-api-data.ts#requirePictures`: a folder is `io-error`, a missing file passes). The renderer
   refuses a frame that is not visible (`FrameBridge.isShown()`), then calls `showPictures`

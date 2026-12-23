@@ -1689,37 +1689,45 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 | `popups.changed` | `PopupsState` | the screen's popups changed — by a call, or by the user (a ×, a rolled line, the divider, a dragged header, ⤢, a closed tab). A call's own change comes as an event too; its result already carries it |
 
 ```ts
-type PopupItem = { kind: "terminal"; tabId: string } | { kind: "file"; path: string }
+type PopupItem = { kind: "terminal"; tabId: string } | { kind: "file"; path: string } | PopupView
+interface PopupView {
+  kind: "view"
+  key: string                     // the view's identity: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$
+  title: string                   // trimmed, non-empty
+  label?: string                  // the word in front of the title, 1–24 characters; without it, none
+  page?: AppPage                  // the page of this app "Open in project" opens (§4 `apps.open`); without it, no button
+}
 type PopupMain = PopupItem | { kind: "card"; key: string }
 interface PopupArea { top: number; right: number; bottom: number; left: number }   // px in from the frame's edges
 interface PopupRect { left: number; top: number; width: number; height: number }  // px in the frame
 interface PopupsState {
   main: PopupMain | null          // what is in the middle; null — no popups
-  beside: PopupItem[]             // the stack beside it, the terminal first (one), then the files in the order opened
+  beside: PopupItem[]             // the stack beside it, the terminal first (one), then the views and files in the order opened
   open: number                    // the index in `beside` that is open; -1 when `beside` is empty
   swapped: boolean                // the stack on the left, the main popup on the right
   expanded: "main" | "beside" | null  // one side takes the whole area
   card: PopupRect | null          // where the app draws its card (main is a card, not hidden by `expanded`)
+  views: { key: string; rect: PopupRect }[]  // where the app draws the inside of each view that shows
 }
 ```
 
 - **Popups** lie over an app's **screen** (§4 `screen`) only; a call from any other frame is
   `invalid-params`. A popup holds a **live terminal** — a terminal or agent tab, the very tab of its
-  project, kept running, moved into the popup and back, never a copy — or a **file** in Pomade's own
-  viewer, so every file type Pomade shows works. The screen's popups are its own: each screen frame
+  project, kept running, moved into the popup and back, never a copy — a **file** in Pomade's own
+  viewer, so every file type Pomade shows works — or a **view** of the app's own ("A view" below). The screen's popups are its own: each screen frame
   has one set.
-- The **main popup** sits in the middle of the area: a terminal, a file, or the app's own **card**
+- The **main popup** sits in the middle of the area: a terminal, a file, a view, or the app's own **card**
   (`{ kind: "card", key }`), which Pomade does not draw — it reports where (`card`), and the app draws
-  it there, under nothing. Alone, a terminal or file is 820 px wide at most and a card 560, centred;
+  it there, under nothing. Alone, a terminal, file or view is 820 px wide at most and a card 560, centred;
   with a stack beside, the two sides share the area with a 14 px divider between them, each at least
   320 px.
-- **Beside** is a stack in a fixed order: the terminal first — one; another terminal replaces it — then the files in the order opened. One is open; the others are
+- **Beside** is a stack in a fixed order: the terminal first — one; another terminal replaces it — then the views and files in the order opened. One is open; the others are
   **rolled up** to one 34 px line each, with its own ×, in their places above and below the open one.
   A click on a line opens it in place. `popups.open` with `beside` adds the item (or finds it) and
   opens it.
 - `popups.open`: `main` replaces what is in the middle; its stack, open item, divider position and
   side come back as they were left — they are **kept per main popup** (a card by its `key`, a terminal
-  by its tab, a file by its path) for the run, the last 200. `beside` alone opens beside the current
+  by its tab, a file by its path, a view by its key) for the run, the last 200. `beside` alone opens beside the current
   main popup; with no main popup, or the same item as the main popup → `invalid-params`. A terminal
   `tabId` no tab has → `not-found`; a tab that is no terminal or agent → `invalid-params`. A `path`
   outside the workspace → `outside-workspace`; under `.pomade` → `capability-denied`; missing →
@@ -1733,10 +1741,33 @@ interface PopupsState {
 - `popups.forget` drops what is kept for a main popup (a card that is done).
 - The user's own moves — the popup's ×, ⤢ and "Open in project", a rolled line and its ×, the
   divider, a header dragged sideways past a quarter of the area (swaps the sides), Esc in a file's
-  popup (in a terminal Esc is the agent's) — reach the app as `popups.changed`; the app reacts there
+  popup (in a terminal Esc is the agent's, inside a view the app's) — reach the app as `popups.changed`; the app reacts there
   (Crew hides its "Waiting on you" when something opens beside a card). The card's own controls are
   the app's: its header dragged, its ⤢, its "put aside" call `popups.arrange` / `popups.close`.
-- **"Open in project"** (not for a group's session, which has no project, §4 `agentTabs` `groupId`)
+- **A view** (`{ kind: "view", key, title, label?, page? }`) is content of the app's own in a popup like
+  the others: Pomade draws the frame — the edge, the header with the label, the title, "Open in project",
+  ⤢ and ×, the rolled-up line — and the **app draws the inside**, on its own screen, in the rectangle
+  `views` gives for its `key`. That is the inside of Pomade's frame to the pixel, in the frame's px, and
+  comes anew with every change (`popups.changed`): the divider, the window's size, a line rolled up, ⤢.
+  A view that is not in `views` does not show (rolled up, hidden by `expanded`, closed): hide it.
+  - The popup layer has a hole there: what the app draws shows through, live, and pointer, wheel, text
+    selection and focus are the app's as anywhere on its screen. The header, the edge, the lines and the
+    gaps between them stay Pomade's: a click there reaches nothing of the app's. Draw the view above
+    the scrim, on an opaque background, with `border-radius: 0 0 9px 9px` (the inside of the frame's
+    round corners).
+  - `key` is its identity: `popups.open` with the same key and another `title`, `label` or `page` is the
+    same popup with new ones — the three are replaced as a whole, wherever the view is kept — and nothing
+    else of it changes.
+  - **The keyboard.** A view that comes to show — opened, its line clicked, the screen back in front —
+    gives the keyboard to the app's frame, as a terminal's popup takes it; which field has it is the
+    app's to say. Esc in the frame is the app's, and Pomade does not see it; with the focus on the popup's
+    header it closes the view, as a file's.
+  - `page` is checked for its shape when the popup opens and against the manifest at the click: a page
+    that cannot open then says why in a toast. A tab without a `projectId` opens in the Workspace project,
+    where the screen's own `tabs.openApp` would go.
+  - While the user drags the view's header to the other side, the popup's frame follows the pointer,
+    empty, and the inside stays where it is until the drop.
+- **"Open in project"** of a terminal or a file (not for a group's session, which has no project, §4 `agentTabs` `groupId`)
   goes to the very tab, in its project: the screen gives way to the project's
   columns with the tab active; back on the screen, the popup holds it again. A file's popup is a tab
   of the project that owns it — the deepest project whose folder holds it, else the Workspace
@@ -2246,7 +2277,7 @@ behavior.
   the same way, so going between a project and a screen keeps both sides' state and moves nothing.
 - A screen's **popups** (§4 `popups`) are drawn by Pomade in a layer over the screen frame: the
   layer takes no pointer outside the popups, the divider and the rolled lines, so the app's own card,
-  scrim and controls under it keep working. A popup's terminal or file is the project's very pane,
+  scrim and controls under it keep working, and none inside a view of the app's own. A popup's terminal or file is the project's very pane,
   moved into the popup while it shows there and moved back after — the same terminal and editor,
   never mounted twice. While the divider or a header is dragged, the screen frame gets no pointer.
 - App frames may submit forms (`<form>` submits on Enter); their sandbox is `allow-scripts

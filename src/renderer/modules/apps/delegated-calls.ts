@@ -71,9 +71,12 @@
 
 import {
   brokerErrors,
+  checkAppPageOf,
   mergeProjectSettings,
   projectCreateRefusal,
   settingsSizeProblem,
+  type AppPage,
+  type CheckedAppPage,
   type CheckedOpenScreenParams,
   type JsonValue,
   type OpenAppParams,
@@ -234,6 +237,29 @@ async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id,
 /** Bring `app`'s screen in front as `screen.open` with `params` does. */
 function openScreenPage(app: HostedApp, { screen, key, route }: CheckedOpenScreenParams): void {
   useScreenStore.getState().open(app.id, screen, key, route)
+}
+
+/** Open a page of `app`, checked: what the app's own `tabs.openApp` or `screen.open` opens. A tab that names
+ *  no project opens in `home`. */
+async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, stayPut: boolean): Promise<AppCallOutcome> {
+  if ('screen' in page) {
+    openScreenPage(app, page.screen)
+    return { ok: true, value: {} }
+  }
+  const { projectId: named } = page.tab
+  const projectId = targetProject(named, home)
+  if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
+  await openTabPage(app, page.tab, projectId, stayPut)
+  return { ok: true, value: {} }
+}
+
+/** T-414 — the user opens a page an app named beforehand (a view's "Open in project", a notice): checked
+ *  against the app's manifest now, and always brought in front. */
+export async function openAppPage(appId: string, page: AppPage, home: ProjectRef): Promise<AppCallOutcome> {
+  const app = useAppsStore.getState().apps.find((a) => a.id === appId && !a.unavailable)
+  if (!app) return notFound(`App "${appId}" is not available`)
+  const checked = checkAppPageOf(page, app)
+  return checked.ok ? openPage(app, checked.value, home, false) : { ok: false, error: checked.error }
 }
 
 export async function serveDelegated(
@@ -492,15 +518,7 @@ export async function serveDelegated(
       const app = useAppsStore.getState().apps.find((a) => a.id === appId)
       if (!app) return { ok: false, error: brokerErrors.notInstalled(appId) }
       if (app.unavailable) return { ok: false, error: brokerErrors.unavailable(appId, app.unavailable) }
-      if ('screen' in page) {
-        openScreenPage(app, page.screen)
-        return { ok: true, value: {} }
-      }
-      const { projectId: pageProject } = page.tab
-      const projectId = targetProject(pageProject, home)
-      if (projectId === null) return notFound(`No project ${JSON.stringify(pageProject)}`)
-      await openTabPage(app, page.tab, projectId, pageProject === undefined && caller.tabId !== undefined)
-      return { ok: true, value: {} }
+      return openPage(app, page, home, 'tab' in page && page.tab.projectId === undefined && caller.tabId !== undefined)
     }
     case 'groupRow.setCount': {
       await workspaceLoaded()
