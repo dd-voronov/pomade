@@ -55,13 +55,13 @@ export const NOTICE_TOAST_MS = 6000
 /** The action as the notice keeps it: one without a `projectId` belongs to `postingProject` — the
  *  project the notice was posted from — so its click opens there whichever project is in front. */
 export function withPostingProject(action: AnyNoticeAction | undefined, postingProject: string): AnyNoticeAction | undefined {
-  if (!action || action.kind === 'revealInFinder' || action.projectId !== undefined) return action
+  if (!action || action.kind === 'revealInFinder' || action.kind === 'openPage' || action.projectId !== undefined) return action
   return { ...action, projectId: postingProject }
 }
 
 /** The project a notice belongs to: the one its action names, else the one it was posted from. */
 export function noticeProject(action: AnyNoticeAction | undefined, postingProject: string): string {
-  return (action?.kind === 'revealInFinder' ? undefined : action?.projectId) ?? postingProject
+  return (action?.kind === 'revealInFinder' || action?.kind === 'openPage' ? undefined : action?.projectId) ?? postingProject
 }
 
 /** The words a notice shows for its click action, when it is not an opening of Pomade's own tab; null for those. */
