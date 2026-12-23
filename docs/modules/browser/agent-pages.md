@@ -75,7 +75,10 @@ frame, so no call reaches another app's page.
 - **Wakes** wait in the service until the app says `heard`; `returned` also on disk.
 - **When an app goes.** Its backend's last connection ends: waiting steps are dropped, and after 60 s its pages stop, one the user holds when they give it back. The app is removed or loses its permission, or another workspace opens: they stop at once.
 - **Numbers.** A browser's `generation` is unique over the whole run of Pomade, so a handle never fits a later browser of the key.
-- **A sign-in the user did not keep** runs in the shared profile like a kept one, so it is noted on disk before the page goes back and cleared once no browser uses it (`savedSignInGrants.ts` `dontKeep`, `signOut`; `sign-outs.ts`).
+- **The shared profile keeps only what the user's list names.** While the user has a page there, each site it asks for, a redirect's too, is noted on disk before the request leaves (`savedSignInGrants.ts` `note`, `sign-outs.ts`). Kept: the entry names the pages they passed through, and those leave the note. Not kept: the note becomes that sign-in's own, for this browser alone (`dontKeep`). No answer, or the page is on another site than the one they said to keep: the note stays as it is.
+  What is noted is cleared (`signOut`) once its browser stops, for whatever reason, or leaves the profile; after a quit or a crash, at the next start. Nothing the list names goes with it, nor what another browser there is using. A name under a listed site joins its entry instead.
+  Where a note cannot be written, the page does not go: a take stays in the browser's own context, a move is refused, and the user's next input says so.
+  Not noted: a site that only a part of the page asks, such as a frame from another site that sets its own cookies.
 - **What is kept** and where: [contract](../../contracts/agent-pages.md) "Kept in user data".
 
 ## What the engine's caller owes

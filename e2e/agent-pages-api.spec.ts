@@ -3,7 +3,7 @@
 // app's backend opens an https page and a local server's page and is refused another private address and a
 // browser over the limit; it hears once that a place is free; a card's Take control in its screen gives the
 // page to the user, whose words reach no fact, event or answer; the backend is killed and finds its page
-// again; a sign-in the user does not keep serves that page alone, also over a quit; Pomade quits with no process left, and the next start knows the page as stopped. An app without
+// again; a sign-in the user does not keep serves that page alone, one they never answered for goes as the page stops, both also over a quit; Pomade quits with no process left, and the next start knows the page as stopped. An app without
 // the permission, a socket for a frame-only call and another app's browser are refused.
 
 import { promises as fs } from 'node:fs'
@@ -256,11 +256,15 @@ test.describe('T-420 the Host API for agents’ pages', () => {
     const seen = (await page.evaluate((r) => window.pomade.agentPages.get(r), ref(key)))?.browser
     return seen?.state === 'open' ? seen.title : undefined
   }
-  const signInUnkept = async (key: string): Promise<void> => {
-    const handle = await takeToSignIn(key)
+  /** The profile where sign-ins stay holds none of an earlier one. */
+  const signInAsAnn = async (key: string): Promise<void> => {
     await expect.poll(() => title(key)).toBe('Signed out')
     await page.evaluate(([r, url]) => window.pomade.agentPages.input(r, { kind: 'open', url }), [ref(key), `https://${SECURE_HOST}/sign-in`] as const)
     await expect.poll(() => title(key)).toBe('Signed in as Ann')
+  }
+  const signInUnkept = async (key: string): Promise<void> => {
+    const handle = await takeToSignIn(key)
+    await signInAsAnn(key)
     expect(
       await page.evaluate(([r, h, site]) => window.pomade.agentPages.giveBack(r, h, { site, keep: false }), [ref(key), handle, SECURE_HOST] as const)
     ).toEqual({ ok: true })
@@ -274,7 +278,14 @@ test.describe('T-420 the Host API for agents’ pages', () => {
     await step('t1', 'close', {})
     expect((await step('t1', 'navigate', { url: ACCOUNT })).text).toContain('Signed out')
     expect(await fact('t1')).not.toHaveProperty('offer')
-    // Nor is it left in the profile where sign-ins stay.
+    // Nor is it left in the profile where sign-ins stay, whether they answered for it or the page stopped first.
+    const { handle } = await fact('t1')
+    await takeToSignIn('t1')
+    await signInAsAnn('t1')
+    expect(await signOutsFile()).toBe(true)
+    expect(await page.evaluate(([r, h]) => window.pomade.agentPages.stop(r, h), [ref('t1'), handle] as const)).toEqual({ ok: true })
+    await expect.poll(signOutsFile).toBe(false)
+    expect((await step('t1', 'navigate', { url: ACCOUNT })).text).toContain('Signed out')
     await signInUnkept('t1')
     expect(await page.evaluate(() => window.pomade.agentPages.signIns())).toEqual([])
     expect(await signOutsFile()).toBe(true)

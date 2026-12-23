@@ -4,7 +4,8 @@
 //   - Words say Pomade, the user, the agent and this Mac.
 //   - Without other computers' sign-ins and a page the captain opens himself.
 //   - Marked "Pomade:": `grant` may name the one sign-in the captain was shown; a sign-in the captain does
-//     not keep (`dontKeep`) serves its browser alone and is cleared once no browser uses it.
+//     not keep (`dontKeep`) serves its browser alone and is cleared once no browser uses it; every site the captain
+//     goes to in the kept profile is noted first (`note`), and cleared the same way unless the list names it.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
@@ -65,7 +66,17 @@ export type SignOut = {
   site: string;
   /** The other sites it is cleared from: those passed through on the way and the names under it. */
   sites: string[];
+  /**
+   * Where the captain has been in the kept profile (`Browser.noted`), rather than a sign-in he answered
+   * for: nothing that the list or another browser's sign-in names is cleared with it.
+   */
+  passing?: true;
 };
+
+const NOT_NOTED =
+  "Pomade could not note where you are signing in, so it did not go there. Try again.";
+const NOT_NOTED_AT_TAKE =
+  "Pomade could not note this sign-in, so it is for this page alone and goes when the page stops.";
 
 /** Pomade: the sign-ins still to clear, which outlive a quit and a crash. `write` throws when they could not be kept. */
 export type SignOutStore = { list: () => readonly SignOut[]; write: (all: readonly SignOut[]) => void };
@@ -73,6 +84,11 @@ export type SignOutStore = { list: () => readonly SignOut[]; write: (all: readon
 /** Pomade: whether clearing one site's cookies takes the other's: the same site, or one served under the other. */
 function shareSignIn(a: string, b: string): boolean {
   return a === b || (siteHostname(a) !== siteHostname(b) && sameSignInSite(a, b));
+}
+
+/** Pomade: every site a kept sign-in names. */
+function namesOf({ site, via, opened }: SignedInSite): string[] {
+  return [site, ...(via ?? []), ...(opened ?? [])];
 }
 
 /** Whether an address is a web page's, whose site an allowance names. */
@@ -272,6 +288,13 @@ export class SavedSignInGrants {
    * empty context of its own once the command running ends.
    */
   keptMayOpen(taskId: string, browser: Browser, url: string): boolean {
+    // Pomade: each site the captain's page asks, a redirect's too, is noted before the request leaves.
+    if (browser.control === "captain" || browser.control === "taking") {
+      if (this.core.browsers.get(taskId) !== browser) return false;
+      if (this.note(browser, [url])) return true;
+      browser.unnoted = NOT_NOTED;
+      return false;
+    }
     if (this.allows(browser, url)) return true;
     void this.core.serial(taskId, () => this.leaveKept(taskId, browser, url));
     return false;
@@ -379,7 +402,14 @@ export class SavedSignInGrants {
   async openForSignIn(taskId: string, browser: Browser): Promise<void> {
     const url = addressOf(browser, browser.current);
     if (!isWebAddress(url) || !this.core.options.signIns) return;
+    // Pomade: a sign-in that cannot be noted happens in the browser's own context, and goes with it.
+    if (!this.note(browser, [url])) {
+      browser.unnoted = NOT_NOTED_AT_TAKE;
+      return;
+    }
     if (!(await this.move(taskId, browser, true, url))) {
+      this.dropUnkept(browser);
+      void this.signOut();
       this.core.options.note?.(
         taskId,
         "its browser could not open the kept profile, so this sign-in will not stay for later tasks",
@@ -398,7 +428,7 @@ export class SavedSignInGrants {
     const pageSite = signInSite(siteOf(addressOf(browser, browser.current)));
     const shown = signInSite(shownSite);
     if (!namesPage(shown, pageSite))
-      return "Control returned, but the page changed sites. Its sign-in was not added to the list.";
+      return "Control returned, but the page changed sites. Its sign-in was not added to the list, and goes when this browser stops.";
     try {
       const page = browser.current.page;
       const cookies = cookiesOfSite(await page.cookies.all(), pageSite);
@@ -414,7 +444,7 @@ export class SavedSignInGrants {
       const wide = signedInSiteOf(pageSite, cookies);
       const site = wide === shown ? wide : pageSite;
       // Pomade: one not kept before is kept now, with the sites it would have been cleared from.
-      const unkept = this.signOuts().filter((one) => shareSignIn(one.site, site));
+      const unkept = this.signOuts().filter((one) => !one.passing && shareSignIn(one.site, site));
       const via = [
         ...(browser.passed ?? []),
         pageSite,
@@ -428,6 +458,7 @@ export class SavedSignInGrants {
         }
       }
       browser.saved.set(record.site, record.id);
+      this.dropNamed(browser);
       return undefined;
     } catch {
       return "Control returned, but the sign-in could not be added to the list. It was not retried.";
@@ -436,6 +467,88 @@ export class SavedSignInGrants {
 
   private signOuts(): readonly SignOut[] {
     return this.core.options.signOuts?.list() ?? [];
+  }
+
+  private noteOf(browser: Browser): SignOut | undefined {
+    return browser.noted ? this.signOuts().find((one) => one.ids.includes(browser.noted as string)) : undefined;
+  }
+
+  /** Where the captain may be signed in with this browser: its open pages, those he passed through and what it may use. */
+  private wayOf(browser: Browser): string[] {
+    const pages = browser.pages.map((entry) => addressOf(browser, entry)).filter(isWebAddress);
+    const sites = [...(browser.passed ?? []), ...browser.saved.keys()];
+    return [...pages, ...sites.map((site) => `https://${site}/`)];
+  }
+
+  /**
+   * Pomade: the captain goes to these addresses in the kept profile. What he signs in to there stays only
+   * if he keeps it, so their sites are on disk to be cleared before he gets there: whatever ends the
+   * browser, or Pomade, leaves nothing behind. A site the list names stays out of it, and one under a
+   * listed site joins that entry. False when it could not be written.
+   */
+  note(browser: Browser, urls: readonly string[], listed?: readonly SignedInSite[]): boolean {
+    const { signIns, signOuts } = this.core.options;
+    if (!signIns || !signOuts) return true;
+    try {
+      const records = listed ?? signIns.records();
+      const named = new Set(records.flatMap(namesOf));
+      const own = this.noteOf(browser);
+      const had = own ? [own.site, ...own.sites] : [];
+      const sites = [...had];
+      for (const site of urls.filter(isWebAddress).map((url) => signInSite(siteOf(url)))) {
+        if (named.has(site) || sites.includes(site)) continue;
+        const above = records.find((record) => siteHostname(site).endsWith(`.${siteHostname(record.site)}`));
+        if (!above || !signIns.opened(above.id, site)) sites.push(site);
+      }
+      const [first, ...rest] = sites;
+      if (first === undefined || sites.length === had.length) return true;
+      const id = own?.ids[0] ?? randomUUID();
+      const next: SignOut = { ids: [id], site: first, sites: rest, passing: true };
+      signOuts.write([...signOuts.list().filter((one) => one !== own), next]);
+      browser.noted = id;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Pomade: these entries are about to leave the list, so what the captain does on their sites in other
+   * browsers is theirs to keep no longer. False when that could not be noted.
+   */
+  private noteHeld(leaving: readonly SignedInSite[], but?: Browser): boolean {
+    const ids = new Set(leaving.map((record) => record.id));
+    const listed = (this.core.options.signIns?.records() ?? []).filter((record) => !ids.has(record.id));
+    return [...this.core.browsers.values()]
+      .filter((each) => each !== but && each.kept && each.control === "captain")
+      .every((each) => this.note(each, this.wayOf(each), listed));
+  }
+
+  /**
+   * Pomade: the captain has the browser, in the kept profile already: where it is is noted. It leaves the
+   * profile when that cannot be.
+   */
+  async noteTaken(taskId: string, browser: Browser): Promise<void> {
+    if (this.note(browser, this.wayOf(browser))) return;
+    browser.unnoted = NOT_NOTED_AT_TAKE;
+    await this.move(taskId, browser, false, addressOf(browser, browser.current));
+  }
+
+  /** Pomade: the captain kept his sign-in: what the list names now is no longer to be cleared. */
+  private dropNamed(browser: Browser): void {
+    const own = this.noteOf(browser);
+    if (!own) return;
+    try {
+      const named = new Set((this.core.options.signIns?.records() ?? []).flatMap(namesOf));
+      const [first, ...rest] = [own.site, ...own.sites].filter((site) => !named.has(site));
+      const others = this.signOuts().filter((one) => one !== own);
+      this.core.options.signOuts?.write(
+        first === undefined ? others : [...others, { ...own, site: first, sites: rest }],
+      );
+      if (first === undefined) browser.noted = undefined;
+    } catch {
+      // The clearing spares what the list names, so the longer note does no harm.
+    }
   }
 
   /** Pomade: the browser may use none of these any more; whether it could. */
@@ -466,18 +579,21 @@ export class SavedSignInGrants {
     let ids: string[];
     try {
       const listed = store.records().filter((record) => shareSignIn(record.site, site));
-      const before = signOuts.list().filter((one) => shareSignIn(one.site, site));
+      if (!this.noteHeld(listed, browser)) return failed;
+      const own = this.noteOf(browser);
+      const before = signOuts.list().filter((one) => !one.passing && shareSignIn(one.site, site));
       ids = [...new Set([...listed.map((record) => record.id), ...before.flatMap((one) => one.ids)])];
       if (ids.length === 0) ids = [randomUUID()];
       const sites = [
-        ...before.flatMap((one) => [one.site, ...one.sites]),
-        ...listed.flatMap((record) => [record.site, ...(record.via ?? []), ...(record.opened ?? [])]),
+        ...[...before, ...(own ? [own] : [])].flatMap((one) => [one.site, ...one.sites]),
+        ...listed.flatMap(namesOf),
         ...(browser.passed ?? []),
         pageSite,
         shown,
       ];
       const signOut = { ids, site, sites: [...new Set(sites)].filter((one) => one !== site) };
-      signOuts.write([...signOuts.list().filter((one) => !before.includes(one)), signOut]);
+      signOuts.write([...signOuts.list().filter((one) => one !== own && !before.includes(one)), signOut]);
+      browser.noted = undefined;
       for (const record of listed) store.remove(record.site);
       // Only a browser in the kept profile now goes on with it.
       for (const each of this.core.browsers.values()) if (!each.kept) this.dropGrants(each, [signOut]);
@@ -495,6 +611,7 @@ export class SavedSignInGrants {
 
   /** Pomade: the browser stops or leaves the kept profile: a sign-in not kept is its no longer. */
   dropUnkept(browser: Browser): void {
+    browser.noted = undefined;
     this.dropGrants(browser, this.signOuts());
   }
 
@@ -508,9 +625,12 @@ export class SavedSignInGrants {
   }
 
   /** Pomade: whether a browser in the kept profile uses this sign-in, or the captain is at its site there. */
-  private inUse({ ids, site }: SignOut): boolean {
+  private inUse({ ids, site, passing }: SignOut): boolean {
     return [...this.core.browsers.values()].some((browser) => {
+      if (passing) return browser.noted !== undefined && ids.includes(browser.noted);
       if (!browser.kept) return false;
+      const note = this.noteOf(browser);
+      if (note && [note.site, ...note.sites].some((one) => sameSignInSite(one, site))) return true;
       if ([...browser.saved.values()].some((id) => ids.includes(id))) return true;
       if (browser.control !== "captain" && browser.control !== "taking") return false;
       const at = browser.pages.map((entry) => siteOf(addressOf(browser, entry)));
@@ -528,7 +648,8 @@ export class SavedSignInGrants {
       for (const one of this.signOuts()) {
         if (this.inUse(one)) continue;
         try {
-          await this.clearSite(one.site, one.sites);
+          if (one.passing) await this.clearSites([], [one.site, ...one.sites], one);
+          else await this.clearSites([one.site], one.sites, one);
           this.core.options.signOuts?.write(this.signOuts().filter((each) => each !== one));
         } catch {
           done = false;
@@ -540,24 +661,34 @@ export class SavedSignInGrants {
   }
 
   /**
-   * The kept profile signs out of `key` - its cookies, and its own origins' page storage - and of those
-   * sites beside it that no other sign-in there names.
+   * The kept profile signs out of `sites` - their cookies, and their own origins' page storage - and of
+   * those beside them that no other sign-in there names, on the list or not, but for the cookies one shares.
    */
-  private async clearSite(key: string, beside: readonly string[]): Promise<void> {
+  private async clearSites(
+    sites: readonly string[],
+    beside: readonly string[],
+    self?: SignOut,
+  ): Promise<void> {
+    // A browser on its way into the profile holds nothing there yet: it starts with what others left cleared.
+    const entering = new Set(
+      [...this.core.browsers.values()].filter((one) => !one.kept).map((one) => this.noteOf(one)),
+    );
     const others = new Set([
-      ...(this.core.options.signIns?.records() ?? []).flatMap((record) => [
-        record.site,
-        ...(record.via ?? []),
-        ...(record.opened ?? []),
-      ]),
+      ...(this.core.options.signIns?.records() ?? []).flatMap(namesOf),
       ...this.signOuts()
-        .filter((one) => one.site !== key)
+        .filter((one) => one !== self && !entering.has(one))
         .flatMap((one) => [one.site, ...one.sites]),
     ]);
-    const sites = [key, ...beside.filter((one) => !others.has(one))];
+    const more = beside.filter((one) => !others.has(one));
     await this.core.options.host.kept?.forget(
-      (cookies) => sites.flatMap((one) => cookiesOfSite(cookies, one)),
-      sites.flatMap(siteOrigins),
+      (cookies) => {
+        const spared = new Set([...others].flatMap((one) => cookiesOfSite(cookies, one)));
+        return [
+          ...sites.flatMap((one) => cookiesOfSite(cookies, one)),
+          ...more.flatMap((one) => cookiesOfSite(cookies, one)).filter((one) => !spared.has(one)),
+        ];
+      },
+      [...sites, ...more].flatMap(siteOrigins),
     );
   }
 
@@ -691,6 +822,10 @@ export class SavedSignInGrants {
   async remove(site: string): Promise<TaskBrowserCommandResult> {
     const key = signInSite(site);
     const store = this.core.options.signIns;
+    const leaving = store?.get(key);
+    if (leaving && !this.noteHeld([leaving])) {
+      return { ok: false, text: `Pomade could not note the removal of ${key}, so nothing was removed. Try again.` };
+    }
     const removed = store?.remove(key);
     // By id too: a browser may hold an entry by a narrower name it had before it folded into this one.
     // Also any browser whose passed-through pages name the site.
@@ -735,7 +870,7 @@ export class SavedSignInGrants {
     );
     let failed = false;
     try {
-      await this.clearSite(key, [...(removed?.via ?? []), ...(removed?.opened ?? [])]);
+      await this.clearSites([key], [...(removed?.via ?? []), ...(removed?.opened ?? [])]);
     } catch {
       failed = true;
     }
@@ -789,7 +924,9 @@ export class SavedSignInGrants {
     let failed = false;
     try {
       await this.core.options.host.kept?.forgetAll();
-      if (this.signOuts().length > 0) this.core.options.signOuts?.write([]);
+      if (this.signOuts().length > 0) {
+        this.core.options.signOuts?.write(this.signOuts().filter((one) => this.inUse(one)));
+      }
     } catch {
       failed = true;
     }

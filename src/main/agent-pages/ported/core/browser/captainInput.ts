@@ -1,6 +1,8 @@
 // Copied from Infinitary (MIT, see ../../LICENSE):
 // src/core/browser/captainInput.ts at commit 205dcebba.
-// Differs from the source: Without the organization's rules, and without carrying a copy to another computer.
+// Differs from the source:
+//   - Without the organization's rules, and without carrying a copy to another computer.
+//   - Marked "Pomade:": an input answers why where the captain goes could not be noted (`Browser.unnoted`).
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import * as m from "../../shared/i18n/messages";
@@ -45,6 +47,14 @@ export class CaptainInput {
     if (browser.dialog && input.kind !== "page") {
       return { ok: false, text: m.cardBrowserDialogFirst() };
     }
+    // Pomade: said once, with the input that led there or the next one, which then does nothing.
+    const unnoted = (): TaskBrowserInputResult | undefined => {
+      const text = browser.unnoted;
+      browser.unnoted = undefined;
+      return text ? { ok: false, text } : undefined;
+    };
+    const earlier = unnoted();
+    if (earlier) return earlier;
     try {
       if (input.kind === "page") {
         const entry = browser.pages[input.page - 1];
@@ -52,8 +62,14 @@ export class CaptainInput {
         this.core.select(taskId, browser, entry);
         return { ok: true };
       }
-      if (input.kind === "open") return await this.open(taskId, browser, input.url);
-      if (input.kind === "http") return await this.openHttp(taskId, browser, input.url);
+      if (input.kind === "open") {
+        const opened = await this.open(taskId, browser, input.url);
+        return unnoted() ?? opened;
+      }
+      if (input.kind === "http") {
+        const opened = await this.openHttp(taskId, browser, input.url);
+        return unnoted() ?? opened;
+      }
       const page = browser.current.page;
       if (input.kind === "go") {
         const outcome = await (input.go === "reload" ? page.reload() : page.history(input.go));
@@ -62,9 +78,9 @@ export class CaptainInput {
         }
       } else {
         const { menu } = await page.input(input);
-        return { ok: true, ...(menu ? { menu } : {}) };
+        return unnoted() ?? { ok: true, ...(menu ? { menu } : {}) };
       }
-      return { ok: true };
+      return unnoted() ?? { ok: true };
     } catch {
       return { ok: false, text: "The page did not take that." };
     }

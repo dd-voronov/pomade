@@ -50,6 +50,7 @@ onFrame(watchId, cb: (frame: AgentPageFrame) => void): () => void
   The last view that goes has 2 s to come back elsewhere (a popup that becomes a tab) before that ends.
 - **`input`** — what the user does while they hold the page, the answer to its dialog included. Points are in the page's px. `text` says why it was
   not done; `menu`: show Copy, Paste and Select all; `http`: offer "Open over http".
+- **`input`, `take` in the lasting profile** — where the user goes is noted on disk first. When that fails, a take leaves the page outside the profile (no `kept`) and a move does not happen; the input that led there says so with `{ ok: false, text }`, or else the next one, which then does nothing.
 - **`giveBack`** — a page with `kept` asks first whether to keep the sign-in: `site` is the site that question named and `automatic` its answer.
   `keep: false` is "Don't keep": this browser goes on signed in, and the site is on no list, in no `offer` and used by no other browser; one that was on the
   list leaves it at once. Its data goes from the profile, as with `removeSignIn`, when this browser stops or leaves the profile (it opens a site it may not
@@ -80,7 +81,7 @@ renderers' flush and before the windows close. That call is synchronous: nothing
 |---|---|
 | `workspaces/<hash of the workspace's path>/<app id>.json` | Per workspace and app: stopped pages (key, title, project, folders, address, handle) and `returned` wakes not heard yet |
 | `web-sign-ins/` | The list of kept sign-ins with their rules; the sign-ins themselves are in the `persist:task-browser-kept` profile |
-| `sign-outs.json` | Sign-ins the user did not keep that are still to clear from that profile; there only while one is. It is written before the page goes back. After a quit or a crash the service loads 5 s after the start to clear them, and no page opens in the profile before that is done |
+| `sign-outs.json` | Sites to clear from that profile: sign-ins the user did not keep, and every site they go to there until they say to keep it; there only while one is. It is written before the page asks the site, and before it goes back. After a quit or a crash the service loads 5 s after the start to clear them, and no page opens in the profile before that is done |
 | `private-sites.json` | The private network's sites agents may open |
 
 The last three are one list for this Pomade, since the profile is one. An app that is removed takes its files with it, in every workspace.
