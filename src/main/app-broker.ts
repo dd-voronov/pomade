@@ -19,7 +19,7 @@ import {
 } from 'pomade-kit/protocol'
 
 import type { AppCallOutcome } from '@shared/types'
-import { appManifest } from './app-registry'
+import { appManifest, backendManifest } from './app-registry'
 
 /** How a server receives a request (its session's sink). */
 export type RequestSink = (requestId: string, from: string, method: string, params: JsonValue) => void
@@ -90,10 +90,10 @@ function route(caller: string, rawParams: unknown): Promise<AppCallOutcome> {
   const parsed = parseAppCall(rawParams)
   if (!parsed.ok) return Promise.resolve(parsed)
   const { app, method, params, timeoutMs } = parsed.call
-  if (caller !== PLATFORM_CLIENT_ID && caller !== app && !(appManifest(caller)?.calls ?? []).includes(app)) {
+  if (caller !== PLATFORM_CLIENT_ID && caller !== app && !(backendManifest(caller)?.calls ?? []).includes(app)) {
     return Promise.resolve(fail(brokerErrors.notDeclared(caller, app)))
   }
-  const target = appManifest(app)
+  const target = backendManifest(app)
   if (!target) return Promise.resolve(fail(brokerErrors.notInstalled(app)))
   if (!target.api.includes(method)) return Promise.resolve(fail(brokerErrors.unknownMethod(app, method)))
   const server = serverOf(app)

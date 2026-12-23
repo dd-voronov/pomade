@@ -38,9 +38,10 @@ import { registerEventBus } from './event-bus'
 import { registerThemeTestHook } from './theme'
 import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
-import { registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
+import { closeHostSocketToNewClients, registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
 import { reapLeftoverBackends, registerAppBackends, stopAllBackends } from './app-backends'
 import { registerPowerEvents } from './power'
+import { workReports } from './work-reports'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
 import { rendererProblem } from './app-commands-core'
@@ -214,7 +215,7 @@ function requestQuitConfirm(): boolean {
     .list()
     .filter((t) => t.alive)
     .map((t) => t.termId)
-  wc.send(EV.confirmQuit, { liveTerms: liveTermIds.length, liveTermIds })
+  wc.send(EV.confirmQuit, { liveTerms: liveTermIds.length, liveTermIds, reported: workReports.agents() })
   return true
 }
 
@@ -698,9 +699,14 @@ app.on('will-quit', (event) => {
   // state/scrollback/<tab>) and neither waits on the other. The T-037/T-098 ordering below is
   // untouched: this adds a synchronous step, it does not reorder the awaited pipeline.
   ptyManager.flushSnapshots()
-  // E-028 — no new socket clients from here on; the socket file goes with the process.
-  stopHostSocket()
-  void Promise.all([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()]).finally(() => {
+  // T-411 — no new socket clients from here on; the backends are answered until they have exited, so
+  // each can settle its work, tell another app and have its last writes land.
+  closeHostSocketToNewClients()
+  void (async () => {
+    await Promise.allSettled([flushPendingWrites(), ptyManager.killAll(true), stopAllBackends(), finishPerfLog()])
+    stopHostSocket()
+    await flushPendingWrites()
+  })().finally(() => {
     // T-134 — the workspace is let go only once its last state write has landed.
     releaseAllLocks()
     // T-253 — Chromium's teardown after this has no bound of its own; the exit deadline is it.

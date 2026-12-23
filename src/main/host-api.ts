@@ -21,6 +21,7 @@ import {
   BACKEND_ONLY_METHODS,
   HOST_API_VERSION,
   checkPowerHold,
+  checkWorkReport,
   isMarkdownPath,
   isPomadeFolderPath,
   readFrontmatter,
@@ -55,7 +56,7 @@ import type {
   AppStateChanged,
   AppApiRequest
 } from '@shared/types'
-import { appManifest, appStablePath, findApp, listApps, refreshApps } from './app-registry'
+import { appManifest, appStablePath, backendManifest, findApp, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
 import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
@@ -84,6 +85,7 @@ import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
 import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
 import { powerHolds } from './power'
+import { workReports } from './work-reports'
 
 /** Changes reach the app batched: one message per watch per window (§4 "within ~1 s"). */
 const WATCH_BATCH_MS = 120
@@ -418,7 +420,7 @@ export async function call(
 ): Promise<AppCallResult> {
   const session = frames.get(frameId)
   if (!session) return { ok: false, error: { code: 'not-ready', message: 'No handshake for this frame' } }
-  const manifest = appManifest(session.appId)
+  const manifest = session.target.surface === 'backend' ? backendManifest(session.appId) : appManifest(session.appId)
   if (!manifest) {
     return { ok: false, error: { code: 'not-ready', message: `App "${session.appId}" is not available` } }
   }
@@ -649,6 +651,12 @@ export async function call(
         }
         return { delegate: p.delegate }
       }
+      case 'work.report': {
+        const p = checkWorkReport(rawParams)
+        if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }
+        workReports.report(session.appId, frameId, p.value.agents)
+        return { ok: true, value: {} }
+      }
       case 'power.hold': {
         const p = checkPowerHold(rawParams)
         if (!p.ok) return { ok: false, error: { code: 'invalid-params', message: p.message } }
@@ -766,9 +774,11 @@ export function openSession(sessionId: string, appId: string, target: FrameTarge
   frames.set(sessionId, session)
 }
 
-/** E-028 — end a socket client's session: its watches and its hold on the Mac go with it. */
+/** E-028 — end a socket client's session: its watches, its report of agents at work and its hold on
+ *  the Mac go with it. */
 export function closeSession(sessionId: string): void {
   dropFrame(sessionId)
+  workReports.endSession(sessionId)
   powerHolds.endSession(sessionId)
 }
 

@@ -81,6 +81,8 @@ interface Connection {
 }
 
 let server: Server | null = null
+/** Pomade is quitting: the welcomed clients are answered on, nobody else is. */
+let closing = false
 let socketPath: string | null = null
 const connections = new Set<Connection>()
 let connectionSeq = 0
@@ -127,6 +129,7 @@ function notReady(message: string): AppCallOutcome {
 
 /** Serve a delegated call in the window (renderer-owned state), as a frame's bridge would. */
 async function serveInRenderer(delegate: AppDelegatedCall): Promise<AppCallOutcome> {
+  if (closing) return notReady('Pomade is quitting')
   if (!(await waitForRenderer(DELEGATE_TIMEOUT_MS))) return notReady("Pomade's window is not ready")
   const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
   if (!win) return notReady("Pomade's window is closed")
@@ -210,12 +213,25 @@ async function authenticate(client: SocketClient | undefined, userData: string):
   return { ok: true, appId: client.appId, role: client.role }
 }
 
+const backendSessionListeners: ((appId: string, open: boolean) => void)[] = []
+
+/** `listener` hears each connection of an app's backend open and end. */
+export function onBackendSession(listener: (appId: string, open: boolean) => void): void {
+  backendSessionListeners.push(listener)
+}
+
+/** A backend that connects or goes changes its app's status. */
+function backendSession(appId: string, open: boolean): void {
+  broadcastApps()
+  for (const l of backendSessionListeners) l(appId, open)
+}
+
 function endSession(c: Connection): void {
   if (!c.welcomed) return
   if (c.appId === PLATFORM_CLIENT_ID) dropSession(c.sessionId)
   else closeSession(c.sessionId)
   c.welcomed = false
-  if (c.role === 'backend') broadcastApps()
+  if (c.role === 'backend') backendSession(c.appId, false)
 }
 
 async function onHello(
@@ -233,7 +249,11 @@ async function onHello(
     send(c, { channel: CHANNEL, type: 'reject', reason: verdict, hostApi: HOST_API_VERSION })
     return
   }
-  const auth = await authenticate(client, userData)
+  const auth = closing ? null : await authenticate(client, userData)
+  if (!auth || closing) {
+    c.socket.destroy()
+    return
+  }
   if (!auth.ok) {
     send(c, { channel: CHANNEL, type: 'reject', reason: 'unauthorized', hostApi: HOST_API_VERSION })
     return
@@ -244,8 +264,7 @@ async function onHello(
   c.sessionId = `socket:${++connectionSeq}`
   c.welcomed = true
   if (auth.appId !== PLATFORM_CLIENT_ID) openSession(c.sessionId, auth.appId, { surface: auth.role, route: '' }, socketSink(c))
-  // A backend that connects changes its app's status.
-  if (auth.role === 'backend') broadcastApps()
+  if (auth.role === 'backend') backendSession(auth.appId, true)
   send(c, {
     channel: CHANNEL,
     type: 'welcome',
@@ -436,10 +455,29 @@ export function hostSocketPath(): string | null {
   return socketPath
 }
 
-/** Close every connection and remove the socket file (quit). */
+/** T-411 — Pomade quits: the socket file goes and no new client is let in, while the ones already
+ *  welcomed are answered until `stopHostSocket` — a backend settles its work meanwhile. The windows are
+ *  gone by now, so a call that needs one is `not-ready` at once. */
+export function closeHostSocketToNewClients(): void {
+  closing = true
+  for (const c of connections) if (!c.welcomed) c.socket.destroy()
+  for (const p of pendingDelegates.values()) {
+    clearTimeout(p.timer)
+    p.resolve(notReady('Pomade is quitting'))
+  }
+  pendingDelegates.clear()
+  stopListening()
+}
+
+/** Close every connection (the end of the quit). */
 export function stopHostSocket(): void {
+  closing = true
   for (const c of connections) c.socket.destroy()
   connections.clear()
+  stopListening()
+}
+
+function stopListening(): void {
   server?.close()
   server = null
   if (socketPath) {

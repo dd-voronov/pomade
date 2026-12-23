@@ -86,6 +86,18 @@ export async function isLoaded(label: string): Promise<boolean> {
   return (await launchctl('print', `${launchdDomain()}/${label}`)).ok
 }
 
+/** The pid in what `launchctl print` says of a job; null when it runs no process. */
+export function printedPid(out: string): number | null {
+  const m = /^\tpid = (\d+)$/m.exec(out)
+  return m ? Number(m[1]) : null
+}
+
+/** The process launchd runs for the job now. */
+export async function jobPid(label: string): Promise<number | null> {
+  const r = await launchctl('print', `${launchdDomain()}/${label}`)
+  return r.ok ? printedPid(r.out) : null
+}
+
 /** Unload the job and wait until launchd has let go of it (bootout returns before the job is gone,
  *  and a bootstrap of the same label until then fails). */
 export async function bootout(label: string): Promise<void> {

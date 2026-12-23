@@ -439,6 +439,21 @@ export function appManifest(id: string): AppManifest | null {
   return r && !r.error ? r.manifest : null
 }
 
+/** T-411 — the manifests the running with-Pomade backends were started under. */
+const backendManifests = new Map<string, AppManifest>()
+
+/** The manifest the app's backend runs under from now on; null once it has exited. */
+export function setBackendManifest(id: string, manifest: AppManifest | null): void {
+  if (manifest) backendManifests.set(id, manifest)
+  else backendManifests.delete(id)
+}
+
+/** The manifest an app's backend works under: the app's own, or, once the app is gone, the one it was
+ *  started under — a backend that is stopping is answered until it has exited. */
+export function backendManifest(id: string): AppManifest | null {
+  return appManifest(id) ?? backendManifests.get(id) ?? null
+}
+
 /** T-409 — an app as another app's call names it: its manifest when it is available, the reason when it
  *  is not, null when it is not installed. */
 export function findApp(id: string): AppManifest | { unavailable: string } | null {

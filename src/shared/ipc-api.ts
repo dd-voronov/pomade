@@ -58,7 +58,7 @@ import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, Draf
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
 import type { HostMessage } from 'pomade-kit/page-comments'
-import type { NameScope, ProjectRef, RepoJob, SessionRef, WordMatches } from 'pomade-kit/protocol'
+import type { NameScope, ProjectRef, RepoJob, SessionRef, WordMatches, WorkingAgent } from 'pomade-kit/protocol'
 import type { CommitDetails, FileLogPage, LogPage, RefMap } from './git-history'
 import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
@@ -582,10 +582,12 @@ export type DiffMode = 'working-vs-head' | 'head-vs-prev'
 /** Snapshot of main's LIVE ptys at the instant a quit was attempted. `ptyManager` is the
  *  authority on liveness; the renderer crosses `liveTermIds` with the tab kinds only it knows
  *  to split the number into agents vs terminals (dead/restored-dead tabs never count).
- *  `liveTerms` is that set's size — main's own total. */
+ *  `liveTerms` is that set's size — main's own total. `reported` are the agents apps' backends say are
+ *  in the middle of work (`work.report`). */
 export interface QuitRequest {
   liveTerms: number
   liveTermIds: string[]
+  reported: WorkingAgent[]
 }
 
 // ─── The typed API exposed on window.pomade ───────────────────────────────────
