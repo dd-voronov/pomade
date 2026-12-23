@@ -388,9 +388,8 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
 4. `before-quit` (gate open) → `app:flush` to every window; each renderer awaits
    `flushAllProjectState()` and calls `flushAck()`; main waits for all acks or 1 s.
    Then `closeAgentPages()` closes every page an app's agent works on ([agent-pages](./agent-pages.md)), before the windows.
-5. `will-quit` → the workspace locks are marked as quitting ([the workspace
-   lock](./ipc-workspace-and-files.md#the-workspace-lock--pomadestateinstancelock)); nothing stops the quit from
-   here on → `ptyManager.flushSnapshots()` (synchronous) → `closeHostSocketToNewClients()` →
+5. `will-quit` → the workspace locks are marked as quitting ([ipc-workspace-and-files](./ipc-workspace-and-files.md)
+   "The workspace lock"); nothing stops the quit from here on → `ptyManager.flushSnapshots()` (synchronous) → `closeHostSocketToNewClients()` →
    `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` + `finishPerfLog()` →
    `stopHostSocket()` → `flushPendingWrites()` (what the backends saved while they stopped) → the locks are
    released → `app.exit(0)`. A macOS logout or shutdown waits for these steps like any quit.
