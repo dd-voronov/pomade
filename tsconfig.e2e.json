@@ -18,5 +18,5 @@
       "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["e2e/**/*", "playwright.config.ts", "src/shared/**/*", "src/main/app-install-core.ts"]
+  "include": ["e2e/**/*", "playwright.config.ts", "src/shared/**/*", "src/main/app-install-core.ts", "src/main/agent-pages/**/*"]
 }
