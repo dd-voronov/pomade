@@ -3,8 +3,8 @@
 // Only its imports differ.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
-import type { BrowserNode } from "./core/browser/outline";
-import type { HostBrowserBox } from "./core/host";
+import type { BrowserNode } from "../ported/core/browser/outline";
+import type { HostBrowserBox } from "../ported/core/host";
 
 /**
  * A task page's frames (docs/task-browser.md, "Frames"): the browser runs

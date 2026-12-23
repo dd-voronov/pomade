@@ -4,7 +4,7 @@
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 /* eslint-disable prefer-const -- the source declares a page before the handler that names it */
 
-import type { HostBrowserInput, HostPageEvents } from "./core/host";
+import type { HostBrowserInput, HostPageEvents } from "../ported/core/host";
 import { describe, expect, it, vi } from "vitest";
 import {
   AskGrants,

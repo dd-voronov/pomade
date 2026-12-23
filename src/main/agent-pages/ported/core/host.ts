@@ -1,6 +1,6 @@
 // Copied from Infinitary (MIT, see ../LICENSE):
 // src/core/host.ts at commit 205dcebba.
-// Only the task browser's part: what HostTaskBrowser names.
+// Only the task browser's part: what HostTaskBrowser names, without an installed Chrome and an organization's rules.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import type { TaskBrowserInput } from "../shared/taskBrowser";
@@ -180,14 +180,7 @@ export type HostBrowserOpen = HostPageEvents & {
    * that its top-level move reached go through, and no other's
    * (docs/task-browser.md, "Where a page may go").
    */
-  allow: (request: { url: string; topLevel: boolean; frame?: boolean; page?: string }) => boolean;
-  /**
-   * The headers the organization adds to a request to `url` before it
-   * leaves (`browserRequestHeaders`, docs/task-browser.md, "An
-   * organization's rules"), each replacing a header of the same name the
-   * page set; none when absent.
-   */
-  headers?: (url: string) => readonly { name: string; value: string }[];
+  allow: (request: { url: string; topLevel: boolean; page?: string }) => boolean;
   proxy: HostBrowserProxy;
   onRefused: (refusal: HostBrowserRefusal) => void;
   /**
@@ -198,60 +191,31 @@ export type HostBrowserOpen = HostPageEvents & {
    */
   onDownload: (offer: HostDownloadOffer) => HostDownloadTarget | undefined;
   /**
-   * Open in this computer's kept profile for the engine that draws it
+   * Open in this computer's kept profile
    * (docs/task-browser.md, "Signed-in sites") rather than in an empty
    * context of its own: the one store of site data that outlives a browser,
    * which every browser opened in it shares. Its `proxy` is then the kept
    * profile's own guard, the same for every browser in it.
    */
   kept?: true;
-  /**
-   * This computer's administrator turned off the built-in engine (the
-   * managed policy key `disableBuiltInBrowserEngine`, docs/managed-policy.md):
-   * the browser opens only in an installed Chrome or Edge, outside the kept
-   * profile in a fresh profile of its own that goes when it closes, so the
-   * organization's own policy for that browser applies to it. The host never
-   * opens it in the built-in engine; it throws `HostEngineRefused` instead.
-   */
-  installedOnly?: true;
 };
 
 /**
- * No installed browser could open a browser the core asked for with
- * `installedOnly`: the last installed browser's typed reason, which browser
- * that was, and for `extension-missing` the force-listed extension that
- * never started.
- */
-export class HostEngineRefused extends Error {
-  constructor(
-    readonly reason: HostChromeFallback,
-    readonly browser?: InstalledBrowser,
-    readonly extension?: string,
-  ) {
-    // i18n-exempt: a log line; the person reads the catalog words for its reason
-    super(`No installed browser could open a task browser (${reason})`);
-    this.name = "HostEngineRefused";
-  }
-}
-
-/**
- * A computer's kept profiles, one per engine it has (docs/task-browser.md,
+ * A computer's kept profile (docs/task-browser.md,
  * "Signed-in sites"): the core signs the captain out of sites there, a
  * browser in it open or not.
  */
 export type HostKeptProfiles = {
   /**
-   * In each kept profile, remove the cookies `pick` chooses from all it
-   * holds, and clear the local storage, page databases and caches of each
-   * of `origins`. A profile whose engine is not on this computer is left
-   * alone.
+   * Remove the cookies `pick` chooses from all the kept profile holds, and
+   * clear the local storage, page databases and caches of each of `origins`.
    */
   forget: (
     pick: (cookies: readonly HostCookie[]) => HostCookie[],
     origins: readonly string[],
   ) => Promise<void>;
   /**
-   * Empty each kept profile: every cookie and every origin's site data,
+   * Empty the kept profile: every cookie and every origin's site data,
    * including those of sites never put on the list. No browser is open in
    * it when the core asks.
    */
@@ -381,48 +345,7 @@ export type HostBrowserPage = {
    * until the core answers yes once more.
    */
   revokeAsks: () => Promise<void>;
-  /**
-   * Bring the engine's own window of this page forward on the computer it
-   * runs on, or put it away again (docs/task-browser.md, "A passkey in
-   * Chrome"): only an engine that draws a passkey's prompt in a window of
-   * its own has it. Absent on the built-in engine, whose page never shows
-   * a passkey's prompt.
-   */
-  showWindow?: (shown: boolean) => Promise<void>;
-  /**
-   * Which engine draws it, on a browser's first page (docs/task-browser.md,
-   * "Installed browser engines"). Absent on a second page, which is
-   * always its opener's engine.
-   */
-  engine?: HostBrowserEngine;
 };
-
-/**
- * Why an installed engine could not be used for a task browser:
- * `debugging-off` when that browser's own managed policy sets
- * RemoteDebuggingAllowed to false, `extension-missing` when an extension its
- * policy force-installs did not start in time.
- */
-export type HostChromeFallback =
-  | "not-installed"
-  | "too-old"
-  | "would-not-start"
-  | "debugging-off"
-  | "extension-missing";
-export type InstalledBrowser = "chrome" | "edge";
-
-/**
- * The folder under the app's data where the desktop host makes each
- * browser's own installed browser profile under the organization's policy,
- * one `<browser>-<id>` folder per browser while it runs (docs/task-browser.md,
- * "Under the organization's policy"). The files command refuses it.
- */
-export const FRESH_PROFILES_FOLDER = "task-browser-profiles";
-
-/** The selected engine, or the built-in engine with the last typed refusal if any. */
-export type HostBrowserEngine =
-  | { kind: InstalledBrowser; version: string }
-  | { kind: "built-in"; fallback?: HostChromeFallback };
 
 /**
  * One cookie of a task browser's site data, as the browser holds it: what
@@ -499,6 +422,6 @@ export type HostTaskBrowser = {
    * runs work for another Mac.
    */
   chooseFiles?: (options: { multiple: boolean }) => Promise<string[]>;
-  /** The kept profiles; absent on a host that keeps none, where no browser opens in one. */
+  /** The kept profile; absent on a host that keeps none, where no browser opens in one. */
   kept?: HostKeptProfiles;
 };

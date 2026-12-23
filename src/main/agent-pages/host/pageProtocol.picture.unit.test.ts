@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HostBrowserFrame, HostPageEvents } from "./core/host";
+import type { HostBrowserFrame, HostPageEvents } from "../ported/core/host";
 import { describe, expect, it } from "vitest";
 import {
   AskGrants,

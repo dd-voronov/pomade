@@ -4,7 +4,7 @@
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { crc32, deflateSync, inflateSync } from "node:zlib";
-import { PNG_BYTES_PER_PIXEL, unfilteredRows } from "./core/pngRows";
+import { PNG_BYTES_PER_PIXEL, unfilteredRows } from "../ported/core/pngRows";
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 

@@ -3,7 +3,7 @@
 // Only its imports and fixture paths differ.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
-import type { HostBrowserInput, HostBrowserInputAnswer, HostPageEvents } from "./core/host";
+import type { HostBrowserInput, HostBrowserInputAnswer, HostPageEvents } from "../ported/core/host";
 import { describe, expect, it } from "vitest";
 import {
   AskGrants,

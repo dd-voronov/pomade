@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication } from '@playwright/test'
 
-import type { HostBrowserPage } from '../src/main/agent-pages/host/core/host'
+import type { HostBrowserPage } from '../src/main/agent-pages/ported/core/host'
 import { launchAppPage } from './fixtures/app'
 import { bundleForMain } from './fixtures/agent-pages-bundle'
 import type { AgentPagesProbe, OpenOptions } from './fixtures/agent-pages-probe'

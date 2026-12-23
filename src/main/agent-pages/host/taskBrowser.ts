@@ -2,16 +2,17 @@
 // src/main/host/taskBrowser.ts at commit 205dcebba.
 // Differs from the source:
 //   - Only the built-in engine: the driver of an installed Chrome or Edge (./chrome, ./engineChoice)
-//     is left out, so `installedOnly` is always refused.
+//     is left out, and with it the page's word of which engine draws it.
+//   - No headers of an organization's are added to a request, and `allow` is not told of frames.
+//   - An empty profile's in-memory partition has a name of its own.
 //   - Windows are marked in ../window-mark.ts, which Pomade's window code reads without loading the engine.
 //   - The user agent drops Pomade's name in place of the source app's.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
-import { GUARD_SIGN_IN_HOST } from "./core/browser/connectionGuard";
+import { GUARD_SIGN_IN_HOST } from "../ported/core/browser/connectionGuard";
 import {
   FORM_RESEND,
-  HostEngineRefused,
   type HostBrowserCookies,
   type HostBrowserOpen,
   type HostBrowserPage,
@@ -23,8 +24,8 @@ import {
   type HostPageEvents,
   type HostPopup,
   type HostTaskBrowser,
-} from "./core/host";
-import { KEPT_PARTITION } from "./shared/taskBrowser";
+} from "../ported/core/host";
+import { KEPT_PARTITION } from "../ported/shared/taskBrowser";
 import {
   app,
   BrowserWindow,
@@ -187,7 +188,7 @@ const SIGN_IN_MS = 5_000;
  */
 function signInToGuard(ses: Session, proxy: HostBrowserProxy): Promise<void> {
   return new Promise((resolve) => {
-    const request = net.request({ url: `https://${GUARD_SIGN_IN_HOST}/`, session: ses });
+    const request = net.request({ url: GUARD_SIGN_IN_URL, session: ses });
     const timer = setTimeout(() => request.abort(), SIGN_IN_MS);
     const done = (): void => {
       clearTimeout(timer);
@@ -206,8 +207,9 @@ function signInToGuard(ses: Session, proxy: HostBrowserProxy): Promise<void> {
   });
 }
 
+const GUARD_SIGN_IN_URL = `https://${GUARD_SIGN_IN_HOST}/`;
 /** Without the `persist:` prefix a partition's site data lives in memory only. */
-const PARTITION_PREFIX = "fm-task-browser-";
+const PARTITION_PREFIX = "task-browser-";
 /** How long a load the page started on its own is waited for. */
 const SETTLE_MS = 10_000;
 
@@ -342,7 +344,6 @@ async function keptProfileSession(proxy: HostBrowserOpen["proxy"]): Promise<Sess
       const request = {
         url: details.url,
         topLevel: details.resourceType === "mainFrame",
-        frame: details.resourceType === "subFrame",
         ...topPageOf(details),
       };
       const open = keptOpenOf(details.webContents);
@@ -350,12 +351,6 @@ async function keptProfileSession(proxy: HostBrowserOpen["proxy"]): Promise<Sess
         ? open.allow(request)
         : [...new Set(keptPages.values())].some((each) => each.allow(request));
       callback({ cancel: !allowed });
-    });
-    // Every browser in the profile runs under this computer's one policy, so
-    // a request no page made takes the headers any of them would add.
-    ses.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
-      const open = keptOpenOf(details.webContents) ?? keptPages.values().next().value;
-      callback({ requestHeaders: withHeaders(details, open) });
     });
     ses.setSpellCheckerEnabled(false);
     keptSession = { ses };
@@ -503,24 +498,6 @@ async function openKeptPage(input: HostBrowserOpen): Promise<HostBrowserPage> {
   }
 }
 
-/**
- * A request's headers with the organization's added (`HostBrowserOpen.headers`),
- * each replacing one of the same name in any case the page set.
- */
-function withHeaders(
-  details: { url: string; requestHeaders: Record<string, string> },
-  open: HostBrowserOpen | undefined,
-): Record<string, string> {
-  const added = open?.headers?.(details.url) ?? [];
-  if (added.length === 0) return details.requestHeaders;
-  const names = new Set(added.map((header) => header.name.toLowerCase()));
-  const headers = Object.fromEntries(
-    Object.entries(details.requestHeaders).filter(([name]) => !names.has(name.toLowerCase())),
-  );
-  for (const header of added) headers[header.name] = header.value;
-  return headers;
-}
-
 async function openTaskPage(input: HostBrowserOpen): Promise<HostBrowserPage> {
   if (input.kept) return openKeptPage(input);
   const { width, height } = input.viewport;
@@ -556,13 +533,9 @@ async function openTaskPage(input: HostBrowserOpen): Promise<HostBrowserPage> {
       cancel: !input.allow({
         url: details.url,
         topLevel: details.resourceType === "mainFrame",
-        frame: details.resourceType === "subFrame",
         ...topPageOf(details),
       }),
     });
-  });
-  ses.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
-    callback({ requestHeaders: withHeaders(details, input) });
   });
   // Every connection off this Mac's loopback goes through the browser's own
   // guard, which connects only to a public address it checked; loopback,
@@ -585,7 +558,6 @@ async function openTaskPage(input: HostBrowserOpen): Promise<HostBrowserPage> {
     guardSignIns.delete(port);
     for (const item of [...downloads]) item.cancel();
     ses.webRequest.onBeforeRequest(null);
-    ses.webRequest.onBeforeSendHeaders(null);
     void ses.clearStorageData().catch(() => undefined);
     void ses.clearCache().catch(() => undefined);
     void ses.clearAuthCache().catch(() => undefined);
@@ -637,7 +609,7 @@ async function drivePage(
   // scheme never reaches the network, so it is refused here.
   const refuse = (event: { preventDefault: () => void }, url: string, topLevel: boolean): void => {
     if (WEB_NAVIGATION.test(url)) return;
-    if (!open.allow({ url, topLevel, frame: !topLevel })) event.preventDefault();
+    if (!open.allow({ url, topLevel })) event.preventDefault();
   };
   contents.on("will-navigate", (event) => refuse(event, event.url, true));
   contents.on("will-redirect", (event) => refuse(event, event.url, true));
@@ -908,12 +880,7 @@ export function createTaskBrowserHost(
   // own windows show only its own files, which do not read it.
   app.userAgentFallback = ordinaryUserAgent(app.userAgentFallback);
   return {
-    open: async (input) => {
-      if (input.installedOnly) throw new HostEngineRefused("not-installed");
-      const page = await openTaskPage(input);
-      page.engine = { kind: "built-in" };
-      return page;
-    },
+    open: openTaskPage,
     ...(chooseFiles ? { chooseFiles } : {}),
     kept: { forget: forgetInKeptProfile, forgetAll: forgetAllInKeptProfile },
   };

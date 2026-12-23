@@ -7,8 +7,8 @@
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
-import { BROWSER_SCHEMES } from "./core/browser/destinations";
-import type { BrowserKey } from "./core/browser/keys";
+import { BROWSER_SCHEMES } from "../ported/core/browser/destinations";
+import type { BrowserKey } from "../ported/core/browser/keys";
 import {
   applyMarks,
   applyScreen,
@@ -16,7 +16,7 @@ import {
   marksFromSnapshot,
   type PageSnapshot,
   screenFromSnapshot,
-} from "./core/browser/reading";
+} from "../ported/core/browser/reading";
 import {
   HOST_ASK_KINDS,
   type HostAskKind,
@@ -31,8 +31,8 @@ import {
   type HostDialogAnswer,
   type HostPageEvents,
   type HostPageStorage,
-} from "./core/host";
-import { TASK_BROWSER_PASTE_MAX } from "./shared/taskBrowser";
+} from "../ported/core/host";
+import { TASK_BROWSER_PASTE_MAX } from "../ported/shared/taskBrowser";
 import { type Holding, holdPage, holdReady, newHolding } from "./pageHold";
 import { cropPng } from "./pngCrop";
 import { PageFrames, type SessionSend } from "./taskBrowserFrames";

@@ -9,8 +9,8 @@ import { join } from 'node:path'
 
 import { app, BrowserWindow, nativeImage, session, webContents } from 'electron'
 
-import type { HostBrowserFrame, HostBrowserOpen, HostBrowserPage, HostPageEvents } from '../../src/main/agent-pages/host/core/host'
-import { GUARD_SIGN_IN_HOST } from '../../src/main/agent-pages/host/core/browser/connectionGuard'
+import type { HostBrowserFrame, HostBrowserOpen, HostBrowserPage, HostPageEvents } from '../../src/main/agent-pages/ported/core/host'
+import { GUARD_SIGN_IN_HOST } from '../../src/main/agent-pages/ported/core/browser/connectionGuard'
 import { createTaskBrowserHost } from '../../src/main/agent-pages/host/taskBrowser'
 
 /** What one page told, in the order it told it. */
