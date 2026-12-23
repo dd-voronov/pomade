@@ -154,6 +154,7 @@ src/
 │   ├── visited-pages.ts · browser-data.ts   # visited pages; Clear browser data
 │   ├── page-script.ts · page-windows.ts   # Pomade's script in every page; sign-in windows
 │   ├── page-comments.ts     # the kit's comment script in the pages that take comments, and its messages
+│   ├── agent-pages/        # pages for agents in hidden windows: host/ the engine (copied, MIT), window-mark.ts which windows they are
 │   ├── local-pages.ts · mime.ts   # html files as pages: the local-page:// scheme, its reading rules; file types
 │   ├── page-files.ts        # what a local page was made from: changes to its files, the Editor's text it is served
 │   ├── pictures.ts          # pictures: the pomade-picture:// scheme, copying one, the zoom of the focused one
