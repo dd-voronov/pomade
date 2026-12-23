@@ -77,12 +77,14 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
 
 ## With-Pomade backends (`main/app-backends.ts`)
 
-- Manifest `backend: { entry, mode: 'with-pomade' | 'always-on', restartOnUpdate }`.
+- Manifest `backend: { entry, mode: 'with-pomade' | 'always-on', restartOnUpdate, update? }`.
 - **Reconcile** (serialized, on every registry change; restart all on workspace ready): wanted =
   every available app with `mode === 'with-pomade'` and a local folder, keyed by entry path +
   revision. A backend whose app is gone, or whose entry or revision changed, is stopped (and started
   again when still wanted). `reapLeftoverBackends()` (once at start) SIGTERMs processes a crashed
-  Pomade left (`<userData>/run/backend-<id>.pid`, matched against `ps`).
+  Pomade left (`<userData>/run/backend-<id>.pid`, matched against `ps`). A held app
+  ([host-api-frames](./host-api-frames.md) "Serving, discovery, installs") keeps its folder and
+  revision, so an install of it changes nothing here.
 - **Spawn**: `process.execPath <entry>` in the app folder, `env = clientEnv(id, 'backend')`, stdout
   and stderr to `<userData>/app-logs/<id>/backend.log` (rotated to `.1` past 2 MiB at spawn).
   `clientEnv(appId, role)` = `HOME USER LOGNAME SHELL PATH LANG TMPDIR TZ LC_*` from Pomade's env +
@@ -140,7 +142,8 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   folder, on the built renderer), and `<home>/bin/<name>`
   shims (0755, atomic, only when changed): every available app's commands by id order (first name
   wins; env `POMADE_HOME`, `POMADE_APP_ID`, `POMADE_APP_KEY_FILE`, `POMADE_CLIENT=command`,
-  `POMADE_APP_STATE`), and Pomade's own `pomade` and `pomade-git` → the built `out/main/pomade.js` /
+  `POMADE_APP_STATE`; a held app's entry in its held build, with the entry under `<userData>/apps/<id>`
+  as the fallback once that file is gone — `ShimSpec.fallbackEntry`), and Pomade's own `pomade` and `pomade-git` → the built `out/main/pomade.js` /
   `out/main/pomade-git.js` next to the main bundle (inside `app.asar` when packaged), run by
   `process.execPath` under `ELECTRON_RUN_AS_NODE=1` with `POMADE_HOME` and `POMADE_USER_DATA` set to
   this Pomade's — no Node or source checkout needed. A `bin/` file carrying the shim marker that

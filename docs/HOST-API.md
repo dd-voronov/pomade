@@ -186,6 +186,7 @@ and is the very frame the icon later shows. `true` without such an icon is inval
 | `entry` | path inside the build folder ending in `.js`, `.mjs` or `.cjs` | the Node program |
 | `mode` | `"with-pomade"` \| `"always-on"` | runs while Pomade runs · a login item that keeps running when Pomade quits |
 | `restartOnUpdate` | boolean, optional, default `false`, `always-on` only | an app update restarts the running backend |
+| `update` | `"now"` \| `"next-start"`, optional, default `"now"`, `with-pomade` only | when a new version of the app takes over: at the install · at Pomade's next start, for all of the app (§2 "Backends") |
 
 An invalid key makes the manifest invalid (`"backend.mode"`); keys beyond these are ignored. The
 install summary says which mode it runs in.
@@ -239,7 +240,8 @@ the installed build did not declare. They are for people to see; Pomade enforces
 **Installed apps** live in `<userData>/apps/<id>/` — a full copy of the app's build folder,
 manifest included. Pomade discovers them at launch and watches `<userData>/apps/`: an install,
 update or removal while Pomade runs takes effect without a restart (open frames of that app
-reload; a removed app's frames show "unavailable").
+reload; a removed app's frames show "unavailable"). An update of an app that declares
+`backend.update: "next-start"` waits for Pomade's next start ("Backends" below).
 
 - **Build folders.** Each install copies the build into a fresh `<userData>/apps/.builds/<id>-<stamp>/`,
   and `<userData>/apps/<id>` is a link to it, swapped in one step: a watching Pomade sees the old build
@@ -247,7 +249,9 @@ reload; a removed app's frames show "unavailable").
   (Node follows the link), so an update or a removal never pulls them from under it — an app's keeper
   keeps spawning with its own node-pty and `spawn-helper` until the app's backend upgrades it. A build
   that is no longer current is deleted once no process has a file, a mapped library or its working
-  folder in it (checked with `lsof` at Pomade's start and after each `pomade apps install` / `remove`).
+  folder in it (checked with `lsof` at Pomade's start and after each `pomade apps install` / `remove`;
+  when `lsof` tells nothing, nothing is deleted). A running Pomade keeps the build an app waits on
+  (`backend.update: "next-start"`) by holding its `manifest.json` open.
 - **Removals** are recorded in `<userData>/app-removals.json` (`{ "<id>": "<version removed>" }`), so a
   bundled app (§8) the user removed is not put back by the same build; installing it again clears the
   record.
@@ -258,7 +262,7 @@ Node needed; a source checkout also has `bin/pomade`, run by Node ≥ 22.18):
 
 | Command | Effect |
 |---|---|
-| `pomade apps install <build-folder>` | validate the manifest, print the install summary, copy into a new build folder and point `<userData>/apps/<id>` at it (replacing an existing install), say where each shipped skill is |
+| `pomade apps install <build-folder>` | validate the manifest, print the install summary, copy into a new build folder and point `<userData>/apps/<id>` at it (replacing an existing install), say where each shipped skill is and, when the running Pomade stays on the version it runs (`backend.update: "next-start"`), that the new one starts with Pomade's next start |
 | `pomade apps remove <id>` | remove `<userData>/apps/<id>` and record the removal; unless a dev link of the app remains, stop what it runs (below) |
 | `pomade apps link <build-folder \| http://localhost:PORT>` | register a dev link (the manifest is read from the folder, or fetched from `<url>/manifest.json`) |
 | `pomade apps unlink <id>` | remove a dev link; unless an installed copy remains, stop what the app runs (below) |
@@ -314,6 +318,21 @@ over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
   SIGKILL after 3 s) when the app is removed or unlinked and when Pomade quits. When it exits on its
   own it is restarted after a back-off — 1 s, doubling to at most 30 s; a run of 30 s or more resets
   it. A backend left running by a Pomade that crashed is stopped when Pomade next starts.
+- **`backend.update: "next-start"`** (`with-pomade`) — for an app whose backend must not be cut off by
+  an update (agents work inside it). While Pomade runs, all of the app stays on the build it runs: the
+  backend, its restarts after a crash and at a workspace switch, the frames (**Reload** too), the
+  commands and the manifest. A newer version, however many are installed, takes over at Pomade's next
+  start.
+  - The **running** version's manifest decides. When only the new version asks for it, the new one
+    takes over at once, and from then on the ones after it wait. When the running one asks for it and
+    the new one does not, the new one still waits.
+  - A first install and a removal take effect at once, as for every app. So does a dev link: it takes
+    over from the installed copy at once, a linked app is never held, and after `pomade apps unlink`
+    the copy installed last runs.
+  - With Pomade closed a command of the app runs the version Pomade ran last while that build is
+    there, else the installed one.
+  - The skill paths Pomade reports (§4 `host.info`) go through `<userData>/apps/<id>`, so they stay valid
+    across updates; they already show the new version's files while it waits.
 - **`always-on`** — a per-user launchd agent (a login item): `~/Library/LaunchAgents/<label>.plist`,
   label `io.github.dd-voronov.pomade.app.<id>` (a dev Pomade: `…pomade-dev.app.<id>`). It runs the
   entry from the app's build folder with Pomade's runtime and the environment above — without

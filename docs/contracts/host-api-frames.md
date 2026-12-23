@@ -74,6 +74,11 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   watches `apps/` (one recursive descriptor) and `app-links.json`. A changed manifest or origin, or
   any file event under an installed app, bumps `revision`; `AppPane` keys the `<iframe>` on it.
   `onAppsChanged(fn)` notifies main-side listeners.
+- **Held apps** (T-410): an installed app no dev link overrides, whose running manifest has
+  `AppManifest.updatesAtNextStart` (`backend.update: "next-start"`), keeps its record — manifest,
+  revision, `held` build folder — over every rescan while it stays installed; `appFolder(id)` and
+  `pomade-app://` use `held`. `appStablePath(id)` is `<userData>/apps/<id>` (or the dev link's
+  folder), for paths handed out to be kept (skills). A successful scan releases the holds no record uses.
 - `shared/app-manifest.ts` wraps the kit's `parseManifest`: every invalid field reported with its
   name and value; `entry` defaults to `index.html`, `capabilities` deduped, `strip` / `shortcuts` /
   `skills` / `symlinks` default to `[]`; unknown top-level keys come back as `unsupportedKeys`. It
@@ -81,7 +86,10 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
 - **Installs** (`main/app-install-core.ts`, also used by the CLI): a build is copied to
   `apps/.builds/<id>-<stamp>` and `apps/<id>` becomes a relative symlink to it;
   `collectRetiredBuilds` deletes `.builds/` entries no link targets and no open file lies in
-  (`lsof`), never a `.staging-*` younger than 10 minutes. `<userData>/app-removals.json` records a
+  (`lsof`; nothing when it lists nothing), never a `.staging-*` younger than 10 minutes.
+  `holdBuild(build)` keeps the build's `manifest.json` open until released or the process ends;
+  `heldBuild(userData, id, openPaths)` finds an app's held build from any process — `pomade apps
+  install` prints the "next start" line by it. `<userData>/app-removals.json` records a
   removed app's version so a bundled install does not bring it back.
 - **Bundled apps** (`bundled-apps.ts`, awaited before the registry's first scan): source
   `POMADE_BUNDLED_APPS`, else `<resourcesPath>/bundled-apps` when packaged. Per app: install,
