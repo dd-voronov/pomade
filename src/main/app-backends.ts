@@ -18,7 +18,7 @@ import { join } from 'node:path'
 
 import { app } from 'electron'
 
-import { BACKEND_STOP_GRACE_MAX_MS, BACKEND_STOP_GRACE_MS, POMADE_ENV, type ClientRole } from 'pomade-kit/protocol'
+import { BACKEND_STOP_GRACE_MS, POMADE_ENV, type ClientRole } from 'pomade-kit/protocol'
 
 import type { AppManifest } from '@shared/app-manifest'
 import type { AppBackendStatus } from '@shared/types'
@@ -34,7 +34,7 @@ import {
   setBackendManifest,
   setBackendStatusProvider
 } from './app-registry'
-import { stopCallersFirst } from './app-stop-order'
+import { STOP_ALL_MAX_MS, STOP_ORDER_MAX_MS, stopCallersFirst } from './app-stop-order'
 import { configStore, onWorkspaceReady } from './config-store'
 import { publishPlatformEvent } from './event-bus'
 import { hostSocketPath, socketSessionsOf } from './host-socket'
@@ -47,11 +47,6 @@ const BACKOFF_MIN_MS = 1000
 const BACKOFF_MAX_MS = 30000
 /** A run at least this long resets the back-off. */
 const HEALTHY_RUN_MS = 30000
-/** How long a backend waits for the ones that call it before it is told to stop anyway. Each then has
- *  its own time, so a stop of any number of backends takes at most this and the longest such time. */
-const STOP_ORDER_MAX_MS = BACKEND_STOP_GRACE_MAX_MS
-/** Quit goes on without a process that is still there this long after its SIGKILL. */
-const KILL_SLACK_MS = 2000
 /** A log grows to this size before it is rotated (`backend.log.1`). */
 const LOG_MAX_BYTES = 2 * 1024 * 1024
 
@@ -331,12 +326,12 @@ export function reapLeftoverBackends(): Promise<void> {
   return reapLeftovers()
 }
 
-/** Quit: stop every backend and wait until they exited — 22 s at most, whatever they do. */
+/** Quit: stop every backend and wait until they exited — `STOP_ALL_MAX_MS` (22 s) at most, whatever they do. */
 export async function stopAllBackends(): Promise<void> {
   quitting = true
   let timer: NodeJS.Timeout | undefined
   const enough = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, STOP_ORDER_MAX_MS + BACKEND_STOP_GRACE_MAX_MS + KILL_SLACK_MS)
+    timer = setTimeout(resolve, STOP_ALL_MAX_MS)
   })
   await Promise.race([stopInOrder([...backends.values(), ...running]), enough])
   clearTimeout(timer)

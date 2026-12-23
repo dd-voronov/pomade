@@ -44,8 +44,9 @@ change(root: string): Promise<{ root: string | null; config: WorkspaceConfig }>
 ## The workspace lock — `.pomade/state/instance.lock`
 
 One Pomade per workspace (`workspace-lock.ts`, decisions in `workspace-lock-core.ts`). The file is
-JSON: `{ pid, build: 'stable' | 'dev', since, processStartedAt, token }` (`since` and
-`processStartedAt` in ms since the epoch; `token` unique per open). It sits under the gitignored
+JSON: `{ pid, build: 'stable' | 'dev', since, processStartedAt, token, quittingAt? }` (`since`,
+`processStartedAt` and `quittingAt` in ms since the epoch; `token` unique per open; `quittingAt` only in the lock
+of a Pomade that quits). A reader ignores fields it does not know. It sits under the gitignored
 `state/`.
 
 - **Claim.** No lock, or one naming this process → open. A **stale** lock is replaced silently: its
@@ -53,6 +54,16 @@ JSON: `{ pid, build: 'stable' | 'dev', since, processStartedAt, token }` (`since
   stat=,etime=`, 5 s slack), or its holder started before the last boot. A free workspace is created
   exclusively (hard link), so of two Pomades starting at once one gets it. A file that is no lock
   (torn, hand-edited) is replaced. A workspace Pomade cannot write the lock into opens unlocked.
+- **The mark of a quit.** `markLocksQuitting()`, the first step of `will-quit`, adds `quittingAt` to every
+  lock this Pomade holds, only while the file still names its token; the other fields stay as they are on
+  disk. By then nothing can stop the quit: the question is answered, unsaved documents are settled and
+  every window has closed.
+- **Held by a Pomade that quits** (`quittingAt` present), found at start (`resolveRoot`) → no window, no
+  question: the new Pomade looks every 200 ms until the holder's process is gone, then takes the
+  workspace. A holder that dies meanwhile is replaced at once. The wait ends `QUIT_WAIT_MAX_MS` after the
+  mark — the backends' longest stop (`STOP_ALL_MAX_MS`, 22 s), the exit deadline (3 s) and 5 s of
+  reserve; a holder still there then raises the alert below. A folder picked in a running Pomade raises it
+  at once.
 - **Held** by another live Pomade → a native alert, before anything of the workspace is read or
   written: "This workspace is open in another Pomade (dev build, since 14:02)." (`installed build`
   for a packaged holder; a date before the time when it is not today), the folder as its detail;
@@ -64,7 +75,7 @@ JSON: `{ pid, build: 'stable' | 'dev', since, processStartedAt, token }` (`since
   - `Open anyway` → a second alert, "Open this workspace anyway?" (`Open anyway` · `Cancel`, Cancel
     the default): Cancel returns to the first alert; Open anyway takes the lock over. The other
     Pomade is not told.
-- **Release.** On quit, once the last state write has landed (`will-quit`), and on a switch, for the
+- **Release.** On quit, once the last state write has landed (the end of `will-quit`), and on a switch, for the
   old root. A lock is removed only while it still names this Pomade's token, so a Pomade that was
   taken over leaves the new holder's lock in place.
 

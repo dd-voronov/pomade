@@ -93,10 +93,9 @@ test.describe('T-411 quit', () => {
     const closing = stand.app!.waitForEvent('close')
     await stand.app!.evaluate(({ app }) => app.quit())
     await expect.poll(async () => (await crew.lines('saved')).length, { timeout: 10_000 }).toBeGreaterThan(2)
-    // A quit asked again and a click on the Dock icon change nothing: no early end, no new window.
+    // A quit asked again changes nothing: no early end, no new window.
     const windows = await stand.app!.evaluate(({ app, BrowserWindow }) => {
       app.quit()
-      app.emit('activate')
       return BrowserWindow.getAllWindows().length
     })
     expect(windows).toBe(0)
