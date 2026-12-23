@@ -97,7 +97,8 @@ setInterval(() => undefined, 1000)
     return last!
   }
 
-  /** The version the app's frame shows when its page is loaded again. */
+  /** The version the app's frame shows when its page is loaded again: only for a frame Pomade does not
+   *  replace meanwhile, which would end the load. */
   async function frameVersion(id: string): Promise<string | null> {
     const prefix = `pomade-app://${id}/`
     await expect.poll(() => page.frames().some((f) => f.url().startsWith(prefix))).toBe(true)
@@ -147,7 +148,8 @@ setInterval(() => undefined, 1000)
     expect(await install(NOW, '1.1.0')).not.toContain('the running Pomade stays')
     await backend(NOW, '1.1.0')
     await expect.poll(() => command(NOW)).toBe('1.1.0')
-    await expect.poll(() => frameVersion(NOW)).toBe('1.1.0')
+    // Pomade itself puts a new frame in place of the old one.
+    await expect(page.frameLocator(`iframe[src^="pomade-app://${NOW}/"]`).locator('#version')).toHaveText('1.1.0')
     expect(await running(WAITS)).toEqual(before)
     expect(command(WAITS)).toBe('1.0.0')
     expect(await frameVersion(WAITS)).toBe('1.0.0')
