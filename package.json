@@ -22,7 +22,8 @@
     "smoke:scale": "electron-vite build && node scripts/smoke-scale.mjs"
   },
   "dependencies": {
-    "node-pty": "^1.0.0"
+    "node-pty": "^1.0.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.3",
