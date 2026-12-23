@@ -24,10 +24,13 @@ compile error:
 - **Preload** (`src/preload/index.ts`): `invoke(channel)` — a bound `ipcRenderer.invoke` typed as
   that channel's method; `makeEvent(event)` — a broadcast subscription, returns unsubscribe;
   `makeTermEvent(event, project)` — a per-terminal subscription for `pty.on*(termId, cb)`, where
-  `project(payload)` maps the wire payload to the callback args. Each per-terminal event channel has
-  **one** `ipcRenderer.on` listener, registered at api construction, dispatching over a
-  `Map<termId, Set<cb>>`: an emit reaches exactly the callbacks of its `termId`, an unsubscribe
-  removes exactly its own callback, and N terminals add no listeners.
+  `project(payload)` maps the wire payload to the callback args. Every event channel has **one**
+  `ipcRenderer.on` listener, registered at api construction: a broadcast channel dispatches over a
+  set of callbacks, a per-terminal channel over a `Map<termId, Set<cb>>`. An emit reaches exactly
+  the callbacks subscribed when it starts (of its `termId`, for a per-terminal event), an
+  unsubscribe removes exactly its own callback, and N subscribers — one `onWake` per mounted
+  terminal pane, say — add no listeners, so `ipcRenderer` keeps its default limit of 10 and never
+  warns for many owners.
 - **Main** (`src/main/ipc.ts`): `defineHandler(ipcMain, channel, handler)` registers an
   `ipcMain.handle` whose args after `event` are the channel's parameter tuple and whose return is
   the channel's type (a value or a promise of it). Every invoke handler uses it.
