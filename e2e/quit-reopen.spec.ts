@@ -154,7 +154,9 @@ test('a Pomade opened while the first one\'s backend saves for 5 s asks nothing 
   await expect(page.getByTestId('quit-confirm')).toHaveCount(0)
   expect(await readLock()).toEqual(before)
 
-  // A page that wants to keep the window does not stop a confirmed quit.
+  // A page that wants to keep the window does not stop a confirmed quit. Main answers for it, so
+  // Playwright, which would dismiss the dialog, is told to leave it alone.
+  page.on('dialog', () => undefined)
   await page.evaluate(() => window.addEventListener('beforeunload', (e) => e.preventDefault()))
   const firstEnd = ended(first.process())
   await page.evaluate(() => window.pomade.app.confirmQuit()).catch(() => undefined)
@@ -241,7 +243,7 @@ test('a switch to a workspace whose Pomade quits asks at once', async () => {
 
 /** The Pomade that started by itself: the only one, on the workspace of the one that ended at `at`. */
 async function startedAgain(at: number): Promise<void> {
-  await expect.poll(async () => (await readLock().catch(() => null))?.pid, { timeout: 15_000 }).toBe(running()[0])
+  await expect.poll(async () => running().includes((await readLock().catch(() => null))?.pid ?? 0), { timeout: 15_000 }).toBe(true)
   const pids = running()
   expect(pids).toHaveLength(1)
   const lock = await readLock()
