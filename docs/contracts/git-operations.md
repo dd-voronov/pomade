@@ -303,6 +303,8 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   `pids` and was dropped (a session works where its entry says). Done: `no agent working here`, with
   `— idle: <agent> in <cwd> (per Pomade)` naming the idle entries that were not dropped. A needs-you entry reads
   `(per Pomade, waits for you)`.
+- `commit-push` commits what the repo's state lists (`commitAll`), so never a worktree of the repo as a new
+  gitlink ([git-state-and-history](./git-state-and-history.md)).
 - Each run appends to the run log ([git-state-and-history](./git-state-and-history.md)
   §"pomade-git runs"); its commits carry the `Pomade-Job` trailer.
 

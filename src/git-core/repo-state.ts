@@ -6,18 +6,20 @@
 //               included (the workspace-root repo, Knowledge, every Projects/*), skipping
 //               node_modules, .pomade, build/vendor trees and every dot-directory.
 //   Status      one `git status --porcelain=v2 -z --branch` per repo (no optional locks, so it
-//               never writes the index under an agent's feet), nearest-repo scoped.
+//               never writes the index under an agent's feet), nearest-repo scoped; the repo's own
+//               worktrees are never among its changes.
 //   Remotes     one `git config --get-regexp` per repo.
 
 import { execFile } from 'node:child_process'
 import { promises as fs, type Dirent } from 'node:fs'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 import {
   REMOTES_ARGS,
   STATUS_ARGS,
   isWithin,
+  joinRel,
   parseRemotes,
   parseStatusV2,
   pickRemoteUrl,
@@ -154,6 +156,34 @@ export async function operationOf(cwd: string): Promise<RepoOperation | null> {
   return null
 }
 
+/** The linked worktrees of the repo at `cwd` that lie inside it, as paths relative to it. Read from
+ *  git's own list (`worktrees/<name>/gitdir` in the common git directory), no git process: a repo
+ *  without any costs one failed `readdir`. One whose folder is gone, or is a repository of its own
+ *  by now, is left out. */
+export async function worktreesInside(cwd: string): Promise<string[]> {
+  const gitDir = await gitDirOf(cwd)
+  if (!gitDir) return []
+  // A linked worktree's git directory names the common one, which holds the list.
+  const common = (await fs.readFile(join(gitDir, 'commondir'), 'utf8').catch(() => '')).trim()
+  const list = join(resolve(gitDir, common), 'worktrees')
+  const names = await fs.readdir(list).catch(() => [])
+  if (names.length === 0) return []
+  const own = await fs.realpath(cwd)
+  const inside = await Promise.all(
+    names.map(async (name) => {
+      try {
+        const dotGit = resolve(join(list, name), (await fs.readFile(join(list, name, 'gitdir'), 'utf8')).trim())
+        if (!(await fs.stat(dotGit)).isFile()) return null
+        const rel = relative(own, await fs.realpath(dirname(dotGit)))
+        return rel === '' || rel === '..' || rel.startsWith(`..${sep}`) ? null : rel.split(sep).join('/')
+      } catch {
+        return null
+      }
+    })
+  )
+  return inside.filter((p): p is string => p !== null)
+}
+
 /** One repo's state, its remote URL picked from `remotes` (read alongside the status; must not
  *  reject). Never throws: a failing `git status` yields an empty state with `error`. */
 export async function readRepoState(
@@ -166,13 +196,14 @@ export async function readRepoState(
   const name = repoRoot === '' ? basename(rootAbs) : basename(repoRoot)
   const nested = allRoots.filter((r) => r !== repoRoot && isWithin(r, repoRoot))
   try {
-    const [stdout, repoRemotes, operation] = await Promise.all([runGit(cwd, STATUS_ARGS), remotes, operationOf(cwd)])
+    const [stdout, repoRemotes, operation, inside] = await Promise.all([runGit(cwd, STATUS_ARGS), remotes, operationOf(cwd), worktreesInside(cwd)])
+    const worktrees = inside.map((p) => joinRel(repoRoot, p))
     const parsed = parseStatusV2(stdout, repoRoot)
-    const scoped = scopeRepoChanges(parsed, nested)
+    const scoped = scopeRepoChanges(parsed, nested, worktrees)
     const changes = scoped.changes
     if (scoped.expand.length > 0) {
-      // Untracked directories that hold a nested repo: list their files one by one (bounded to
-      // those directories) so the nested repo's files stay its own.
+      // Untracked directories that hold a nested repo or a worktree: list their files one by one
+      // (bounded to those directories) so what is in there stays out.
       const prefix = repoRoot === '' ? 0 : repoRoot.length + 1
       const out = await runGit(cwd, [
         '--no-optional-locks',
@@ -183,7 +214,7 @@ export async function readRepoState(
         '--',
         ...scoped.expand.map((p) => p.slice(prefix))
       ])
-      const inner = scopeRepoChanges(parseStatusV2(out, repoRoot), nested)
+      const inner = scopeRepoChanges(parseStatusV2(out, repoRoot), nested, worktrees)
       changes.push(...inner.changes.filter((c) => scoped.expand.some((d) => isWithin(c.path, d))))
     }
     return {
