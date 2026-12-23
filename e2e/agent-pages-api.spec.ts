@@ -147,10 +147,11 @@ test.describe('T-420 the Host API for agents’ pages', () => {
       page.evaluate((id) => window.__pomadeStores.useTabsStore.getState().tabsFor(id).map((t) => ({ kind: t.kind, title: t.title })), projectId)
     expect(await tabs(fixture.projects.alpha)).toContainEqual({ kind: 'agent-page', title: 'Seeds t1' })
     expect(await page.evaluate(() => window.__pomadeStores.useWorkspaceStore.getState().activeProjectId)).toBe(fixture.projects.beta)
-    await expect(page.getByTestId('agent-page-none')).toBeHidden()
+    const viewOf = (key: string) => page.locator(`[data-testid="agent-page"][data-page-key="${key}"]`)
+    await expect(viewOf('t1')).toBeHidden()
     await expect(backend.run(platform, 'tabs.openBrowser', { key: 'nobody' })).rejects.toThrow('not-found')
     await backend.run(platform, 'tabs.openBrowser', { key: 't1' })
-    await expect(page.getByTestId('agent-page-none')).toBeVisible()
+    await expect(viewOf('t1')).toBeVisible()
 
     await openHelloFromMenu(page, APP)
     const tab = await connectedFrame(page.getByTestId(`app-frame-${APP}`))
@@ -163,7 +164,7 @@ test.describe('T-420 the Host API for agents’ pages', () => {
     expect(await callIn(screen, 'popups.open', { main: { kind: 'card', key: 'help' }, beside: { kind: 'browser', key: 't3' } })).toMatchObject({ ok: true })
     const popup = page.locator('[data-testid="popup"][data-kind="browser"]')
     await expect(popup.getByTestId('popup-kind')).toHaveText('Agent’s page')
-    await expect(popup).toContainText('No page yet')
+    await expect(popup.locator(viewOf('t3'))).toBeVisible()
   })
 
   test('Take control gives the page to the user, whose words the app never sees', async () => {
@@ -183,7 +184,8 @@ test.describe('T-420 the Host API for agents’ pages', () => {
     await expect(page.getByTestId('popup-rolled')).toHaveCount(0)
     expect(await callIn(screen, 'browsers.take', { key: 't1', handle })).toEqual({ ok: true, value: { taken: true } })
     await expect(page.getByTestId('popup-rolled')).toHaveCount(1)
-    expect(await fact('t1')).toEqual({ ...before, control: 'user' })
+    // The popup shows the page now, so somebody watches it.
+    await expect.poll(() => fact('t1')).toEqual({ ...before, control: 'user', watched: true })
 
     const ref = { appId: APP, key: 't1' }
     const input = (value: object) =>

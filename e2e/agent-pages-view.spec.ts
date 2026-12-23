@@ -148,6 +148,11 @@ test.describe('T-421 the view of an agent’s page', () => {
     view(key)
       .getByTestId('agent-page-picture')
       .evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(c.width / 20, c.height / 20, 1, 1).data.slice(0, 3)])
+  /** The width of the picture on the view's canvas over its height; the blank canvas is 2 to 1. */
+  const pictureRatio = (key: string): Promise<number> =>
+    view(key)
+      .getByTestId('agent-page-picture')
+      .evaluate((c: HTMLCanvasElement) => c.width / c.height)
   const pictures = () => app.evaluate(() => (globalThis as unknown as { __agentView: { frames: number } }).__agentView.frames)
   const picked = (name: string) => saveShot(SHOTS, page, name)
 
@@ -374,6 +379,7 @@ test.describe('T-421 the view of an agent’s page', () => {
     await expect(popup().getByTestId('popup-kind')).toHaveText('Agent’s page')
     await expect(popup().getByTestId('popup-title')).toHaveText('Alpha · Seeds t2')
     await expect.poll(async () => (await fact('t2')) as { watched?: boolean }).toMatchObject({ watched: true })
+    await expect.poll(() => pictureRatio('t2')).toBeCloseTo(1.6, 1)
     await picked('2-popup')
 
     // The popup closes by Esc while the page is not the user's.
@@ -404,6 +410,7 @@ test.describe('T-421 the view of an agent’s page', () => {
     await popup().getByTestId('popup-expand').click()
     const room = async () => (await view('t2').getByTestId('agent-page-body').boundingBox())!
     await expect.poll(async () => sheet.getAttribute('data-page-size')).toBe(`${Math.floor((await room()).width)}x${Math.floor((await room()).height)}`)
+    await expect.poll(async () => Math.abs((await pictureRatio('t2')) - (await room()).width / (await room()).height)).toBeLessThan(0.02)
     await picked('2-popup-expanded')
     await popup().getByTestId('popup-expand').click()
     await expect(sheet).toHaveAttribute('data-page-size', '1280x800')
@@ -450,6 +457,11 @@ test.describe('T-421 the view of an agent’s page', () => {
     await popup().getByTestId('popup-open-in-project').click()
     await expect(popup()).toBeHidden()
     await holds('t2', 'rest')
+    // The page's title gives way, not whose page it is.
+    const tabTitle = page.locator('[data-testid^="tab-title-"]', { hasText: 'Signed in as Ann' })
+    const owner = tabTitle.getByText('· Agent')
+    await expect(owner).toBeInViewport({ ratio: 1 })
+    expect(await owner.evaluate((el) => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 0.5)).toBe(true)
   })
 
   test('Settings hold the private addresses and the kept sign-ins', async () => {
