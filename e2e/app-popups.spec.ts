@@ -103,8 +103,9 @@ test.describe('T-402 popups over an app screen', () => {
     return r.value as State
   }
   const heard = async (): Promise<State | undefined> => (await eventsOf(screen, 'popups.changed')).at(-1) as State | undefined
-  /** Type a command into the focused terminal and wait for the file it writes. */
+  /** Type a command into the terminal, once it has the keyboard, and wait for the file it writes. */
   async function runInTerminal(file: string): Promise<void> {
+    await expect(page.getByTestId(`terminal-${term}`).getByRole('textbox', { name: 'Terminal input' })).toBeFocused()
     await page.keyboard.type(`echo ran > ${file}`)
     await page.keyboard.press('Enter')
     await expect.poll(() => fs.readFile(join(fixture.workspaceRoot, 'Projects/alpha', file), 'utf8').catch(() => '')).toBe('ran\n')
