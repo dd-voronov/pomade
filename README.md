@@ -13,6 +13,25 @@ npm run dist:mac   # package a .dmg (unsigned, personal use)
 
 First launch asks for your workspace folder. It's remembered afterwards.
 
+## Check it
+
+```bash
+npm run typecheck
+npm run lint:changed      # while you work: only the files whose content changed
+npm run lint              # every file, no cache: before a merge or a release
+npm run test:unit         # Vitest
+npm run e2e               # build + every Playwright spec against the real app, then the times report
+npm run e2e:affected      # the specs of the modules you touched
+npm run e2e:times         # what each spec took in its last run (--all, --save)
+npm run smoke:scale       # a synthetic 30k-folder workspace
+```
+
+- **Lint.** `lint:changed` looks at each file's own content: a type changed in one file can break a rule in another that did not change, and it misses that. The full `lint` is the one that counts. A cold run takes about 3.5 GB of memory, so never run two lints at once.
+- **Some specs only:** build, then name them: `npx electron-vite build && npx playwright test e2e/git-ops.spec.ts e2e/revive.spec.ts`. Each spec belongs to one Playwright project, and the project knows how many run at once — `light` 4, `heavy` (real shells) 2, `heavy-serial` (terminals coming back after a restart) 1 — so no `--workers` is needed; the flag can only lower it. A new spec that opens a terminal goes into `HEAVY_ZSH_NAMES` in `playwright.config.ts`, which refuses to run without it.
+- **A full run in parts:** `npx playwright test --project=light --shard=1/4` … `4/4`, the same for `--project=heavy`, then `--project=heavy-serial` as a pass of its own, then `npm run e2e:times`. `strictmode-caret-swallow` needs its own build, which `npm run e2e` makes.
+- **The times report** adds up whatever ran last, so parts need nothing extra; only a run with its own `--reporter` or of part of a file is not counted. It shows the totals against a budget, what grew against `e2e/spec-times.json`, and new tests over 5 s. It never fails a run. After a change that is meant to cost time, `npm run e2e:times -- --save` after a full run on a quiet Mac, and commit the list.
+- Tests, and the app they drive, run the developer folder's git directly instead of through Apple's slower launcher, and shells of their own: never your rc files or shell history. No test window shows on the screen.
+
 ## What it does
 
 - **Projects & groups** in the Projects panel; the workspace root is always available as the Workspace project. Deleting a project/group only removes Pomade config — files are never touched.

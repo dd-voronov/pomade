@@ -29,9 +29,10 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
-import { launchApp } from './fixtures/app'
+import { firstAppWindow, launchApp } from './fixtures/app'
 import { readBuffer, writePty } from './fixtures/stores'
 import { FAKE_AGENT_RESUME, seedFakeAgentScript } from './fixtures/fake-agent'
+import { noteMoments } from './fixtures/moments'
 import { expectQuiet, quietWindow, TEST_POLL_MS } from './fixtures/timing'
 
 // A stand-in agent CLI (E-025 harness v2): announces readiness, then echoes every submitted
@@ -697,20 +698,6 @@ test.describe('E-025 — multi-agent same-cwd disambiguation', () => {
     expect(await bindStateOf(page, alpha, t2.tabId)).toBe('unbound')
     expect(await resumeIdOf(page, alpha, t2.tabId)).toBe('')
   })
-
-  test('a window with nothing qualifying EXPIRES to Unbound', async () => {
-    test.slow()
-    const t3 = await newAgentTab(page, alpha)
-    await typeSubmit(page, t3.tabId, 'a prompt whose transcript never appears')
-    // Well before the 30s expiry: still no verdict (the window is open, nothing qualifying
-    // appeared) — held for 3s, sized against SESSION_BIND_WINDOW_MS, not the poll tick.
-    await expectQuiet(async () => {
-      expect(await bindStateOf(page, alpha, t3.tabId)).toBe('')
-    }, 3000)
-    // SESSION_BIND_WINDOW_MS (30s) after the submit, the window resolves to Unbound.
-    await expect.poll(() => bindStateOf(page, alpha, t3.tabId), { timeout: 40_000 }).toBe('unbound')
-    expect(await resumeIdOf(page, alpha, t3.tabId)).toBe('')
-  })
 })
 
 // ─── E-025 — two Pomade PROJECTS pointed at the same folder (same store) ───────────
@@ -1032,5 +1019,49 @@ test.describe('E-025 — session end reverts the tab to a plain terminal', () =>
       revived?.termId ?? ''
     )
     expect(replay).toContain('To resume this session, run: claude --resume')
+  })
+})
+
+// ─── E-025 — the (re)bind window's end ─────────────────────────────────────────────
+// Its own app, whose window is WINDOW_MS instead of 30 s: the other describes need the long one.
+test.describe('E-025 — a window with nothing qualifying', () => {
+  const WINDOW_MS = 4_000
+  let fixture: Fixture
+  let app: ElectronApplication
+  let page: Page
+  let alpha = ''
+
+  test.beforeAll(async () => {
+    fixture = await createFixtureWorkspace()
+    alpha = fixture.projects.alpha
+    const scriptPath = await seedFakeAgentScript(fixture.workspaceRoot, { script: FAKE_AGENT_RESUME })
+    await fs.writeFile(
+      join(fixture.workspaceRoot, '.pomade', 'agents.json'),
+      JSON.stringify({ commands: { 'claude-test': scriptPath }, hidden: [] }, null, 2)
+    )
+    app = await launchApp(fixture, { POMADE_TEST_SESSION_BIND_WINDOW_MS: String(WINDOW_MS) })
+    page = await firstAppWindow(app)
+    await page.getByTestId(`project-${alpha}`).click()
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    await fixture?.cleanup()
+  })
+
+  test('EXPIRES to Unbound, not before its end', async () => {
+    test.slow()
+    const tab = await newAgentTab(page, alpha)
+    const moments = await noteMoments(page)
+    await typeSubmit(page, tab.tabId, 'a prompt whose transcript never appears')
+    await expect.poll(() => bindStateOf(page, alpha, tab.tabId), { timeout: WINDOW_MS + 15_000 }).toBe('unbound')
+    // The window starts at the submit, which follows the Enter: the one verdict came a full window after it.
+    const noted = await moments()
+    const verdicts = noted.filter((m) => m.what === 'bind' && m.tabId === tab.tabId)
+    expect(verdicts.map((m) => m.value)).toEqual(['unbound'])
+    const submitted = noted.filter((m) => m.what === 'enter')
+    expect(submitted).toHaveLength(1)
+    expect(verdicts[0].at - submitted[0].at).toBeGreaterThanOrEqual(WINDOW_MS)
+    expect(await resumeIdOf(page, alpha, tab.tabId)).toBe('')
   })
 })

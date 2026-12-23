@@ -10,9 +10,9 @@
 //   - an agent tab there, once it works (an idle one at its prompt holds nothing), seen by
 //     Pomade's own terminal and by the app alike.
 // The agent is a zsh stand-in that draws claude's window title and empty prompt: idle at start,
-// `/work` puts it mid-turn, `/exit` quits. A real zsh — heavy partition. Set POMADE_TEST_SHOTS=<dir> for screenshots.
+// `/work` puts it mid-turn, `/rest` ends the turn, `/exit` quits. A real zsh — heavy partition. Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
-import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Frame, type Locator, type Page } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { promises as fs, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,16 +34,20 @@ const BIN = resolve(__dirname, '../bin/pomade-git')
 const SHOTS = shotsDir(__filename)
 
 /** The stand-in agent CLI: at start claude's idle title over its empty prompt box (what the agent
- *  scanner reads as idle), its working title on `/work`. */
+ *  scanner reads as idle), its working title on `/work`, idle again on `/rest`. */
 const FAKE_AGENT_TURNS = `#!/bin/zsh
-printf '\\e]0;✳ Claude\\a'
-echo AGENT_READY
-echo '────────────────────────'
-echo '❯ '
-echo '────────────────────────'
+rest() {
+  printf '\\e]0;✳ Claude\\a'
+  echo AGENT_READY
+  echo '────────────────────────'
+  echo '❯ '
+  echo '────────────────────────'
+}
+rest
 while IFS= read -r line; do
   case "$line" in
     /work) printf '\\e]0;◐ Working\\a'; echo WORKING ;;
+    /rest) rest ;;
     /exit) exit 0 ;;
     *) echo "AGENT_GOT: $line" ;;
   esac
@@ -104,6 +108,25 @@ async function openFeature(): Promise<void> {
   await expect(pane().getByTestId('branch-merge')).toBeVisible()
 }
 
+/** Bring up what `open` shows while no agent works, let one `start`, and press `button` there. Whatever moves the
+ *  repository makes the panel and a dialog read again — the background fetch of a panel just opened, a late
+ *  file event — and then they show the agent by themselves: that is not the case under test, so it is set up anew. */
+async function pressAfterStart(agent: { start: () => Promise<void>; end: () => Promise<void> }, open: () => Promise<void>, button: Locator): Promise<void> {
+  await expect(async () => {
+    await agent.end()
+    if (await dialog().isVisible()) await dialog().getByTestId('git-op-cancel').click()
+    await open()
+    await agent.start()
+    await button.click({ timeout: 1000 })
+  }).toPass({ intervals: [100] })
+}
+
+/** The branch tab of feature, read anew, with nothing in the way of a merge. */
+async function openMergeable(): Promise<void> {
+  await openFeature()
+  await expect(pane().getByTestId('branch-merge')).toBeEnabled()
+}
+
 /** `pomade-git <op> alpha --json` while Pomade is open: it asks Pomade over its socket. */
 function pomadeGit(op: string): { status: string; reason: string | null; steps: { step: string; outcome: string; detail: string }[] } {
   const r = spawnSync(process.execPath, [BIN, op, 'alpha', '--json'], {
@@ -145,15 +168,16 @@ test.afterAll(async () => {
 
 test('T-345 a Runner run only the agents app knows of, in the repository’s own checkout: Merge into main, pressed on a panel read before it started, refuses; so do Pull and commit-push', async () => {
   expect(gitIn(fx.scratch, fx.alpha, 'rev-parse', '--show-toplevel').trim()).toBe(alphaReal)
-  await openFeature()
-  await expect(pane().getByTestId('branch-merge')).toBeEnabled()
+  const run = { sessionId: null, agent: 'claude-test', cwd: alphaReal, source: 'run', job: 'Nightly notes' }
+  const runnerRun = { start: () => setLive([run]), end: () => setLive([]) }
+  const openMergeDialog = async (): Promise<void> => {
+    await openMergeable()
+    await pane().getByTestId('branch-merge').click()
+    await expect(dialog().getByTestId('git-op-run')).toBeEnabled()
+  }
 
   // A Merge dialog opened before the run: Run turns it down once the run has started.
-  await pane().getByTestId('branch-merge').click()
-  await expect(dialog().getByTestId('git-op-run')).toBeEnabled()
-  const run = { sessionId: null, agent: 'claude-test', cwd: alphaReal, source: 'run', job: 'Nightly notes' }
-  await setLive([run])
-  await dialog().getByTestId('git-op-run').click()
+  await pressAfterStart(runnerRun, openMergeDialog, dialog().getByTestId('git-op-run'))
   await expect(dialog().getByTestId('git-op-blocked')).toContainText(message())
   await expect(dialog().getByTestId('git-op-run')).toBeDisabled()
   await dialog().getByTestId('git-op-cancel').click()
@@ -161,8 +185,7 @@ test('T-345 a Runner run only the agents app knows of, in the repository’s own
 
   // The branch tab still shows what it read before the run (it gets no event for one); pressing
   // Merge into main asks again and refuses.
-  await view().getByTestId('git-progress-feature').click()
-  await pane().getByTestId('branch-merge').click()
+  await pressAfterStart(runnerRun, openMergeable, pane().getByTestId('branch-merge'))
   await expect(dialog().getByTestId('git-op-blocked')).toContainText(message())
   await expect(dialog().getByTestId('git-op-run')).toBeDisabled()
   await shot('t345-runner-run-merge-dialog')
@@ -216,12 +239,17 @@ test('T-345 an agent tab in the repository’s own checkout: idle at its prompt 
   expect(pomadeGit('pull').steps[0]).toMatchObject({ step: 'agents', outcome: 'done' })
 
   // Working: Merge into main (pressed on a panel read while it was idle), Pull and commit-push wait.
-  await openFeature()
-  await expect(pane().getByTestId('branch-merge')).toBeEnabled()
-  await writePty(page, termId, '/work\r')
-  await expect.poll(agentState, { timeout: 10_000 }).toBe('working')
-  await expect.poll(() => blockedOf(MERGE), { timeout: 10_000 }).toBe(message())
-  await pane().getByTestId('branch-merge').click()
+  const turn = {
+    start: async (): Promise<void> => {
+      await writePty(page, termId, '/work\r')
+      await expect.poll(agentState, { timeout: 10_000, intervals: [50] }).toBe('working')
+    },
+    end: async (): Promise<void> => {
+      await writePty(page, termId, '/rest\r')
+      await expect.poll(agentState, { timeout: 10_000, intervals: [50] }).toBe('idle')
+    }
+  }
+  await pressAfterStart(turn, openMergeable, pane().getByTestId('branch-merge'))
   await expect(dialog().getByTestId('git-op-blocked')).toContainText(message())
   await expect(dialog().getByTestId('git-op-run')).toBeDisabled()
   await dialog().getByTestId('git-op-cancel').click()

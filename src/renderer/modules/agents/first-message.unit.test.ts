@@ -71,7 +71,8 @@ describe('awaitAgentInput', () => {
     expect(result()).toBe('gone')
   })
 
-  it('late: neither its box nor a dialog for the bound', async () => {
+  it('late: neither its box nor a dialog for the bound, 30 s', async () => {
+    expect(START_MAX_MS).toBe(30_000)
     const result = start()
     await vi.advanceTimersByTimeAsync(START_MAX_MS - 500)
     expect(result()).toBe('waiting')

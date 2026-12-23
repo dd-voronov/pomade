@@ -11,9 +11,9 @@
 //   npm run e2e:affected -- --dry-run    # print the plan (touched modules, selected specs) and stop
 //
 // Spec selection uses the `// modules: <m1>, <m2>` header every e2e/*.spec.ts carries (enforced at
-// config-eval time in playwright.config.ts). Partition semantics are preserved: selected light
-// specs run @4 workers, selected heavy specs @1 worker, dev-react specs (after their own rebuild)
-// @1 worker — exactly the projects/worker counts `npm run e2e` uses.
+// config-eval time in playwright.config.ts). Partition semantics are preserved: each selected spec runs
+// in its own project, at that project's workers (playwright.config.ts), and the dev-react specs after
+// their own rebuild — exactly as in `npm run e2e`.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -105,9 +105,9 @@ function specModules(specFile) {
 }
 
 // ── Partition classification (single source of truth: playwright.config.ts) ──────────────────
-// Parse the two name arrays out of the config text so the runner never drifts from the gate's
-// partition. If parsing fails we fail safe (treat everything as light would mis-route heavy specs
-// to 4 workers), so a parse failure aborts instead.
+// Parse the name arrays out of the config text so the runner never drifts from the gate's
+// partition. Treating everything as light would run heavy specs at light's workers, so a parse
+// failure aborts instead.
 function parseNameArray(src, varName) {
   const m = src.match(new RegExp(`const ${varName}\\s*=\\s*\\[([\\s\\S]*?)\\]`))
   if (!m) return null
@@ -115,14 +115,16 @@ function parseNameArray(src, varName) {
 }
 const configSrc = readFileSync(join(ROOT, 'playwright.config.ts'), 'utf8')
 const HEAVY_NAMES = parseNameArray(configSrc, 'HEAVY_ZSH_NAMES')
+const HEAVY_SERIAL_NAMES = parseNameArray(configSrc, 'HEAVY_SERIAL_NAMES')
 const DEV_REACT_NAMES = parseNameArray(configSrc, 'DEV_REACT_NAMES')
-if (!HEAVY_NAMES || !DEV_REACT_NAMES) {
-  console.error('e2e:affected — could not parse HEAVY_ZSH_NAMES / DEV_REACT_NAMES from playwright.config.ts')
+if (!HEAVY_NAMES || !HEAVY_SERIAL_NAMES || !DEV_REACT_NAMES) {
+  console.error('e2e:affected — could not parse HEAVY_ZSH_NAMES / HEAVY_SERIAL_NAMES / DEV_REACT_NAMES from playwright.config.ts')
   process.exit(1)
 }
 function partitionOf(specFile) {
   const name = specFile.replace(/\.spec\.ts$/, '')
   if (DEV_REACT_NAMES.includes(name)) return 'dev-react'
+  if (HEAVY_SERIAL_NAMES.includes(name)) return 'heavy-serial'
   if (HEAVY_NAMES.includes(name)) return 'heavy'
   return 'light'
 }
@@ -232,11 +234,11 @@ function main() {
   }
 
   // Route selected specs into their partitions.
-  const byProject = { light: [], heavy: [], 'dev-react': [] }
+  const byProject = { light: [], heavy: [], 'heavy-serial': [], 'dev-react': [] }
   for (const spec of selected) byProject[partitionOf(spec)].push(`e2e/${spec}`)
   for (const p of Object.keys(byProject)) byProject[p].sort()
   console.log(
-    `  by project → light: ${byProject.light.length}, heavy: ${byProject.heavy.length}, dev-react: ${byProject['dev-react'].length}`
+    `  by project → light: ${byProject.light.length}, heavy: ${byProject.heavy.length}, heavy-serial: ${byProject['heavy-serial'].length}, dev-react: ${byProject['dev-react'].length}`
   )
 
   if (dryRun) {
@@ -245,21 +247,19 @@ function main() {
   }
 
   // ── Run ─────────────────────────────────────────────────────────────────────────────────
-  // Build the prod bundle once (light + heavy run against it).
+  // Build the prod bundle once (every pass but dev-react runs against it).
   run('npx', ['electron-vite', 'build'], 'build (prod bundle)')
 
-  if (byProject.light.length > 0) {
-    run('npx', ['playwright', 'test', '--project=light', '--workers=4', ...byProject.light], 'light @4 workers')
-  }
-  if (byProject.heavy.length > 0) {
-    run('npx', ['playwright', 'test', '--project=heavy', '--workers=1', ...byProject.heavy], 'heavy @1 worker')
+  for (const project of ['light', 'heavy', 'heavy-serial']) {
+    const specs = byProject[project]
+    if (specs.length > 0) run('npx', ['playwright', 'test', `--project=${project}`, ...specs], project)
   }
   if (byProject['dev-react'].length > 0) {
     // dev-react runs LAST: its rebuild overwrites out/ with the dev bundle, so prod passes never see
     // it; the prod bundle is rebuilt afterwards, pass or fail.
     devReactBuilt = true
     run('npx', ['electron-vite', 'build', '-c', 'electron.vite.dev-react.config.ts'], 'build (dev-React bundle)')
-    run('npx', ['playwright', 'test', '--project=dev-react', '--workers=1', ...byProject['dev-react']], 'dev-react @1 worker')
+    run('npx', ['playwright', 'test', '--project=dev-react', ...byProject['dev-react']], 'dev-react')
     restoreStandardBuild()
   }
 
