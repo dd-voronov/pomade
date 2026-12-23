@@ -15,7 +15,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
-import { focusAppFrame, frameLoaded, frameVisibleChanged } from './frame-keyboard'
+import { focusAppFrame, frameLoaded, pageVisibleChanged } from './page-keyboard'
 import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
@@ -98,7 +98,7 @@ export function AppFrame({
     const offPopups = screenId === undefined ? () => {} : onPopupsChanged(screenId, (state) => bridge.sendPopups(state))
     const offVisible = watchFrameVisible(iframe, (visible) => {
       bridge.sendVisible(visible)
-      frameVisibleChanged(iframe)
+      pageVisibleChanged(iframe)
     })
     return () => {
       offVisible()

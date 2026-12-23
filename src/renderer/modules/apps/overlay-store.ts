@@ -9,7 +9,7 @@
 import type { OverlayAnchor } from 'pomade-kit/protocol'
 import { create } from 'zustand'
 
-import { giveKeyboard } from './frame-keyboard'
+import { giveKeyboard } from './page-keyboard'
 
 export interface OpenOverlay {
   appId: string

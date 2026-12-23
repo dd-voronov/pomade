@@ -16,7 +16,7 @@ import { useScreenStore, type ScreenFrame } from '../../stores/screen-store'
 import { AppFrame, AppUnavailable } from './AppPane'
 import { AppOverlay } from './AppOverlay'
 import { PopupLayer } from './PopupLayer'
-import { focusAppFrame } from './frame-keyboard'
+import { focusAppFrame } from './page-keyboard'
 import { frameKey } from './frame-reloads'
 import styles from './ScreenHost.module.css'
 

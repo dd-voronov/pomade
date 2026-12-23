@@ -1,16 +1,19 @@
-// modules: core, tabs
+// modules: core, tabs, browser
 // T-425 e2e — an app frame out of sight neither keeps nor takes the keyboard (docs/HOST-API.md §5 "Keyboard").
 // The hello fixture has a screen, a tab and a side panel; their pages ask for the keyboard themselves with
 // `window.focus()` while another place is in front, and what the user types must reach that place: an editor,
 // where Pomade's document hears the keyboard leave, and another app frame, where it hears nothing. A frame that
-// goes out of view with the keyboard loses it, and has it again when it comes back.
+// goes out of view with the keyboard loses it, and has it again when it comes back. So does a web page in a
+// browser tab.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
+import { goTo, newBrowserTab, runInPage } from './fixtures/browser-pages'
 import { activeTabOf, afterFiveFrames, callIn, connectedFrame, HELLO_DIR, openHelloFromMenu } from './fixtures/hello-app'
 import { expectQuiet } from './fixtures/timing'
+import { WebServer } from './fixtures/web-server'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 /** What a frame's page counts for this spec. */
@@ -31,6 +34,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
   let screen: Frame
   let panel: Frame
   let docId: string
+  const web = new WebServer()
 
   /** The frame counts how often its window gets the keyboard, and the keys it gets. */
   const count = (frame: Frame) =>
@@ -107,6 +111,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
   test.afterAll(async () => {
     await app?.close()
     await fixture?.cleanup()
+    await web.stop()
   })
 
   test('typing stays in the editor when a hidden screen, tab and panel ask for the keyboard', async () => {
@@ -187,5 +192,28 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
       // for that long, never for good.
       await expect(() => expectQuiet(async () => expect(await frameWithKeyboard()).toBe('app-frame-hello'), 250, 25)).toPass()
     }
+  })
+
+  test('a web page that goes out of view gets no more keys, and has the keyboard again when it is back', async () => {
+    await web.start()
+    const webTab = await newBrowserTab(page, alpha)
+    await goTo(page, web.url('/greedy'))
+    const keys = () => runInPage<string[] | null>(app, page, webTab, 'window.gotKeys ?? null').catch(() => null)
+    await expect.poll(keys).toEqual([])
+    const pageHasKeyboard = () =>
+      page.evaluate((id) => document.activeElement?.getAttribute('data-testid') === `browser-page-${id}`, webTab)
+    await expect.poll(pageHasKeyboard).toBe(true)
+    await page.keyboard.press('a')
+    await expect.poll(keys).toEqual(['KeyA'])
+
+    // The app's tab takes no keyboard when it comes in front.
+    await activate(tabId)
+    await expect(tabIframe()).toBeVisible()
+    await expect.poll(pageHasKeyboard).toBe(false)
+    await page.keyboard.press('b')
+    await activate(webTab)
+    await expect.poll(pageHasKeyboard).toBe(true)
+    await page.keyboard.press('c')
+    await expect.poll(keys).toEqual(['KeyA', 'KeyC'])
   })
 })
