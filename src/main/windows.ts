@@ -11,6 +11,8 @@ import {
   type OpenDialogReturnValue
 } from 'electron'
 
+import { isAgentPageWindow } from './agent-pages/window-mark'
+
 // T-037 — set once the app is quitting for good. Suppresses every broadcast (the windows are
 // being torn down), so a late event (pty exit, fs-watch tick, git sync report, wake notice)
 // racing the quit can't send into a webContents Electron is disposing.
@@ -26,13 +28,19 @@ export function isShuttingDown(): boolean {
   return shuttingDown
 }
 
+/** Pomade's own windows: every `BrowserWindow` but the hidden ones agents' pages live in, which take no
+ *  message of Pomade's, answer none, and are no place for a dialog. */
+export function appWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter((win) => !isAgentPageWindow(win))
+}
+
 /** Send `channel`/`payload` to every live renderer window. Dropped entirely once the app is
  *  quitting (see `setShuttingDown`), and wrapped per-window so a webContents torn down between
  *  the `isDestroyed()` check and the `send` (a real race, not hypothetical — T-037) can't throw
  *  out of the loop and stop the remaining windows from receiving it. */
 export function safeBroadcast(channel: string, payload?: unknown): void {
   if (shuttingDown) return
-  for (const win of BrowserWindow.getAllWindows()) {
+  for (const win of appWindows()) {
     if (win.isDestroyed()) continue
     try {
       win.webContents.send(channel, payload)
@@ -48,7 +56,7 @@ export function safeBroadcast(channel: string, payload?: unknown): void {
  *  there and this always falls through to the first live window. */
 export function focusedOrFirstWindow(): BrowserWindow | undefined {
   return (
-    BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+    BrowserWindow.getFocusedWindow() ?? appWindows().find((w) => !w.isDestroyed())
   )
 }
 

@@ -21,7 +21,7 @@ import { promises as fs, rmSync } from 'node:fs'
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { isAbsolute, join } from 'node:path'
 
-import { app, BrowserWindow, type IpcMain } from 'electron'
+import { app, type IpcMain } from 'electron'
 
 import {
   APP_ID_RE,
@@ -58,6 +58,7 @@ import { callFromPlatform, dropSession, respond as brokerRespond } from './app-b
 import { negotiate } from './host-api-core'
 import { agentsReaching } from './agents-live'
 import { defineHandler } from './ipc'
+import { appWindows } from './windows'
 
 /** The socket, relative to user data. */
 export const SOCKET_DIR = 'run'
@@ -131,7 +132,7 @@ function notReady(message: string): AppCallOutcome {
 async function serveInRenderer(delegate: AppDelegatedCall): Promise<AppCallOutcome> {
   if (closing) return notReady('Pomade is quitting')
   if (!(await waitForRenderer(DELEGATE_TIMEOUT_MS))) return notReady("Pomade's window is not ready")
-  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
+  const win = appWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
   if (!win) return notReady("Pomade's window is closed")
   const requestId = `d${++delegateSeq}`
   return new Promise((resolve) => {
@@ -184,7 +185,7 @@ function socketSink(c: Connection): SessionSink {
     stateChanged: (key, value) => send(c, { channel: CHANNEL, type: 'event', name: 'state.changed', payload: { key, value } }),
     // A backend has no frame: its badge goes to every window, like the strip itself.
     badge: (badge) => {
-      for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(EV.appsBadge, badge)
+      for (const w of appWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(EV.appsBadge, badge)
     },
     request: (id, caller, method, params) => send(c, { channel: CHANNEL, type: 'request', id, ...caller, method, params }),
     // E-031 — a bus event the client subscribed to (sent after the reply of the call that caused it).

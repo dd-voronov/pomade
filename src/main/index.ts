@@ -30,7 +30,7 @@ import { defineHandler } from './ipc'
 import { registerLocalHistory, startLocalHistory } from './local-history'
 import { pruneDrafts, registerRecoveryStore } from './recovery-store'
 import { stopDocWatch } from './doc-watch'
-import { focusedOrFirstWindow, safeBroadcast } from './windows'
+import { appWindows, focusedOrFirstWindow, safeBroadcast } from './windows'
 // E-027: app hosting — the app registry (pomade-app:// + discovery) and the Host API.
 import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
@@ -197,8 +197,7 @@ function parkOffScreen(win: BrowserWindow): void {
 function requestQuitConfirm(): boolean {
   // In test mode the window is deliberately never activated (T-078), so getFocusedWindow()
   // is null there — the first live window is the fallback.
-  const win =
-    BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+  const win = focusedOrFirstWindow()
   if (!win || win.isDestroyed()) return false
   const wc = win.webContents
   if (!rendererLoaded || wc.isDestroyed() || wc.isCrashed()) return false
@@ -338,7 +337,7 @@ function sendToWindow(win: unknown, channel: string): void {
   const target =
     win instanceof BrowserWindow
       ? win
-      : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])
+      : (BrowserWindow.getFocusedWindow() ?? appWindows()[0])
   if (target && !target.isDestroyed()) target.webContents.send(channel)
 }
 
@@ -616,7 +615,7 @@ void app.whenReady().then(async () => {
   // a quit waits for the backends: its window is gone for good.
   app.on('activate', () => {
     if (flushingForQuit) return
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(true)
+    if (appWindows().length === 0) createWindow(true)
   })
 
   // T-081 — after a sleep/wake cycle the renderer's picture of a terminal can be stale
@@ -638,7 +637,7 @@ app.on('window-all-closed', () => {
  *  by a 1s timeout so a wedged renderer can't block the quit). Windows are still alive
  *  during `before-quit`, so this is where the renderer→main flush IPC can round-trip. */
 function flushRenderers(): Promise<void> {
-  const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+  const wins = appWindows().filter((w) => !w.isDestroyed())
   if (wins.length === 0) return Promise.resolve()
   return new Promise<void>((resolve) => {
     let remaining = wins.length

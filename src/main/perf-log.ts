@@ -24,7 +24,7 @@
 //
 // Format and channels: docs/contracts/perf-log.md.
 
-import { app, BrowserWindow, contentTracing, type IpcMain } from 'electron'
+import { app, contentTracing, type IpcMain } from 'electron'
 import { promises as fs } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
@@ -53,7 +53,7 @@ import { composeLine, pathsToSize, rendererLine } from './perf-log-core'
 import { ptyManager } from './pty-manager'
 import { notePtySample, sampleMacPtys } from './pty-pressure'
 import { tunedMs } from './test-tuning'
-import { safeBroadcast } from './windows'
+import { appWindows, safeBroadcast } from './windows'
 
 const INTERVAL_MS = tunedMs('POMADE_TEST_PERF_INTERVAL_MS', 60_000)
 const PROFILE_MS = tunedMs('POMADE_TEST_PERF_PROFILE_MS', 10_000)
@@ -271,7 +271,7 @@ function collectMinute(waitMs: number): Promise<void> {
     try {
       // A window that missed the last minute's deadline: write that minute without it.
       if (pending) settle(null)
-      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
+      const win = appWindows().find((w) => !w.isDestroyed() && !w.webContents.isDestroyed())
       seq += 1
       pending = { seq, timer: setTimeout(() => settle(null), waitMs), done: resolve }
       if (win) win.webContents.send(EV.perfCollect, seq)
