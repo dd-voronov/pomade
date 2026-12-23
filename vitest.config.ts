@@ -1,6 +1,10 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
+import { withRealGit } from './e2e/fixtures/real-git'
+
+if (process.env.PATH) process.env.PATH = withRealGit(process.env.PATH)
+
 // T-176 — pure-logic unit-test layer, separate from the Playwright e2e suite (electron.vite.*
 // covers the app build; playwright.config.ts covers acceptance/behavior via a real Electron
 // app). This config only ever needs plain Node: every target module is import-light pure logic

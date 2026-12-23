@@ -2,7 +2,10 @@ import { defineConfig } from '@playwright/test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { withRealGit } from './e2e/fixtures/real-git'
 import { TEST_TUNING_ENV } from './e2e/fixtures/timing'
+
+if (process.env.PATH) process.env.PATH = withRealGit(process.env.PATH)
 
 // T-108 — a live `electron-vite dev` server leaks ELECTRON_RENDERER_URL into shells; the specs
 // spread `...process.env` into the Electron launch, so with the var present the app under test
