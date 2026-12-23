@@ -62,7 +62,7 @@
     "mdast-util-to-markdown": "^2.1.2",
     "micromark-extension-gfm": "^3.0.0",
     "nanoid": "^5.1.16",
-    "pomade-kit": "github:dd-voronov/pomade-kit#a89013cdbb95f431382be9d3d8e3ed42f7acd5a5",
+    "pomade-kit": "github:dd-voronov/pomade-kit#df0c2f3a15e0d73bf50ad1359823dd3d0d7dc2c3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "simple-icons": "^16.27.0",
