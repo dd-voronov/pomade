@@ -21,6 +21,13 @@
       "apps": {
         "pomade-agents": "dist"
       }
+    },
+    {
+      "repo": "https://github.com/dd-voronov/pomade-crew.git",
+      "tag": "v0.1.0",
+      "apps": {
+        "pomade-crew": "dist"
+      }
     }
   ]
 }
