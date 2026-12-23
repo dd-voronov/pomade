@@ -181,6 +181,8 @@ test('one that has not ended in the longest time a quit takes raises the questio
 test('a Pomade that waits can be ended meanwhile and leaves the lock alone', async () => {
   const lock = await heldByStandIn(0)
   const second = await launchSecond()
+  const from = Date.now()
+  await expect.poll(() => Date.now() - from).toBeGreaterThan(2000)
   expect(await windowsOf(second)).toBe(0)
   const end = ended(second.process())
   second.process().kill('SIGTERM')
