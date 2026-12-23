@@ -10,6 +10,7 @@ import type {
   AppGroupRow,
   ErrorPayload,
   BackendMode,
+  ClientKind,
   CommandTab,
   FileChange,
   CheckedAppPage,
@@ -1243,6 +1244,8 @@ export interface AppApiRequest {
   frameId: string
   requestId: string
   from: string
+  /** The kind of client that called, from its connection. */
+  client: ClientKind
   method: string
   params: JsonValue
 }

@@ -24,6 +24,8 @@ export interface LifeAppOptions {
   refuses?: boolean
   /** On SIGTERM: how long the backend goes on working, a call to Pomade every 250 ms. */
   settleMs?: number
+  /** More API methods: each answers `{}` and notes who called (`caller`). */
+  serves?: string[]
   /** On SIGTERM, after that work: the app whose `note` method is told so. */
   tells?: string
 }
@@ -33,7 +35,7 @@ export interface LifeLine {
   at: number
   pid: number
   version: string
-  what: 'connected' | 'event' | 'term' | 'saved' | 'told' | 'noted' | 'exit'
+  what: 'connected' | 'event' | 'term' | 'saved' | 'told' | 'noted' | 'caller' | 'exit'
   [key: string]: unknown
 }
 
@@ -52,7 +54,8 @@ stayConnected({}, {
       // Any call of the kit's client, by its path: { path: 'power.hold', args: [{ reason }] }.
       run: ({ path, args }) => outcome(path.split('.').reduce((o, k) => o[k], h)(...args)),
       who: (_params, caller) => ({ ...caller }),
-      note: (params, { from }) => { say('noted', { from, params }); return {} }
+      note: (params, { from }) => { say('noted', { from, params }); return {} },
+      ...Object.fromEntries((options.serves ?? []).map((m) => [m, (_params, caller) => { say('caller', { method: m, ...caller }); return {} }]))
     })
     say('connected')
   }
@@ -90,7 +93,7 @@ export async function buildLifeApp(dir: string, id: string, options: LifeAppOpti
       capabilities: [],
       strip: [{ id: 'main', title: id, action: 'panel' }],
       commands: [{ name: id, entry: 'cli.mjs', title: 'Nothing' }],
-      api: ['run', 'who', 'note'],
+      api: ['run', 'who', 'note', ...(options.serves ?? [])],
       ...(calls ? { calls } : {}),
       ...(subscribe ? { events: { subscribe } } : {}),
       backend: { entry: 'backend.mjs', mode: 'with-pomade', ...(stopGraceMs !== undefined ? { stopGraceMs } : {}) }

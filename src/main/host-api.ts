@@ -22,6 +22,7 @@ import {
   HOST_API_VERSION,
   checkPowerHold,
   checkWorkReport,
+  clientKindOf,
   isMarkdownPath,
   isPomadeFolderPath,
   readFrontmatter,
@@ -36,7 +37,6 @@ import {
   type FileEntry,
   type BusMember,
   type FrameTarget,
-  type JsonValue,
   type MethodParams,
   type MethodResult,
   type ProjectRef
@@ -83,7 +83,7 @@ import { absOf, CallError, fsError, isRealPomadeFolder, requireNotPomadeFolder }
 import { callAgentTabs, callData, callProjectCreate, pickFolder, requirePictures, requirePopupFile } from './host-api-data'
 import { isDataMethod } from './host-api-data-core'
 import { callEvents, openBusConnection } from './event-bus'
-import { callFromApp, dropSession, respond as brokerRespond, serveApi } from './app-broker'
+import { callFromApp, dropSession, respond as brokerRespond, serveApi, type RequestSink } from './app-broker'
 import { powerHolds } from './power'
 import { workReports } from './work-reports'
 
@@ -124,7 +124,7 @@ export interface SessionSink {
   /** E-031/E-028 — a bus event for a socket client (frames get theirs through `apps:event`). */
   event(name: string, payload: unknown): void
   /** E-028 — another app's call to the API this session serves (`api.serve`). */
-  request(requestId: string, from: string, method: string, params: JsonValue): void
+  request: RequestSink
 }
 
 interface Session {
@@ -549,7 +549,7 @@ export async function call(
         return { delegate: { method: 'notices.withdraw', params: w.value, appId: session.appId } }
       }
       case 'apps.call':
-        return await callFromApp(session.appId, rawParams)
+        return await callFromApp(session.appId, clientKindOf(session.target.surface), rawParams)
       case 'apps.open': {
         // T-409 — a page of the app the call names, checked against THAT app's manifest here; the renderer
         // checks the calling frame is shown and the project, then opens what the app's own call would. A
@@ -559,8 +559,8 @@ export async function call(
         return { delegate: { method: 'apps.open', params: p.params } }
       }
       case 'api.serve':
-        return serveApi(frameId, session.appId, session.target.surface === 'backend', (id, from, method, params) =>
-          session.sink.request(id, from, method, params)
+        return serveApi(frameId, session.appId, session.target.surface === 'backend', (id, caller, method, params) =>
+          session.sink.request(id, caller, method, params)
         )
       case 'agents.liveIn':
         // Unreachable for an app (the gate refused it): the platform client is served by the socket.
@@ -745,8 +745,8 @@ function frameSink(wc: WebContents, frameId: string): SessionSink {
     badge: (badge) => wc.send(EV.appsBadge, badge),
     // A frame's bus events go through its bus connection's own delivery (`apps:event`).
     event: () => undefined,
-    request: (requestId, from, method, params) => {
-      const req: AppApiRequest = { frameId, requestId, from, method, params }
+    request: (requestId, caller, method, params) => {
+      const req: AppApiRequest = { frameId, requestId, ...caller, method, params }
       wc.send(EV.appsApiRequest, req)
     }
   }

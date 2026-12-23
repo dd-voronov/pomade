@@ -190,7 +190,7 @@ export class FrameBridge {
       // E-028 — the broker's requests for a frame that serves its app's API.
       onApiRequest(frameId, (req) => {
         if (this.frameId === frameId && !this.disposed) {
-          this.post({ channel: 'pomade', type: 'request', id: req.requestId, from: req.from, method: req.method, params: req.params })
+          this.post({ channel: 'pomade', type: 'request', id: req.requestId, from: req.from, client: req.client, method: req.method, params: req.params })
         }
       })
     ]

@@ -186,7 +186,7 @@ function socketSink(c: Connection): SessionSink {
     badge: (badge) => {
       for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(EV.appsBadge, badge)
     },
-    request: (id, from, method, params) => send(c, { channel: CHANNEL, type: 'request', id, from, method, params }),
+    request: (id, caller, method, params) => send(c, { channel: CHANNEL, type: 'request', id, ...caller, method, params }),
     // E-031 — a bus event the client subscribed to (sent after the reply of the call that caused it).
     event: (name, payload) => send(c, { channel: CHANNEL, type: 'event', name, payload } as EventMessage)
   }

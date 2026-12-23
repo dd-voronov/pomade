@@ -80,6 +80,7 @@ const HEAVY_ZSH_NAMES = [
   'app-open-terminal',
   'app-popups',
   'app-popup-revive',
+  'app-caller-kind',
   'app-orderly-stop',
   'app-power',
   'app-removal',

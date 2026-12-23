@@ -6,14 +6,17 @@
 // `callAppApi` from Pomade itself — is checked (the caller's `calls` declares the target, unless it
 // calls its own app; the method is in the target's `api`), sent to the target's server as a
 // `request`, and settled by its `response`, a timeout (`app-not-responding`) or the server going
-// away. No server = `app-absent`: the caller falls back. Call cycles are not detected here: the
-// manifests declare `calls` and install reports a cycle (rule 4).
+// away. T-413 — the request says who called: the app's id and the kind of client, both from the
+// connection the call came on; nothing in the call names them. No server = `app-absent`: the caller
+// falls back. Call cycles are not detected here: the manifests declare `calls` and install reports a
+// cycle (rule 4).
 
 import {
   PLATFORM_CLIENT_ID,
   brokerErrors,
   isJsonValue,
   parseAppCall,
+  type ClientKind,
   type ErrorPayload,
   type JsonValue
 } from 'pomade-kit/protocol'
@@ -21,8 +24,16 @@ import {
 import type { AppCallOutcome } from '@shared/types'
 import { appManifest, backendManifest } from './app-registry'
 
+/** Who made a call. */
+export interface Caller {
+  /** An app's id, or `PLATFORM_CLIENT_ID`. */
+  from: string
+  /** The kind of client its connection is. */
+  client: ClientKind
+}
+
 /** How a server receives a request (its session's sink). */
-export type RequestSink = (requestId: string, from: string, method: string, params: JsonValue) => void
+export type RequestSink = (requestId: string, caller: Caller, method: string, params: JsonValue) => void
 
 interface Server {
   sessionId: string
@@ -85,13 +96,14 @@ export function isServing(appId: string): boolean {
   return serverOf(appId) !== null
 }
 
-/** Route one call from `caller` (an app id, or `PLATFORM_CLIENT_ID`). */
-function route(caller: string, rawParams: unknown): Promise<AppCallOutcome> {
+/** Route one call. */
+function route(caller: Caller, rawParams: unknown): Promise<AppCallOutcome> {
   const parsed = parseAppCall(rawParams)
   if (!parsed.ok) return Promise.resolve(parsed)
   const { app, method, params, timeoutMs } = parsed.call
-  if (caller !== PLATFORM_CLIENT_ID && caller !== app && !(backendManifest(caller)?.calls ?? []).includes(app)) {
-    return Promise.resolve(fail(brokerErrors.notDeclared(caller, app)))
+  const { from } = caller
+  if (from !== PLATFORM_CLIENT_ID && from !== app && !(backendManifest(from)?.calls ?? []).includes(app)) {
+    return Promise.resolve(fail(brokerErrors.notDeclared(from, app)))
   }
   const target = backendManifest(app)
   if (!target) return Promise.resolve(fail(brokerErrors.notInstalled(app)))
@@ -109,14 +121,14 @@ function route(caller: string, rawParams: unknown): Promise<AppCallOutcome> {
   })
 }
 
-/** `apps.call` from an app's client. */
-export function callFromApp(callerAppId: string, rawParams: unknown): Promise<AppCallOutcome> {
-  return route(callerAppId, rawParams)
+/** `apps.call` from an app's client of the given kind. */
+export function callFromApp(callerAppId: string, client: ClientKind, rawParams: unknown): Promise<AppCallOutcome> {
+  return route({ from: callerAppId, client }, rawParams)
 }
 
 /** `apps.call` from one of Pomade's own commands over the socket. */
 export function callFromPlatform(rawParams: unknown): Promise<AppCallOutcome> {
-  return route(PLATFORM_CLIENT_ID, rawParams)
+  return route({ from: PLATFORM_CLIENT_ID, client: 'command' }, rawParams)
 }
 
 /**
@@ -125,7 +137,7 @@ export function callFromPlatform(rawParams: unknown): Promise<AppCallOutcome> {
  * back to its own behavior.
  */
 export async function callAppApi(app: string, method: string, params: JsonValue = {}, timeoutMs = 2000): Promise<JsonValue | null> {
-  const outcome = await route(PLATFORM_CLIENT_ID, { app, method, params, timeoutMs })
+  const outcome = await route({ from: PLATFORM_CLIENT_ID, client: 'pomade' }, { app, method, params, timeoutMs })
   return outcome.ok ? (outcome.value as JsonValue) : null
 }
 
