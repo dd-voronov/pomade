@@ -181,9 +181,10 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
 ## Platform commands on the socket
 
 - `agents.liveIn { folder }` (capability `platform`, which no manifest can list): `folder` absolute,
-  answered by `agentsReaching(folder)` — agents at, below or above `folder` ([git-operations](./git-operations.md)
+  answered by `agentsReaching(folder, workspace root)` — agents at, below or above `folder` ([git-operations](./git-operations.md)
   §"In progress", "Agents live") — as
-  `{ live, agents: LiveAgentEntry[] }` — each with `state?` and `terminalPids?` (kit `pomade-kit/protocol`).
+  `{ live, agents: LiveAgentEntry[] }` — each with `state?` and `terminalPids?` (kit `pomade-kit/protocol`), and `pids?` (`LiveAgent`,
+  `shared/git-branches.ts`): the root processes of a session outside Pomade's terminals.
 - `notices.post` from the platform client: `checkNotice`, then served in the window with `appId` =
   the call's `source` (an app id or a platform command like `pomade-git`), else `pomade`, and the
   connection's `origin`. `notices.withdraw` from it (`checkWithdrawNotice`) takes its `source` the same way.

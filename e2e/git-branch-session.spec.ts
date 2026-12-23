@@ -3,7 +3,7 @@
 // agents, id `pomade-agents`) answers `sessions.forRepo` and `sessions.liveIn` through the broker:
 // each local In progress row names the session working on it (agent + session name), and its link
 // resumes the session in a new agent tab, or goes to the live tab already on it. "Is an agent live
-// here?" asks the app too — merge waits on an agent only the app knows of, and so does
+// here?" asks the app too — a rebase waits on an agent only the app knows of, and so does
 // `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323); a Runner run in the repository's
 // own checkout holds Merge into main and Pull, an idle tab there does not (T-339). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
