@@ -6,7 +6,8 @@
 // RepoSession records a spec sets; those whose start folder is at or below `folder` and, with
 // `branch`, on that branch) and `sessions.liveIn` from `live` (the LiveSession records a spec sets;
 // those at or below `folder`). Either list `null` = answer an error.
-// `sessions.list` (T-388) answers every session of `list` (the app's own Session records; `null` = an error).
+// `sessions.list` (T-388) answers every session of `list` (the app's own Session records, with
+// what the app that runs one said of it as `reported`; `null` = an error).
 // Plain JS, raw postMessage protocol, no kit. `window.__agents` is the e2e surface: `roster` (what
 // `roster.list` answers; `null` = answer an error, so Pomade keeps its own roster; a spec sets it),
 // `sessions`, `live`, `silent` (true = never answer, to play "not responding"), `events`,

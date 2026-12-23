@@ -2,7 +2,7 @@
 // T-388 e2e — the session picker: comments go to a new session of a chosen agent and to a session that had
 // no tab, both in the background; its other sessions and the search, without Runner's; a start that asks
 // first, and one that fails; the choice, which ends with the document's tab; no agents app, and one that
-// does not answer. The agent is the stand-in for claude's interface (fixtures/claude-tui.mjs), its log the
+// does not answer; a session an app runs, which is neither offered nor resumed (T-423). The agent is the stand-in for claude's interface (fixtures/claude-tui.mjs), its log the
 // oracle; the agents app is the stand-in of fixtures/apps/agents.
 //
 // State chains within the describe (one app): append, never insert.
@@ -36,6 +36,7 @@ The parts cost about 1,400 euros. Sensors are the largest item.
 const OLD_SESSION = '11111111-1111-4111-8111-111111111111'
 const FROST = '22222222-2222-4222-8222-222222222222'
 const DRIP = '33333333-3333-4333-8333-333333333333'
+const MATE = '44444444-4444-4444-8444-444444444444'
 
 test.describe('T-388 the session picker', () => {
   test.describe.configure({ mode: 'serial' })
@@ -392,6 +393,58 @@ test.describe('T-388 the session picker', () => {
     await turn()
     await expect(strip()).toContainText('closes in')
     await expect.poll(async () => (await agentTabs()).map((t) => t.id)).toEqual(before)
+    await expectDocInFront()
+  })
+
+  test('T-423 a session an app runs is not offered, and one picked before is not resumed; in a tab it takes comments', async () => {
+    await transcript('claude-test', MATE, 'Fix the valve labels', '2026-10-05T08:00:00Z')
+    await openHelloFromMenu(page, 'pomade-agents')
+    const frame = page.getByTestId('app-frame-pomade-agents').first()
+    await expect
+      .poll(async () => {
+        agentsApp = (await (await frame.elementHandle())?.contentFrame()) ?? agentsApp
+        return agentsApp?.evaluate(() => window.__agents?.status).catch(() => 'loading')
+      })
+      .toBe('connected')
+    const mate = listed(MATE, 'Valve labels', { at: '2026-11-25T09:00:00Z' })
+    const answer = (reported: object | null): Promise<unknown> =>
+      agentsApp.evaluate((l) => Object.assign(window.__agents, { list: l }), [{ ...mate, reported }])
+    const report = { app: 'harbor-app', page: { tab: { route: 'cards/QUIZ-3' } } }
+    await answer(null)
+    await openPlan(NOTES)
+    await comment(page, editor(), 'before the season starts', 'Which week?')
+    await session().click()
+    await menu().getByTestId(`comments-other-${MATE}`).click()
+    await expect(session()).toContainText('Valve labels')
+
+    // Its app reports it now.
+    await answer(report)
+    const [before, tabsBefore] = [await starts(), await agentTabs()]
+    await sendButton().click()
+    await expect(strip()).toContainText('Valve labels did not start: it belongs to harbor-app and is in no agent tab. Your comments were not sent.')
+    await saveShot(SHOTS, page, '08-app-session')
+    await expect(unsent()).toHaveCount(1)
+    await session().click()
+    await expect(menu().getByTestId('comments-others-empty')).toHaveText('None')
+    await menu().getByTestId('comments-session-search').fill('valve')
+    await expect(menu().getByTestId('comments-others-empty')).toHaveText('No session found')
+    await page.keyboard.press('Escape')
+    expect(await starts()).toBe(before)
+    expect(await agentTabs()).toHaveLength(tabsBefore.length)
+
+    // Its app does not run it any more: it resumes. Reported again, its tab shows it and takes the next comments.
+    await answer(null)
+    await sendButton().click()
+    await expect.poll(async () => (await arrived()).at(-1)).toBe(`claude-test ${MATE}: Which week?`)
+    await answer(report)
+    await session().click()
+    await menu().getByTestId('comments-session-search').fill('valve')
+    await expect(others()).toHaveCount(1)
+    await menu().getByTestId(`comments-other-${MATE}`).click()
+    await comment(page, editor(), 'Sensors are the largest item', 'Since when?')
+    await sendButton().click()
+    await expect.poll(async () => (await arrived()).at(-1)).toBe(`claude-test ${MATE}: Since when?`)
+    expect(await starts()).toBe(before + 1)
     await expectDocInFront()
   })
 })

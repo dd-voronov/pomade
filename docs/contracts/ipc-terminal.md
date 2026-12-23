@@ -200,6 +200,7 @@ setCommand(agentId: string, command: string): Promise<AgentInfo>
 sessions(agentId: string, cwdAbs: string): Promise<SessionRecord[]>
 validateSession(agentId: string, cwdAbs: string, sessionId: string): Promise<boolean>
 projectSessions(projectId: Id): Promise<ProjectSession[] | null>
+sessionReport(sessionId: string): Promise<SessionReport | null>   // { app: string | null; page: AppPage | null }
 ```
 
 - `roster` — when the agents app (`pomade-agents`) is serving, its `roster.list` (1500 ms,
@@ -217,10 +218,15 @@ projectSessions(projectId: Id): Promise<ProjectSession[] | null>
 
 - `projectSessions` (`main/agent-sessions.ts`, `shared/project-sessions.ts`) — the project's sessions from the agents app's
   `sessions.list` (1500 ms, the same 10 s quiet after a timeout as `sessions.forRepo`), the last active first:
-  `{ id, agentId, title (name, else first message) | null, status | null, cwd | null, at }`. Main keeps a copy and asks for the
+  `{ id, agentId, title (name, else first message) | null, status | null, cwd | null, at, reported: SessionReport | null }`. Main keeps a copy and asks for the
   changes since it. Left out: a session Runner started (`record.startedByRunner`), one without a record (it
   cannot be told), one the app hides as empty, and an id that is not `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`. Null: the app is absent, did
   not answer in time or answered malformed.
+- `sessionReport` — what the app that runs a session told the agents app of it, `reported` in the same answer: `app` its
+  id, `page` checked with the kit's `checkAppPage`. Kept for every session, also one `projectSessions` leaves out.
+  `null`: no app is known to run it, or the agents app sends no `reported`. A malformed report still counts as one, with
+  `app` or `page` null. Without an answer now, main's copy speaks; with no copy either, it rejects while the agents app
+  does not respond, and is `null` when that app is absent or has no such method.
 
 ## Agent tabs on the Host API
 
