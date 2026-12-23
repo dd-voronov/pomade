@@ -32,7 +32,7 @@ feature behaves and is built is in `docs/modules/`; what apps code against is [H
 | Live MD editor | **CodeMirror 6** decorations (`cm-live.ts`) | Rendered-looking editing over the raw source; only typed bytes change the file |
 | Git | system `git` via `execFile` | Zero deps, always the user's git |
 | Shared logic | **pomade-kit** (git dependency pinned to a tag, bundled) | Host API protocol and manifest rules, event-bus core, frontmatter, terminal scanners, the keeper and its client — one implementation shared with the apps |
-| Tests | **Vitest 4** (unit) · **Playwright** (`_electron`, e2e) | Pure logic in unit tests; acceptance against the real app |
+| Tests | **Vitest 4** (unit) · **Playwright** (`_electron`, e2e) | Pure logic in unit tests; acceptance against the real app. How to run them: the [README](../README.md) "Check it" |
 | Packaging | **electron-builder** (mac dmg/zip) | The stable Pomade installs from the dmg; development runs from source with its own user data |
 
 ## Process model
@@ -194,7 +194,7 @@ src/
         └── settings/        # the Settings modal
 bin/pomade · bin/pomade-git  # a source checkout's Node entry points (CLI; the built pomade-git command)
 scripts/                     # smoke-scale, bundle-apps, kit-tokens, perf-report and other build/check scripts
-e2e/                         # Playwright specs (e2e/<feature>.spec.ts) + fixtures (workspace, apps, timing)
+e2e/                         # Playwright specs (e2e/<feature>.spec.ts) + fixtures (workspace, apps, timing); spec-times.json — what each spec is known to take
 ```
 
 **`pomade-kit`** (`github:dd-voronov/pomade-kit#<tag>`, a devDependency) is bundled by

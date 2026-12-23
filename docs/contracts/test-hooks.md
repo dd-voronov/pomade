@@ -99,6 +99,10 @@ microphone, never the Mac's. Under test Pomade never asks macOS for them.
 screenshot; set, each spec saves its review screenshots in `<dir>/<spec file name>/` (helper:
 `e2e/fixtures/shots.ts`).
 
+**Shells.** Every e2e run sets `ZDOTDIR` to a folder of its own (`e2e/fixtures/leftovers.ts`), so the shells an app
+under test opens read no rc file of the user's and write no command into their history; each worker has its own
+history file there. A spec that needs an rc file passes its own `ZDOTDIR`.
+
 ## Main-process globals (read with `electronApp.evaluate`)
 
 | Global | Holds |
