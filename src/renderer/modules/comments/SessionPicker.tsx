@@ -111,7 +111,7 @@ function Picker({ at, onClose, ...props }: SessionPickerProps & { at: DOMRect; o
   const searching = query.trim() !== ''
   const rows = useMemo(() => {
     if (!sessions) return []
-    return searching ? findSessions(sessions, query) : otherSessions(sessions, allTabs)
+    return searching ? findSessions(sessions, query, allTabs) : otherSessions(sessions, allTabs)
   }, [sessions, allTabs, searching, query])
   // The box keeps its place while the rows of a search come and go.
   const { ref, left, top } = useClampedPosition<HTMLDivElement>(

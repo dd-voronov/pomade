@@ -63,20 +63,25 @@ export const sessionChoice = (s: ProjectSession): SessionChoice => ({
 
 const newestFirst = (a: ProjectSession, b: ProjectSession): number => b.at - a.at
 
-/** The sessions without an open tab, the last active first: the Active ones, or all of a history. */
+/** The sessions without an open tab, the last active first: the Active ones, or all of a history. None that an
+ *  app runs: only its open tab takes comments. */
 export function otherSessions(list: SessionList, tabs: readonly AgentTabInfo[]): ProjectSession[] {
   const open = new Set(tabs.map((t) => t.sessionId))
   return list.sessions
-    .filter((s) => !open.has(s.id) && (list.from === 'history' || s.status === 'active'))
+    .filter((s) => !open.has(s.id) && s.reported === null && (list.from === 'history' || s.status === 'active'))
     .sort(newestFirst)
     .slice(0, OTHER_SESSIONS_MAX)
 }
 
-/** Every session with all the words of `query` in its name or agent, the last active first. */
-export function findSessions(list: SessionList, query: string): ProjectSession[] {
+/** Every session with all the words of `query` in its name or agent, the last active first; one that an app
+ *  runs only while an agent tab shows it. */
+export function findSessions(list: SessionList, query: string, tabs: readonly AgentTabInfo[]): ProjectSession[] {
+  const shown = (s: ProjectSession): boolean =>
+    tabs.some((t) => t.state !== 'exited' && t.groupId === undefined && t.sessionId === s.id && t.agentId === s.agentId)
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return list.sessions
     .filter((s) => {
+      if (s.reported !== null && !shown(s)) return false
       const text = `${sessionName(s)} ${s.agentId}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })

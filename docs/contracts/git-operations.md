@@ -185,7 +185,8 @@ interface RemoteFetch { remote; mode: FetchMode; branches }   // the remote Fetc
 type FetchMode = 'all' | 'narrowed' | 'custom'
 const NARROW_OFFER_MIN = 200
 interface LiveAgent extends LiveAgentEntry { pids?: number[] }   // kit: { agentId; cwd; state?: LiveAgentState; terminalPids?: number[] }; pids: a session's root processes
-interface BranchSession { id; agentId; agentName; name: string | null; live: SessionLiveState; cwd; projectId: string | null }
+interface BranchSession { id; agentId; agentName; name: string | null; live: SessionLiveState; cwd; projectId: string | null;
+  reported: SessionReport | null }   // what the app that runs it said of it (ipc-terminal, `sessionReport`); null: no app is known to
 interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[]; more; files: CommitFile[] /* ws-relative */; totalFiles? }
 ```
 
@@ -245,10 +246,17 @@ interface BranchDetails { repo; branch; main; tip; base; commits: CommitSummary[
   checkout counts only busy ones (`isBusyAgent`, the reading `pomade-git` uses): `InProgress.checkout`,
   which is also the `current` branch row's `agents`, and what a merge waits for.
 - **Agent sessions** (`main/agent-sessions.ts`): through the broker as the platform client (1500 ms,
-  only while `pomade-agents` serves; `app-not-responding` silences the app for 10 s) —
+  only while `pomade-agents` serves; `app-not-responding` silences the app for 10 s, after `sessions.list` that call alone) —
   `sessions.liveIn` and `sessions.forRepo`, validated by the kit (`checkLiveIn`, `checkRepoSessions`);
   `pickBranchSession` prefers a live session, then the latest. Folders are sent real-pathed; remote
-  rows get `session: null`. The first ask opens one watch for the whole panel: `pomade-agents` starting or
+  rows get `session: null`. `reported` comes from `sessions.list` (`sessionReport`, [ipc-terminal](./ipc-terminal.md)); a row
+  waits 1500 ms at most for both answers, and `git:sessions` fires when a first list comes later than that.
+  A click on the row's session (`openUserSession`, `modules/agents/user-session.ts`): a live agent tab in a strip that
+  shows it comes in front; else, for a reported session, asked again at the click, the page its app named opens
+  (`openAppPage`), and with no page, or one that does not open, nothing starts and a toast gives the reason; else, while
+  it runs outside agent tabs (`sessionRun`, asked at the click), nothing starts either; else
+  `resumeAgentSession`. The words of the hover and of the link's accessible name are `sessionClick`
+  (`session-click.ts`, pure). The first ask opens one watch for the whole panel: `pomade-agents` starting or
   stopping to serve (`app-broker.onServingChange`, which also lifts the 10 s silence) or publishing
   `pomade-agents:sessions.changed` or `pomade-agents:liveNow.changed` (a platform bus connection; no payload is
   read) fires `git:sessions` (`EV.gitSessions`, `window.pomade.git.onSessions`). The renderer's `branches-store`

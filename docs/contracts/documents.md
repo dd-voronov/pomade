@@ -326,13 +326,14 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   session to resume, else a new one.
 - **What the picker offers** (`session-sources.ts`, read when the panel and when the picker opens): the project's visible
   agents, and `agents.projectSessions` ([ipc-terminal](./ipc-terminal.md)) — Active sessions without an open tab, 10 rows; the
-  search has them all — else `agents.sessions` of each visible agent, which knows no status, no names and not which
+  search has them all; one that an app runs (`reported`) is only in the search, and only while a live agent tab shows it — else `agents.sessions` of each visible agent, which knows no status, no names and not which
   sessions Runner started. The agent filled in is the one with the latest session or launch.
 - **A send to a session in no tab** (`delivery-start.ts`) opens the tab through `launchAgentTab` or
-  `resumeAgentSession` (`agent-tab-calls.ts`, the code of `agentTabs.launch` and `.resume`), in the background, with no
+  `resumeUserSession` (`user-session.ts`: a session that no live tab shows and that an app runs, or that runs in a Runner run now, is refused, asked at the send; any
+  other goes to `resumeAgentSession`) — the code of `agentTabs.launch` and `.resume`, in the background, with no
   `prompt` and no `startedByApp`, then makes the delivery's try inside `submitInBackground`.
   Phase `starting` until then, shown as "needs you" while the agent asks. A tab that never takes a message ends as
-  `not-started` or `closed`, the comments unsent.
+  `not-started` or `closed`, the comments unsent; a refused resume as `not-started` with the reason.
 
 ## Doc channels and the editor controller (renderer)
 

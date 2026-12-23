@@ -10,7 +10,8 @@
 //   agentTabs.resume   — the session in a new tab; a live tab already bound to it, or one of an earlier
 //                        run waiting to come back on it, is focused instead (two CLIs on one transcript
 //                        would interleave it) — `resumeAgentSession`,
-//                        which the Git panel's session link (E-043) uses too
+//                        which the Git panel's session link (E-043) and a comment delivery reach
+//                        through `user-session.ts`: an app may resume a session it runs, they may not
 //
 // T-385 — a launch or a resume with `background: true` brings nothing to the front: not the project,
 // not the tab, not a tab already bound to the session (`background-start.ts`).
@@ -108,14 +109,14 @@ function folderOf(cwd: string | undefined, project: Project): string {
 }
 
 /** The live tab bound to `agentId`'s session `sessionId`, if one is. */
-function boundTab(agentId: string, sessionId: string): { tabId: Id; projectId: Id; groupId?: string } | undefined {
+export function boundTab(agentId: string, sessionId: string): { tabId: Id; projectId: Id; groupId?: string } | undefined {
   return currentAgentTabs().find((t) => t.agentId === agentId && t.sessionId === sessionId && t.state !== 'exited')
 }
 
 /** A resume's answer with a tab that already holds the session: focused unless `background`. A group's
  *  session is in no strip: it is returned as it runs, never shown. `projectId`: a project's id, or the
  *  tabs key a tab is kept under (a group's, for a group's session). */
-async function returnTab(tab: { tabId: Id; projectId: Id; groupId?: string }, background: boolean | undefined): Promise<AppCallOutcome> {
+export async function returnTab(tab: { tabId: Id; projectId: Id; groupId?: string }, background: boolean | undefined): Promise<AppCallOutcome> {
   if (!background && tab.groupId === undefined && groupOfTabsKey(tab.projectId) === null) {
     await showProject(tab.projectId)
     useTabsStore.getState().setActive(tab.projectId, tab.tabId)
