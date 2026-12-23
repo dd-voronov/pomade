@@ -126,6 +126,7 @@ const HEAVY_ZSH_NAMES = [
   'outside-unsupported-in-tab',
   'project-teardown',
   'quit-confirm',
+  'quit-reopen',
   'reopen-closed-tab',
   'revive',
   'session-bind-no-pane',

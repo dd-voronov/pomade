@@ -2,7 +2,8 @@
 // resume. The tab opens through the code of `agentTabs.launch` / `agentTabs.resume` with `background`, so
 // the document stays in front, and is the user's own, not an app's; the comments then go in as to any open tab (`delivery-engine.ts`), once the
 // agent takes a prompt (`submitInBackground`). A folder-trust or permission dialog holds them back: the
-// strip then says that the session needs the user. A start that fails keeps the comments unsent.
+// strip then says that the session needs the user. A start that fails keeps the comments unsent, and so does
+// a session that an app runs and no tab shows (T-423): it is never resumed.
 
 import type { AgentTabInfo } from 'pomade-kit/protocol'
 
@@ -10,9 +11,10 @@ import type { ReviewSubject } from '@shared/doc-comments'
 import type { AppCallOutcome, Id, Project } from '@shared/types'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { useTabsStore } from '../../stores/tabs-store'
-import { launchAgentTab, resumeAgentSession } from '../agents/agent-tab-calls'
+import { launchAgentTab } from '../agents/agent-tab-calls'
 import { currentAgentTabs } from '../agents/agent-tabs'
 import { submitInBackground } from '../agents/background-start'
+import { resumeUserSession } from '../agents/user-session'
 import { attempt, beginDelivery, changeDelivery, refuse } from './delivery-engine'
 import { isFollowed } from './delivery'
 import type { Target } from './session-choice'
@@ -80,7 +82,7 @@ export function sendToResumedSession(
   void startAndSend(
     subject,
     { title, sessionId },
-    () => resumeAgentSession(project, { agentId, sessionId, ...(cwd === null ? {} : { cwd }), background: true }),
+    () => resumeUserSession(project, { agentId, sessionId, ...(cwd === null ? {} : { cwd }), background: true }),
     onTab
   )
 }

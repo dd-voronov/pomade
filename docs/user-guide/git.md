@@ -313,7 +313,8 @@ per local branch main lacks, and under **Remote** per branch only on the remote 
 [Many remote branches](#many-remote-branches)). The count next to **In progress** includes every remote branch, listed or not. A row shows the name, an **agent**
 tag while an agent works there, and `2 ahead · 1 behind · 4 uncommitted · 5 min ago`. On the row of the branch your own folder is on, the tag shows only
 while the agent is busy. With the agents app installed,
-a row also names the agent session behind it; click it to go to that session or resume it.
+a row also names the agent session behind it; click it to go to that session or resume it. A session that an app runs itself
+opens on that app's page and is never resumed; point at it to see what a click does.
 
 **To inspect a branch:** click its row. The branch tab lists **Commits main doesn't have** and **All its changes**
 (click a file to compare the version where the branch left main with the branch).
@@ -403,7 +404,7 @@ A repo is its name in the Git panel (`Knowledge`, `Pomade`) or a path. `pomade-g
 - It **skips** a repo where an agent is working or waiting for you (`agent working`) — in the repo's folder, below
   it, or in a folder that holds it, such as the project's — or another operation holds it
   for longer than `--wait` (default 30 s). An agent that Pomade sees idle at its prompt, and the process in its
-  terminal, do not hold the repo. With Pomade closed, any `claude` or `codex` running in the repo's folder or one that holds it holds the repo. The agent that runs the command never holds the repo against itself.
+  terminal, do not hold the repo. Nor does an agent at work in one of the repo's worktrees. With Pomade closed, any `claude` or `codex` running in the repo's folder or one that holds it holds the repo. The agent that runs the command never holds the repo against itself.
 - It **fails** without changing anything if their changes conflict — the repo ends exactly as before. A push that
   fails keeps the commit; the next run pushes it.
 - Exit code: 0 done or skipped, 1 a repo failed, 2 bad command line. `--json` prints the structured result.

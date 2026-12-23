@@ -40,7 +40,8 @@ async function historyOf(project: Project, agents: readonly AgentInfo[]): Promis
     title: r.preview === NO_PREVIEW ? null : r.preview.replace(/\s+/g, ' ').trim() || null,
     status: null,
     cwd: r.cwd,
-    at: Date.parse(r.startedAt) || 0
+    at: Date.parse(r.startedAt) || 0,
+    reported: null
   }))
 }
 

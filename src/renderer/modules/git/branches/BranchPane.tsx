@@ -67,7 +67,7 @@ function FileRow({ file, onOpen }: { file: CommitFile; onOpen: (preview: boolean
         <FileIcon name={name} />
       </span>
       <span className={`${commitStyles.fileName} ${commitStyles[`tint_${file.status}`]}`}>{name}</span>
-      {dir && <span className={commitStyles.fileDir}>{dir}</span>}
+      {dir && <span className={commitStyles.fileDir}><bdi>{dir}</bdi></span>}
       <span className={commitStyles.stat}>
         {file.added === null ? (
           <span className={commitStyles.binary}>binary</span>

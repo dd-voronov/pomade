@@ -2410,8 +2410,8 @@ behavior.
   ```
 
   The row links the live session, else the latest (`pickBranchSession`): *agent name · session name* (*unnamed
-  session* in italics); the link resumes it in a new agent tab — or goes to the live tab already on it — in the
-  session's project; in the Workspace project when it names none or that project is gone ([[PLATFORM]] rule 9). A malformed session is dropped; a malformed `forRepo` answer, an absent app or
+  session* in italics); the link goes to the live agent tab on it, else opens the page of the app that runs it (`reported` of
+  `sessions.list`, below), else resumes it in a new agent tab, in the session's project; in the Workspace project when it names none or that project is gone ([[PLATFORM]] rule 9). A malformed session is dropped; a malformed `forRepo` answer, an absent app or
   one not answering → no link. "Agent live here?" joins the app's answer with Pomade's own terminals, both cut to
   the caller's rule (at or below the folder for the Git panel; also a session whose folder holds it for `agents.liveIn`); a malformed
   `liveIn` answer, an absent app or one not answering leaves Pomade's terminals alone. A session's `state`
@@ -2428,10 +2428,15 @@ behavior.
   declares the method in its manifest's `api`; any answer but an error counts, and an absent app, an error or no answer
   within 1500 ms changes nothing: the tab is closed all the same.
 - **A project's sessions — `pomade-agents`' `sessions.list`**, asked when a document's Comments panel or its session
-  picker opens (1500 ms; `{ since: { epoch, revision } }` once Pomade has a copy). The app declares it in its manifest's `api`;
+  picker opens, with the sessions behind the In progress rows, and before Pomade resumes a session for the user (1500 ms; a timeout
+  leaves only this call alone for 10 s; `{ since: { epoch, revision } }` once Pomade has a copy). The app declares it in its manifest's `api`;
   the shapes are the app's (its CONTRACTS "Sessions"). Pomade reads `epoch`, `revision`, `full`, `removed`, and of each session `id`,
   `summary.agent · cwd · startedAt · lastActiveAt · firstMessage.text`, `record.name · status · cwd · startedByRunner`,
-  `attribution.projects` and `hidden`. A session with `startedByRunner` or without a `record` is never offered. No usable
+  `attribution.projects`, `hidden` and `reported`. A session with `startedByRunner` or without a `record` is never offered.
+  **`reported: { app, page } | null`** is what the app that runs the session said of it: `app` its id, `page` an `AppPage` of it or
+  null (§4 `apps.open`). Pomade never resumes such a session for the user: outside a live agent tab the In progress link
+  opens the page, or says why not, and comments are not sent to it. Absent = null. The app's own `agentTabs.resume` is not
+  held back. Nor does Pomade resume a session that `sessions.liveIn` of `/` lists then with a `source` other than `tab`. No usable
   answer → Pomade's own session history.
 - **Sessions — `pomade-agents`' tab at route `sessions`.** The Session history button in the tab strip opens
   it (`tabs.openApp` semantics, in the active project) when the app is installed and available;

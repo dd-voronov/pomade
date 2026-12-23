@@ -5,6 +5,16 @@
 // The manifests' `calls` say who calls whom. Apps that call each other in a circle have no first one:
 // they stop together, after the ones that call into the circle.
 
+import { BACKEND_STOP_GRACE_MAX_MS } from 'pomade-kit/protocol'
+
+/** How long a backend waits for the ones that call it before it is told to stop anyway. Each then has
+ *  its own time, so a stop of any number of backends takes at most this and the longest such time. */
+export const STOP_ORDER_MAX_MS = BACKEND_STOP_GRACE_MAX_MS
+/** Quit goes on without a process that is still there this long after its SIGKILL. */
+const KILL_SLACK_MS = 2000
+/** The longest the quit waits for the backends, whatever they do. */
+export const STOP_ALL_MAX_MS = STOP_ORDER_MAX_MS + BACKEND_STOP_GRACE_MAX_MS + KILL_SLACK_MS
+
 /** Everything `id` calls, through others too, among the apps in `calls`. */
 function reach(id: string, calls: ReadonlyMap<string, readonly string[]>): Set<string> {
   const seen = new Set<string>()

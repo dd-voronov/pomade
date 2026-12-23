@@ -182,7 +182,7 @@ export function DiscardedSection({ repo, projectId }: { repo: RepoState; project
                 <FileIcon name={name} />
               </span>
               <span className={panel.fileName}>{name}</span>
-              {dir && <span className={panel.fileDir}>{dir}</span>}
+              {dir && <span className={panel.fileDir}><bdi>{dir}</bdi></span>}
               <span className={panel.fileWhen}>{versionTime(f.at, now)}</span>
               <span className={panel.discardedActions}>
                 {f.copies.length > 0 && (

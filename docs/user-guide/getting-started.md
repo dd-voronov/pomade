@@ -54,7 +54,8 @@ text says `dev build` when the other one is a development build, and shows the d
   agent sessions of the two may overwrite each other. This Pomade takes the workspace over." **Cancel** (the
   default) goes back to the first alert; **Open anyway** opens it here. The other Pomade is not told.
 
-If the other Pomade has quit or crashed, there is no alert: Pomade opens the workspace.
+If the other Pomade has quit or crashed, there is no alert: Pomade opens the workspace. If it is still quitting,
+Pomade waits until it has ended and then opens the workspace, for up to half a minute; no window shows until then.
 
 ### Switching to another workspace
 
@@ -164,7 +165,9 @@ Quitting always asks first, whichever way you do it — Cmd+Q, the app menu's Qu
 Esc, `Cancel` or clicking outside at any step stops the quit.
 
 After you confirm, the window closes at once, and Pomade waits for apps that are still saving their work, up to about
-20 seconds. Quitting again or clicking the Dock icon in that time changes nothing.
+20 seconds. Quitting again in that time changes nothing. If you open Pomade again meanwhile, with a click on its
+Dock icon for example, it starts again by itself as soon as it has quit; an app that opens Pomade for its work
+does the same. It does not start again when you log out, restart or shut down the Mac.
 
 **When you reopen Pomade**, it opens your last workspace and the project you were in, and brings back:
 

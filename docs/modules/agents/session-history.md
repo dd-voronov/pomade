@@ -80,7 +80,7 @@ the full attribution design in [session-attribution](./session-attribution.md).
 
 The [comments](../editor/comments.md) picker takes a project's sessions from the agents app:
 `agents.projectSessions` (`src/main/agent-sessions.ts`, `src/shared/project-sessions.ts`) asks `sessions.list`,
-keeps the copy and asks only for changes after that, and leaves out Runner's sessions
+keeps the copy and asks only for changes after that, and leaves out Runner's sessions; each entry says whether an app runs it (`reported`)
 ([ipc-terminal](../../contracts/ipc-terminal.md)). Without an answer it falls back to the store scan above, per
 visible agent.
 
@@ -99,4 +99,4 @@ visible agent.
   ([session-attribution](./session-attribution.md) "Disambiguation").
 - **Read-only.** Pomade never writes to, renames, or deletes agent session files.
 
-Tickets: E-025, E-057, T-113.
+Tickets: E-025, E-057, T-113, T-423.

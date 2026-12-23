@@ -68,7 +68,7 @@ import type { PageCommentsSaid } from './page-comments'
 import type { PageSpotRead } from './page-quote'
 import type { PerfProfileStatus, PerfRendererReport } from './perf-log'
 import type { Review, ReviewsMoved, ReviewSubject } from './doc-comments'
-import type { ProjectSession } from './project-sessions'
+import type { ProjectSession, SessionReport, SessionRun } from './project-sessions'
 import type { DiscardedCopy, DiscardedDraft, DiscardedFile, DiscardRestore, DraftPut, RecoveryPut, RecoveryRecord } from './recovery'
 import type { CommittedFile, GitSnapshot } from './git-state'
 import type { GitRunSummary } from './git-runs'
@@ -286,7 +286,11 @@ export const CH = {
     // manual bind (a nonexistent id is refused) both route here. Read-only.
     validateSession: 'agents.validateSession',
     // T-388 — a project's sessions, as the agents app lists them.
-    projectSessions: 'agents.projectSessions'
+    projectSessions: 'agents.projectSessions',
+    // T-423 — what the app that runs a session said of it.
+    sessionReport: 'agents.sessionReport',
+    // T-423 — where a session runs now outside agent tabs.
+    sessionRun: 'agents.sessionRun'
   },
   git: {
     // Wave 3
@@ -1032,6 +1036,12 @@ export interface PomadeApi {
     /** T-388 — the sessions the agents app shows in a project, the last active first and Runner's left
      *  out; null when the app is absent or gave no usable answer in time. */
     projectSessions(projectId: Id): Promise<ProjectSession[] | null>
+    /** T-423 — what the app that runs a session told the agents app of it; null when no app is known to run it.
+     *  Rejects while an agents app that has told nothing yet does not respond. */
+    sessionReport(sessionId: string): Promise<SessionReport | null>
+    /** T-423 — where the agents app says the session runs now outside agent tabs, as in a Runner run; null = nowhere, or
+     *  no answer. */
+    sessionRun(sessionId: string): Promise<SessionRun | null>
   }
   // WAVE3: `git` namespace.
   git: {

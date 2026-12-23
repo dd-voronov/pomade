@@ -53,6 +53,12 @@ interface GitFileChange {
 - **Nearest repo wins**: a repo's entries at or inside a nested repo are dropped; an ignored folder
   holding a nested repo becomes an `ignoredHolders` entry; an untracked folder holding a nested repo
   is re-listed file by file.
+- **A repo's own worktrees are never untracked `changes`** of it, in any folder, dot-folders included, so
+  Stage and every commit of the list leave them out; an untracked folder holding one is re-listed file by file.
+  `worktreesInside(cwd)` (`git-core/repo-state.ts`) reads them from `worktrees/*/gitdir` in the common git
+  directory, without a git process: one failed `readdir` for a repo that has none; the re-listing is one more `git status`,
+  only while an untracked folder holds one. Not changed by this: a worktree the index already holds
+  (committed or staged as a gitlink), ignored folders, and worktrees elsewhere.
 - **Freshness** — no watcher of its own. `tapWorkspaceChanges` (a working-file change refreshes its
   nearest repo; changes in folders git ignores are skipped; renaming a repo root or an ancestor
   re-runs discovery) and `tapGitMetaChanges` (`.git` itself and `.git/{index, HEAD, packed-refs,

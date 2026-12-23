@@ -310,6 +310,7 @@ a comment has **Edit** and **Delete**. Nothing is written into your file.
    - one of the **Open tabs**;
    - one of the **Other active sessions** (the 10 newest), or find any with **Search all sessions**.
      Without the Agents app the group is **Other sessions**, from the agents' own history.
+     A session that an app runs itself is not offered: answer it on that app's page.
 3. Press **Send N comments**. You stay in your document; a new or closed session opens in a tab behind.
 
 The strip above the document says what happens:

@@ -1,6 +1,9 @@
 // Pomade — the workspace lock's decisions, pure (T-134): pinned by workspace-lock-core.unit.test.ts.
 // workspace-lock.ts reads the lock file, probes the holder's process and asks the user.
 
+import { STOP_ALL_MAX_MS } from './app-stop-order'
+import { EXIT_DEADLINE_MS } from './exit-deadline'
+
 /** `.pomade/state/instance.lock` — who has the workspace open. */
 export interface LockRecord {
   pid: number
@@ -12,6 +15,8 @@ export interface LockRecord {
   processStartedAt: number
   /** Unique per open: a holder releases the lock only while it still names this token. */
   token: string
+  /** When the holder's quit became certain (ms since the epoch); absent while it runs on. */
+  quittingAt?: number
 }
 
 /** What `ps` says of a pid: gone, or alive since a moment. */
@@ -36,7 +41,32 @@ export function parseLock(text: string): LockRecord | null {
   if (!num(r.pid) || !Number.isInteger(r.pid) || r.pid <= 0) return null
   if (r.build !== 'stable' && r.build !== 'dev') return null
   if (!num(r.since) || !num(r.processStartedAt) || typeof r.token !== 'string') return null
-  return { pid: r.pid, build: r.build, since: r.since, processStartedAt: r.processStartedAt, token: r.token }
+  return {
+    pid: r.pid,
+    build: r.build,
+    since: r.since,
+    processStartedAt: r.processStartedAt,
+    token: r.token,
+    ...(num(r.quittingAt) ? { quittingAt: r.quittingAt } : {})
+  }
+}
+
+/** The lock file's text saying its holder quits, or null when it no longer names `token` (another
+ *  Pomade took the workspace over). Every other field stays as it is on disk. */
+export function markedQuitting(text: string, token: string, now: number): string | null {
+  if (parseLock(text)?.token !== token) return null
+  return JSON.stringify({ ...(JSON.parse(text) as object), quittingAt: now }, null, 2)
+}
+
+/** The longest a marked holder may still be there: its backends' stop, then the exit deadline, and a
+ *  reserve for the quit's other steps (the last writes, the terminals' ends) on a busy Mac. */
+export const QUIT_WAIT_MAX_MS = STOP_ALL_MAX_MS + EXIT_DEADLINE_MS + 5000
+
+/** How long a Pomade that finds `lock` at `now` waits for its holder to end; 0 — it does not. A mark
+ *  from the future (the clock was set back) counts as made now. */
+export function quitWaitMs(lock: LockRecord, now: number): number {
+  if (lock.quittingAt === undefined) return 0
+  return Math.max(0, Math.min(lock.quittingAt, now) + QUIT_WAIT_MAX_MS - now)
 }
 
 /** `free` — nobody holds it; `ours` — this process does; `stale` — the holder is gone (dead pid,

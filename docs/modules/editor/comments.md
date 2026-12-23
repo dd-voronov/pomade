@@ -116,11 +116,13 @@ title, and ends when the tab is closed (a reopened tab starts afresh). Without o
 
 - **Sources** (`session-sources.ts`), read when the panel and the picker open: `agents.projectSessions`, the
   agents app's `sessions.list` (`main/agent-sessions.ts`, `shared/project-sessions.ts`), with sessions Runner
-  started, those the app has no record of and hidden ones left out.
+  started, those the app has no record of and hidden ones left out. A session an app runs itself (`reported`) is found
+  only by the search, and only while a live agent tab shows it.
 - **Without an answer** (no agents app, not responding, malformed): each visible agent's own session history
   at the project's folder ([session-history](../agents/session-history.md)). The group is **Other sessions**;
   there are no names or statuses, and Runner's sessions cannot be told apart.
-- A chosen session whose tab is gone stays chosen and is resumed at the next send. A chosen tab with no
+- A chosen session whose tab is gone stays chosen and is resumed at the next send, unless an app runs it or it runs now
+  outside agent tabs: then the strip says why the comments were not sent. A chosen tab with no
   session id whose tab is gone falls back to New session.
 
 ## Sending and the delivery strip
@@ -238,4 +240,4 @@ Overall note: …
 - The session choice outlives a restart only once the session has an id.
 - **Don't send** while a session starts keeps the comments; the opened tab stays.
 
-Tickets: E-057, T-387, T-388, T-389, T-390, T-391.
+Tickets: E-057, T-387, T-388, T-389, T-390, T-391, T-423.

@@ -2,8 +2,9 @@
 // and a dev build, say) would each rewrite `.pomade/state/<projectId>.json` from their own memory
 // and bind each other's agent transcripts to their own tabs. Opening a workspace writes
 // `.pomade/state/instance.lock` naming this process; a Pomade that finds another live one there
-// asks the user (native alerts) before it opens anything. The decisions are pure, in
-// workspace-lock-core.ts.
+// asks the user (native alerts) before it opens anything. A Pomade that quits marks its lock, and
+// one that starts meanwhile waits for its end instead of asking (T-424). The decisions are pure,
+// in workspace-lock-core.ts.
 
 import { app } from 'electron'
 import { execFileSync } from 'node:child_process'
@@ -11,17 +12,20 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs, readFileSync, rmSync } from 'node:fs'
 import { uptime } from 'node:os'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { buildFlavor } from './app-settings-files'
-import { createFileAtomic, writeFileAtomic } from './atomic-write'
+import { createFileAtomic, writeFileAtomic, writeFileAtomicSync } from './atomic-write'
 import {
   CONFIRM_ALERT,
   CONFIRM_BUTTONS,
   HELD_BUTTONS,
   heldAlert,
   lockVerdict,
+  markedQuitting,
   parseLock,
   probeFromPs,
+  quitWaitMs,
   type LockRecord,
   type ProcessProbe,
   type Self
@@ -122,6 +126,16 @@ async function tryAcquire(root: string): Promise<LockRecord | null> {
   }
 }
 
+/** How often a Pomade that waits for another one's end looks whether it is gone. */
+const QUIT_POLL_MS = 200
+
+/** Wait until the Pomade that `holder` names has ended — its process, not only its lock, which it
+ *  lets go a moment earlier — or its quit has taken longer than a quit may. Not a word to the user. */
+async function waitForQuit(holder: LockRecord): Promise<void> {
+  const end = Date.now() + quitWaitMs(holder, Date.now())
+  while (Date.now() < end && lockVerdict(holder, self(), probe) === 'held') await sleep(QUIT_POLL_MS)
+}
+
 /** Take `root` without asking: a lock another live Pomade holds is left alone (the user already
  *  answered for it, or nobody can be asked). */
 export async function acquireQuietly(root: string): Promise<void> {
@@ -176,11 +190,17 @@ export const QUIT = Symbol('quit')
 /** Claim `root` for this Pomade: the root it may open (locked to it), null when the user chose
  *  another workspace and then cancelled, or QUIT. A workspace another live Pomade holds raises
  *  the alert: "Choose another workspace…" (a folder dialog; its choice is claimed the same way),
- *  "Quit", or "Open anyway" (a second alert warns, then the lock is taken over). */
-export async function claimWorkspace(root: string): Promise<string | null | typeof QUIT> {
+ *  "Quit", or "Open anyway" (a second alert warns, then the lock is taken over). `starting`: this
+ *  Pomade has nothing open yet, so it first waits for a holder that is quitting to end; one that
+ *  stays longer than a quit may take raises the alert too. */
+export async function claimWorkspace(root: string, starting = false): Promise<string | null | typeof QUIT> {
   let candidate: string | null = root
   while (candidate) {
-    const holder = await tryAcquire(candidate)
+    let holder = await tryAcquire(candidate)
+    if (starting && holder?.quittingAt !== undefined) {
+      await waitForQuit(holder)
+      holder = await tryAcquire(candidate)
+    }
     if (!holder) return candidate
     const answer = await askHeld(holder, candidate)
     if (answer === 'quit') return QUIT
@@ -191,6 +211,20 @@ export async function claimWorkspace(root: string): Promise<string | null | type
     candidate = await pickAnother(candidate)
   }
   return null
+}
+
+/** Say in every lock this process holds that it quits. Called once nothing can stop the quit any
+ *  more: a Pomade opened from then on waits for this one's end. */
+export function markLocksQuitting(): void {
+  for (const [root, token] of held) {
+    const path = lockPath(root)
+    try {
+      const marked = markedQuitting(readFileSync(path, 'utf8'), token, Date.now())
+      if (marked) writeFileAtomicSync(path, marked)
+    } catch (err) {
+      console.error('[workspace-lock] cannot mark the lock as quitting', path, err)
+    }
+  }
 }
 
 /** Release every lock this process holds except `keep`'s — a workspace switch. */

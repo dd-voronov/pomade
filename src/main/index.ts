@@ -44,7 +44,7 @@ import { registerPowerEvents } from './power'
 import { workReports } from './work-reports'
 import { registerAttachedTerminals } from './attached-terminals'
 import { refreshCommands, registerAppCommands } from './app-commands'
-import { rendererProblem } from './app-commands-core'
+import { launchSpec, rendererProblem } from './app-commands-core'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 // T-420 — the pages apps' agents work on.
@@ -57,9 +57,11 @@ import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
 // T-134 — the per-workspace lock.
-import { QUIT, releaseAllLocks } from './workspace-lock'
+import { QUIT, markLocksQuitting, releaseAllLocks } from './workspace-lock'
 // T-253 — the exit deadline: a bound on Chromium's teardown after app.exit.
 import { armExitDeadline, startExitDeadline } from './exit-deadline'
+// T-424 — asked to open while it quits, Pomade starts again.
+import { reopenCommand, startsAgain } from './quit-reopen'
 // T-346 — main's own inputs, taken out of the environment first.
 import { REFUSED, mainEnv, takeInputs } from './main-inputs'
 import { MAIN_ENV } from './main-inputs-core'
@@ -296,6 +298,12 @@ function createWindow(ownerAsked = false): void {
   mainWindow.on('close', (event) => {
     if (quitConfirmed || !quitConfirmEnabled) return
     if (requestQuitConfirm()) event.preventDefault()
+  })
+
+  // T-424 — a confirmed quit is final: a page that wants to keep the window (`beforeunload`) is not
+  // heard, or the quit would end half-way.
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    if (flushingForQuit) event.preventDefault()
   })
 
   mainWindow.on('ready-to-show', () => {
@@ -616,10 +624,13 @@ void app.whenReady().then(async () => {
   // T-334 — one line a minute in the workspace's perf folder.
   startPerfLog()
 
-  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it — not while
-  // a quit waits for the backends: its window is gone for good.
+  // Dock-icon click after the window was closed (Cmd+Shift+W / red button) reopens it. While Pomade
+  // quits its window is gone for good: it starts again once it has ended.
   app.on('activate', () => {
-    if (flushingForQuit) return
+    if (flushingForQuit) {
+      openAsked = true
+      return
+    }
     if (appWindows().length === 0) createWindow(true)
   })
 
@@ -632,6 +643,9 @@ void app.whenReady().then(async () => {
   powerMonitor.on('resume', notifyWake)
   powerMonitor.on('unlock-screen', notifyWake)
   registerPowerEvents()
+  powerMonitor.on('shutdown', () => {
+    powerOffAt = Date.now()
+  })
 })
 
 app.on('window-all-closed', () => {
@@ -664,6 +678,10 @@ function flushRenderers(): Promise<void> {
 }
 
 let flushingForQuit = false
+/** T-424 — Pomade was asked to open since its quit was confirmed (quit-reopen.ts). */
+let openAsked = false
+/** When macOS last announced a logout, a restart or a shutdown. */
+let powerOffAt: number | null = null
 app.on('before-quit', (event) => {
   // T-098 — the gate comes FIRST: an unconfirmed quit is bounced back to the renderer's
   // dialogs and never reaches the flush/reap pipeline below. Once confirmed (or bypassed in
@@ -711,6 +729,9 @@ app.on('will-quit', (event) => {
   event.preventDefault()
   if (quitting) return
   quitting = true
+  // T-424 — from here nothing stops the quit: the question is answered, no page kept its window. A
+  // Pomade opened now waits for this one's end.
+  markLocksQuitting()
   // Flush any debounced config/state writes (incl. what renderers just flushed) AND drain the
   // PTY children before exit. T-037 — killAll(true) suppresses further pty broadcasts and waits
   // for each node-pty child to actually exit, so app.exit() never force-terminates the process
@@ -736,7 +757,9 @@ app.on('will-quit', (event) => {
     // T-134 — the workspace is let go only once its last state write has landed.
     releaseAllLocks()
     // T-253 — Chromium's teardown after this has no bound of its own; the exit deadline is it.
-    startExitDeadline()
+    const again = startsAgain(openAsked, powerOffAt, Date.now())
+    const start = launchSpec(process.execPath, process.argv, mainEnv(), app.isPackaged, process.cwd())
+    startExitDeadline(again ? reopenCommand(start, process.env, configStore.getRoot()) : null)
     app.exit(0)
   })
 })

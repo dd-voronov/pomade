@@ -89,7 +89,7 @@ function FileRow({
         <FileIcon name={name} />
       </span>
       <span className={`${styles.fileName} ${styles[`tint_${file.status}`]}`}>{name}</span>
-      {dir && <span className={styles.fileDir}>{dir}</span>}
+      {dir && <span className={styles.fileDir}><bdi>{dir}</bdi></span>}
       <span className={styles.stat} data-testid={`commit-file-stat-${file.path}`}>
         {file.added === null ? (
           <span className={styles.binary}>binary</span>

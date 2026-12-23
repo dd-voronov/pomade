@@ -150,7 +150,7 @@ function ChangeRow({
       {rowMenu.menu}
       <span className={styles.fileIcon}>{change.dir ? <FolderIcon open={false} /> : <FileIcon name={name} />}</span>
       <span className={`${styles.fileName} ${gitTintClass(change)}`}>{name}</span>
-      {dir && <span className={styles.fileDir}>{dir}</span>}
+      {dir && <span className={styles.fileDir}><bdi>{dir}</bdi></span>}
       <span className={styles.rowTail}>
         {change.status !== 'conflict' && !repo.operation && (
           <Tooltip

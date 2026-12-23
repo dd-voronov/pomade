@@ -4,7 +4,8 @@
 // expands into a search and the most recent matches. Each row shows its kind, commits ahead of / behind main, uncommitted changes in a worktree,
 // a live agent, and its last activity; most recent first. A row opens its branch tab. With the
 // agents app installed, a local row also names the agent session working on it (E-043); the link
-// focuses the session's live tab or resumes the session in a new tab.
+// focuses the session's live tab, opens the page of the app that runs it, or resumes the session in a new
+// tab (`modules/agents/user-session.ts`).
 // E-053: a remote fetching every branch, with more than NARROW_OFFER_MIN main does not have, is
 // offered to fetch only main and yours (or Keep all, remembered per repo); while it does, the
 // Remote group's head says so and offers Fetch a branch… and Fetch all branches….
@@ -28,11 +29,14 @@ import { Tooltip } from '../../../components/Tooltip'
 import { useToast } from '../../../hooks/useToast'
 import { useWorkspaceStore, WORKSPACE_PROJECT } from '../../../stores/workspace-store'
 import { useWorkspaceUiStore } from '../../../stores/workspace-ui-store'
-import { resumeAgentSession } from '../../agents/agent-tab-calls'
+import { cleanIpcError } from '../../../lib/ipc-errors'
+import { useAppsStore } from '../../../stores/apps-store'
 import { useTabsStore } from '../../../stores/tabs-store'
+import { openUserSession, shownTab } from '../../agents/user-session'
 import { BranchGlyph, Chevron, RemoteGlyph, WorktreeGlyph } from '../icons'
 import { openBranchTab } from '../open-git-tabs'
 import { openInNewTabItem, useRowMenu } from '../row-menu'
+import { sessionClick, type SessionClick } from './session-click'
 import { useGitPanelStore } from '../panel/git-panel-store'
 import { useGitOpsStore } from '../ops/git-ops-store'
 import { useLastRunAt } from '../ops/git-runs-store'
@@ -65,20 +69,20 @@ function sessionLabel(s: BranchSession): string {
   return `${s.agentName} · ${s.name ?? 'unnamed session'}`
 }
 
-/** Focus the session's live tab, or resume it in a new tab — in its project; in the Workspace project when
- *  it has none or that project is gone (PLATFORM rule 9). */
+/** Open the session in its project; in the Workspace project when it has none or that project is gone
+ *  (PLATFORM rule 9). What went wrong, or null. */
 async function openSession(session: BranchSession): Promise<string | null> {
   const ws = useWorkspaceStore.getState()
   const project = (session.projectId ? ws.projectById(session.projectId) : undefined) ?? WORKSPACE_PROJECT
-  const r = await resumeAgentSession(project, {
-    agentId: session.agentId,
-    sessionId: session.id,
-    cwd: session.cwd
-  })
-  return r.ok ? null : r.error.message
+  try {
+    const r = await openUserSession(project, { agentId: session.agentId, sessionId: session.id, cwd: session.cwd })
+    return r.ok ? null : r.error.message
+  } catch (err) {
+    return cleanIpcError(err)
+  }
 }
 
-function SessionLink({ session }: { session: BranchSession }): React.JSX.Element {
+function SessionLink({ session, click }: { session: BranchSession; click: SessionClick }): React.JSX.Element {
   const toast = useToast()
   const live = session.live !== 'closed'
   const open = (): void => {
@@ -93,7 +97,7 @@ function SessionLink({ session }: { session: BranchSession }): React.JSX.Element
       className={styles.progressSession}
       data-testid="git-progress-session"
       data-live={live || undefined}
-      aria-label={`${live ? 'Go to' : 'Resume'} ${sessionLabel(session)}`}
+      aria-label={[click.verb, sessionLabel(session)].filter(Boolean).join(' ')}
       onClick={(e) => {
         stop(e)
         open()
@@ -111,8 +115,8 @@ function SessionLink({ session }: { session: BranchSession }): React.JSX.Element
   )
 }
 
-/** `inTab`: an agent tab is on the row's session. */
-function rowTip(row: InProgressRow, main: string | null, inTab: boolean): string[] {
+/** `click`: what a click on the row's session does. */
+function rowTip(row: InProgressRow, main: string | null, click: SessionClick | null): string[] {
   const kind =
     row.kind === 'worktree'
       ? `Worktree at ${row.path}`
@@ -124,11 +128,7 @@ function rowTip(row: InProgressRow, main: string | null, inTab: boolean): string
   const lines = [kind, `${row.ahead} ${row.ahead === 1 ? 'commit' : 'commits'} ${main ?? 'main'} doesn’t have${row.behind > 0 ? `; ${row.behind} on ${main ?? 'main'} it doesn’t have` : ''}`]
   if (row.uncommitted > 0) lines.push(`${row.uncommitted} uncommitted ${row.uncommitted === 1 ? 'change' : 'changes'} in the worktree`)
   if (row.agents.length > 0) lines.push(`An agent is working here: ${agentNames(row.agents)}`)
-  if (row.session) {
-    const live = row.session.live !== 'closed'
-    const how = !live ? 'click it to resume it in a new tab' : inTab ? 'click it to go to its tab' : 'it runs without a tab'
-    lines.push(`Agent session: ${sessionLabel(row.session)} — ${how}`)
-  }
+  if (row.session && click) lines.push(`Agent session: ${sessionLabel(row.session)} — ${click.how}`)
   if (row.landed) lines.push('Its work is in main — it can be removed')
   return lines
 }
@@ -150,15 +150,17 @@ function Row({
 }): React.JSX.Element {
   const name = rowName(row)
   const ref = row.branch
-  const sessionId = row.session?.id
-  const inTab = useTabsStore((s) => Object.values(s.tabsByProject).some((tabs) => tabs.some((t) => t.kind === 'agent' && !!sessionId && t.resumeSessionId === sessionId)))
+  const { session } = row
+  const inTab = useTabsStore(() => session !== null && shownTab(session.agentId, session.id) !== undefined)
+  const apps = useAppsStore((s) => s.apps)
+  const click = session && sessionClick(session, inTab, apps)
   const open = (preview: boolean): void => {
     if (ref) openBranchTab(projectId, repo.root, ref, { preview })
   }
   const rowMenu = useRowMenu(() => (ref ? [openInNewTabItem(() => open(false))] : []))
   const Icon = row.kind === 'worktree' ? WorktreeGlyph : row.kind === 'remote' ? RemoteGlyph : BranchGlyph
   return (
-    <Tooltip lines={rowTip(row, main, inTab)}>
+    <Tooltip lines={rowTip(row, main, click)}>
       <div
         role="button"
         tabIndex={0}
@@ -198,7 +200,7 @@ function Row({
             {' · '}
             {relativeTime(row.activity, now)}
           </span>
-          {row.session && <SessionLink session={row.session} />}
+          {session && click && <SessionLink session={session} click={click} />}
         </span>
       </div>
     </Tooltip>

@@ -12,10 +12,12 @@
 // Rails, on top of the panel's (git-core/rails.ts):
 //   - One operation per repo at a time: the same lock as the panel (git-core/lock.ts); a busy repo
 //     is waited for (`--wait`, default 30 s), then skipped as busy.
-//   - Commit & push and Pull are skipped while an agent works in the repo or in a folder that holds
-//     it (Pomade's answer over the socket, plus `claude` / `codex` processes found on this Mac). An
-//     agent Pomade reports idle does not count, nor does a process running in that agent's terminal;
-//     one with no state does. The agent that runs the command never counts (git-core/live-agents.ts).
+//   - Commit & push and Pull are skipped while an agent works in the repo's own checkout or in a
+//     folder that holds it (Pomade's answer over the socket, plus `claude` / `codex` processes found
+//     on this Mac); one inside a worktree of the repo or in a repo nested in it works on other files
+//     and does not count (branches.ts `agentsOnCheckout`, the rule merge has too). An agent Pomade
+//     reports idle does not count, nor does a process running in that agent's terminal; one with no
+//     state does. The agent that runs the command never counts (git-core/live-agents.ts).
 //   - Nothing changes unless the run can get their changes: commit-push fetches first; a fetch
 //     that fails leaves everything as it was. A conflict is aborted and the commit this run made is
 //     taken back, so the repository ends exactly as before — checked, and said when it is not.
@@ -50,6 +52,7 @@ import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName, type AnyGitRunResult } 
 
 import type { AgentProcess } from './agent-processes'
 import { branchResult, describeList, lockedWorktree, ownCheckout, runBranchOp, type BranchArgs } from './branch-command'
+import { agentsOnCheckout } from './branches'
 import { commitAll, indexSnapshot, takeBackCommit } from './commit'
 import { entriesOf, otherAgents, type AgentProbe } from './live-agents'
 import { lockRepo, type LockAttempt } from './lock'
@@ -299,23 +302,29 @@ async function branchBlock(state: RepoState): Promise<string | null> {
   return null
 }
 
-/** The `agents` step: skipped while an agent works or waits for the person in the repo or in a
- *  folder that holds it (a project holds the repos nested in it) — one Pomade reports working or
- *  needs-you, or with no state, and any agent process that is not of an agent Pomade reports idle
- *  (under its terminal's shell, or its session's root process). The agent that runs the command is no one it waits for. Idle ones are
- *  named in the step's detail. */
+/** The `agents` step: skipped while an agent works or waits for the person in the repo's own checkout
+ *  or in a folder that holds it (a project holds the repos nested in it) — one Pomade reports working
+ *  or needs-you, or with no state, and any agent process that is not of an agent Pomade reports idle
+ *  (under its terminal's shell, or its session's root process). One inside a worktree of the repo or
+ *  in a repository nested in it is no one it waits for (`agentsOnCheckout`), and a session known by its
+ *  roots works where its entry says, wherever its processes stand; nor is the agent that runs the
+ *  command. Idle ones are named in the step's detail. */
 async function agentCheck(run: Run, agents: AgentProbe): Promise<boolean> {
-  const { entries, processes } = await otherAgents(agents, run.repo.path)
+  const others = await otherAgents(agents, run.repo.path)
+  const entries = await agentsOnCheckout(run.repo.path, others.entries)
+  const processes = await agentsOnCheckout(run.repo.path, others.processes)
   const idle = entries.filter((a) => !isBusyAgent(a))
-  const ofIdle = (p: AgentProcess): boolean => {
-    const known = entriesOf(entries, p)
-    return known.length > 0 && !known.some(isBusyAgent)
+  const accountedFor = (p: AgentProcess): boolean => {
+    const known = entriesOf(others.entries, p)
+    if (known.length === 0) return false
+    const busy = known.filter(isBusyAgent)
+    return busy.length === 0 || busy.every((e) => e.pids && !entries.includes(e))
   }
   const perPomade = (a: LiveAgent): string => `${a.agentId} in ${a.cwd} (per Pomade${a.state === 'needs-you' ? ', waits for you' : ''})`
   const who = new Set([
     ...entries.filter(isBusyAgent).map(perPomade),
     ...processes
-      .filter((p) => !ofIdle(p))
+      .filter((p) => !accountedFor(p))
       .map((p) => `${p.agent} in ${p.cwd} (pid ${p.pid})`)
   ])
   if (who.size > 0) {
