@@ -14,7 +14,7 @@ export function withRealGit(path: string): string {
   if (process.platform !== 'darwin' || at < 0) return path
   try {
     const dir = dirname(execFileSync('/usr/bin/xcrun', ['-f', 'git'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())
-    return dirs.includes(dir) ? path : [...dirs.slice(0, at), dir, ...dirs.slice(at)].join(':')
+    return dirs.slice(0, at).includes(dir) ? path : [...dirs.slice(0, at), dir, ...dirs.slice(at)].join(':')
   } catch {
     return path // no developer tools: git is not there either, or comes from elsewhere on PATH
   }
