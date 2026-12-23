@@ -19,7 +19,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 
-import type { LaunchSpec } from './app-commands-core'
+import type { LaunchSpec } from 'pomade-kit/protocol'
 
 /** How long Chromium's teardown may take after `app.exit(0)` before the process is killed. A
  *  normal teardown takes well under a second. */

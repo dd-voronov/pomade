@@ -3,7 +3,7 @@
 // one that quits, as Electron's `activate`. That Pomade notes it and, once it has ended, starts again
 // (by the exit deadline's watchdog, exit-deadline.ts). Pure.
 
-import type { LaunchSpec } from './app-commands-core'
+import type { LaunchSpec } from 'pomade-kit/protocol'
 import { MAIN_ENV } from './main-inputs-core'
 
 /** How long after macOS announced a logout, restart or shutdown a quit still counts as part of it. An
