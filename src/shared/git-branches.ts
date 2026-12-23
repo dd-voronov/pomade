@@ -24,6 +24,7 @@ import type { AgentState } from 'pomade-kit/scanners'
 
 import type { CommitFile, CommitSummary } from './git-history'
 import { remoteHost } from './git-ops'
+import type { SessionReport } from './project-sessions'
 
 /** What an In progress row is: a linked worktree (any branch, or detached), a local branch not
  *  checked out in a worktree, or a branch only on a remote. */
@@ -55,6 +56,8 @@ export interface BranchSession {
   cwd: string
   /** Its project (stable id); null = the Workspace project. */
   projectId: string | null
+  /** What the app that runs it said of it (T-423); null = no app is known to run it. */
+  reported: SessionReport | null
 }
 
 /** Where a branch's pull / merge request is made. `url` is null while the branch is not on that

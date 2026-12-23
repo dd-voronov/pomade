@@ -26,6 +26,7 @@ const session = (id: string, over: Partial<ProjectSession> = {}): ProjectSession
   status: 'active',
   cwd: '/ws/garden',
   at: 1,
+  reported: null,
   ...over
 })
 const app = (...sessions: ProjectSession[]): SessionList => ({ from: 'app', sessions })
@@ -69,9 +70,19 @@ describe('the other sessions', () => {
 
   it('a search looks in all of them, by every word, in the name and the agent', () => {
     const list = app(session('Drip line', { status: 'done', at: 1 }), session('Drip valves', { status: 'on-hold', at: 2, agentId: 'codex' }), session('Beds'))
-    expect(ids(findSessions(list, ' drip '))).toEqual(['Drip valves', 'Drip line'])
-    expect(ids(findSessions(list, 'codex DRIP'))).toEqual(['Drip valves'])
-    expect(findSessions(list, 'frost')).toEqual([])
+    expect(ids(findSessions(list, ' drip ', []))).toEqual(['Drip valves', 'Drip line'])
+    expect(ids(findSessions(list, 'codex DRIP', []))).toEqual(['Drip valves'])
+    expect(findSessions(list, 'frost', [])).toEqual([])
+  })
+
+  it('one that an app runs only by its search, and only while a live tab shows it', () => {
+    const list = app(session('mate', { reported: { app: 'harbor', page: null } }), session('own'))
+    const found = (...tabs: AgentTabInfo[]): string[] => ids(findSessions(list, 'claude', tabs)).sort()
+    expect(ids(otherSessions(list, []))).toEqual(['own'])
+    expect(found()).toEqual(['own'])
+    expect(found(tab('t', { sessionId: 'mate' }))).toEqual(['mate', 'own'])
+    expect(found(tab('t', { sessionId: 'mate', state: 'exited' }))).toEqual(['own'])
+    expect(found(tab('t', { sessionId: 'mate', groupId: 'g' }))).toEqual(['own'])
   })
 })
 

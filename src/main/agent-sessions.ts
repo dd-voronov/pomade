@@ -6,9 +6,12 @@
 //                                    ends a session, reports it and merges at once. Null when the
 //                                    agents app is absent, not responding or answered malformed
 //                                    (agents-live.ts then answers alone)
-//   branchSession(folder, branch)    `sessions.forRepo` — the session behind an In progress row
+//   branchSession(folder, branch)    `sessions.forRepo` — the session behind an In progress row, with
+//                                    its `sessionReport`
 //   projectSessions(projectId)       `sessions.list` — a project's sessions, without Runner's; null
 //                                    without an answer (T-388: the picker of the comments)
+//   sessionReport(sessionId)         `sessions.list` — what the app that runs a session said of it, asked
+//                                    before Pomade resumes one (T-423)
 //
 // An app that let a call time out is not asked again for QUIET_MS, so a hung app costs one
 // timeout, not one per row.
@@ -40,6 +43,7 @@ import {
   sessionsListParams,
   sessionsOfProject,
   type ProjectSession,
+  type SessionReport,
   type SessionsCopy
 } from '@shared/project-sessions'
 import type { Id } from '@shared/types'
@@ -108,7 +112,9 @@ export async function branchSession(folder: string, branch: string | null): Prom
   const sessions = checkRepoSessions(await ask(SESSIONS_FOR_REPO_METHOD, params))
   const s = sessions ? pickBranchSession(sessions) : null
   if (!s) return null
-  return { id: s.id, agentId: s.agent, agentName: await rosterName(s.agent), name: s.name, live: s.live, cwd: s.cwd, projectId: s.project }
+  // Not known now: the row shows as an ordinary one, and its click asks again.
+  const [agentName, reported] = await Promise.all([rosterName(s.agent), sessionReport(s.id).catch(() => null)])
+  return { id: s.id, agentId: s.agent, agentName, name: s.name, live: s.live, cwd: s.cwd, projectId: s.project, reported }
 }
 
 /** What the app has told so far: the next ask brings only the changes. */
@@ -123,14 +129,28 @@ async function readSessions(): Promise<SessionsCopy | null> {
   return copy
 }
 
+/** The app's sessions now, one ask at a time; null without an answer. */
+const currentSessions = (): Promise<SessionsCopy | null> => (reading ??= readSessions().finally(() => (reading = null)))
+
 /** `sessions.list`: the sessions the agents app shows in a project, Runner's left out; null when it is
  *  absent, not responding or answered malformed. */
 export async function projectSessions(projectId: Id): Promise<ProjectSession[] | null> {
-  reading ??= readSessions().finally(() => (reading = null))
-  const now = await reading
+  const now = await currentSessions()
   return now && sessionsOfProject(now, projectId)
+}
+
+/** What the app that runs the session said of it, from the last answer when there is none now; null = no app
+ *  is known to run it, or no agents app tells. Throws while an agents app that has told nothing yet does not
+ *  respond: a resume then could put a second agent on the session. */
+export async function sessionReport(sessionId: string): Promise<SessionReport | null> {
+  const known = (await currentSessions()) ?? copy
+  if (!known && isServing(SESSIONS_APP_ID) && Date.now() < quietUntil) {
+    throw new Error('the Agents app did not answer whether another app runs it. Try again in a moment')
+  }
+  return known?.reports.get(sessionId) ?? null
 }
 
 export function registerAgentSessions(ipc: IpcMain): void {
   defineHandler(ipc, CH.agents.projectSessions, (_e, projectId) => projectSessions(projectId))
+  defineHandler(ipc, CH.agents.sessionReport, (_e, sessionId) => sessionReport(sessionId))
 }

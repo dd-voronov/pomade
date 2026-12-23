@@ -6,12 +6,24 @@
 // this keeps what a row of the picker shows and what a resume needs. A session Runner started, one whose
 // record does not say who started it, and one with nothing in it to resume are left out here, so no
 // surface can offer them.
+//
+// An app that runs agents itself reports its sessions to the agents app, which answers what it said as
+// `reported` (T-423). Such a session is never resumed by Pomade: a resume would put a second agent on it. The
+// report is kept for every session, also one that is left out above.
 
-import { SESSION_STATUSES, type JsonValue, type SessionStatus } from 'pomade-kit/protocol'
+import { SESSION_STATUSES, checkAppPage, type AppPage, type JsonValue, type SessionStatus } from 'pomade-kit/protocol'
 
 import { WORKSPACE_PROJECT_ID, type Id } from './types'
 
 export const SESSIONS_LIST_METHOD = 'sessions.list'
+
+/** What the app that runs a session said of it. */
+export interface SessionReport {
+  /** The app's id; null = the report does not name it. */
+  app: string | null
+  /** The page of that app that shows the session; null = it named none that can be read. */
+  page: AppPage | null
+}
 
 /** A session of a project, open in a tab or not. */
 export interface ProjectSession {
@@ -26,6 +38,8 @@ export interface ProjectSession {
   cwd: string | null
   /** When it was last active, in ms; 0 = not known. */
   at: number
+  /** Null: no app is known to run it. */
+  reported: SessionReport | null
 }
 
 /** Pomade's copy of the app's sessions. */
@@ -33,6 +47,8 @@ export interface SessionsCopy {
   epoch: string
   revision: number
   sessions: ReadonlyMap<string, { session: ProjectSession; projects: readonly string[] }>
+  /** By session id. */
+  reports: ReadonlyMap<string, SessionReport>
 }
 
 const TITLE_MAX = 200
@@ -50,6 +66,14 @@ export function sessionTitle(text: unknown): string | null {
 
 const timeOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
 
+/** `reported` of a session. One that is there but malformed still says that an app runs the session. */
+function readReport(v: unknown): SessionReport | null {
+  if (v === undefined || v === null) return null
+  const { app, page } = isObj(v) ? v : {}
+  const checked = checkAppPage(page)
+  return { app: typeof app === 'string' && app.trim() !== '' ? app : null, page: checked.ok ? checked.value : null }
+}
+
 function readSession(v: unknown): { session: ProjectSession; projects: string[] } | null {
   if (!isObj(v) || typeof v.id !== 'string' || !SESSION_ID.test(v.id)) return null
   const { summary, record, attribution } = v
@@ -64,7 +88,8 @@ function readSession(v: unknown): { session: ProjectSession; projects: string[] 
       title: sessionTitle(record.name) ?? sessionTitle(isObj(summary.firstMessage) ? summary.firstMessage.text : null),
       status: SESSION_STATUSES.find((s) => s === record.status) ?? null,
       cwd: typeof cwd === 'string' && cwd.startsWith('/') ? cwd : null,
-      at: timeOf(summary.lastActiveAt) || timeOf(summary.startedAt)
+      at: timeOf(summary.lastActiveAt) || timeOf(summary.startedAt),
+      reported: readReport(v.reported)
     },
     projects: attribution.projects.filter((p): p is string => typeof p === 'string')
   }
@@ -74,6 +99,10 @@ function readSession(v: unknown): { session: ProjectSession; projects: string[] 
 export const sessionsListParams = (copy: SessionsCopy | null): JsonValue =>
   copy ? { since: { epoch: copy.epoch, revision: copy.revision } } : {}
 
+/** The app that runs a reported session, as the user knows it. */
+export const reportingApp = ({ app }: SessionReport, apps: readonly { id: string; name: string }[]): string =>
+  app === null ? 'another app' : (apps.find((a) => a.id === app)?.name ?? app)
+
 /** `copy` with the app's answer applied; null when the answer is malformed, or holds only changes to a copy
  *  Pomade does not have. */
 export function applySessionsAnswer(copy: SessionsCopy | null, answer: unknown): SessionsCopy | null {
@@ -81,13 +110,22 @@ export function applySessionsAnswer(copy: SessionsCopy | null, answer: unknown):
   if (!Array.isArray(answer.sessions) || !Array.isArray(answer.removed)) return null
   if (answer.full !== true && copy?.epoch !== answer.epoch) return null
   const sessions = new Map(answer.full === true ? [] : copy?.sessions)
-  for (const id of answer.removed as unknown[]) if (typeof id === 'string') sessions.delete(id)
+  const reports = new Map(answer.full === true ? [] : copy?.reports)
+  for (const id of answer.removed as unknown[]) {
+    if (typeof id !== 'string') continue
+    sessions.delete(id)
+    reports.delete(id)
+  }
   for (const v of answer.sessions as unknown[]) {
     const read = readSession(v)
     if (read) sessions.set(read.session.id, read)
     else if (isObj(v) && typeof v.id === 'string') sessions.delete(v.id)
+    if (!isObj(v) || typeof v.id !== 'string') continue
+    const report = readReport(v.reported)
+    if (report) reports.set(v.id, report)
+    else reports.delete(v.id)
   }
-  return { epoch: answer.epoch, revision: answer.revision, sessions }
+  return { epoch: answer.epoch, revision: answer.revision, sessions, reports }
 }
 
 /** The sessions the app shows in `projectId`, the last active first. */
