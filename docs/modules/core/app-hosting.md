@@ -15,7 +15,7 @@ kind: reference
 **unit:** `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
 `src/main/app-icon-tint.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
-**e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`,
+**e2e:** `app-hosting.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
 `app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
@@ -225,7 +225,8 @@ with a title) and brings one in front with `screen.open { screen?, key?, route? 
 frame of its own (its active tab, shown panel, overlay or screen in front; a hidden frame's call is
 refused): the icon strip, the side panel, the tab strip and the panes give way, the Projects panel
 stays and draws no project row active. `key` gives a frame per key (a screen per group). Pomade opens
-a screen itself only on a click on the app's group row (below); otherwise the app's frames do.
+a screen itself only on a click on the app's group row (below); otherwise the app's own frames do, or
+another app's (below).
 
 The columns sit in one box (`App`'s `project-columns`), and `ScreenHost` lies exactly over it, so
 neither moves: nothing jumps when the screen comes or goes. Both sides are hidden with
@@ -244,6 +245,28 @@ scrim dimming the screen's area, and closes when a project comes forward. `scree
 screen frame, answers and then removes the frame; the project comes back. Screens are not kept
 across a restart. Contract: [HOST-API](../../HOST-API.md) §1 "Screens", §4 `screen`;
 [host-api-frames](../../contracts/host-api-frames.md) "Delegated calls". Spec: `app-screen.spec.ts`.
+
+## Opening another app's page
+
+An app brings a page of another app in front with `apps.open { app, page }`: a click on a first mate in
+Agents shows Crew's screen for that group. A page is a tab of that app or one of its screens, written
+with the params of that app's own `tabs.openApp` or `screen.open`, and what opens is what that call
+would open, by the same code (`openTabPage`, `openScreenPage` in `delegated-calls.ts`): the same tab,
+keyed tab or kept screen frame. A tab without a `projectId` goes where the caller's own would: the
+caller's project from a tab, the project in front from a panel, the Workspace project from a screen.
+
+- **Who may call it:** a visible frame of an app with the capability `tabs.open`. A hidden frame is
+  refused for a tab too, though its own `tabs.openApp` works from there: a background app never puts
+  another app in front of the user. Backends and commands are refused (`capability-denied`). The other
+  app need not be in the caller's `calls`: opening a page reads nothing, and two apps may link to each
+  other.
+- **What is checked, in this order:** the page's form, the app, its manifest (the screen, the tab
+  kind), then in the window the calling frame and the project. Main checks against the named app's
+  manifest (`findApp`, `parseAppsOpenParams`). An app that is not installed or cannot be hosted now is
+  `app-absent`. A refused call opens nothing and moves nothing.
+
+Contract: [HOST-API](../../HOST-API.md) §4 `apps`; [host-api-frames](../../contracts/host-api-frames.md)
+"Delegated calls". Spec: `app-opens-other-app.spec.ts`.
 
 ## An app's group row
 
@@ -400,4 +423,4 @@ people to see what an app touches; Pomade does not fence the app in.
 - Which apps a packaged Pomade has is its bundle plus what was installed by hand; a bundled app the
   user removed stays removed until a release carries a newer build.
 
-Tickets: E-027, E-045, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358.
+Tickets: E-027, E-045, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358, T-409.
