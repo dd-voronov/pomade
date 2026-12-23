@@ -57,7 +57,7 @@ import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
 // T-134 — the per-workspace lock.
-import { QUIT, releaseAllLocks } from './workspace-lock'
+import { QUIT, markLocksQuitting, releaseAllLocks } from './workspace-lock'
 // T-253 — the exit deadline: a bound on Chromium's teardown after app.exit.
 import { armExitDeadline, startExitDeadline } from './exit-deadline'
 // T-346 — main's own inputs, taken out of the environment first.
@@ -711,6 +711,9 @@ app.on('will-quit', (event) => {
   event.preventDefault()
   if (quitting) return
   quitting = true
+  // T-424 — from here nothing stops the quit: the question is answered, no page kept its window. A
+  // Pomade opened now waits for this one's end.
+  markLocksQuitting()
   // Flush any debounced config/state writes (incl. what renderers just flushed) AND drain the
   // PTY children before exit. T-037 — killAll(true) suppresses further pty broadcasts and waits
   // for each node-pty child to actually exit, so app.exit() never force-terminates the process

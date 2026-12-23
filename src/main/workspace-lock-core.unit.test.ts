@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
+import { STOP_ALL_MAX_MS } from './app-stop-order'
+import { EXIT_DEADLINE_MS } from './exit-deadline'
 import {
   heldAlert,
   lockVerdict,
+  markedQuitting,
   parseEtime,
   parseLock,
   probeFromPs,
+  QUIT_WAIT_MAX_MS,
+  quitWaitMs,
   sinceLabel,
   START_SLACK_MS,
   type LockRecord,
@@ -133,5 +138,49 @@ describe('the alert', () => {
     expect(heldAlert(lock({ since, build: 'stable' }), '/Users/me/ws', now).message).toBe(
       'This workspace is open in another Pomade (installed build, since 14:02).'
     )
+  })
+})
+
+describe('the mark of a quit', () => {
+  const NOW = BOOT + 8_000_000
+
+  it('is read back with the rest of the record; what is no time is no mark', () => {
+    expect(parseLock(JSON.stringify(lock({ quittingAt: NOW })))).toEqual(lock({ quittingAt: NOW }))
+    expect(parseLock(JSON.stringify({ ...lock(), quittingAt: 'soon' }))).toEqual(lock())
+  })
+
+  it('is added to the record on disk, whose other fields stay, unknown ones too', () => {
+    const marked = markedQuitting(JSON.stringify({ ...lock(), later: { a: 1 } }), 't', NOW)
+    expect(JSON.parse(marked!)).toEqual({ ...lock(), later: { a: 1 }, quittingAt: NOW })
+  })
+
+  it.each([
+    ['another Pomade took the workspace over', JSON.stringify(lock({ token: 'other' }))],
+    ['the file is no lock', '{"pid": 2']
+  ])('is not written when %s', (_why, text) => {
+    expect(markedQuitting(text, 't', NOW)).toBeNull()
+  })
+
+  it('a marked holder that is gone is stale at once, a live one still holds', () => {
+    expect(lockVerdict(lock({ quittingAt: NOW }), SELF, dead)).toBe('stale')
+    expect(lockVerdict(lock({ quittingAt: NOW }), SELF, alive(lock().processStartedAt))).toBe('held')
+  })
+})
+
+describe('quitWaitMs', () => {
+  const NOW = BOOT + 8_000_000
+
+  it('covers the backends\' stop, the exit deadline and a reserve', () => {
+    expect(QUIT_WAIT_MAX_MS).toBeGreaterThan(STOP_ALL_MAX_MS + EXIT_DEADLINE_MS)
+  })
+
+  it.each([
+    ['no mark: no wait', undefined, 0],
+    ['marked now: the whole time', NOW, QUIT_WAIT_MAX_MS],
+    ['marked 10 s ago: what is left', NOW - 10_000, QUIT_WAIT_MAX_MS - 10_000],
+    ['marked longer ago than a quit takes: no wait', NOW - QUIT_WAIT_MAX_MS - 1, 0],
+    ['marked in the future: as if now', NOW + 3_600_000, QUIT_WAIT_MAX_MS]
+  ])('%s', (_name, quittingAt, ms) => {
+    expect(quitWaitMs(lock({ quittingAt }), NOW)).toBe(ms)
   })
 })
