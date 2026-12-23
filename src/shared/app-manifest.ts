@@ -83,13 +83,6 @@ export type ManifestResult =
     }
   | { ok: false; errors: string[] }
 
-/** T-410 — `backend.update: "next-start"` of a with-Pomade backend, read from the manifest itself:
- *  the pinned kit's `AppBackend` does not carry the field. */
-function updatesAtNextStart(raw: unknown): boolean {
-  const backend = (raw as { backend?: { mode?: unknown; update?: unknown } }).backend
-  return backend?.mode === 'with-pomade' && backend.update === 'next-start'
-}
-
 /** Validate a parsed `manifest.json` with the kit's rules (HOST-API §1, `strip` included). Every
  *  invalid field is reported; each message names the field and the value received. */
 export function validateManifest(raw: unknown): ManifestResult {
@@ -114,7 +107,7 @@ export function validateManifest(raw: unknown): ManifestResult {
       skills: m.skills ?? [],
       events: m.events ?? { publish: [], subscribe: [] },
       backend: m.backend ?? null,
-      updatesAtNextStart: updatesAtNextStart(raw),
+      updatesAtNextStart: m.backend?.update === 'next-start',
       api: m.api ?? [],
       calls: m.calls ?? [],
       commands: m.commands ?? [],

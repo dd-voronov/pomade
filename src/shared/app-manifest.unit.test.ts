@@ -371,6 +371,7 @@ describe('E-028 backend, api, calls', () => {
     expect(waits({ ...withPomade, update: 'now' })).toBe(false)
     expect(waits(withPomade)).toBe(false)
     expect(waits(null)).toBe(false)
+    expect(waits({ entry: 'b/main.js', mode: 'always-on', update: 'next-start' })).toBeNull()
     const r = of({ ...withPomade, update: 'next-start' })
     expect(r.ok && manifestSummary(r.manifest, []).join('\n')).toContain("restarted if it crashes; an update waits for Pomade's next start")
   })
