@@ -11,6 +11,7 @@ import {
   launchPanelIcon,
   parseManifest as parseKitManifest,
   type AppBackend,
+  type AppBrowsers,
   type AppCommand,
   type AppShortcut,
   type AppSkill,
@@ -72,6 +73,8 @@ export interface AppManifest {
   screens: Record<string, AppScreen>
   /** T-405 — the app's row first in every top-level group (`groupRow.setCount`), its screen resolved; null when none. */
   groupRow: AppGroupRow | null
+  /** T-420 — it opens web pages for its agents (`browsers.*`), and the command they run; null when it does not. */
+  browsers: AppBrowsers | null
 }
 
 export type ManifestResult =
@@ -113,7 +116,8 @@ export function validateManifest(raw: unknown): ManifestResult {
       commands: m.commands ?? [],
       outsideWorkspace: m.outsideWorkspace ?? [],
       screens: m.screens ?? {},
-      groupRow: m.groupRow ?? null
+      groupRow: m.groupRow ?? null,
+      browsers: m.browsers ?? null
     },
     unsupportedKeys: r.unsupportedKeys
   }
@@ -151,6 +155,7 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
     const opens = manifest.screens[manifest.groupRow.screen]?.title ?? manifest.groupRow.screen
     lines.push(`  Group row:     ${manifest.groupRow.title} (opens ${opens})`)
   }
+  if (manifest.browsers !== null) lines.push(`  Web pages:     opens web pages for its agents (${manifest.browsers.command})`)
   if (manifest.symlinks.length > 0) lines.push(`  Symlinks in:   ${manifest.symlinks.join(', ')}`)
   if (manifest.launchPanel !== null) {
     const icon = manifest.strip.find((s) => s.id === manifest.launchPanel)

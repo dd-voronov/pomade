@@ -32,6 +32,8 @@ add the semantics the types cannot say.
   channel), a namespace map, and the `app` / `env` / `browser` namespaces: the browser's lock, session, page
   keys and the reading rules of local pages, version, OS hand-offs, settings,
   clipboard, spellcheck, every menu accelerator event, wake, and the quit pipeline.
+- **[agent-pages](./contracts/agent-pages.md)** — the `agentPages` namespace: the window's view of a page an app's agent works on,
+  its pictures, the user's hold and input, the kept sign-ins and private sites, and the files behind them.
 - **[ipc-workspace-and-files](./contracts/ipc-workspace-and-files.md)** — `workspace` (the root,
   `workspace.json`, switching and its teardown hooks, the workspace lock), `state` and `workspaceUi` (partial saves
   merged in main), and `fs`: reads and writes, collision rules for copy / move / rename, trash, the

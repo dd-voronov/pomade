@@ -143,6 +143,19 @@ describe('validateManifest', () => {
     expect(errorsOf({ ...VALID, groupRow: { title: 'First mate' } })).toHaveLength(1)
   })
 
+  it('T-420: keeps the command of an app that opens web pages, and says so in the install summary', () => {
+    const r = validateManifest({ ...VALID, browsers: { command: 'shop-browser' } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.browsers).toEqual({ command: 'shop-browser' })
+    expect(r.unsupportedKeys).toEqual([])
+    expect(manifestSummary(r.manifest, [])).toContain('  Web pages:     opens web pages for its agents (shop-browser)')
+    const none = validateManifest(VALID)
+    if (!none.ok) throw new Error('invalid')
+    expect(none.manifest.browsers).toBeNull()
+    expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Web pages:'))).toBe(false)
+    expect(errorsOf({ ...VALID, browsers: { command: 'two words' } })).toHaveLength(1)
+  })
+
   it('E-030: keeps the symlink folders and lists them in the install summary', () => {
     const r = validateManifest({ ...VALID, symlinks: ['Agents/*/skills'] })
     if (!r.ok) throw new Error('invalid')

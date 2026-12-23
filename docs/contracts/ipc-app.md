@@ -53,6 +53,7 @@ on is data, not an error (`fs.write` → `WriteFileResult`, `apps.call` → `App
 | `commands` | [host-api-socket](./host-api-socket.md) |
 | `app`, `env`, `browser` | this page |
 | `perf` | [perf-log](./perf-log.md) |
+| `agentPages` | [agent-pages](./agent-pages.md) |
 
 ## `app` — invoke channels
 

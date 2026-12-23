@@ -47,6 +47,9 @@ import { refreshCommands, registerAppCommands } from './app-commands'
 import { rendererProblem } from './app-commands-core'
 import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
+// T-420 — the pages apps' agents work on.
+import { closeAgentPages, registerAgentPages } from './agent-pages'
+import { registerAgentPagesIpc } from './agent-pages/ipc'
 import { installBundledApps } from './bundled-apps'
 import { registerAppKeepers } from './app-keepers'
 import { followWindowVisible } from './window-visible'
@@ -509,6 +512,8 @@ function registerServices(): void {
   registerAppKeepers()
   // E-047 (T-291) — app scope folders: a removed app's go.
   registerAppScopeFolders()
+  registerAgentPages()
+  registerAgentPagesIpc(ipcMain)
   // E-035 — unsaved-doc recovery copies + discarded drafts (user data only).
   registerRecoveryStore(ipcMain)
   // E-044 — local history snapshots of project files (user data only).
@@ -674,7 +679,12 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   // T-334 — the performance log's minute in progress and its `quit` line, while the window can
   // still answer (bounded like the flush).
-  void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => app.quit())
+  // T-420 — then the agents' pages go, before the windows do: their app hears no stop, and finds them
+  // stopped by the quit at the next start.
+  void Promise.all([flushRenderers(), finishPerfLog()]).finally(() => {
+    closeAgentPages()
+    app.quit()
+  })
 })
 
 // T-349 — a stop by signal: Ctrl+C in the terminal Pomade was started from (SIGINT), `kill`

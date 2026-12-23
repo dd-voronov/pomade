@@ -1,6 +1,8 @@
 // Copied from Infinitary (MIT, see ../../LICENSE):
 // tests/helpers/taskBrowserStandIn.ts at commit 205dcebba.
-// Differs from the source: Without the stand-ins for what the rules leave out.
+// Differs from the source:
+//   - Without the stand-ins for what the rules leave out.
+//   - Marked "Pomade:": the options a test gives the rules itself.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { join } from "node:path";
@@ -389,6 +391,8 @@ export function harness(
     session?: string;
     /** Runs as each change is told, after it is recorded, so a test can act at that moment. */
     onChange?: (taskId: string) => void;
+    /** Pomade: options in place of the harness's own, as Pomade's service gives them. */
+    rules?: Partial<TaskBrowsersOptions>;
   } = {},
 ) {
   const pages: FakePage[] = [];
@@ -485,6 +489,7 @@ export function harness(
         entry.cancelled = true;
       };
     },
+    ...options.rules,
   });
   const fire = (ms: number): void => {
     for (const entry of pending.splice(0)) {
