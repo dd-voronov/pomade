@@ -590,7 +590,7 @@ ones above; what differs:
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
-  a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
+  a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp` / `update`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
   (`"__workspace__"`), not the project in front. The one exception: a notice from a command that
   named its terminal tab (above). `project.getActive` and `welcome.project` still
@@ -678,11 +678,26 @@ interface ProjectRef {
 
 | Method | Params | Result |
 |---|---|---|
-| `host.info` | — | `{ pomadeVersion, hostApi, appId, startId, surface, icon?, route, key?, kind?, skills }` — the `welcome` values; `startId`, this launch of Pomade's id; and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
+| `host.info` | — | `{ pomadeVersion, hostApi, appId, startId, surface, icon?, route, key?, kind?, skills, visible? }` — the `welcome` values; `visible`, for a frame: whether the person can see it now (below); `startId`, this launch of Pomade's id; and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
 
 - **`startId`** names this launch of Pomade: a new opaque string at every start, the same for every
   frame and socket connection, every reconnect and every workspace load within it. A backend that
   acts once per Pomade start (a "Pomade started" job) keys on it; `pomade.ready` carries it too.
+
+| Event | Payload | When |
+|---|---|---|
+| `visibility.changed` | `{ visible: boolean }` | the person can see this frame now, or no longer; sent to that frame alone, without subscribing |
+
+- **Visibility.** `visible` is true only while the frame can be seen: a tab frame while its tab is in front in
+  the active project, a panel frame while its panel shows, an overlay while it is open, a screen frame while
+  its screen is in front (a tab or panel behind a screen is not) — and Pomade's window is neither minimized
+  nor wholly hidden: covered by other windows, on another Space, the display asleep or locked, as macOS
+  tells. Listen first, then ask `host.info`, and no change is missed. It is for what only matters while
+  someone looks: streaming, polling, marking read.
+- What `visible` cannot see: a window covered in part, the frame's own part included, counts as seen; so
+  does a frame under one of Pomade's dialogs, an overlay, a picture or a popup, one scrolled out of the
+  frame's view, and one nobody is looking at. macOS tells of a covered window with a short delay. A backend
+  and a command have no frame: no `visible`, no event.
 
 ### `strip` (no capability)
 
@@ -1486,7 +1501,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 
 | Method | Params | Result |
 |---|---|---|
-| `tabs.openApp` | `{ route?: string, projectId?: string, key?: string, title?: string, kind?: string }` | `{}` |
+| `tabs.openApp` | `{ route?: string, projectId?: string, key?: string, title?: string, kind?: string, background?: boolean }` | `{}` |
+| `tabs.update` | `{ key: string, projectId?: string, title?: string, state?: "working" \| "needs-you" \| "idle" \| null, unread?: boolean, quiet?: boolean }` | `{}` — the app's keyed tab says so in the tab strip |
 | `tabs.setRoute` | `{ route: string }` | `{}` — the calling tab frame's own tab records the route the app navigated to |
 | `tabs.setTitle` | `{ title: string }` | `{}` — the calling tab frame's own tab is retitled (unless the user renamed it) |
 | `tabs.close` | — | `{}` — then the calling tab frame's own tab closes |
@@ -1512,7 +1528,7 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - The same target — app, route, optional project — is what a notice's click action names
   and an app shortcut with action `tab` opens: Pomade
   opens it the same way. Neither carries `key`, `title` or `kind`: they always reach the icon-less
-  tab or an icon's tab, never a keyed tab.
+  tab or an icon's tab, never a keyed tab (a notice's `openPage` does).
 - **Keyed tabs.** With `key` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`), the call opens a **keyed tab**:
   one per (app, key, project), whatever its route — an app opens as many as it needs ("Scraper ·
   output" and "Deploy · output" beside its own tab). Not open → a new tab at `route`, right of the
@@ -1528,6 +1544,25 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - Keyed tabs persist: key, kind, route and title (and whether the app gave it) come back after a
   restart. A manifest update that removes the kind keeps the tab, with the app's icon (and, unless
   the app or the user titled it, the app's name).
+- **In the background.** `background: true` opens or updates the tab, keyed or not, and brings nothing in
+  front: the active tab and the active project (or the screen) stay. A new tab stands right of the active
+  one, after those opened there the same way, and its frame loads. In a project that is not in front and has
+  no active tab it becomes the active one there.
+- **What a keyed tab says** — `tabs.update` (no capability; frames, a backend and commands). An app's tab looks
+  as an agent's does: icon, title, and the red dot while it is unread. A field left out stays as it is.
+  - `title`: as in `tabs.openApp`; a name the user gave the tab stays.
+  - `unread`: the dot, and one more in the project's count in the Projects panel. The tab in front is never
+    unread; a tab that comes in front is read — picked, its project opened, a screen over it left, a notice
+    clicked. The user can set and clear it too ("Mark unread").
+  - `quiet: true`: the tab keeps its dot but is not in its project's count, as a crewmate's (§4 `agentTabs`).
+  - `state`: what runs in the tab, in the words of an agent's live state; `null` takes it back. Pomade shows
+    no mark for it, as an agent's tab shows none. An app whose agents a quit would cut off says so itself, never by this.
+  - `unread`, `quiet` and the title come back after a restart; `state` does not: the app tells it again.
+  - No open tab with that `key` in the project → `not-found` (it never opens one); an unknown project →
+    `not-found`; a bad key, title, state or flag → `invalid-params`.
+- **The project** of `tabs.openApp` and `tabs.update` without a `projectId`: a tab frame's own, whichever is in
+  front (an unread tab opened that way behind another project stays unread); the active one for a panel or an
+  overlay; the Workspace project for a screen frame, a backend and a command.
 - `tabs.setRoute` (no capability): a tab frame tells Pomade the route it navigated to by itself (a
   card closed). Pomade records it for its own tab — the icon-less tab, a keyed tab or an icon's tab
   alike — and sends no `route.changed` back; from then on `host.info`, a reload and a restart use
@@ -2001,7 +2036,8 @@ type NoticeAction =
   | { kind: "openApp"; route?: string; projectId?: string }        // the posting app's own tab — exactly tabs.openApp
   | { kind: "openFile"; path: string; projectId?: string }         // exactly tabs.openFile
   | { kind: "openTerminal"; cwd: string; command?: string; title?: string; projectId?: string }  // exactly tabs.openTerminal
-  | { kind: "openAttached"; session: { app: string; session: string }; title?: string; projectId?: string };  // exactly tabs.openAttached
+  | { kind: "openAttached"; session: { app: string; session: string }; title?: string; projectId?: string }  // exactly tabs.openAttached
+  | { kind: "openPage"; page: AppPage };                           // a page of the posting app (§4 `apps.open`): a tab, keyed too, or a screen
 ```
 
 - Pomade shows the notice as a notice toast (source, title, body) and keeps it in its Notices panel for the
@@ -2037,6 +2073,10 @@ type NoticeAction =
   Pomade records that project with the notice; a click on its Notices panel row switches to it. An
   app whose notice is about a specific project names it (`projectId`). Pomade shows that project's
   name on the notice toast and on the Notices panel row.
+- **`openPage`** opens the posting app's own page, in front: that very keyed tab — whose unread dot goes —
+  or that screen. The shape is checked when the notice is posted, the tab kind or the screen against the
+  manifest at the click. A tab without a `projectId` opens in the project the notice was posted from; a
+  notice with a screen belongs to that project too.
 - **A click on a notice toast never leaves the project in front.** It runs the action when the
   notice belongs to that project and has one; otherwise — no action, another project's notice, the
   Workspace project's — it opens the Notices panel there. "N more from <app>" always opens the

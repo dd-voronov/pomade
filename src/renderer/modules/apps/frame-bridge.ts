@@ -42,6 +42,7 @@ import {
 import { MAIN_SHORTCUTS } from '@shared/app-manifest'
 import type { AppApiRequest, AppBusEvent, AppCallOutcome, AppFilesChanged, AppFrameRequest, AppStateChanged, Id } from '@shared/types'
 import { serveDelegated } from './delegated-calls'
+import { isFrameShown, isFrameVisible } from './frame-visible'
 import { onGitChanged } from './git-calls'
 import { projectRefOf } from './project-ref'
 
@@ -236,7 +237,9 @@ export class FrameBridge {
         const activeProject = this.activeProject()
         const answer = await window.pomade.apps.call(frameId, msg.method, msg.params, { activeProject })
         if (!('delegate' in answer)) {
-          this.answer(call, answer)
+          // T-415 — main answers the rest; whether the person sees the frame is known here.
+          const isInfo = msg.method === 'host.info' && answer.ok
+          this.answer(call, isInfo ? { ok: true, value: { ...(answer.value as object), visible: isFrameVisible(this.iframe) } } : answer)
           return
         }
         // E-030 — main validated it; the work is renderer-owned state. Done only for the session
@@ -283,7 +286,7 @@ export class FrameBridge {
    *  the collapsed side panel, a project in the background, T-401 — the project's columns behind an
    *  app's screen, a screen not in front). */
   private isShown(): boolean {
-    return this.iframe.isConnected && this.iframe.checkVisibility({ visibilityProperty: true })
+    return isFrameShown(this.iframe)
   }
 
   /** E-028 — the frame answers a broker request; main checks it was this frame's. */
@@ -320,6 +323,11 @@ export class FrameBridge {
   /** T-402 — a screen frame's popups changed (`popups-store.ts`). */
   sendPopups(state: PopupsState): void {
     this.postEvent({ channel: 'pomade', type: 'event', name: 'popups.changed', payload: state })
+  }
+
+  /** T-415 — the person can see the frame, or no longer (`frame-visible.ts`). */
+  sendVisible(visible: boolean): void {
+    this.postEvent({ channel: 'pomade', type: 'event', name: 'visibility.changed', payload: { visible } })
   }
 
   /** The frame's tab was navigated (`AppTab.route`): a welcomed frame gets `route.changed` and

@@ -42,6 +42,8 @@ import { useSocketBridge } from './modules/apps/socket-bridge'
 import { startOpenDocWatch } from './modules/editor/open-doc-watch'
 import { startPlatformEvents } from './modules/apps/platform-events'
 import { startAppTabTitles } from './modules/apps/open-app'
+import { startAppTabMarks } from './modules/apps/app-tab-marks'
+import { startWindowVisible } from './modules/apps/frame-visible'
 import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
@@ -180,6 +182,9 @@ export function App(): React.JSX.Element {
   useEffect(() => startPopups(), [])
   // T-244 — app tab titles follow the manifests (a reinstall that renames an icon retitles its tabs).
   useEffect(() => startAppTabTitles(), [])
+  // T-415 — an app's tab that comes in front is seen; each app frame told whether it can be seen.
+  useEffect(() => startAppTabMarks(), [])
+  useEffect(() => startWindowVisible(), [])
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
   useEffect(() => startAgentLiveStates(), [])
   useEffect(() => startAgentTabEvents(), [])

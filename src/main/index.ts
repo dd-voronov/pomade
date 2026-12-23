@@ -47,6 +47,7 @@ import { registerAppLaunchd } from './app-launchd'
 import { registerAppScopeFolders, sweepRemovedApps } from './app-scope-folders'
 import { installBundledApps } from './bundled-apps'
 import { registerAppKeepers } from './app-keepers'
+import { followWindowVisible } from './window-visible'
 import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
 import { captureProfile, finishPerfLog, registerPerfLog, startPerfLog } from './perf-log'
@@ -217,6 +218,9 @@ function requestQuitConfirm(): boolean {
   return true
 }
 
+/** T-415 — whether the main window can be seen (window-visible.ts). */
+let windowVisible = (): boolean => true
+
 /** Create the main window. `ownerAsked`: the Owner reopened it (a Dock click), so the app is
  *  active already and the window shows as usual, background start or not. */
 function createWindow(ownerAsked = false): void {
@@ -245,6 +249,13 @@ function createWindow(ownerAsked = false): void {
     }
   })
   attachBrowser(mainWindow)
+  const win = mainWindow
+  windowVisible = followWindowVisible(win, {
+    occlusion: !unobtrusive,
+    changed: (visible) => {
+      if (!win.isDestroyed()) win.webContents.send(EV.windowVisible, visible)
+    }
+  })
 
   // T-083 — ship the spell context of every right-click to the renderer. Chromium computes
   // misspelledWord/dictionarySuggestions only here (main), while the context MENU is renderer-
@@ -509,6 +520,7 @@ function registerServices(): void {
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.
+  defineHandler(ipcMain, CH.app.windowVisible, () => windowVisible())
   defineHandler(ipcMain, CH.app.confirmQuit, () => {
     quitConfirmed = true
     app.quit()

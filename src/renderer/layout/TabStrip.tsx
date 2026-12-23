@@ -29,6 +29,7 @@ import { cleanIpcError } from '../lib/ipc-errors'
 import { TAB_DRAG_MIME } from '../dnd'
 import { TerminalActions } from '../modules/terminal/TerminalActions'
 import { UnboundPopover } from '../modules/terminal/UnboundPopover'
+import { useAppTabStates } from '../modules/apps/app-tab-marks'
 import { useUnboundStore } from '../stores/unbound-store'
 import { FileIcon, TerminalIcon, AgentIcon, SymlinkGlyph } from '../modules/filetree/icons'
 import { SymlinkPopover } from '../modules/filetree/SymlinkPopover'
@@ -135,6 +136,7 @@ export function TabStrip(): React.JSX.Element {
     [projectTabs]
   )
   // T-228 — the project's preview tab shows its title in italics until it is used.
+  const appTabStates = useAppTabStates((s) => s.states)
   const previewTabId = useTabsStore((s) => s.previewTabByProject[activeProjectId])
   // T-101 — doc paths open as tabs in ≥2 DIFFERENT projects (the duplicate-open indicator). Built
   // across ALL projects (the Workspace project counts as one), so a copy in another project's
@@ -512,6 +514,7 @@ export function TabStrip(): React.JSX.Element {
               data-active={active}
               data-preview={preview || undefined}
               data-color={color ?? undefined}
+              data-app-state={appTabStates[tab.id]}
               data-drop={dropSide}
               // T-048: HTML5 drag-and-drop reorder. The tab is draggable except while its
               // rename input is open (the input keeps its own drag/selection behavior).

@@ -12,19 +12,41 @@ import type { AppTab, HostedApp, HostedTabKind, Id, Tab } from '@shared/types'
 import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { openTabInBackground } from '../agents/background-start'
+
+/** How far an opened tab comes in front: with its project; in its own project, whichever is in front;
+ *  not at all (`tabs.openApp` `background`). */
+export type BringTab = 'front' | 'in-project' | 'background'
+
+/** Make an open tab the active one of its project, as far as `bring` says. In a project that is not in
+ *  front nobody sees it yet: its unread dot stays. */
+function bringTab(projectId: Id, tab: AppTab, bring: BringTab): void {
+  if (bring === 'background') return
+  const tabs = useTabsStore.getState()
+  tabs.setActive(projectId, tab.id)
+  if (tab.attention && bring === 'in-project' && useWorkspaceStore.getState().activeProjectId !== projectId) {
+    tabs.markUnread(projectId, tab.id)
+  }
+}
+
+/** Put a new tab right of its project's active one, active unless it opens in the background. */
+function addTab(tab: AppTab, bring: BringTab): void {
+  if (bring === 'background') openTabInBackground(tab)
+  else useTabsStore.getState().openTab(tab)
+}
 
 /** Open (or focus) `app`'s tab in `projectId`; `icon` = the strip icon it is opened for, whose
  *  title the tab takes. `route` navigates an open tab whose recorded route differs (T-269: an icon's
  *  tab too, once the app moved it with `tabs.setRoute`); without it — a strip icon click, the
  *  new-tab menu — an open tab is only focused and stays where the app is. */
-export function openAppTab(projectId: Id, app: HostedApp, icon?: string, route?: string): void {
+export function openAppTab(projectId: Id, app: HostedApp, icon?: string, route?: string, bring: BringTab = 'front'): void {
   const tabs = useTabsStore.getState()
   const existing = tabs
     .tabsFor(projectId)
     .find((t): t is AppTab => t.kind === 'app' && t.appId === app.id && t.key === undefined && t.icon === icon)
   if (existing) {
     if (route !== undefined && recordedRoute(app, existing) !== route) tabs.updateTab(projectId, existing.id, { route })
-    tabs.setActive(projectId, existing.id)
+    bringTab(projectId, existing, bring)
     return
   }
   const title = appTabTitle(app, { icon }) ?? app.name
@@ -37,7 +59,7 @@ export function openAppTab(projectId: Id, app: HostedApp, icon?: string, route?:
     ...(icon === undefined && route ? { route } : {}),
     title
   }
-  tabs.openTab(tab)
+  addTab(tab, bring)
 }
 
 /** T-269 — the route an icon-less or icon tab renders now: its recorded route, else its icon's
@@ -77,22 +99,26 @@ export function keyedAppTab(projectTabs: readonly Tab[], appId: string, key: str
   return projectTabs.find((t): t is AppTab => t.kind === 'app' && t.appId === appId && t.key === key)
 }
 
+/** What the app's `title` changes on its tab: nothing on a tab the user renamed. */
+export function appTitlePatch(tab: Pick<AppTab, 'title' | 'renamed' | 'appTitled'>, title: string): Partial<AppTab> {
+  if (tab.renamed) return {}
+  return { ...(tab.title !== title ? { title } : {}), ...(tab.appTitled !== true ? { appTitled: true } : {}) }
+}
+
 /** T-268 — open or focus `app`'s keyed tab for `open.key` in `projectId`: a new one right of the
  *  active tab at `open.route`, titled `open.title`, else its kind's title, else the app's name; an
  *  open one focused, navigated to `open.route` when it differs (its frame gets `route.changed`) and
- *  retitled to `open.title` unless the user renamed it. */
-export function openKeyedAppTab(projectId: Id, app: HostedApp, open: KeyedAppTabOpen): void {
+ *  retitled to `open.title` unless the user renamed it. `bring`: how far it comes in front. */
+export function openKeyedAppTab(projectId: Id, app: HostedApp, open: KeyedAppTabOpen, bring: BringTab = 'front'): void {
   const tabs = useTabsStore.getState()
   const existing = keyedAppTab(tabs.tabsFor(projectId), app.id, open.key)
   if (existing) {
-    const patch: Partial<AppTab> = {}
-    if ((existing.route ?? '') !== open.route) patch.route = open.route
-    if (open.title !== undefined && !existing.renamed) {
-      if (existing.title !== open.title) patch.title = open.title
-      if (existing.appTitled !== true) patch.appTitled = true
+    const patch: Partial<AppTab> = {
+      ...((existing.route ?? '') !== open.route ? { route: open.route } : {}),
+      ...(open.title !== undefined ? appTitlePatch(existing, open.title) : {})
     }
     if (Object.keys(patch).length > 0) tabs.updateTab(projectId, existing.id, patch)
-    tabs.setActive(projectId, existing.id)
+    bringTab(projectId, existing, bring)
     return
   }
   const tab: AppTab = {
@@ -106,7 +132,7 @@ export function openKeyedAppTab(projectId: Id, app: HostedApp, open: KeyedAppTab
     title: open.title ?? appTabTitle(app, { key: open.key, ...(open.kind !== undefined ? { tabKind: open.kind } : {}) }) ?? app.name,
     ...(open.title !== undefined ? { appTitled: true } : {})
   }
-  tabs.openTab(tab)
+  addTab(tab, bring)
 }
 
 /** T-244 — the retitles that bring app tabs in line with the current manifests: every tab of an
@@ -158,8 +184,8 @@ export function iconForRoute(app: HostedApp, route: string): string | undefined 
   return app.strip.find((s) => s.action !== 'panel' && s.route === route)?.id
 }
 
-/** Open or focus `app`'s tab at `route` in `projectId` and bring the user there (unless `stayPut`: the
- *  project in front stays in front): with `keyed`, that keyed tab (T-268); else the matching icon's
+/** Open or focus `app`'s tab at `route` in `projectId` and bring the user there, as far as `bring` says:
+ *  with `keyed`, that keyed tab (T-268); else the matching icon's
  *  tab, else the app's one icon-less tab — either navigated to `route` when its recorded route
  *  differs. */
 export function openAppRoute(
@@ -167,12 +193,12 @@ export function openAppRoute(
   route: string,
   projectId: Id,
   keyed?: Omit<KeyedAppTabOpen, 'route'>,
-  stayPut = false
+  bring: BringTab = 'front'
 ): void {
-  if (keyed) openKeyedAppTab(projectId, app, { ...keyed, route })
+  if (keyed) openKeyedAppTab(projectId, app, { ...keyed, route }, bring)
   else {
     const icon = iconForRoute(app, route)
-    openAppTab(projectId, app, icon, route)
+    openAppTab(projectId, app, icon, route, bring)
   }
-  if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
+  if (bring === 'front') useWorkspaceStore.getState().setActiveProject(projectId)
 }

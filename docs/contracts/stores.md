@@ -122,7 +122,9 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   and by terminal attention on a tab that is not the active tab of the active project. Cleared on the
   activation **edge** (`setActive` to a different tab) and by `clearTabAttention` (a keystroke or
   paste into the pane, or a dirtying edit). A project's Projects panel counter is the number of its dotted
-  tabs, a crewmate's agent tab (`crewmate`) left out, derived (`tabAttentionCounts`) — no counter state exists.
+  tabs, a crewmate's agent tab (`crewmate`) and an app's quiet tab (`quiet`) left out, derived (`tabAttentionCounts`) — no counter state exists.
+  An app sets and clears its keyed tab's dot (`tabs.update`), and an app's tab that comes in front loses it, by its project
+  or a left screen too (`app-tab-marks.ts`). `stores/tab-in-front.ts`: `tabInFront()`, `isTabInFront(projectId, tabId)`.
 - **A group's session** (T-403): `tabsByProject` (and every per-project map, and the state file) also holds
   keys `__group__<groupId>` (`groupTabsKey`, `@shared/group-sessions`) for the agent sessions an app started
   for a top-level group. Such a key is no project: nothing that works on a project's tabs uses it, `closeTab`
@@ -227,6 +229,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `screen-store` | `{ frames: ScreenFrame[], shown: string \| null, open(appId, screen, key?, route?), leave(), close(id) }`; `ScreenFrame { id, appId, screen, key?, route }`, `screenFrameId(appId, screen, key)` = `<appId>/<screen>/<key>` — apps' screens opened this run and the one in front; runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
 | `popups-store` | `{ models: Record<screenId, PopupsModel>, sizes, docs, set, setSize, drop }` — each screen frame's popups (the kit's `PopupsModel`), its size, and the tab behind each file popup; `popupsStateOf`, `onPopupsChanged`, `ownerProjectOf`, `startPopups()` (from `App`); runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
 | `pane-lend-store` | `{ hosts: Record<tabId, HTMLElement>, lend(tabId, el), giveBack(tabId, el) }`, `useLentHost(tabId)` — the popup a tab's pane is shown in, runtime only |
+| `modules/apps/app-tab-marks` | `useAppTabStates`: `{ states: Record<tabId, LiveAgentState>, set(tabId, state \| null) }` — what an app said runs in its keyed tab, runtime only; `updateAppTab`, `startAppTabMarks()` (from `App`) |
 | `modules/apps/overlay-store` | the one open overlay ([host-api-frames](./host-api-frames.md) §"Overlays") |
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |
 | `modules/browser/page-questions-store` | the questions pages wait on (`questions`, oldest first), as main raises and drops them |

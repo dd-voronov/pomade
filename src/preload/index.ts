@@ -297,7 +297,9 @@ const api: PomadeApi = {
     onToggleFileTree: makeEvent(EV.toggleFileTree),
     // T-098 — quit confirmation: main asks, the renderer's dialogs answer.
     onConfirmQuit: makeEvent<[req: QuitRequest]>(EV.confirmQuit),
-    confirmQuit: invoke(CH.app.confirmQuit)
+    confirmQuit: invoke(CH.app.confirmQuit),
+    windowVisible: invoke(CH.app.windowVisible),
+    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible)
   },
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {

@@ -79,6 +79,12 @@ describe('project rows', () => {
     expect(tabAttentionCounts(tabs)).toEqual({ a: 2 })
   })
 
+  it("an app's quiet tab is not counted; its other tabs are", () => {
+    const appTab = (id: string, extra: object): Tab => ({ id, projectId: 'p', kind: 'app', title: id, appId: 'crewish', key: id, ...extra }) as Tab
+    const tabs = { a: [appTab('quiet', { attention: true, quiet: true }), appTab('plain', { attention: true })], b: [appTab('only', { attention: true, quiet: true })] }
+    expect(tabAttentionCounts(tabs)).toEqual({ a: 1 })
+  })
+
   it('without row marks the counts are the tab counts themselves; with them, added', () => {
     const fromTabs = { a: 2 }
     expect(projectRowCounts(fromTabs, {})).toBe(fromTabs)

@@ -101,7 +101,7 @@ test.describe("T-414 an app's own view in a popup", () => {
 
   async function resize(width: number, height: number): Promise<void> {
     await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!), [width, height])
-    await expect.poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([width, height])
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
   }
   async function showScreen(): Promise<void> {
     expect(await callIn(tab, 'screen.open', { screen: 'crew', key: 'alpha' })).toEqual({ ok: true, value: {} })

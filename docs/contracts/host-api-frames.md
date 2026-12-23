@@ -137,6 +137,21 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   focus. `AppPane` passes `key`/`kind` in the `AppFrameRequest`; main's `openFrame` puts them on the
   session's `FrameTarget`, so `welcome` and `host.info` carry them. The tab strip's `AppIcon` takes
   `tabKind`: `HostedApp.tabKinds[kind].iconUrl` (the kind's image, else the app's), else the app's.
+- **How far a tab comes in front** (T-415) — `BringTab`, the last argument of `openAppRoute`, `openAppTab` and
+  `openKeyedAppTab`: `front` (tab and project), `in-project` (a tab frame's call without `projectId`: active in
+  its project, which stays where it is; the unread dot stays while that project is behind) or `background`
+  (`params.background`: neither; a new tab goes through `background-start.ts#openTabInBackground`). The tab is
+  made active before its project, so the tab active there before never comes in front.
+- **`tabs.update`** (T-415) — no capability, frames and socket. Main checks with the kit's `checkUpdateAppTab`
+  (`parseUpdateAppTabParams`) and delegates `{ method, params, appId }`. The renderer hydrates the target project
+  and runs `modules/apps/app-tab-marks.ts#updateAppTab(projectId, appId, params)`: `title` + `appTitled` unless
+  `renamed`, `attention` (never set on the tab in front, `tab-in-front.ts#isTabInFront`), `AppTab.quiet`, and the
+  state in `useAppTabStates` (by tab id, this run only, dropped with the tab). Nothing reads the state but the
+  strip's `data-app-state`. `startAppTabMarks()` (from `App`) clears the dot of an app tab that comes in front.
+- **`visible`** (T-415) — `FrameBridge` adds it to main's `host.info` answer and posts `visibility.changed`
+  (`sendVisible`). `modules/apps/frame-visible.ts`: `isFrameVisible(iframe)` = `isFrameShown` (its
+  `checkVisibility`) and the window visible; `watchFrameVisible` looks again when a `class`, `style` or `hidden`
+  of an ancestor changes, or the window's visibility ([ipc-app](./ipc-app.md) `app:window-visible`).
 - **`tabs.setTitle` / `tabs.close`** (T-268) — main: only from a `tab` session (`invalid-params`
   otherwise), frame-only (socket → `capability-denied`); `setTitle`'s `title` trimmed, non-empty.
   Delegated to the calling frame's bridge, which passes its `tabId` (`CallerFrame.tabId`): `setTitle`
@@ -264,7 +279,7 @@ Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTe
 normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `tabs.update`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target

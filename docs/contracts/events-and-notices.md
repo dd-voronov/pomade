@@ -73,7 +73,7 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
 
 Main runs the kit's `checkNotice` (title one line ≤ 200; body ≤ 2000; action paths by the
 workspace-path rule) and the action's capability (`tabs.open` for `openFile` / `openTerminal` /
-`openAttached`, none for `openApp`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
+`openAttached`, none for `openApp` and `openPage`), then delegates `{ method: 'notices.post', params, appId }`. The renderer posts it to
 the notices store with `source = appId` and a posting project: a tab frame's own project, the
 active project for a panel or overlay, the Workspace project for a socket client or the queue —
 except a command's notice that carries its `origin` (`CommandTab { tabId, projectId? }` of `pomade-kit/protocol`, main
@@ -81,7 +81,7 @@ adds it to the delegated `notices.post` when the command's `hello` named its tab
 project is `commandProject(origin, tabsByProject, projects)` (`notice-model.ts`): the project holding
 that tab when it is a terminal or agent tab, the Workspace project for any other tab, else
 `origin.projectId` while it exists, else the Workspace project.
-`withPostingProject` fills an absent `action.projectId`, so every stored notice carries a project.
+`withPostingProject` fills an absent `action.projectId` (an `openPage` tab's `page.tab.projectId`; a screen has none), so every stored notice carries a project.
 
 `notices.withdraw` (`checkWithdrawNotice`: `{ key }`, 1–200 characters) is delegated as
 `{ method, params, appId }`; `appId` is the session's app, or the `source` a platform command names. A
@@ -99,7 +99,8 @@ interface NoticeToast { id; source; noticeId; earlier: string[]; seq: number }  
 
 - `NOTICES_MAX` 200 (oldest dropped), `NOTICE_TOAST_MS` 6000 (never leaves while hovered).
 - `runNoticeAction(notice)` serves the action as the Host API call it names (`tabs.openFile`,
-  `tabs.openTerminal`, `tabs.openAttached`, `tabs.openApp` with `appId = notice.source`); a failure is
+  `tabs.openTerminal`, `tabs.openAttached`, `tabs.openApp` with `appId = notice.source`); `openPage` is
+  `delegated-calls.ts#openAppPage(notice.source, page, project)`, checked against the app's manifest then. A failure is
   an error toast. `RevealNoticeAction { kind: 'revealInFinder'; path }` (`shared/types.ts`) is Pomade's
   own: only a notice main posts itself carries one (a download's), through `DrainedNotice`; the kit's
   `checkNotice` and `parseQueuedNotice` drop it from an app's or a command's notice. It runs
