@@ -150,8 +150,9 @@ Quitting always asks first, whichever way you do it — Cmd+Q, the app menu's Qu
 **File ▸ Close Window**. Closing the window quits the whole app.
 
 1. **Quit Pomade?** — `Cancel` keeps every tab and session exactly as it is; `Quit` continues.
-   When only crewmates are at work, this first question names them instead ("3 crewmates are in the
-   middle of work: 2 in Beta, the first mate of Crew.") and says you can continue them after the next start.
+   When only crewmates are at work, this first question names them instead ("2 crewmates are in the
+   middle of work: 2 in Beta. So is the first mate of Crew.") and says you can continue them after the next
+   start. A group's agent session is its first mate, named apart from the crewmates.
 2. **Sessions still running** — shown when terminals, or agents that can't be resumed, are alive, with the
    real count ("1 terminal is still running."). `Quit anyway` ends them and loses their context. Crewmates
    at work are named here too.
