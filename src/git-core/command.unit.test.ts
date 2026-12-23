@@ -466,6 +466,102 @@ describe('pomade-git commit-push', () => {
     }
   })
 
+  // T-422 — an agent in a worktree of the repo, or in a repository nested in it, works on other files.
+  describe('an agent below the repo, in a place of its own', () => {
+    let worktree: string
+    let nested: string
+    beforeEach(async () => {
+      worktree = join(f.repo, '.pomade', 'worktrees', 'x')
+      nested = join(f.repo, 'vendor', 'lib')
+      git(f.repo, 'worktree', 'add', '-q', '-b', 'x', worktree)
+      await write(join(nested, 'lib.md'), 'lib\n')
+      git(nested, 'init', '-q', '-b', 'main')
+      git(nested, 'add', '-A')
+      git(nested, 'commit', '-q', '-m', 'lib')
+      await write(join(f.repo, 'src', 'a.md'), 'a\n')
+    })
+
+    const steps = async (op: 'commit-push' | 'pull', probe: AgentProbe, repo = 'Knowledge'): Promise<GitRunOutput['results'][number]['steps']> => (await run(f, [op, repo], probe)).json.results[0].steps
+    const goesOn = { step: 'agents', outcome: 'done', detail: 'no agent working here' }
+
+    it('reported by Pomade: the commit takes the checkout and leaves both alone; one in the checkout itself holds it', async () => {
+      await write(join(worktree, 'mate.md'), 'half done\n')
+      const beside: LiveAgent[] = [
+        { agentId: 'crew', cwd: worktree, state: 'working', pids: [70] },
+        { agentId: 'claude', cwd: join(worktree, '.pomade'), terminalPids: [80] },
+        { agentId: 'codex', cwd: nested, state: 'needs-you' },
+        { agentId: 'gemini', cwd: worktree, state: 'idle' }
+      ]
+      const { json } = await run(f, ['commit-push', 'Knowledge'], pomadeSays(beside))
+      expect(json.results[0]).toMatchObject({ status: 'done', reason: null })
+      expect(json.results[0].steps[0]).toEqual(goesOn)
+      expect(git(f.repo, 'show', '--format=', '--name-only', 'HEAD').trim()).toBe('src/a.md')
+      expect(git(f.remote, 'rev-parse', 'main').trim()).toBe(json.results[0].commit)
+      expect(git(worktree, 'status', '--porcelain').trim()).toBe('?? mate.md')
+      expect((await steps('pull', pomadeSays(beside)))[0]).toEqual(goesOn)
+
+      for (const cwd of [f.repo, join(f.repo, 'src'), join(f.repo, 'vendor'), f.ws]) {
+        const held = [{ step: 'agents', outcome: 'skipped', detail: `agent working: crew in ${cwd} (per Pomade)` }]
+        const here: AgentProbe = pomadeSays([...beside, { agentId: 'crew', cwd, state: 'working' }])
+        expect(await steps('commit-push', here)).toEqual(held)
+        expect(await steps('pull', here)).toEqual(held)
+      }
+    })
+
+    it('found as a process, Pomade closed: the same', async () => {
+      const closed: AgentProbe = { pomade: async () => null, processes: agentProcessesIn }
+      const mates = [await standIn(f, worktree), await standIn(f, nested)]
+      let here: StandIn | null = null
+      try {
+        await expect.poll(async () => (await agentProcessesIn(f.repo)).length, { timeout: 10_000 }).toBe(2)
+        const { json } = await run(f, ['commit-push', 'Knowledge'], closed)
+        expect(json.results[0]).toMatchObject({ status: 'done' })
+        expect(json.results[0].steps[0]).toEqual(goesOn)
+        here = await standIn(f, join(f.repo, 'src'))
+        const held = `agent working: claude in ${await fs.realpath(join(f.repo, 'src'))} (pid ${here.proc.pid})`
+        expect(await steps('commit-push', closed)).toEqual([{ step: 'agents', outcome: 'skipped', detail: held }])
+      } finally {
+        here?.stop()
+        for (const m of mates) m.stop()
+      }
+    })
+
+    it('a session known by its root works where its entry says; a terminal agent also where its process stands', async () => {
+      const probe = (entry: Partial<LiveAgent>): AgentProbe => ({
+        pomade: async () => ({ agents: [{ agentId: 'crew', cwd: worktree, state: 'working', ...entry }] }),
+        processes: async () => [{ pid: 71, agent: 'claude', cwd: f.repo, ancestors: [70, 60] }]
+      })
+      expect((await steps('pull', probe({ terminalPids: [70] })))[0].detail).toBe(`agent working: claude in ${f.repo} (pid 71)`)
+      expect((await steps('commit-push', probe({ pids: [70] })))[0]).toEqual(goesOn)
+    })
+
+    it('a folder git cannot read counts', async () => {
+      const gone = join(f.repo, 'gone')
+      expect(await steps('commit-push', pomadeSays([{ agentId: 'claude', cwd: gone, state: 'working' }]))).toEqual([
+        { step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${gone} (per Pomade)` }
+      ])
+    })
+
+    it('a commit in the worktree itself waits for an agent in it and for one in the main checkout above it, not for one in another worktree', async () => {
+      await write(join(worktree, 'mate.md'), 'done\n')
+      const other = join(f.repo, '.pomade', 'worktrees', 'y')
+      git(f.repo, 'worktree', 'add', '-q', '-b', 'y', other)
+      for (const cwd of [worktree, f.repo]) {
+        expect(await steps('commit-push', pomadeSays([{ agentId: 'claude', cwd, state: 'working' }]), worktree)).toEqual([
+          { step: 'agents', outcome: 'skipped', detail: `agent working: claude in ${cwd} (per Pomade)` }
+        ])
+      }
+      const mate = await standIn(f, other)
+      try {
+        const { json } = await run(f, ['commit-push', worktree], { pomade: async () => null, processes: agentProcessesIn })
+        expect(json.results[0]).toMatchObject({ status: 'done' })
+        expect(git(f.remote, 'rev-parse', 'x').trim()).toBe(json.results[0].commit)
+      } finally {
+        mate.stop()
+      }
+    })
+  })
+
   it('waits for the repo lock, or reports busy', async () => {
     await write(join(f.repo, 'notes.md'), 'changed\n')
     const held = await tryLockRepo(f.repo, 'Commit & push')
