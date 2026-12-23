@@ -1,0 +1,43 @@
+/* T-421 — Settings > Agents' pages: the settings' own list rows, with a note and a rule in them. */
+
+.title {
+  margin-bottom: 6px;
+}
+
+.hint {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.list {
+  max-height: none;
+}
+
+.row {
+  padding-right: 0;
+}
+
+.signIn {
+  min-height: 32px;
+  padding-right: var(--space-1);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.error {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}

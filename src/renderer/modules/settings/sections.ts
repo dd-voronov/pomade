@@ -7,9 +7,10 @@
 import type { ComponentType } from 'react'
 
 import { GeneralSection } from './GeneralSection'
+import { AgentPagesSection } from '../agent-pages/AgentPagesSection'
 import { FileTreeSection } from './FileTreeSection'
 
-export type SettingsSectionId = 'general' | 'filetree'
+export type SettingsSectionId = 'general' | 'filetree' | 'agentpages'
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -19,5 +20,6 @@ export interface SettingsSection {
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: 'General', Component: GeneralSection },
-  { id: 'filetree', label: 'File tree', Component: FileTreeSection }
+  { id: 'filetree', label: 'File tree', Component: FileTreeSection },
+  { id: 'agentpages', label: 'Agents’ pages', Component: AgentPagesSection }
 ]
