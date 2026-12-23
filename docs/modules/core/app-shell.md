@@ -163,7 +163,9 @@ host socket to new clients, and drains the config write queue while killing PTYs
 ([app backends](./app-backends.md) "Stopping"), then closes the socket and calls `app.exit(0)` ([workspaces and persistence](./workspaces-and-persistence.md) "Write discipline").
 Chromium's own teardown after `app.exit(0)` has the exit deadline (`exit-deadline.ts`): a
 watchdog started with the quit kills Pomade and its helper processes if it is still alive 3 s later
-— a helper starved of CPU on a heavily loaded Mac otherwise holds the quit for 30 s and more.
+— a helper starved of CPU on a heavily loaded Mac otherwise holds the quit for 30 s and more. Asked to open during the quit
+(`activate`: the Dock icon, `open -a`, an app that needs it), Pomade starts again once it has ended, the watchdog
+starting it (`quit-reopen.ts`; [ipc-app](../../contracts/ipc-app.md) "Quit pipeline"); never in a logout, restart or shutdown.
 
 ## Boot order
 
@@ -246,4 +248,4 @@ rail stays gear-only. The version is `pomadeVersion()` in `config-store.ts`: it 
 - One light theme; the token structure allows another, no setting selects it.
 - Window close and quit are one action: there is no "keep running without a window" state in real use.
 
-Tickets: T-312, T-313, T-341, T-370.
+Tickets: T-312, T-313, T-341, T-370, T-424.

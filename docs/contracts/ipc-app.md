@@ -392,7 +392,7 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    "The workspace lock"); nothing stops the quit from here on → `ptyManager.flushSnapshots()` (synchronous) → `closeHostSocketToNewClients()` →
    `flushPendingWrites()` + `ptyManager.killAll(true)` + `stopAllBackends()` + `finishPerfLog()` →
    `stopHostSocket()` → `flushPendingWrites()` (what the backends saved while they stopped) → the locks are
-   released → `app.exit(0)`. A macOS logout or shutdown waits for these steps like any quit.
+   released → `app.exit(0)`. A page's `beforeunload` cannot keep the window of a confirmed quit. A macOS logout or shutdown waits for these steps like any quit.
 6. **The exit deadline** (`exit-deadline.ts`). `app.exit(0)` hands over to Chromium's own teardown,
    which waits for its helper processes (GPU, network service, renderers) with no bound of its own: on
    a heavily loaded Mac their low-priority threads get no CPU and the process stayed 30 s and more. A
@@ -400,10 +400,19 @@ pictures.onRestored(cb: (p: { path; mtimeMs }) => void): () => void   // event `
    (`armExitDeadline`) and counts from right before `app.exit(0)` (`startExitDeadline`). A Pomade
    still alive 3 s later (`EXIT_DEADLINE_MS`) is killed, its child processes first (SIGKILL); every
    state write has landed by then. A normal teardown takes well under a second and exits 0; the
-   watchdog, re-parented, ends without acting. Steps 4–5 have their own bounds — renderer acks 1 s,
+   watchdog, re-parented, ends without a kill. Steps 4–5 have their own bounds — renderer acks 1 s,
    the performance log 2 s, PTY reaping 2 s, all backends together 22 s (each its `stopGraceMs` before SIGKILL,
    [host-api-socket](./host-api-socket.md)) — except the state
    writes, which are never cut short.
+
+**Asked to open while it quits** (`quit-reopen.ts`). macOS starts no second copy of a running app: a click
+on the Dock icon, `open -a Pomade` and an app that opens Pomade for its work (`launchPomade()`) all reach the one
+that quits as `activate`. From the start of step 4 on, Pomade notes it and starts again once it has ended,
+once however often it was asked. An `activate` before that, while the question is open or after Cancel, does not
+count, nor does one in a quit within 5 minutes of `powerMonitor`'s `shutdown` (a logout, restart or shutdown;
+`POWER_OFF_MS`). The watchdog of step 6 starts it, for it alone outlives Pomade, killed or not: the installed Pomade
+with `open -a` its bundle and an empty environment, so it gets the one macOS gives; a dev or test Pomade as its launch
+record does (HOST-API §2 "Commands"), on the workspace open now. A request after `app.exit(0)` is lost.
 
 Closing the window quits the app (a single-window hub never leaves a windowless process holding
 PTYs). Under `NODE_ENV=test` the gate is open unless `POMADE_TEST_QUIT_CONFIRM=1`.
@@ -425,4 +434,4 @@ env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.
 
-Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, T-390, E-001, E-002, E-006, E-007, E-020, E-021.
+Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, T-390, T-424, E-001, E-002, E-006, E-007, E-020, E-021.

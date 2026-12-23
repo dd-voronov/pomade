@@ -110,7 +110,8 @@ src/
 │                            # git models: snapshot, history, operations, conflicts, branches, run log, wording
 ├── main/
 │   ├── index.ts             # app entry: user data, menu, service registration, start-up, quit pipeline
-│   ├── exit-deadline.ts     # the watchdog that bounds Chromium's teardown after app.exit (3 s, then SIGKILL)
+│   ├── exit-deadline.ts     # the watchdog that bounds Chromium's teardown after app.exit (3 s, then SIGKILL) and starts Pomade again when asked
+│   ├── quit-reopen.ts       # when a Pomade asked to open during its quit starts again, and with what command (pure)
 │   ├── ipc.ts               # defineHandler (handlers typed from PomadeApi)
 │   ├── windows.ts · window-shortcuts.ts   # broadcast helpers, native dialogs and alerts; chords taken before the page
 │   ├── config-store.ts      # .pomade/{workspace,settings,agents}.json, state/*.json, app.json; workspace switch hooks
