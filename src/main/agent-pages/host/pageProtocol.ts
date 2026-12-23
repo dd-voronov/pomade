@@ -1,7 +1,9 @@
 // Copied from Infinitary (MIT, see ./LICENSE):
 // src/main/host/pageProtocol.ts at commit 205dcebba.
-// Differs from the source: Electron 44 reads the clipboard with promises, so `PageClipboard` may answer
-// with one and each use awaits it. Where nothing reads the clipboard, no wait is added.
+// Differs from the source:
+//   - Electron 44 reads the clipboard with promises, so `PageClipboard` may answer with one and each use
+//     awaits it. Where nothing reads the clipboard, no wait is added.
+//   - `scroll` to the top or bottom moves the window itself, not a rect into view.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { randomUUID } from "node:crypto";
@@ -1383,22 +1385,11 @@ export function protocolCommands(page: ProtocolPage, state: ProtocolState): Prot
     },
     scroll: async (direction) => {
       if (direction === "top" || direction === "bottom") {
-        const { root } = await send<{
-          root: { children?: { nodeName: string; backendNodeId: number }[] };
-        }>("DOM.getDocument", { depth: 1 });
-        const document = root.children?.find((node) => node.nodeName === "HTML");
-        if (!document) throw new Error("The page has no document to scroll.");
-        const { cssContentSize } = await send<{
-          cssContentSize: { width: number; height: number };
-        }>("Page.getLayoutMetrics");
-        await send("DOM.scrollIntoViewIfNeeded", {
-          backendNodeId: document.backendNodeId,
-          rect: {
-            x: 0,
-            y: direction === "top" ? 0 : Math.max(0, cssContentSize.height - 1),
-            width: 1,
-            height: 1,
-          },
+        // Not `DOM.scrollIntoViewIfNeeded` with a rect: on a Retina display Electron 44 takes the
+        // rect in the display's pixels, so the bottom would end halfway down the page.
+        const top = direction === "top" ? "0" : "document.scrollingElement?.scrollHeight ?? 0";
+        await send("Runtime.evaluate", {
+          expression: `window.scrollTo({ left: 0, top: ${top}, behavior: "instant" })`,
         });
         return;
       }
