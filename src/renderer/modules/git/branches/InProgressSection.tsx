@@ -111,7 +111,8 @@ function SessionLink({ session }: { session: BranchSession }): React.JSX.Element
   )
 }
 
-function rowTip(row: InProgressRow, main: string | null): string[] {
+/** `inTab`: an agent tab is on the row's session. */
+function rowTip(row: InProgressRow, main: string | null, inTab: boolean): string[] {
   const kind =
     row.kind === 'worktree'
       ? `Worktree at ${row.path}`
@@ -124,7 +125,9 @@ function rowTip(row: InProgressRow, main: string | null): string[] {
   if (row.uncommitted > 0) lines.push(`${row.uncommitted} uncommitted ${row.uncommitted === 1 ? 'change' : 'changes'} in the worktree`)
   if (row.agents.length > 0) lines.push(`An agent is working here: ${agentNames(row.agents)}`)
   if (row.session) {
-    lines.push(`Agent session: ${sessionLabel(row.session)} — click it to ${row.session.live !== 'closed' ? 'go to its tab' : 'resume it in a new tab'}`)
+    const live = row.session.live !== 'closed'
+    const how = !live ? 'click it to resume it in a new tab' : inTab ? 'click it to go to its tab' : 'it runs without a tab'
+    lines.push(`Agent session: ${sessionLabel(row.session)} — ${how}`)
   }
   if (row.landed) lines.push('Its work is in main — it can be removed')
   return lines
@@ -147,13 +150,15 @@ function Row({
 }): React.JSX.Element {
   const name = rowName(row)
   const ref = row.branch
+  const sessionId = row.session?.id
+  const inTab = useTabsStore((s) => Object.values(s.tabsByProject).some((tabs) => tabs.some((t) => t.kind === 'agent' && !!sessionId && t.resumeSessionId === sessionId)))
   const open = (preview: boolean): void => {
     if (ref) openBranchTab(projectId, repo.root, ref, { preview })
   }
   const rowMenu = useRowMenu(() => (ref ? [openInNewTabItem(() => open(false))] : []))
   const Icon = row.kind === 'worktree' ? WorktreeGlyph : row.kind === 'remote' ? RemoteGlyph : BranchGlyph
   return (
-    <Tooltip lines={rowTip(row, main)}>
+    <Tooltip lines={rowTip(row, main, inTab)}>
       <div
         role="button"
         tabIndex={0}

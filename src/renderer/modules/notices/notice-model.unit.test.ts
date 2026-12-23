@@ -65,6 +65,17 @@ describe('the posting project', () => {
     expect(withPostingProject({ kind: 'openTerminal', cwd: 'x', projectId: 'beta' }, 'gamma')).toEqual({ kind: 'openTerminal', cwd: 'x', projectId: 'beta' })
     expect(withPostingProject(undefined, 'gamma')).toBeUndefined()
   })
+  it("an app's page: a tab gets the posting project, unless it names its own; a screen has none", () => {
+    expect(withPostingProject({ kind: 'openPage', page: { tab: { key: 's1', route: 'session/1' } } }, 'gamma')).toEqual({
+      kind: 'openPage',
+      page: { tab: { key: 's1', route: 'session/1', projectId: 'gamma' } }
+    })
+    const named = { kind: 'openPage', page: { tab: { key: 's1', projectId: 'beta' } } } as const
+    expect(withPostingProject(named, 'gamma')).toBe(named)
+    const screen = { kind: 'openPage', page: { screen: { screen: 'crew' } } } as const
+    expect(withPostingProject(screen, 'gamma')).toBe(screen)
+    expect([noticeProject(named, 'gamma'), noticeProject(screen, 'gamma')]).toEqual(['beta', 'gamma'])
+  })
 })
 
 describe('a notice\'s project', () => {

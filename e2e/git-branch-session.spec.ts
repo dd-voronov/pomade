@@ -3,7 +3,7 @@
 // agents, id `pomade-agents`) answers `sessions.forRepo` and `sessions.liveIn` through the broker:
 // each local In progress row names the session working on it (agent + session name), and its link
 // resumes the session in a new agent tab, or goes to the live tab already on it. "Is an agent live
-// here?" asks the app too — merge waits on an agent only the app knows of, and so does
+// here?" asks the app too — a rebase waits on an agent only the app knows of, and so does
 // `pomade-git` (Pomade open, over its socket) unless the app says that agent is idle (T-323); a Runner run in the repository's
 // own checkout holds Merge into main and Pull, an idle tab there does not (T-339). A session with no project, or one since removed,
 // resumes in the Workspace project (T-227, PLATFORM rule 9). Without the app (installed but not running, or not
@@ -93,8 +93,9 @@ async function agentTabsOnSession(): Promise<{ id: string; termId: string; statu
     .map((t) => ({ id: t.id, termId: t.termId ?? '', status: t.status }))
 }
 
-function mergePreview(): Promise<{ blocked?: { message: string } }> {
-  return page.evaluate(() => window.pomade.git.preview('Projects/alpha', { op: 'merge-branch', branch: 'agent/t1', mode: 'squash' })) as Promise<{
+function preview(op: 'merge-branch' | 'rebase-branch'): Promise<{ blocked?: { message: string } }> {
+  const req: GitOpRequest = op === 'merge-branch' ? { op, branch: 'agent/t1', mode: 'squash' } : { op, branch: 'agent/t1' }
+  return page.evaluate((r) => window.pomade.git.preview('Projects/alpha', r), req) as Promise<{
     blocked?: { message: string }
   }>
 }
@@ -221,12 +222,13 @@ test('T-227 a session with no project, or one since removed, resumes in the Work
   await resumeFrom('a-project-since-removed', 'Project removed')
 })
 
-test('"agent live here?" asks the app: merge waits on a Runner run only the app knows of; pomade-git skips', async () => {
-  await expect.poll(async () => (await mergePreview()).blocked ?? null).toBeNull()
+test('"agent live here?" asks the app: a rebase waits on a Runner run only the app knows of, a merge does not; pomade-git skips', async () => {
+  await expect.poll(async () => (await preview('rebase-branch')).blocked ?? null).toBeNull()
   await setApp({ live: [{ sessionId: null, agent: 'claude-test', cwd: fx.agentWt, source: 'run', job: 'Nightly notes' }] })
-  expect((await mergePreview()).blocked?.message).toBe(
+  expect((await preview('rebase-branch')).blocked?.message).toBe(
     `An agent is working here (claude-test in ${fx.agentWt}) — this waits until it ends, so nothing changes under its feet.`
   )
+  expect((await preview('merge-branch')).blocked ?? null).toBeNull()
   expect(await requests('sessions.liveIn')).toContainEqual({ folder: fx.agentWt })
 
   // pomade-git, run while Pomade is open, asks Pomade over its socket — the app's answer counts.
@@ -245,7 +247,7 @@ test('"agent live here?" asks the app: merge waits on a Runner run only the app 
   await fs.rm(join(fx.alpha, 'notes.md'))
 
   // T-323 — the app says its tab is idle: pomade-git goes on (its agents step names the idle tab),
-  // while the Git panel's merge still waits on any live agent, idle or not.
+  // while the Git panel's rebase of its worktree's branch still waits on any live agent, idle or not.
   const pomadeGit = (op: string): { status: string; steps: { step: string; outcome: string; detail: string }[] } => {
     const res = spawnSync(process.execPath, [BIN, op, 'alpha', '--json'], {
       cwd: tmpdir(),
@@ -259,12 +261,13 @@ test('"agent live here?" asks the app: merge waits on a Runner run only the app 
   await setApp({ live: [{ sessionId: 's9', agent: 'claude-test', cwd: alphaReal, source: 'tab', job: null, state: 'needs-you' }] })
   expect(pomadeGit('pull')).toMatchObject({ status: 'skipped', steps: [{ step: 'agents', outcome: 'skipped' }] })
   await setApp({ live: [{ sessionId: 's9', agent: 'claude-test', cwd: fx.agentWt, source: 'tab', job: null, state: 'idle' }] })
-  expect((await mergePreview()).blocked?.message).toBe(
+  expect((await preview('rebase-branch')).blocked?.message).toBe(
     `An agent is working here (claude-test in ${fx.agentWt}) — this waits until it ends, so nothing changes under its feet.`
   )
+  expect((await preview('merge-branch')).blocked ?? null).toBeNull()
 
   await setApp({ live: [] })
-  expect((await mergePreview()).blocked ?? null).toBeNull()
+  expect((await preview('rebase-branch')).blocked ?? null).toBeNull()
 })
 
 test("T-339 a Runner run in the repository's own checkout: Merge into main of a branch with no worktree and Pull wait; an idle tab there holds nothing", async () => {
@@ -345,10 +348,10 @@ test('T-252 the app stops and starts serving, and publishes its notices, while t
   await setApp({ sessions: [session('Notes pass', 'closed')] })
 })
 
-test('the app not responding: no links, merge goes by Pomade\'s own terminals', async () => {
+test('the app not responding: no links, a rebase goes by Pomade\'s own terminals', async () => {
   await setApp({ silent: true })
   await openRepoView()
   await expect(page.getByTestId('git-progress-feature')).toBeVisible()
   await expect(page.getByTestId('git-repo-view').getByTestId('git-progress-session')).toHaveCount(0, { timeout: 10_000 })
-  expect((await mergePreview()).blocked ?? null).toBeNull()
+  expect((await preview('rebase-branch')).blocked ?? null).toBeNull()
 })

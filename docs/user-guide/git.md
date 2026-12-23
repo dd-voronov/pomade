@@ -334,8 +334,8 @@ The actions in the branch tab, each with a preview:
 - **To open a pull request:** **Open on GitHub** / **Open on GitLab** opens the page in your browser (off until the
   branch is on the remote).
 
-While an agent is working in a branch's worktree, **Merge**, **Rebase** and **Remove** wait: the note says
-*An agent is working here (claude) — Merge, Rebase and Remove wait until it ends.* **Merge into main…** also waits
+While an agent is working in a branch's worktree, **Rebase** and **Remove** wait: the note says
+*An agent is working here (claude) — Rebase and Remove wait until it ends.* **Merge into main…** waits
 while an agent is busy in your repo's own folder, where it lands: *An agent is working in this repository's checkout
 (claude), where a merge lands — Merge waits until it ends.*
 

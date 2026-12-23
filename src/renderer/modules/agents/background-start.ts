@@ -16,7 +16,7 @@
 //     were prompted (docs/modules/agents/session-attribution.md "Disambiguation").
 
 import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
-import type { Id, TerminalTab } from '@shared/types'
+import type { Id, Tab, TerminalTab } from '@shared/types'
 
 import { useToastStore } from '../../hooks/useToast'
 import { useAgentLiveStore } from '../../stores/agent-live-store'
@@ -116,7 +116,7 @@ const rows = new Map<Id, { activeId: Id | undefined; opened: Array<{ place: numb
  *  opened there the same way, so a row of them stands in the order it was started — by `place`
  *  (`takeBackgroundPlace`), not by the order the tabs came to be opened. In a project that is not in
  *  front and has no active tab, it becomes the active one: that is the tab to see there. */
-export function openTabInBackground(tab: TerminalTab, place: number = takeBackgroundPlace()): void {
+export function openTabInBackground(tab: Tab, place: number = takeBackgroundPlace()): void {
   const { activeTabByProject, tabsByProject, openTab } = useTabsStore.getState()
   const pid = tab.projectId
   const activeId = activeTabByProject[pid]

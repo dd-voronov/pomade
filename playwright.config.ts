@@ -84,6 +84,7 @@ const HEAVY_ZSH_NAMES = [
   'app-orderly-stop',
   'app-power',
   'app-removal',
+  'app-tab-marks',
   'app-agent-tab-exited',
   'app-agent-tabs',
   'app-agent-tabs-background',

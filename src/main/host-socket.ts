@@ -51,7 +51,7 @@ import { CH, EV } from '@shared/ipc-api'
 import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@shared/types'
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
-import { pomadeStartId, pomadeVersion } from './config-store'
+import { configStore, pomadeStartId, pomadeVersion } from './config-store'
 import { pomadeTheme } from './theme'
 import { call, closeSession, openSession, type SessionSink } from './host-api'
 import { callFromPlatform, dropSession, respond as brokerRespond } from './app-broker'
@@ -284,12 +284,12 @@ function errorOutcome(code: ErrorPayload['code'], message: string): AppCallOutco
 
 /** `agents.liveIn` — agents that can change an absolute folder (the answer `pomade-git` asks before
  *  committing): running in it, below it, or in a folder that holds it — Pomade's terminals and the
- *  agents app's tabs and runs (agents-live.ts), each with its state when known and the shells of the
- *  Pomade terminals it runs in. */
+ *  agents app's tabs, runs and apps' own sessions (agents-live.ts), each with its state when known, and
+ *  the shells of the Pomade terminals it runs in or the session's root processes. */
 async function agentsLiveInCall(params: unknown): Promise<AppCallOutcome> {
   const folder = (params as { folder?: unknown } | null)?.folder
   if (typeof folder !== 'string' || !isAbsolute(folder)) return errorOutcome('invalid-params', '"folder" must be an absolute path')
-  const agents = await agentsReaching(folder)
+  const agents = await agentsReaching(folder, configStore.getRoot())
   return { ok: true, value: { live: agents.length > 0, agents } }
 }
 

@@ -25,7 +25,7 @@ import {
 import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
 import { useTabsStore } from './tabs-store'
 import { useWorkspaceStore } from './workspace-store'
-import { useScreenStore } from './screen-store'
+import { isTabInFront } from './tab-in-front'
 import { useUnboundStore } from './unbound-store'
 import { useAgentLiveStore } from './agent-live-store'
 import { usePaneLendStore } from './pane-lend-store'
@@ -1041,16 +1041,10 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     // violation, never-mounted — project's terminal still records its attention.
     // T-403 — a group's session is in no strip: no dot to read, none to count.
     if (groupOfTabsKey(projectId) !== null) return
-    const activeProject = useWorkspaceStore.getState().activeProjectId
     const tabs = useTabsStore.getState()
-    // T-401 — behind an app's screen the active tab is not in front either.
-    const isActiveTab =
-      useScreenStore.getState().shown === null &&
-      activeProject === projectId &&
-      tabs.activeTabByProject[projectId] === tabId
     const current = (tabs.tabsByProject[projectId] ?? []).find((t) => t.id === tabId)
     const already = current && current.kind !== 'doc' ? current.attention : false
-    if (!isActiveTab && !already) {
+    if (!isTabInFront(projectId, tabId) && !already) {
       tabs.updateTab(projectId, tabId, { attention: true })
     }
   },

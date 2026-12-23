@@ -18,7 +18,21 @@
   pointer-events: auto;
 }
 
+/* T-414 — the side of a view: the pointer goes through the view's inside to the app's frame. */
+.through {
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.rim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: auto;
+}
+
 .pop {
+  container: popup / inline-size;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -30,6 +44,20 @@
   border-radius: 10px;
   box-shadow: var(--shadow-2);
   overflow: hidden;
+}
+
+.view {
+  background: none;
+}
+
+/* Dragged by its header the frame leaves its place, where the app still draws the view. */
+.dragged .view {
+  background: var(--panel-raised);
+}
+
+.view > .head {
+  background: var(--panel-raised);
+  pointer-events: auto;
 }
 
 .head {
@@ -95,8 +123,38 @@
   cursor: pointer;
 }
 
+.btn svg {
+  display: none;
+  width: 14px;
+  height: 14px;
+}
+
 .btn:hover {
   background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+/* A narrow popup keeps its title: the button gives its words up. */
+@container popup (max-width: 379px) {
+  .btn {
+    width: 24px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+  }
+
+  .btn:hover {
+    background: var(--hover-bg);
+    color: var(--text);
+  }
+
+  .btn svg {
+    display: block;
+  }
+
+  .btn span {
+    display: none;
+  }
 }
 
 .icon {
@@ -133,6 +191,7 @@
   align-items: center;
   height: 34px;
   padding-right: 8px;
+  pointer-events: auto;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--panel-raised);

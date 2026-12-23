@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { GitRunOutput, LiveAgentEntry } from 'pomade-kit/protocol'
 
+import type { LiveAgent } from '@shared/git-branches'
 import { JOB_TRAILER, summarizeRuns } from '@shared/git-runs'
 
 import { agentProcessesIn } from './agent-processes'
@@ -366,6 +367,19 @@ describe('pomade-git commit-push', () => {
       stray?.stop()
       tabShell.stop()
     }
+  })
+
+  it('an idle session of an app does not hold the repo, nor does its process, known by its root; a working one does (T-418)', async () => {
+    await write(join(f.repo, 'notes.md'), 'changed\n')
+    const session = (state: LiveAgent['state']): AgentProbe => ({
+      pomade: async () => [{ agentId: 'crew', cwd: f.repo, state, pids: [70] }],
+      processes: async () => [{ pid: 71, agent: 'claude', cwd: f.repo, ancestors: [70, 60] }]
+    })
+    const works = await run(f, ['commit-push', 'Knowledge'], session('working'))
+    expect(works.json.results[0]).toMatchObject({ status: 'skipped', reason: 'agent working' })
+    const idle = await run(f, ['commit-push', 'Knowledge'], session('idle'))
+    expect(idle.json.results[0]).toMatchObject({ status: 'done' })
+    expect(idle.json.results[0].steps[0].detail).toBe(`no agent working here — idle: crew in ${f.repo} (per Pomade)`)
   })
 
   // T-354 — an agent whose folder holds the repo (a project with the repo nested in it) can change

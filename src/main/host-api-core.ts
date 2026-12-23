@@ -19,6 +19,7 @@ import {
   checkShowPanelParams,
   checkTabRoute,
   checkTabTitle,
+  checkUpdateAppTab,
   checkOverlayHeight,
   checkStateKey,
   checkStateValue,
@@ -212,6 +213,14 @@ export function parseOpenAppParams(
   tabKinds: Readonly<Record<string, AppTabKind>>
 ): { ok: true; params: Params<'tabs.openApp'> } | { ok: false; error: ErrorPayload } {
   const r = checkOpenAppParams(params, tabKinds)
+  return r.ok ? { ok: true, params: r.value } : err('invalid-params', r.message)
+}
+
+/** T-415 — `tabs.update` params: the kit's rule, normalized. */
+export function parseUpdateAppTabParams(
+  params: unknown
+): { ok: true; params: Params<'tabs.update'> } | { ok: false; error: ErrorPayload } {
+  const r = checkUpdateAppTab(params)
   return r.ok ? { ok: true, params: r.value } : err('invalid-params', r.message)
 }
 

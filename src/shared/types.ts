@@ -288,6 +288,9 @@ export interface AppTab extends TabBase {
   // T-268 — a keyed tab's title came from the app (`title`, `tabs.setTitle`): it no longer follows
   // the manifest (its kind's title, the app's name).
   appTitled?: boolean
+  // T-415 — a keyed tab its app keeps out of its project's unread count (`tabs.update` `quiet`): the
+  // tab still shows its dot.
+  quiet?: boolean
 }
 
 // E-037 — a commit's details (message, author, date, hash, changed files), opened from the Git
@@ -923,7 +926,8 @@ const APP_TAB_FIELDS = {
   renamed: 'boolean',
   key: 'string',
   tabKind: 'string',
-  appTitled: 'boolean'
+  appTitled: 'boolean',
+  quiet: 'boolean'
 } satisfies Record<keyof AppTab, TabFieldType>
 
 const COMMIT_TAB_FIELDS = {
@@ -1163,6 +1167,8 @@ export type AppDelegatedCall =
   | { method: 'project.activate'; params: MethodParams<'project.activate'> }
   | { method: 'files.pickFolder'; params: MethodParams<'files.pickFolder'> }
   | { method: 'tabs.openApp'; params: MethodParams<'tabs.openApp'>; appId: string }
+  // T-415 — `appId`: the app whose keyed tab it is.
+  | { method: 'tabs.update'; params: MethodParams<'tabs.update'>; appId: string }
   | { method: 'overlay.open'; params: MethodParams<'overlay.open'>; appId: string }
   | { method: 'overlay.resize'; params: MethodParams<'overlay.resize'> }
   | { method: 'overlay.close'; params: MethodParams<'overlay.close'> }

@@ -40,18 +40,18 @@ import {
   type GitRunResult,
   type GitRunStatus,
   type GitRunStep,
-  type GitRunStepName,
-  type LiveAgentEntry
+  type GitRunStepName
 } from 'pomade-kit/protocol'
 
-import { isBusyAgent } from '@shared/git-branches'
+import { isBusyAgent, type LiveAgent } from '@shared/git-branches'
 import { identityFailure, remoteHost, targetLabel, type ErrorContext, type PushTarget } from '@shared/git-ops'
 import type { RepoState } from '@shared/git-state'
 import { GIT_RUN_TITLE, autoCommitMessage, cleanJobName, type AnyGitRunResult } from '@shared/git-runs'
 
+import type { AgentProcess } from './agent-processes'
 import { branchResult, describeList, lockedWorktree, ownCheckout, runBranchOp, type BranchArgs } from './branch-command'
 import { commitAll, indexSnapshot, takeBackCommit } from './commit'
-import { otherAgents, type AgentProbe } from './live-agents'
+import { entriesOf, otherAgents, type AgentProbe } from './live-agents'
 import { lockRepo, type LockAttempt } from './lock'
 import {
   StepFailure,
@@ -301,25 +301,28 @@ async function branchBlock(state: RepoState): Promise<string | null> {
 
 /** The `agents` step: skipped while an agent works or waits for the person in the repo or in a
  *  folder that holds it (a project holds the repos nested in it) — one Pomade reports working or
- *  needs-you, or with no state, and any agent process not running under the terminal shell of an
- *  agent Pomade reports idle. The agent that runs the command is no one it waits for. Idle ones are
+ *  needs-you, or with no state, and any agent process that is not of an agent Pomade reports idle
+ *  (under its terminal's shell, or its session's root process). The agent that runs the command is no one it waits for. Idle ones are
  *  named in the step's detail. */
 async function agentCheck(run: Run, agents: AgentProbe): Promise<boolean> {
   const { entries, processes } = await otherAgents(agents, run.repo.path)
   const idle = entries.filter((a) => !isBusyAgent(a))
-  const idleShells = new Set(idle.flatMap((a) => a.terminalPids ?? []))
-  const perPomade = (a: LiveAgentEntry): string => `${a.agentId} in ${a.cwd} (per Pomade${a.state === 'needs-you' ? ', waits for you' : ''})`
-  const who = [
+  const ofIdle = (p: AgentProcess): boolean => {
+    const known = entriesOf(entries, p)
+    return known.length > 0 && !known.some(isBusyAgent)
+  }
+  const perPomade = (a: LiveAgent): string => `${a.agentId} in ${a.cwd} (per Pomade${a.state === 'needs-you' ? ', waits for you' : ''})`
+  const who = new Set([
     ...entries.filter(isBusyAgent).map(perPomade),
     ...processes
-      .filter((p) => ![p.pid, ...p.ancestors].some((pid) => idleShells.has(pid)))
+      .filter((p) => !ofIdle(p))
       .map((p) => `${p.agent} in ${p.cwd} (pid ${p.pid})`)
-  ]
-  if (who.length > 0) {
-    run.step('agents', 'skipped', `agent working: ${who.join('; ')}`)
+  ])
+  if (who.size > 0) {
+    run.step('agents', 'skipped', `agent working: ${[...who].join('; ')}`)
     return false
   }
-  run.step('agents', 'done', idle.length > 0 ? `no agent working here — idle: ${idle.map(perPomade).join('; ')}` : 'no agent working here')
+  run.step('agents', 'done', idle.length > 0 ? `no agent working here — idle: ${[...new Set(idle.map(perPomade))].join('; ')}` : 'no agent working here')
   return true
 }
 

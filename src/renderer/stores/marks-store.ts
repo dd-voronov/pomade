@@ -11,7 +11,7 @@
 // producers: `git:<root>` / `git-run:<root>` — a failed git operation / `pomade-git` run in that
 // repo, on the repo's row until the repo is opened (E-039, E-042). Two DERIVED sources, summed with
 // a target's set marks: terminal attention feeds the project rows — a project's count is its tabs
-// carrying the unread dot (T-151), a crewmate's tab not counted (T-404); and the repo rows roll up (T-356) — the Git icon shows the
+// carrying the unread dot (T-151), a crewmate's tab (T-404) and an app's quiet one (T-415) not counted; and the repo rows roll up (T-356) — the Git icon shows the
 // marks of the repos the active project holds, and every project's row counts those it holds
 // (`repo-holders.ts`: the repos its Git panel lists; the Workspace project holds every repo).
 // Runtime only.
@@ -109,12 +109,12 @@ export function repoRowsMark(marks: Marks, roots: readonly string[]): Mark | und
 }
 
 /** Terminal attention, the rows' derived source: per project, its tabs carrying the unread dot. A
- *  crewmate's tab (T-404) keeps its dot but is not counted. */
+ *  crewmate's tab (T-404) and an app's quiet one (T-415) keep their dot but are not counted. */
 export function tabAttentionCounts(tabsByProject: Readonly<Record<Id, readonly Tab[]>>): Record<Id, number> {
   const out: Record<Id, number> = {}
   for (const [pid, tabs] of Object.entries(tabsByProject)) {
     let n = 0
-    for (const t of tabs) if (t.attention && !(t.kind === 'agent' && t.crewmate)) n++
+    for (const t of tabs) if (t.attention && !(t.kind === 'agent' && t.crewmate) && !(t.kind === 'app' && t.quiet)) n++
     if (n > 0) out[pid] = n
   }
   return out

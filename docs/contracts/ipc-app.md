@@ -68,6 +68,7 @@ clipboardWrite(text: string): Promise<void>
 replaceMisspelling(suggestion: string): Promise<void>
 addToDictionary(word: string): Promise<void>
 confirmQuit(): Promise<void>
+windowVisible(): Promise<boolean>
 flushAck(): void                       // send on 'app.flushed'
 ```
 
@@ -91,6 +92,9 @@ flushAck(): void                       // send on 'app.flushed'
 - `replaceMisspelling(suggestion)` — `webContents.replaceMisspelling`: replaces the word under the
   last right-click (Chromium keeps undo and marker bookkeeping). `addToDictionary(word)` —
   `session.addWordToSpellCheckerDictionary`.
+- `windowVisible()` — whether the window can be seen: not minimized, not wholly hidden (`main/window-visible.ts`,
+  from the window's `minimize` / `restore` and `hide` / `show`, which macOS's occlusion raises too; an unobtrusive
+  test window follows only the first two). Every change comes as `app:window-visible`.
 - `confirmQuit()` — the renderer's way to open main's quit gate; main then calls `app.quit()`. (The
   workspace lock's Quit and a stop signal open it in main.)
 
@@ -100,6 +104,7 @@ flushAck(): void                       // send on 'app.flushed'
 |---|---|---|---|
 | `app:flush` | — | `onFlush(cb)` | `before-quit` (after the quit is confirmed) |
 | `app:confirm-quit` | `QuitRequest { liveTerms, liveTermIds, reported }` | `onConfirmQuit(cb)` | every quit attempt |
+| `app:window-visible` | `boolean` | `onWindowVisible(cb)` | the window became visible, or hidden |
 | `app:wake` | — | `onWake(cb)` | `powerMonitor` `resume` and `unlock-screen` |
 | `app:spell-context` | `{ misspelledWord, suggestions }` (≤ 5) | `onSpellContext(cb)` | every right-click (`webContents` `context-menu`); empty word = none |
 | `app:open-settings` | — | `onOpenSettings(cb)` | menu `menu-settings`, Cmd+, |

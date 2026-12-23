@@ -66,6 +66,7 @@ import {
   gateMethod,
   negotiate,
   parseOpenAppParams,
+  parseUpdateAppTabParams,
   parseOpenScreenParams,
   parseAppsOpenParams,
   checkPopupsCall,
@@ -498,6 +499,10 @@ export async function call(
         const p = parseOpenAppParams(rawParams, manifest.tabKinds)
         if (!p.ok) return p
         return { delegate: { method: 'tabs.openApp', params: p.params, appId: session.appId } }
+      }
+      case 'tabs.update': {
+        const p = parseUpdateAppTabParams(rawParams)
+        return p.ok ? { delegate: { method: 'tabs.update', params: p.params, appId: session.appId } } : p
       }
       case 'tabs.setRoute':
       case 'tabs.setTitle':

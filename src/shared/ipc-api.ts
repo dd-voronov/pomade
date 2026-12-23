@@ -332,7 +332,8 @@ export const CH = {
     // T-098 — the renderer's FINAL "yes, quit" (both confirmations accepted). Main flips its
     // quit gate and re-enters the normal shutdown pipeline (flush renderers →
     // flushPendingWrites → killAll). Nothing else may flip that gate.
-    confirmQuit: 'app.confirmQuit'
+    confirmQuit: 'app.confirmQuit',
+    windowVisible: 'app.windowVisible'
   },
   // E-027 — app hosting: the app list and the host side of the Host API (docs/HOST-API.md). The
   // renderer owns each app frame and relays its protocol messages; main owns discovery, the
@@ -515,6 +516,8 @@ export const EV = {
   // Cmd+Shift+W — and re-sent on each further attempt while the dialogs are open (main keeps
   // no dialog state); the renderer ignores a repeat so dialogs never stack.
   confirmQuit: 'app:confirm-quit',
+  // T-415 — the window became visible or not (minimized, fully covered): boolean.
+  windowVisible: 'app:window-visible',
   // T-083 — spell context of the most recent right-click: {misspelledWord, suggestions}.
   // Fired by main's webContents 'context-menu' listener for EVERY right-click (empty word =
   // nothing misspelled), a beat after the renderer's own contextmenu event — the open editor
@@ -864,6 +867,10 @@ export interface PomadeApi {
     onConfirmQuit(cb: (req: QuitRequest) => void): () => void
     /** T-098 — both confirmations accepted: let main proceed with the orderly quit. */
     confirmQuit(): Promise<void>
+    /** T-415 — whether the window can be seen now: not minimized, not fully covered. */
+    windowVisible(): Promise<boolean>
+    /** T-415 — each change of `windowVisible`. Returns unsubscribe. */
+    onWindowVisible(cb: (visible: boolean) => void): () => void
   }
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {

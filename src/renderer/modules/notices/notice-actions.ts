@@ -1,13 +1,14 @@
 // Pomade — E-032: what clicking a notice does. Each action is the Host API call it names, served by
 // the same code the call uses (`serveDelegated`): `openFile` is `tabs.openFile`, `openTerminal` is
 // `tabs.openTerminal`, `openAttached` is `tabs.openAttached`, `openApp` is the posting app's
-// `tabs.openApp` (→ `openAppRoute`); `revealInFinder`, which only Pomade's own notices carry, shows the
+// `tabs.openApp` (→ `openAppRoute`), `openPage` the posting app's own page — a keyed tab, a screen —
+// checked against its manifest at the click (`openAppPage`); `revealInFinder`, which only Pomade's own notices carry, shows the
 // file in Finder (`app.showItemInFolder`). A click that cannot run (the project or the app is gone) says
-// why in a toast; so does `openPage`, which this Pomade does not serve.
+// why in a toast.
 
 import type { AppCallOutcome, AppDelegatedCall } from '@shared/types'
-import { serveDelegated } from '../apps/delegated-calls'
-import { activeProjectRef } from '../apps/project-ref'
+import { openAppPage, serveDelegated } from '../apps/delegated-calls'
+import { activeProjectRef, projectRefOf } from '../apps/project-ref'
 import type { Notice } from './notice-model'
 
 function callFor(notice: Notice): AppDelegatedCall | null {
@@ -41,7 +42,7 @@ export async function runNoticeAction(notice: Notice): Promise<AppCallOutcome> {
     return { ok: true, value: {} }
   }
   if (notice.action?.kind === 'openPage') {
-    return { ok: false, error: { code: 'unknown-method', message: 'This Pomade cannot open an app’s page from a notice' } }
+    return openAppPage(notice.source, notice.action.page, projectRefOf(notice.projectId))
   }
   const call = callFor(notice)
   if (!call) return { ok: true, value: {} }

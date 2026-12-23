@@ -1,9 +1,11 @@
 // Pomade — E-043: what the agents app (`pomade-agents`) tells the platform about agent sessions,
 // through the broker (PLATFORM rule 7; contract in `pomade-kit/protocol` agent-sessions):
 //
-//   appAgentsLiveIn(folder)          `sessions.liveIn` — agent tabs and Runner runs at or below a
-//                                    folder; null when the app is absent, not responding or
-//                                    answered malformed (agents-live.ts then answers alone)
+//   appAgentsLiveIn(folder)          `sessions.liveIn` — agent tabs, Runner runs and apps' own
+//                                    sessions at or below a folder, asked afresh each time: an app
+//                                    ends a session, reports it and merges at once. Null when the
+//                                    agents app is absent, not responding or answered malformed
+//                                    (agents-live.ts then answers alone)
 //   branchSession(folder, branch)    `sessions.forRepo` — the session behind an In progress row
 //   projectSessions(projectId)       `sessions.list` — a project's sessions, without Runner's; null
 //                                    without an answer (T-388: the picker of the comments)

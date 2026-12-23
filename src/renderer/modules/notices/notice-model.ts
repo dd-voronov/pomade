@@ -55,13 +55,22 @@ export const NOTICE_TOAST_MS = 6000
 /** The action as the notice keeps it: one without a `projectId` belongs to `postingProject` — the
  *  project the notice was posted from — so its click opens there whichever project is in front. */
 export function withPostingProject(action: AnyNoticeAction | undefined, postingProject: string): AnyNoticeAction | undefined {
-  if (!action || action.kind === 'revealInFinder' || action.kind === 'openPage' || action.projectId !== undefined) return action
-  return { ...action, projectId: postingProject }
+  if (!action || action.kind === 'revealInFinder' || namedProject(action) !== undefined) return action
+  if (action.kind !== 'openPage') return { ...action, projectId: postingProject }
+  // A screen belongs to no project.
+  return 'tab' in action.page ? { ...action, page: { tab: { ...action.page.tab, projectId: postingProject } } } : action
+}
+
+/** The project an action names: a page's own, when it is a tab. */
+function namedProject(action: AnyNoticeAction | undefined): string | undefined {
+  if (!action || action.kind === 'revealInFinder') return undefined
+  if (action.kind !== 'openPage') return action.projectId
+  return 'tab' in action.page ? action.page.tab.projectId : undefined
 }
 
 /** The project a notice belongs to: the one its action names, else the one it was posted from. */
 export function noticeProject(action: AnyNoticeAction | undefined, postingProject: string): string {
-  return (action?.kind === 'revealInFinder' || action?.kind === 'openPage' ? undefined : action?.projectId) ?? postingProject
+  return namedProject(action) ?? postingProject
 }
 
 /** The words a notice shows for its click action, when it is not an opening of Pomade's own tab; null for those. */

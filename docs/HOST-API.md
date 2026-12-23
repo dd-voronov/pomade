@@ -604,7 +604,7 @@ ones above; what differs:
 - **Backend-only methods** — `work.report`, `power.hold` and `power.release` last as long as the backend's
   connection: from a frame or a command they are `capability-denied`.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
-  a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp`,
+  a call's project is optional — `files.reveal`, `files.findByName`, `git.reveal`, `tabs.openFile` / `openTerminal` / `openAttached` / `openLink` / `openApp` / `update`,
   `agentTabs.launch` / `resume`, a notice and its action — the default is the Workspace project
   (`"__workspace__"`), not the project in front. The one exception: a notice from a command that
   named its terminal tab (above). `project.getActive` and `welcome.project` still
@@ -628,7 +628,8 @@ ones above; what differs:
   directory (physical path) is `folder`, below it, or holds it (a project holds the repos nested in
   it), joined with what `pomade-agents` answers to `sessions.liveIn` (§4 `apps`, Platform reads of
   app APIs) when it is installed and answering, cut to the same rule — what `pomade-git` asks before
-  committing. Its capability is `platform`, which no
+  committing. The app answers for a folder and what is below it, so it is asked about the workspace's root
+  when that holds `folder`. Its capability is `platform`, which no
   manifest can declare: for an app it is `capability-denied`.
 
   ```ts
@@ -637,16 +638,20 @@ ones above; what differs:
     cwd: string;                      // its folder at launch (physical path)
     state?: "working" | "needs-you" | "idle";   // LiveAgentState; absent = not known, counts as working
     terminalPids?: number[];          // the shells of the Pomade terminals it runs in; absent for none
+    pids?: number[];                  // root processes of a session outside Pomade's terminals, when known
   }
   ```
 
-  One entry per agent and folder. `state` is the app's for its sessions, Pomade's own reading of its
+  One entry per agent and folder; a session an app runs itself (`source: "provider"`), and a run whose
+  `pids` are known, is an entry of its own. `pids` is Pomade's own addition, not in the kit's type. A
+  process belongs to the entry that names the nearest of its ancestors, itself included: sessions of
+  one app all descend from that app's backend. So `pomade-git` finds the session that runs it and never waits for it. `state` is the app's for its sessions, Pomade's own reading of its
   terminal (the agent scanner: `idle` only at the agent's empty prompt; nothing before the first
   reading) for its terminals; where both describe the same agent and folder the busier wins —
   working, not known, needs-you, idle — and a tab the app gives no state for takes Pomade's reading.
   A Runner run is never `idle`. `pomade-git` skips a repo for an entry that is not `idle`, and for an
-  agent process (`claude` / `codex`) in the repo unless it descends from a `terminalPids` shell of an
-  `idle` entry. The Git panel counts every entry, idle or not.
+  agent process (`claude` / `codex`) in the repo unless it belongs to an `idle` entry. The Git panel
+  counts every entry in a branch's worktree, idle or not, and only busy ones in the repository's own checkout.
 - **Notices posted while Pomade is closed** go into the notice queue, which Pomade
   drains at launch: `postNotice()` chooses the socket or the queue, so callers never choose.
 - **Threat model.** The socket is for one user's own Mac. The folder's mode keeps other local users
@@ -687,11 +692,26 @@ interface ProjectRef {
 
 | Method | Params | Result |
 |---|---|---|
-| `host.info` | — | `{ pomadeVersion, hostApi, appId, startId, surface, icon?, route, key?, kind?, skills }` — the `welcome` values; `startId`, this launch of Pomade's id; and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
+| `host.info` | — | `{ pomadeVersion, hostApi, appId, startId, surface, icon?, route, key?, kind?, skills, visible? }` — the `welcome` values; `visible`, for a frame: whether the person can see it now (below); `startId`, this launch of Pomade's id; and `skills: { name, path: string \| null }[]`: each manifest skill's name and the absolute path of its folder in the installed (or folder-linked) build; `null` for a dev-server link |
 
 - **`startId`** names this launch of Pomade: a new opaque string at every start, the same for every
   frame and socket connection, every reconnect and every workspace load within it. A backend that
   acts once per Pomade start (a "Pomade started" job) keys on it; `pomade.ready` carries it too.
+
+| Event | Payload | When |
+|---|---|---|
+| `visibility.changed` | `{ visible: boolean }` | the person can see this frame now, or no longer; sent to that frame alone, without subscribing |
+
+- **Visibility.** `visible` is true only while the frame can be seen: a tab frame while its tab is in front in
+  the active project, a panel frame while its panel shows, an overlay while it is open, a screen frame while
+  its screen is in front (a tab or panel behind a screen is not) — and Pomade's window is neither minimized
+  nor wholly hidden: covered by other windows, on another Space, the display asleep or locked, as macOS
+  tells. Listen first, then ask `host.info`, and no change is missed. It is for what only matters while
+  someone looks: streaming, polling, marking read.
+- What `visible` cannot see: a window covered in part, the frame's own part included, counts as seen; so
+  does a frame under one of Pomade's dialogs, an overlay, a picture or a popup, one scrolled out of the
+  frame's view, and one nobody is looking at. macOS tells of a covered window with a short delay. A backend
+  and a command have no frame: no `visible`, no event.
 
 ### `strip` (no capability)
 
@@ -1495,7 +1515,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 
 | Method | Params | Result |
 |---|---|---|
-| `tabs.openApp` | `{ route?: string, projectId?: string, key?: string, title?: string, kind?: string }` | `{}` |
+| `tabs.openApp` | `{ route?: string, projectId?: string, key?: string, title?: string, kind?: string, background?: boolean }` | `{}` |
+| `tabs.update` | `{ key: string, projectId?: string, title?: string, state?: "working" \| "needs-you" \| "idle" \| null, unread?: boolean, quiet?: boolean }` | `{}` — the app's keyed tab says so in the tab strip |
 | `tabs.setRoute` | `{ route: string }` | `{}` — the calling tab frame's own tab records the route the app navigated to |
 | `tabs.setTitle` | `{ title: string }` | `{}` — the calling tab frame's own tab is retitled (unless the user renamed it) |
 | `tabs.close` | — | `{}` — then the calling tab frame's own tab closes |
@@ -1521,7 +1542,7 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - The same target — app, route, optional project — is what a notice's click action names
   and an app shortcut with action `tab` opens: Pomade
   opens it the same way. Neither carries `key`, `title` or `kind`: they always reach the icon-less
-  tab or an icon's tab, never a keyed tab.
+  tab or an icon's tab, never a keyed tab (a notice's `openPage` does).
 - **Keyed tabs.** With `key` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`), the call opens a **keyed tab**:
   one per (app, key, project), whatever its route — an app opens as many as it needs ("Scraper ·
   output" and "Deploy · output" beside its own tab). Not open → a new tab at `route`, right of the
@@ -1537,6 +1558,25 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - Keyed tabs persist: key, kind, route and title (and whether the app gave it) come back after a
   restart. A manifest update that removes the kind keeps the tab, with the app's icon (and, unless
   the app or the user titled it, the app's name).
+- **In the background.** `background: true` opens or updates the tab, keyed or not, and brings nothing in
+  front: the active tab and the active project (or the screen) stay. A new tab stands right of the active
+  one, after those opened there the same way, and its frame loads. In a project that is not in front and has
+  no active tab it becomes the active one there.
+- **What a keyed tab says** — `tabs.update` (no capability; frames, a backend and commands). An app's tab looks
+  as an agent's does: icon, title, and the red dot while it is unread. A field left out stays as it is.
+  - `title`: as in `tabs.openApp`; a name the user gave the tab stays.
+  - `unread`: the dot, and one more in the project's count in the Projects panel. The tab in front is never
+    unread; a tab that comes in front is read — picked, its project opened, a screen over it left, a notice
+    clicked. The user can set and clear it too ("Mark unread").
+  - `quiet: true`: the tab keeps its dot but is not in its project's count, as a crewmate's (§4 `agentTabs`).
+  - `state`: what runs in the tab, in the words of an agent's live state; `null` takes it back. Pomade shows
+    no mark for it, as an agent's tab shows none. An app whose agents a quit would cut off says so itself, never by this.
+  - `unread`, `quiet` and the title come back after a restart; `state` does not: the app tells it again.
+  - No open tab with that `key` in the project → `not-found` (it never opens one); an unknown project →
+    `not-found`; a bad key, title, state or flag → `invalid-params`.
+- **The project** of `tabs.openApp` and `tabs.update` without a `projectId`: a tab frame's own, whichever is in
+  front (an unread tab opened that way behind another project stays unread); the active one for a panel or an
+  overlay; the Workspace project for a screen frame, a backend and a command.
 - `tabs.setRoute` (no capability): a tab frame tells Pomade the route it navigated to by itself (a
   card closed). Pomade records it for its own tab — the icon-less tab, a keyed tab or an icon's tab
   alike — and sends no `route.changed` back; from then on `host.info`, a reload and a restart use
@@ -1740,37 +1780,45 @@ interface WorkingAgent {
 | `popups.changed` | `PopupsState` | the screen's popups changed — by a call, or by the user (a ×, a rolled line, the divider, a dragged header, ⤢, a closed tab). A call's own change comes as an event too; its result already carries it |
 
 ```ts
-type PopupItem = { kind: "terminal"; tabId: string } | { kind: "file"; path: string }
+type PopupItem = { kind: "terminal"; tabId: string } | { kind: "file"; path: string } | PopupView
+interface PopupView {
+  kind: "view"
+  key: string                     // the view's identity: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$
+  title: string                   // trimmed, non-empty
+  label?: string                  // the word in front of the title, 1–24 characters; without it, none
+  page?: AppPage                  // the page of this app "Open in project" opens (§4 `apps.open`); without it, no button
+}
 type PopupMain = PopupItem | { kind: "card"; key: string }
 interface PopupArea { top: number; right: number; bottom: number; left: number }   // px in from the frame's edges
 interface PopupRect { left: number; top: number; width: number; height: number }  // px in the frame
 interface PopupsState {
   main: PopupMain | null          // what is in the middle; null — no popups
-  beside: PopupItem[]             // the stack beside it, the terminal first (one), then the files in the order opened
+  beside: PopupItem[]             // the stack beside it, the terminal first (one), then the views and files in the order opened
   open: number                    // the index in `beside` that is open; -1 when `beside` is empty
   swapped: boolean                // the stack on the left, the main popup on the right
   expanded: "main" | "beside" | null  // one side takes the whole area
   card: PopupRect | null          // where the app draws its card (main is a card, not hidden by `expanded`)
+  views: { key: string; rect: PopupRect }[]  // where the app draws the inside of each view that shows
 }
 ```
 
 - **Popups** lie over an app's **screen** (§4 `screen`) only; a call from any other frame is
   `invalid-params`. A popup holds a **live terminal** — a terminal or agent tab, the very tab of its
-  project, kept running, moved into the popup and back, never a copy — or a **file** in Pomade's own
-  viewer, so every file type Pomade shows works. The screen's popups are its own: each screen frame
+  project, kept running, moved into the popup and back, never a copy — a **file** in Pomade's own
+  viewer, so every file type Pomade shows works — or a **view** of the app's own ("A view" below). The screen's popups are its own: each screen frame
   has one set.
-- The **main popup** sits in the middle of the area: a terminal, a file, or the app's own **card**
+- The **main popup** sits in the middle of the area: a terminal, a file, a view, or the app's own **card**
   (`{ kind: "card", key }`), which Pomade does not draw — it reports where (`card`), and the app draws
-  it there, under nothing. Alone, a terminal or file is 820 px wide at most and a card 560, centred;
+  it there, under nothing. Alone, a terminal, file or view is 820 px wide at most and a card 560, centred;
   with a stack beside, the two sides share the area with a 14 px divider between them, each at least
   320 px.
-- **Beside** is a stack in a fixed order: the terminal first — one; another terminal replaces it — then the files in the order opened. One is open; the others are
+- **Beside** is a stack in a fixed order: the terminal first — one; another terminal replaces it — then the views and files in the order opened. One is open; the others are
   **rolled up** to one 34 px line each, with its own ×, in their places above and below the open one.
   A click on a line opens it in place. `popups.open` with `beside` adds the item (or finds it) and
   opens it.
 - `popups.open`: `main` replaces what is in the middle; its stack, open item, divider position and
   side come back as they were left — they are **kept per main popup** (a card by its `key`, a terminal
-  by its tab, a file by its path) for the run, the last 200. `beside` alone opens beside the current
+  by its tab, a file by its path, a view by its key) for the run, the last 200. `beside` alone opens beside the current
   main popup; with no main popup, or the same item as the main popup → `invalid-params`. A terminal
   `tabId` no tab has → `not-found`; a tab that is no terminal or agent → `invalid-params`. A `path`
   outside the workspace → `outside-workspace`; under `.pomade` → `capability-denied`; missing →
@@ -1784,10 +1832,33 @@ interface PopupsState {
 - `popups.forget` drops what is kept for a main popup (a card that is done).
 - The user's own moves — the popup's ×, ⤢ and "Open in project", a rolled line and its ×, the
   divider, a header dragged sideways past a quarter of the area (swaps the sides), Esc in a file's
-  popup (in a terminal Esc is the agent's) — reach the app as `popups.changed`; the app reacts there
+  popup (in a terminal Esc is the agent's, inside a view the app's) — reach the app as `popups.changed`; the app reacts there
   (Crew hides its "Waiting on you" when something opens beside a card). The card's own controls are
   the app's: its header dragged, its ⤢, its "put aside" call `popups.arrange` / `popups.close`.
-- **"Open in project"** (not for a group's session, which has no project, §4 `agentTabs` `groupId`)
+- **A view** (`{ kind: "view", key, title, label?, page? }`) is content of the app's own in a popup like
+  the others: Pomade draws the frame — the edge, the header with the label, the title, "Open in project",
+  ⤢ and ×, the rolled-up line — and the **app draws the inside**, on its own screen, in the rectangle
+  `views` gives for its `key`. That is the inside of Pomade's frame to the pixel, in the frame's px, and
+  comes anew with every change (`popups.changed`): the divider, the window's size, a line rolled up, ⤢.
+  A view that is not in `views` does not show (rolled up, hidden by `expanded`, closed): hide it.
+  - The popup layer has a hole there: what the app draws shows through, live, and pointer, wheel, text
+    selection and focus are the app's as anywhere on its screen. The header, the edge, the lines and the
+    gaps between them stay Pomade's: a click there reaches nothing of the app's. Draw the view above
+    the scrim, on an opaque background, with `border-radius: 0 0 9px 9px` (the inside of the frame's
+    round corners).
+  - `key` is its identity: `popups.open` with the same key and another `title`, `label` or `page` is the
+    same popup with new ones — the three are replaced as a whole, wherever the view is kept — and nothing
+    else of it changes.
+  - **The keyboard.** A view that comes to show — opened, its line clicked, the screen back in front —
+    gives the keyboard to the app's frame, as a terminal's popup takes it; which field has it is the
+    app's to say. Esc in the frame is the app's, and Pomade does not see it; with the focus on the popup's
+    header it closes the view, as a file's.
+  - `page` is checked for its shape when the popup opens and against the manifest at the click: a page
+    that cannot open then says why in a toast. A tab without a `projectId` opens in the Workspace project,
+    where the screen's own `tabs.openApp` would go.
+  - While the user drags the view's header to the other side, the popup's frame follows the pointer,
+    empty, and the inside stays where it is until the drop.
+- **"Open in project"** of a terminal or a file (not for a group's session, which has no project, §4 `agentTabs` `groupId`)
   goes to the very tab, in its project: the screen gives way to the project's
   columns with the tab active; back on the screen, the popup holds it again. A file's popup is a tab
   of the project that owns it — the deepest project whose folder holds it, else the Workspace
@@ -2023,7 +2094,8 @@ type NoticeAction =
   | { kind: "openApp"; route?: string; projectId?: string }        // the posting app's own tab — exactly tabs.openApp
   | { kind: "openFile"; path: string; projectId?: string }         // exactly tabs.openFile
   | { kind: "openTerminal"; cwd: string; command?: string; title?: string; projectId?: string }  // exactly tabs.openTerminal
-  | { kind: "openAttached"; session: { app: string; session: string }; title?: string; projectId?: string };  // exactly tabs.openAttached
+  | { kind: "openAttached"; session: { app: string; session: string }; title?: string; projectId?: string }  // exactly tabs.openAttached
+  | { kind: "openPage"; page: AppPage };                           // a page of the posting app (§4 `apps.open`): a tab, keyed too, or a screen
 ```
 
 - Pomade shows the notice as a notice toast (source, title, body) and keeps it in its Notices panel for the
@@ -2059,6 +2131,10 @@ type NoticeAction =
   Pomade records that project with the notice; a click on its Notices panel row switches to it. An
   app whose notice is about a specific project names it (`projectId`). Pomade shows that project's
   name on the notice toast and on the Notices panel row.
+- **`openPage`** opens the posting app's own page, in front: that very keyed tab — whose unread dot goes —
+  or that screen. The shape is checked when the notice is posted, the tab kind or the screen against the
+  manifest at the click. A tab without a `projectId` opens in the project the notice was posted from; a
+  notice with a screen belongs to that project too.
 - **A click on a notice toast never leaves the project in front.** It runs the action when the
   notice belongs to that project and has one; otherwise — no action, another project's notice, the
   Workspace project's — it opens the Notices panel there. "N more from <app>" always opens the
@@ -2228,17 +2304,19 @@ behavior.
     project: string | null;                  // stable project id; null = the Workspace project
     startedAt: string; lastActiveAt: string; // ISO 8601
   }
-  // sessions.liveIn — "is an agent live here?", asked by merge / rebase / remove, pull / switch (the
-  // repository's own checkout), the In progress rows and `pomade-git` (through `agents.liveIn`).
+  // sessions.liveIn — "is an agent live here?", asked by merge / pull / switch (the repository's own
+  // checkout), rebase / remove (the branch's worktree), the In progress rows and `pomade-git` (through
+  // `agents.liveIn`).
   { folder: string }
   { live: boolean; sessions: LiveSession[] } // live === (sessions.length > 0)
   interface LiveSession {
     sessionId: string | null;                // null: an agent tab not prompted yet
     agent: string;
     cwd: string;
-    source: "tab" | "run";                   // a Pomade agent tab, or an unattended Runner run
-    job: string | null;                      // the Runner job of a run; null for a tab
+    source: "tab" | "run" | "provider";      // a Pomade agent tab, an unattended Runner run, or a session an app runs itself, without a terminal
+    job: string | null;                      // the Runner job of a run; null for the others
     state?: "working" | "needs-you" | "idle"; // what it is doing, when the app knows; a run is never idle
+    pids?: number[];                         // the session's root processes: what descends from one is this session's
   }
   ```
 
@@ -2248,7 +2326,10 @@ behavior.
   one not answering → no link. "Agent live here?" joins the app's answer with Pomade's own terminals, both cut to
   the caller's rule (at or below the folder for the Git panel; also a session whose folder holds it for `agents.liveIn`); a malformed
   `liveIn` answer, an absent app or one not answering leaves Pomade's terminals alone. A session's `state`
-  is optional; any other value refuses the answer whole. Pomade takes no `idle` from a run, and a tab with no
+  is optional; any other value refuses the answer whole. A `source` Pomade's kit does not know is read as
+  a session at work. Pomade asks afresh each time and keeps no answer: once `provider.reportSessions` has answered a
+  report without `live`, a merge started right after does not meet that session. While an app that timed out is left
+  alone, its sessions are not known: the Git panel sees Pomade's terminals only, `pomade-git` also the `claude` and `codex` processes. Pomade takes no `idle` from a run, and a tab with no
   `state` takes Pomade's own reading of its terminal (`agents.liveIn` above).
 - **A finished review's session — `pomade-agents`' `sessions.setStatus`**, `{ ids: [sessionId], status: "done" }`, asked
   once when "Finish and close session" (the comments on a document) has closed the session's tab. The app
@@ -2303,7 +2384,7 @@ behavior.
   the same way, so going between a project and a screen keeps both sides' state and moves nothing.
 - A screen's **popups** (§4 `popups`) are drawn by Pomade in a layer over the screen frame: the
   layer takes no pointer outside the popups, the divider and the rolled lines, so the app's own card,
-  scrim and controls under it keep working. A popup's terminal or file is the project's very pane,
+  scrim and controls under it keep working, and none inside a view of the app's own. A popup's terminal or file is the project's very pane,
   moved into the popup while it shows there and moved back after — the same terminal and editor,
   never mounted twice. While the divider or a header is dragged, the screen frame gets no pointer.
 - App frames may submit forms (`<form>` submits on Enter); their sandbox is `allow-scripts
