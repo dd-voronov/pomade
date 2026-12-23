@@ -451,7 +451,7 @@ function ComparePaneBody({
       <div className={editorStyles.header}>
         <span className={styles.title}>
           <span className={styles.name}>{base(docPath)}</span>
-          {folder && <span className={styles.folder}>{folder}</span>}
+          {folder && <span className={styles.folder}><bdi>{folder}</bdi></span>}
         </span>
         <span className={styles.actions}>
           <CheckToggle
