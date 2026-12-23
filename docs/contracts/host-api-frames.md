@@ -152,6 +152,14 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   (`sendVisible`). `modules/apps/frame-visible.ts`: `isFrameVisible(iframe)` = `isFrameShown` (its
   `checkVisibility`) and the window visible; `watchFrameVisible` looks again when a `class`, `style` or `hidden`
   of an ancestor changes, or the window's visibility ([ipc-app](./ipc-app.md) `app:window-visible`).
+- **The keyboard** (T-425) — `modules/apps/frame-keyboard.ts`, `startFrameKeyboard()` from `App`: an app frame that
+  is not `isFrameShown` never keeps it. Pomade looks when a frame's visibility changes (`frameVisibleChanged`, from
+  `AppFrame`), on the window's `focusin` and `blur`, and every 100 ms between `blur` and `focus`: focus moving from
+  one frame to another fires nothing in Pomade's document. It goes back to what in view had it last, else to
+  nothing. The frame that went out of view with it gets it back in view when nothing else has it. Pomade focuses an
+  app frame only with `focusAppFrame` (`giveKeyboard` for an element that may be one), never `iframe.focus()`:
+  after that call `document.activeElement` keeps naming the iframe though another frame has the keyboard. A frame
+  focused before its document is there is focused again at its first message or `load` (`frameLoaded`).
 - **`tabs.setTitle` / `tabs.close`** (T-268) — main: only from a `tab` session (`invalid-params`
   otherwise), frame-only (socket → `capability-denied`); `setTitle`'s `title` trimmed, non-empty.
   Delegated to the calling frame's bridge, which passes its `tabId` (`CallerFrame.tabId`): `setTitle`

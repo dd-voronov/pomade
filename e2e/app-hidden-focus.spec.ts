@@ -40,6 +40,15 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
       window.addEventListener('focus', () => counts.got++)
       window.addEventListener('keydown', (e) => (counts.keys += e.key), true)
     })
+  const countAgain = async (): Promise<void> => {
+    for (const frame of [tab, screen, panel]) {
+      await frame.evaluate(() => {
+        const counts = (window as Counting).__t425
+        counts.got = 0
+        counts.keys = ''
+      })
+    }
+  }
   const countsOf = (frame: Frame) => frame.evaluate(() => (window as Counting).__t425)
   const editor = () => page.getByTestId(`pane-${docId}`).locator('.cm-content, .ProseMirror')
   const tabIframe = () => page.getByTestId(`app-pane-${tabId}`).locator('iframe')
@@ -60,6 +69,16 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
     const { got } = await countsOf(frame)
     await frame.evaluate(() => window.focus())
     await expect.poll(async () => (await countsOf(frame)).got).toBeGreaterThan(got)
+  }
+
+  /** The app's tab in front, the keyboard in it by the user's click. */
+  async function clickIntoTab(): Promise<void> {
+    await activate(tabId)
+    await columns()
+    await expect(tabIframe()).toBeVisible()
+    await afterFiveFrames(page)
+    await tabIframe().contentFrame().locator('body').click({ position: { x: 4, y: 4 } })
+    await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
   }
 
   test.beforeAll(async () => {
@@ -104,6 +123,8 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
   })
 
   test('the window losing the focus moves nothing', async () => {
+    await activate(docId)
+    await editor().click()
     await expect(editor()).toBeFocused()
     await page.evaluate(() => window.dispatchEvent(new Event('blur')))
     await expectQuiet(() => expect(editor()).toBeFocused(), 300)
@@ -111,6 +132,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
 
   test('a screen in front keeps the keyboard when the hidden tab asks', async () => {
     await activate(tabId)
+    await countAgain()
     expect(await callIn(tab, 'screen.open', { screen: 'crew' })).toEqual({ ok: true, value: {} })
     await expect.poll(frameWithKeyboard).toBe('screen-frame-hello')
     const { got } = await countsOf(screen)
@@ -123,22 +145,20 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
   })
 
   test('a tab the user clicked into keeps the keyboard when the hidden screen asks', async () => {
-    await columns()
-    await expect(tabIframe()).toBeVisible()
-    await afterFiveFrames(page)
-    await tabIframe().contentFrame().locator('body').click({ position: { x: 4, y: 4 } })
-    await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
+    await clickIntoTab()
+    await countAgain()
     const { got } = await countsOf(tab)
     await ask(screen)
     await expect.poll(async () => (await countsOf(tab)).got).toBeGreaterThan(got)
     await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
     await page.keyboard.type('t')
     await expect.poll(async () => (await countsOf(tab)).keys).toBe('t')
-    expect((await countsOf(screen)).keys).toBe('s')
+    expect((await countsOf(screen)).keys).toBe('')
   })
 
   test('a tab that goes out of view loses the keyboard, and has it again when it is back', async () => {
-    await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
+    await clickIntoTab()
+    await countAgain()
     await activate(docId)
     await expect(tabIframe()).toBeHidden()
     await expect.poll(frameWithKeyboard).toBe('')
@@ -146,7 +166,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
     await activate(tabId)
     await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
     await page.keyboard.type('u')
-    await expect.poll(async () => (await countsOf(tab)).keys).toBe('tu')
+    await expect.poll(async () => (await countsOf(tab)).keys).toBe('u')
   })
 
   test('going back from a screen just opened never leaves the keyboard in it', async () => {
