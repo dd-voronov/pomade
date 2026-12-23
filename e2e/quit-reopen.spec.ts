@@ -12,13 +12,23 @@ import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
-import { QUIT_WAIT_MAX_MS, type LockRecord } from '../src/main/workspace-lock-core'
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { buildLifeApp, LifeBackend } from './fixtures/life-app'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const POMADE_BIN = resolve(__dirname, '../bin/pomade')
+/** The longest wait for a quitting holder (`workspace-lock-core.ts` `QUIT_WAIT_MAX_MS`). */
+const QUIT_WAIT_MAX_MS = 30_000
+
+interface LockRecord {
+  pid: number
+  build: string
+  since: number
+  processStartedAt: number
+  token: string
+  quittingAt?: number
+}
 
 let ws: Fixture
 let backend: LifeBackend | null = null
@@ -118,7 +128,9 @@ test('a Pomade opened while the first one\'s backend saves for 5 s asks nothing 
   const firstEnd = ended(first.process())
   await page.evaluate(() => window.pomade.app.confirmQuit()).catch(() => undefined)
   await expect.poll(async () => (await readLock()).quittingAt).toBeGreaterThan(running.since)
-  expect(await readLock()).toEqual({ ...running, quittingAt: expect.any(Number) as number })
+  const { quittingAt, ...rest } = await readLock()
+  expect(quittingAt).toBeDefined()
+  expect(rest).toEqual(running)
 
   const second = await launchSecond()
   expect(await windowsOf(second)).toBe(0)
