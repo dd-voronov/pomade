@@ -51,6 +51,8 @@
 //                        front of the project's columns (`screen-store.ts`) — only while the calling
 //                        frame is shown; the screen frame takes the keyboard (`ScreenHost`)
 //   screen.close       — T-401: the calling screen frame goes away, after the answer
+//   apps.open          — T-409: a page of the app it names — what that app's own `tabs.openApp` or
+//                        `screen.open` opens, by the same code — only while the calling frame is shown
 //   groupRow.setCount  — T-405: the number on the app's group row in a top-level group (a mark,
 //                        `group-rows.ts`), once the workspace's groups are loaded
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
@@ -68,10 +70,13 @@
 // app's screen too. An id that names no project (nor the Workspace project) is `not-found`.
 
 import {
+  brokerErrors,
   mergeProjectSettings,
   projectCreateRefusal,
   settingsSizeProblem,
+  type CheckedOpenScreenParams,
   type JsonValue,
+  type OpenAppParams,
   type ProjectRef
 } from 'pomade-kit/protocol'
 
@@ -80,6 +85,7 @@ import {
   type AppCallOutcome,
   type AppTab,
   type AppDelegatedCall,
+  type HostedApp,
   type Id,
   type Project
 } from '@shared/types'
@@ -208,6 +214,26 @@ function withAppSettings(
   if (Object.keys(settings).length > 0) next[appId] = settings
   else delete next[appId]
   return Object.keys(next).length > 0 ? next : undefined
+}
+
+/** Open or focus `app`'s own tab as `tabs.openApp` with `params` does, in `projectId` (checked). */
+async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id, stayPut: boolean): Promise<void> {
+  await showProject(projectId, stayPut)
+  const { route, key, title, kind } = params
+  openAppRoute(
+    app,
+    route ?? '',
+    projectId,
+    key === undefined
+      ? undefined
+      : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) },
+    stayPut
+  )
+}
+
+/** Bring `app`'s screen in front as `screen.open` with `params` does. */
+function openScreenPage(app: HostedApp, { screen, key, route }: CheckedOpenScreenParams): void {
+  useScreenStore.getState().open(app.id, screen, key, route)
 }
 
 export async function serveDelegated(
@@ -388,17 +414,7 @@ export async function serveDelegated(
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
-      await showProject(projectId, stayPut)
-      const { route, key, title, kind } = call.params
-      openAppRoute(
-        app,
-        route ?? '',
-        projectId,
-        key === undefined
-          ? undefined
-          : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) },
-        stayPut
-      )
+      await openTabPage(app, call.params, projectId, stayPut)
       return { ok: true, value: {} }
     }
     case 'tabs.setRoute': {
@@ -464,8 +480,26 @@ export async function serveDelegated(
       }
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
-      const { screen, key, route } = call.params
-      useScreenStore.getState().open(app.id, screen, key, route)
+      openScreenPage(app, call.params)
+      return { ok: true, value: {} }
+    }
+    case 'apps.open': {
+      // A background frame never takes the window from the user, nor puts another app's tab in front.
+      if (!caller?.isShown()) {
+        return invalid('apps.open needs a visible frame: an active tab, the shown panel, the overlay or the screen in front')
+      }
+      const { app: appId, page } = call.params
+      const app = useAppsStore.getState().apps.find((a) => a.id === appId)
+      if (!app) return { ok: false, error: brokerErrors.notInstalled(appId) }
+      if (app.unavailable) return { ok: false, error: brokerErrors.unavailable(appId, app.unavailable) }
+      if ('screen' in page) {
+        openScreenPage(app, page.screen)
+        return { ok: true, value: {} }
+      }
+      const { projectId: pageProject } = page.tab
+      const projectId = targetProject(pageProject, home)
+      if (projectId === null) return notFound(`No project ${JSON.stringify(pageProject)}`)
+      await openTabPage(app, page.tab, projectId, pageProject === undefined && caller.tabId !== undefined)
       return { ok: true, value: {} }
     }
     case 'groupRow.setCount': {

@@ -532,7 +532,7 @@ client installs this forwarder automatically.
 | `unreadable-frontmatter` | a field or body write meets a frontmatter block that is not a valid YAML mapping, or a first `---` line that never closes; nothing is written |
 | `unsupported-key` | a field write names a key whose lines cannot be rewritten safely (e.g. a key with a colon, or a value continued on lines the writer cannot follow — the written block would read differently); nothing is written |
 | `changed-on-disk` | a conditional write (`ifMtime`) found the file changed since the app read it; nothing is written |
-| `app-absent` | `apps.call`: the target app is not installed, or nothing serves its API now |
+| `app-absent` | `apps.call`: the target app is not installed, or nothing serves its API now; `apps.open`: the app is not installed, or Pomade cannot host it now (the message says why) |
 | `app-not-responding` | `apps.call`: the target did not answer in time, or went away before answering |
 | `app-error` | `apps.call`: the target's handler failed (not with a protocol error), or answered with a value that is not plain JSON |
 
@@ -567,7 +567,7 @@ ones above; what differs:
   command's notice belongs to its terminal tab's project when its `hello` named the tab (§4 `notices`).
   `pomade-kit/node`'s `postNotice()` and `withdrawNotice()` use the socket while Pomade runs and fall back to
   the closed-Pomade queue otherwise (§4 `notices`).
-- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `screen.open`, `screen.close`, `popups.get`, `popups.open`, `popups.close`, `popups.arrange`, `popups.forget`, `pictures.show`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
+- **Frame-only methods** — `files.pickFolder`, `files.pickFile`, `git.watch` / `git.unwatch`, `overlay.open`, `overlay.resize`, `overlay.close`, `panel.show`, `screen.open`, `screen.close`, `popups.get`, `popups.open`, `popups.close`, `popups.arrange`, `popups.forget`, `pictures.show`, `apps.open`, `tabs.setRoute`, `tabs.setTitle` and `tabs.close` need
   an app frame: over the socket they are `capability-denied`. Everything else answers exactly as for
   the app's frames, under the same manifest capabilities.
 - **No project of its own.** A backend or a command is in no project ([[PLATFORM]] rule 9): where
@@ -1603,7 +1603,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - Only from a **visible** frame of the app: its active tab in the active project, its shown panel,
   its overlay, its screen in front. A hidden frame's call (a tab or panel behind the screen
   included) is `invalid-params`; over the socket it is `capability-denied` (frame-only, §3
-  "Socket"). An app opens only its own screens: it needs no capability.
+  "Socket"). It opens only the app's own screens, so it needs no capability; another app's screen is
+  `apps.open` (§4 `apps`).
 - The screen stays in front until a project comes forward: a click on a project row (the active
   project's too), Cmd+T or Cmd+Shift+T, or any call that shows a project — `tabs.openFile`,
   `project.activate`, `panel.show`, a notice's action, `agentTabs.show`. Cmd+W closes nothing
@@ -1617,7 +1618,7 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   again, it is a fresh frame at its route.
 - Pomade keeps no screen across a restart: a project is in front after launch and the app opens its
   screen again. Pomade opens an app's screen only on the user's click on the app's group row (§4
-  `groupRow`); otherwise the app's frames do.
+  `groupRow`); otherwise the app's own frames do, or another app's (`apps.open`).
 
 ### `groupRow` (no capability)
 
@@ -2001,12 +2002,13 @@ type NoticeAction =
   then withdrawn before Pomade opens is never shown, withdrawn then posted is. A call about a key over
   the socket or from a frame takes effect after everything already in the queue.
 
-### `apps` — the broker (no capability)
+### `apps` — the broker (`apps.open` needs `tabs.open`; the rest no capability)
 
 | Method | Params | Result |
 |---|---|---|
 | `apps.call` | `{ app: string, method: string, params?: JsonValue, timeoutMs?: integer }` | the method's value (`JsonValue`) |
 | `api.serve` | — | `{ methods: string[] }` — the manifest's `api` |
+| `apps.open` | `{ app: string, page: AppPage }` | `{}` — that app's page is in front |
 
 Pomade is the broker ([[PLATFORM]] "Transport and broker"): an app offers the methods in its
 manifest's `api`; any of its clients — its backend over the socket, or a frame — becomes a
@@ -2036,6 +2038,33 @@ answer back. Pomade's own surfaces read app APIs the same way ([[PLATFORM]] rule
   response arrives within `timeoutMs` or the server goes away first; `app-error` for a value that
   is not plain JSON. `app-absent` and `app-not-responding` are the caller's cue to fall back.
 - **Cycles** are not detected at runtime: `calls` declares them and install reports them (rule 4).
+
+**Opening another app's page — `apps.open`** (`tabs.open`). A page is a tab of the app or one of its
+screens: exactly one of two keys, holding the params of the app's own call unchanged.
+
+```ts
+type AppPage =
+  | { tab: { route?: string, projectId?: string, key?: string, title?: string, kind?: string } }  // tabs.openApp's
+  | { screen: { screen?: string, key?: string, route?: string } }                                 // screen.open's
+```
+
+- **What opens** is exactly what `app`'s own `tabs.openApp` or `screen.open` would open (§4 "Own tab",
+  `screen`): the same tab, keyed tab or kept screen frame, navigated in the same way, with the same
+  effect on the project in front, the screen in front and the keyboard. A tab without `projectId` goes
+  where the caller's own `tabs.openApp` without one would go (§4 `tabs.open`, "A frame's own project").
+  `app` may be the caller's own id.
+- **Capability:** `tabs.open`, the one every other call that brings another thing in front of the user
+  needs. The manifest's `calls` plays no part: it declares whose data an app depends on and must form no
+  cycle ([[PLATFORM]] rule 4), while opening a page is navigation and reads nothing.
+- **Only from a visible frame** of the caller, for a tab and a screen alike — its active tab in the active
+  project, its shown panel, its overlay, its screen in front: a hidden frame's call is `invalid-params`;
+  over the socket it is `capability-denied` (frame-only, §3 "Socket").
+- **Refused**, the message naming the app where the fault is the app's: not installed → `app-absent`;
+  installed, but Pomade cannot host it now → `app-absent` with the reason; a screen it does not declare
+  (or none at all) → `not-found`; a tab kind it does not declare → `invalid-params`; an unknown
+  `projectId` → `not-found`; a malformed `app` or `page` (neither key, or both) → `invalid-params`. A
+  refused call opens nothing and moves nothing: every check comes first.
+- A Pomade that does not serve the call answers `unknown-method`: the caller hides the link or says so.
 
 **Platform reads of app APIs** ([[PLATFORM]] rule 7). Pomade asks these as the caller `pomade`;
 an absent app, or one that does not answer in time or answers badly, leaves Pomade with its own
@@ -2239,7 +2268,8 @@ permission, I/O or already-exists failure on the next write to a path, answered 
 codes), silent file changes (the bytes and mtime change with no watch event, so a changed-on-disk
 check can be tested),
 scripted git repos (`git.getState`, `git.changed`), the event bus (Pomade ready, platform and other apps'
-events raised by the test, other apps subscribing to the app's own events), agent tabs (seeded,
+events raised by the test, other apps subscribing to the app's own events), other apps with the APIs, tab
+kinds and screens the test gives them (`apps.call`, `apps.open`, recorded in `fake.openedPages`), agent tabs (seeded,
 launched, resumed, renamed by the user, updated by the test, each change heard as
 `agentTab.changed`), frames opened as a tab or a panel for a strip icon (hidden or shown), the overlay the app
 opens (mounted as a frame at its route, sized by `overlay.resize`, closed by Esc, `overlay.close` or a click
@@ -2268,6 +2298,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,
 `host.git.watch(…, onChange)`, `host.events.subscribe(name, handler)` / `.publish(name, payload)` /
 `.hasSubscribers(name)` / `.onSubscribersChange(…)`, `host.notices.post(…)` / `.withdraw(…)`,
+`host.apps.call(app, method, …)` / `.open(app, page)`,
 `host.agentTabs.list(…)` / `.setTitle(tabId, title)` / `.focus(tabId)` / `.launch(…)` / `.resume(…)` / `.sendText(…)` / `.close(tabId, { endBackgroundWork? })` / `.interrupt(tabId)`; the
 `welcome` target as `host.welcome.surface` / `.icon` / `.route` / `.key` / `.kind`) or reports "no host". The kit's
 README is the usage reference; this document is the protocol.

@@ -116,7 +116,8 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   `callCycles(apps)` warns at install. Methods `api.serve` (a session offers its app's API — a
   backend is preferred over the latest registration) and `apps.call` (capability-free; the caller
   must list the target in `calls` unless it calls its own app or is the platform, and the method
-  must be in the target's `api`). Errors `app-absent`, `app-not-responding`, `app-error`.
+  must be in the target's `api`). Errors `app-absent`, `app-not-responding`, `app-error`. `apps.open` does
+  not go through the broker: it is a delegated call ([host-api-frames](./host-api-frames.md)).
 - `callFromApp`, `callFromPlatform`, and `callAppApi(app, method, params?, timeoutMs = 2000):
   Promise<JsonValue | null>` — main's own reads of app APIs (null = absent, not responding or error:
   show nothing or fall back). `respond` accepts only the session the request went to; a non-JSON

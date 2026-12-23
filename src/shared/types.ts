@@ -12,6 +12,7 @@ import type {
   BackendMode,
   CommandTab,
   FileChange,
+  CheckedAppPage,
   CheckedProjectCreate,
   FrameTarget,
   JsonValue,
@@ -1200,6 +1201,8 @@ export type AppDelegatedCall =
   // T-401 — `screen` is resolved by main: a screen the calling app's manifest declares.
   | { method: 'screen.open'; params: { screen: string; key?: string; route?: string }; appId: string }
   | { method: 'screen.close'; params: Record<string, never> }
+  // T-409 — another app's page; main checked it against the manifest of `app`, the app whose page it is.
+  | { method: 'apps.open'; params: { app: string; page: CheckedAppPage } }
   // T-405 — the calling app declares a group row (main checked); the group is checked here.
   | { method: 'groupRow.setCount'; params: MethodParams<'groupRow.setCount'>; appId: string }
   // T-402 — popups over the calling screen frame; main checked the params and that a file is there.

@@ -183,6 +183,12 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   delegated. A screen frame's session: `openFrame` with `request.surface: 'screen'`, target
   `screenTarget(screens, request.screen)` (`{ surface: 'screen', route: '', screen }`), `key` from
   the request; its welcome project is `__workspace__` (`AppPane`'s own project for the surface).
+- **`apps.open { app, page }`** (T-409; `tabs.open`, frame-only: socket → `capability-denied`). Main
+  checks the params against the manifest of the app they **name**, not the caller's
+  (`host-api-core.ts#parseAppsOpenParams` → the kit's `parseAppOpen`, `checkAppPageOf`;
+  `app-registry.ts#findApp`: its manifest, `{ unavailable: reason }`, or null → `app-absent`) and
+  delegates `{ app, page: CheckedAppPage }`. The caller's `calls` is not consulted. The renderer: see
+  "Delegated calls".
 - **`groupRow.setCount { groupId, count }`** (T-405; no capability; frames and socket clients). Main
   parses it against the calling app's manifest `groupRow` (`parseSetGroupRowCountParams` → the kit's
   `checkSetGroupRowCountParams`: shape → `invalid-params`, no `groupRow` → `not-found`) and delegates
@@ -287,6 +293,10 @@ app's id on the call, never a param.
   neither side loses size or scroll position — and focuses the shown frame (`focusAppFrame`). A kept
   frame's new route goes through `FrameBridge.setRoute`. `FrameBridge.isShown` reads
   `checkVisibility({ visibilityProperty: true })`.
+- `apps.open` — refused (`invalid-params`) unless the caller `isShown()`, for a tab and a screen alike; an
+  app gone since main's check → `app-absent`; a tab page's unknown project → `not-found`. Then the
+  functions `tabs.openApp` and `screen.open` themselves run (`openTabPage`, `openScreenPage`) for the
+  named app. A tab page without `projectId` takes the caller's `home`, and stays put for a tab frame.
 - `groupRow.setCount` — once the workspace is loaded, `projects-panel/group-rows.ts#setGroupRowCount`: the
   kit's `groupRowGroupProblem` against `useWorkspaceStore.groups` (no group → `not-found`, a sub-group →
   `invalid-params`), then the mark `row:group-app:<groupId>/<appId>` from the source `app:<appId>`

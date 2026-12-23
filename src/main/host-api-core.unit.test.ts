@@ -6,6 +6,7 @@ import {
   negotiate,
   parseOpenAppParams,
   parseOpenScreenParams,
+  parseAppsOpenParams,
   parseParams,
   parseSetGroupRowCountParams,
   screenTarget,
@@ -230,6 +231,38 @@ describe('workspacePath', () => {
   })
   it.each([undefined, 3, null, 'a\0b'])('refuses %j as invalid-params', (input) => {
     expect(workspacePath(input)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+  })
+})
+
+describe('apps.open (T-409)', () => {
+  const crew = { id: 'crew-app', tabKinds: { card: { title: 'Card' } }, screens: { 'first-mate': { title: 'First mate' } } }
+  const find = (id: string) => (id === 'crew-app' ? crew : id === 'broken-app' ? { unavailable: 'The entry file is missing' } : null)
+
+  it('checks the page against the manifest of the app it names', () => {
+    expect(parseAppsOpenParams({ app: 'crew-app', page: { screen: { key: '_g1' } } }, find)).toEqual({
+      ok: true,
+      params: { app: 'crew-app', page: { screen: { screen: 'first-mate', key: '_g1' } } }
+    })
+    expect(parseAppsOpenParams({ app: 'crew-app', page: { tab: { key: 'c7', kind: 'card', title: ' Seven ' } } }, find)).toEqual({
+      ok: true,
+      params: { app: 'crew-app', page: { tab: { route: '', key: 'c7', kind: 'card', title: 'Seven' } } }
+    })
+  })
+
+  it.each<[string, unknown, string, string]>([
+    ['no such app', { app: 'nope', page: { tab: {} } }, 'app-absent', 'The app "nope" is not installed'],
+    ['an unavailable app', { app: 'broken-app', page: { tab: {} } }, 'app-absent', 'The app "broken-app" is not available: The entry file is missing'],
+    ['an undeclared screen', { app: 'crew-app', page: { screen: { screen: 'x' } } }, 'not-found', 'The app "crew-app": No screen "x" in the manifest\'s "screens"'],
+    ['an undeclared kind', { app: 'crew-app', page: { tab: { key: 'a', kind: 'x' } } }, 'invalid-params', 'The app "crew-app": No tab kind "x" in the manifest\'s "tabKinds"'],
+    ['a malformed page of a missing app', { app: 'nope', page: {} }, 'invalid-params', '"page": a page must have exactly one of "tab" and "screen"'],
+    ['no params', undefined, 'invalid-params', 'params must be an object']
+  ])('refuses %s', (_label, params, code, message) => {
+    expect(parseAppsOpenParams(params, find)).toEqual({ ok: false, error: { code, message } })
+  })
+
+  it('needs tabs.open', () => {
+    expect(gateMethod('apps.open', [])).toMatchObject({ ok: false, error: { code: 'capability-denied' } })
+    expect(gateMethod('apps.open', ['tabs.open'])).toEqual({ ok: true, method: 'apps.open' })
   })
 })
 
