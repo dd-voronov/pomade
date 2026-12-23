@@ -41,7 +41,7 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
       window.addEventListener('keydown', (e) => (counts.keys += e.key), true)
     })
   const countsOf = (frame: Frame) => frame.evaluate(() => (window as Counting).__t425)
-  const editor = () => page.getByTestId(`pane-${docId}`).locator('.ProseMirror')
+  const editor = () => page.getByTestId(`pane-${docId}`).locator('.cm-content, .ProseMirror')
   const tabIframe = () => page.getByTestId(`app-pane-${tabId}`).locator('iframe')
   const screenIframe = () => page.getByTestId('screen-frame-hello')
   const activate = (id: string) =>
@@ -162,8 +162,9 @@ test.describe('T-425 a hidden app frame and the keyboard', () => {
       }, alpha)
       expect(await callIn(tab, 'screen.open', { screen: 'crew', key: `quick${i % 5}` })).toEqual({ ok: true, value: {} })
       await expect(tabIframe()).toBeVisible()
-      await expect.poll(frameWithKeyboard).toBe('app-frame-hello')
-      await expectQuiet(async () => expect(await frameWithKeyboard()).toBe('app-frame-hello'), 200, 20)
+      // The answer moves the keyboard from frame to frame, which Pomade sees at its next look: the tab may lose it
+      // for that long, never for good.
+      await expect(() => expectQuiet(async () => expect(await frameWithKeyboard()).toBe('app-frame-hello'), 250, 25)).toPass()
     }
   })
 })

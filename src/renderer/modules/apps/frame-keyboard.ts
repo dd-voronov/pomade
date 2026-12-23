@@ -52,6 +52,12 @@ export function focusAppFrame(iframe: HTMLIFrameElement): void {
   hold(iframe)
 }
 
+/** A frame's document is there (its first message, its `load`): the keyboard given to the frame before that went
+ *  with the empty document it had, and is given again unless something else has taken it. */
+export function frameLoaded(iframe: HTMLIFrameElement): void {
+  if (holder === iframe && !focused()) focusAppFrame(iframe)
+}
+
 /** Give the keyboard back to an element that had it: an app frame, or anything else in Pomade's document. */
 export function giveKeyboard(el: HTMLElement): void {
   if (el instanceof HTMLIFrameElement) focusAppFrame(el)
@@ -79,7 +85,9 @@ export function startFrameKeyboard(): () => void {
     timer = undefined
   }
   const outside = (): void => {
-    look()
+    // After the event: the keyboard taken back while Chromium still moves it stays with the frame in the browser
+    // process, though `document.activeElement` says otherwise.
+    setTimeout(look, 0)
     timer ??= setInterval(look, LOOK_MS)
   }
   window.addEventListener('focusin', look)
