@@ -51,10 +51,12 @@ function useItemTabId(item: PopupItem): string | undefined {
 }
 
 function itemKey(item: PopupItem): string {
+  if (item.kind === 'view') return `view:${item.key}`
   return item.kind === 'terminal' ? `terminal:${item.tabId}` : `file:${item.path}`
 }
 
 function itemLabel(item: PopupItem, tab: Tab | undefined): { kind: string; title: string } {
+  if (item.kind === 'view') return { kind: 'View', title: item.title }
   if (item.kind === 'file') return { kind: 'File', title: item.path.slice(item.path.lastIndexOf('/') + 1) }
   return { kind: 'Terminal', title: tab?.title ?? '' }
 }
