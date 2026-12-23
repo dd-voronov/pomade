@@ -85,6 +85,7 @@ opts one app back to production by setting the variable to `''`.
 | `POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS` | 30000 | first local-history prune |
 | `POMADE_TEST_PERF_INTERVAL_MS` | 60000 | performance log line (a quarter of it, at most 5 s, is the window's answer deadline) |
 | `POMADE_TEST_PERF_PROFILE_MS` | 10000 | profile capture length |
+| `POMADE_TEST_SESSION_BIND_WINDOW_MS` | 30000 | session (re)bind window, both ways, and its expiry to Unbound |
 | `POMADE_TEST_SESSION_CLOSE_DELAY_MS` | 60000 | "Finish and close session": from the end of the answering turn to the closed tab |
 | `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` | the setting `localHistoryCapMb` | size cap of the texts' snapshot store (bytes, not ms); set, it overrides the setting |
 | `POMADE_TEST_LOCAL_HISTORY_PICTURES_CAP_BYTES` | the setting `localHistoryPicturesCapMb` | the same for the pictures' store |
@@ -126,6 +127,7 @@ screenshot; set, each spec saves its review screenshots in `<dir>/<spec file nam
 | `__pomadeCaretTrace` | ring of caret-restore trace entries (diagnostics) |
 | `__pomadeRenderCounts` | per-component render counts (dev diagnostics) |
 | `__pomadeWheelReportFactor` | set by a spec: overrides `MOUSE_WHEEL_REPORT_FACTOR` (wheel reports per xterm report while a program has mouse reporting on); `1` hands the wheel back to xterm's own one-report path |
+| `__pomadeAgentStartMaxMs` | set by a spec: overrides `START_MAX_MS` (30 s), how long a started agent may show neither its input box nor a dialog before its first words are dropped |
 
 ## Menu accelerators
 

@@ -59,6 +59,8 @@ import { tunedMs } from './test-tuning'
 // production value). The tick only decides how SOON the watcher looks — every verdict compares
 // submit/birth timestamps, so no tie/window semantics move with it.
 const POLL_MS = tunedMs('POMADE_TEST_POLL_MS', 1000)
+// The (re)bind window, both ways. A spec whose subject is its expiry launches with a short one.
+const BIND_WINDOW_MS = tunedMs('POMADE_TEST_SESSION_BIND_WINDOW_MS', SESSION_BIND_WINDOW_MS)
 // Two first-prompt submits in ONE store closer than this cannot be ordered reliably (renderer
 // timestamps, IPC jitter) — pairwise alignment would be a coin-flip, so both tabs are refused.
 export const SUBMIT_TIE_MS = 750
@@ -350,8 +352,8 @@ async function scanDirOnce(dir: string): Promise<void> {
         if (kind === 'codex' && cand.cwd !== t.cwd) return false
         return w.mode === 'await-new'
           ? !isRetired &&
-              cand.bornAt >= w.submitAt - SESSION_BIND_WINDOW_MS &&
-              cand.bornAt <= w.submitAt + SESSION_BIND_WINDOW_MS
+              cand.bornAt >= w.submitAt - BIND_WINDOW_MS &&
+              cand.bornAt <= w.submitAt + BIND_WINDOW_MS
           : w.grown.has(cand.file)
       })
     let eligible = eligibleNow()
@@ -454,7 +456,7 @@ async function doArm(term: AgentTerm, opts: ArmOpts): Promise<void> {
   term.window = {
     mode: opts.mode,
     submitAt: opts.submitAt,
-    expiresAt: opts.submitAt + SESSION_BIND_WINDOW_MS,
+    expiresAt: opts.submitAt + BIND_WINDOW_MS,
     preexisting: new Set(listed.keys()),
     grown: new Set(grownSinceSubmit)
   }

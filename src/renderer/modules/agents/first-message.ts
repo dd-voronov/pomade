@@ -21,6 +21,11 @@ import { sendTextToAgent, typeTextToAgent } from './agent-tab-send'
 export const START_MAX_MS = 30_000
 const POLL_MS = 150
 
+/** The bound in effect: the constant, or the e2e hook's override. */
+function startMaxMs(): number {
+  return (window as unknown as { __pomadeAgentStartMaxMs?: number }).__pomadeAgentStartMaxMs ?? START_MAX_MS
+}
+
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 /** The tab of `termId` while its agent is there, or null: the tab was closed, or the agent ended. */
@@ -34,14 +39,14 @@ export function agentTabOf(termId: string): TerminalTab | null {
 
 /** Wait until the agent in `termId` takes text: its tab, or why not — `gone`, or `late` (`START_MAX_MS`). */
 export async function awaitAgentInput(termId: string): Promise<TerminalTab | 'gone' | 'late'> {
-  let until = Date.now() + START_MAX_MS
+  let until = Date.now() + startMaxMs()
   for (;;) {
     if (!agentTabOf(termId)) return 'gone'
     const state = await window.pomade.pty.inputState(termId)
     // A box with a draft counts too: the try that follows sets it aside, or says why it cannot.
     if (state === 'ready' || state === 'draft') return agentTabOf(termId) ?? 'gone'
     if (state === 'exited') return 'gone'
-    if (state === 'waits') until = Date.now() + START_MAX_MS
+    if (state === 'waits') until = Date.now() + startMaxMs()
     else if (Date.now() >= until) return 'late'
     await delay(POLL_MS)
   }

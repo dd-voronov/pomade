@@ -31,6 +31,8 @@ const SENDER_DIR = resolve(__dirname, 'fixtures/apps/sender')
 const SENDER_ID = 't382-sender'
 /** How long the slow stand-ins keep their terminals cooked: longer than any fixed wait Pomade could get away with. */
 const START_MS = '3000'
+/** For the agent that never shows its input box: Pomade's own bound is 30 s (first-message.unit.test.ts). */
+const START_MAX_MS = 5_000
 
 test.describe('T-396 an agent’s first words wait for its input box', () => {
   let fixture: Fixture
@@ -137,29 +139,29 @@ test.describe('T-396 an agent’s first words wait for its input box', () => {
   })
 
   test('an agent that never shows its input box gets nothing; the toast comes after the bound', async () => {
-    test.setTimeout(90_000)
+    await page.evaluate((ms) => void (window.__pomadeAgentStartMaxMs = ms), START_MAX_MS)
     const refusal = page.getByText('The agent did not start, so nothing was handed over to it.')
     await expect(refusal).toHaveCount(0, { timeout: 10_000 })
     const before = (await tuiLog(log)).length
     const started = Date.now()
     const termId = await newChat('claude-stuck', 'Read Projects/alpha/notes.md', 'a quote')
-    await expect(refusal).toBeVisible({ timeout: 45_000 })
-    expect(Date.now() - started).toBeGreaterThan(25_000)
+    await expect(refusal).toBeVisible({ timeout: 20_000 })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(START_MAX_MS)
     await saveShot(SHOTS, page, '02-not-started')
     expect(await readBuffer(page, termId)).not.toMatch(/Read Projects|a quote/)
     expect((await tuiLog(log)).slice(before).filter((e) => e.message !== undefined)).toEqual([])
   })
 
   test('a launch prompt in the background that the agent never takes: the launching app hears it, a toast shows the tab', async () => {
-    test.setTimeout(90_000)
+    await page.evaluate((ms) => void (window.__pomadeAgentStartMaxMs = ms), START_MAX_MS)
     const heard: AgentTabPromptDroppedPayload[] = []
     await host.events.subscribe('agentTab.promptDropped', (p) => heard.push(p))
     const before = (await tuiLog(log)).length
     const started = Date.now()
     const { tabId } = await host.agentTabs.launch({ agentId: 'claude-stuck', projectId: beta, prompt: 'Water bed 9.', background: true })
     const toast = page.getByTestId('prompt-dropped-toast')
-    await expect(toast).toBeVisible({ timeout: 45_000 })
-    expect(Date.now() - started).toBeGreaterThan(25_000)
+    await expect(toast).toBeVisible({ timeout: 20_000 })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(START_MAX_MS)
     await expect(toast).toContainText('The agent in the background tab “claude-stuck” did not start, so nothing was handed over to it.')
     await saveShot(SHOTS, page, '03-background-not-started')
     await page.getByTestId('prompt-dropped-show').click()

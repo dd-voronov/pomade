@@ -124,6 +124,7 @@ declare global {
     __pomadeCaretTrace?: { at: string; stage: string; [k: string]: unknown }[]
     __pomadeRenderCounts?: Record<string, number>
     __pomadeWheelReportFactor?: number
+    __pomadeAgentStartMaxMs?: number
     __spellStable: SpellStableProbe
     __hello: HelloState
     __agents: AgentsState
