@@ -259,6 +259,10 @@ export interface TerminalTab extends TabBase {
   // works on a bound session (S-066: it is cut off and can be continued). Survives a restart and a revive; cleared when the agent hands the shell back.
   // Agent tabs only.
   crewmate?: boolean
+  // T-068 — a turn of the agent ended while the person did not look at the tab, and they have not since
+  // (`modules/agents/turn-seen.ts`; an app reads it as `seen: false`). Persists, so a restart does not hide
+  // it; cleared when the agent hands the shell back. Agent tabs only.
+  turnUnseen?: boolean
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -930,7 +934,8 @@ const TERMINAL_TAB_FIELDS = {
   model: 'string',
   effort: 'string',
   agentMode: 'string',
-  crewmate: 'boolean'
+  crewmate: 'boolean',
+  turnUnseen: 'boolean'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {
@@ -1156,6 +1161,8 @@ export interface AppBadge {
   icon: string
   count: number
   urgent: boolean
+  /** T-068 — amber and hollow: something waits for the person. Never with `urgent`. */
+  waiting?: true
 }
 
 /** `apps.openFrame` — what the renderer opened a frame for: its surface and, for a strip icon,
@@ -1314,10 +1321,12 @@ export interface AppBusEvent {
 }
 
 /** E-033 — EV.ptyAgentState: what the agent in a term is doing, read from its output by the kit's
- *  AgentStateScanner (`waiting` at a permission or trust prompt is `needs-you`; `unknown` is idle). */
+ *  AgentStateScanner (`waiting` is `needs-you`, but `idle` where the prompt only holds
+ *  a draft; `unknown` is idle). `turnEnded`: with this state a turn the agent worked on is over. */
 export interface PtyAgentState {
   termId: string
   state: Exclude<AgentTabState, 'exited'>
+  turnEnded?: true
 }
 
 /** T-382 — `pty.submitMessage`: what one try at submitting a message to a term's agent came to; only

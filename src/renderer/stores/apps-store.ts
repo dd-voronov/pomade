@@ -40,7 +40,7 @@ export const appBadgeSource = (appId: string): string => `app:${appId}`
 export function applyBadge(b: AppBadge): void {
   useMarksStore
     .getState()
-    .setMark(stripTarget(appStripKey(b.appId, b.icon)), appBadgeSource(b.appId), { count: b.count, urgent: b.urgent })
+    .setMark(stripTarget(appStripKey(b.appId, b.icon)), appBadgeSource(b.appId), { count: b.count, urgent: b.urgent, waiting: b.waiting })
 }
 
 function dropStaleBadges(prev: HostedApp[], next: HostedApp[]): void {

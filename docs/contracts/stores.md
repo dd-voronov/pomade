@@ -125,6 +125,11 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
   tabs, a crewmate's agent tab (`crewmate`) and an app's quiet tab (`quiet`) left out, derived (`tabAttentionCounts`) — no counter state exists.
   An app sets and clears its keyed tab's dot (`tabs.update`), and an app's tab that comes in front loses it, by its project
   or a left screen too (`app-tab-marks.ts`). `stores/tab-in-front.ts`: `tabInFront()`, `isTabInFront(projectId, tabId)`.
+- **A turn's end not seen** (`TerminalTab.turnUnseen`, persisted, agent tabs only; apps read it as `seen: false`):
+  set by `noteTurnEnd` when a turn ends in a tab that is not in front, or while the window has no focus; never for a
+  group's session. Cleared when the tab is in front in the window in focus (`startTurnSeen`,
+  `modules/agents/turn-seen.ts`), by `clearTabAttention`, and when the agent hands the shell back. The unread dot
+  does not follow it, nor it the dot.
 - **A group's session** (T-403): `tabsByProject` (and every per-project map, and the state file) also holds
   keys `__group__<groupId>` (`groupTabsKey`, `@shared/group-sessions`) for the agent sessions an app started
   for a top-level group. Such a key is no project: nothing that works on a project's tabs uses it, `closeTab`
@@ -169,9 +174,10 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   is typed into the shell under it and an error toast says so.
 - **Bulk close confirm.** `stopAllTerminals(projectId)` / `exitAllAgents(projectId)` first look for
   busy targets: a live plain terminal whose pty reports `busy` (`pty.list()`), a live agent whose
-  `agent-live-store` state is `working` or `needs-you`. With none they act at once (kill + close /
+  `agent-live-store` state is `working` or `needs-you`, or whose input box holds unsent text (`pty.agentRest` →
+  `draft`: the `/exit` would go in behind it). With none they act at once (kill + close /
   `/exit` + reap after 1.2 s) and toast. With some they only set `bulkClose: { action:
-  'stop-terminals' | 'exit-agents', projectId, busyTitles }` (rendered by `BulkCloseConfirm` over the
+  'stop-terminals' | 'exit-agents', projectId, busyTitles, unsentOnly? }` (rendered by `BulkCloseConfirm` over the
   pane host while its project is active); `confirmBulkClose()` clears it and acts on the project's
   tabs as they are then, `cancelBulkClose()` clears it and closes nothing.
 - **PTY reaper** (a `useTabsStore.subscribe`): a PTY is killed exactly when no tab references its
@@ -184,7 +190,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
   (`agentId`, `lastCommand`, `cwdAtLaunch`, `launchedAt`, resume id from `--resume` / `resume`
   args, title unless `renamed`). `handleAgentExit` turns it back into a terminal and clears the agent
   facts (`agentId`, `lastCommand`, `resumeSessionId`, `cwdAtLaunch`, `bindState`, `launchedAt`,
-  `appTitled`, `unnamed`, `startedByApp`, `model`, `effort`, `agentMode`, `crewmate`) — `lastExec` stays.
+  `appTitled`, `unnamed`, `startedByApp`, `model`, `effort`, `agentMode`, `crewmate`, `turnUnseen`) — `lastExec` stays.
 - **Restore.** `reconcile` marks a restored tab whose PTY is gone and whose persisted status is
   `live` as pending revive (runtime-only set; payload untouched); `reviveProject` runs on project
   open ([ipc-terminal](./ipc-terminal.md) §"Revive and scrollback"). Only tabs restored from a
@@ -236,4 +242,4 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/side-panels/app-panel-routes` | `{ routes: Record<stripKey, string>, setRoute(key, route) }` — the route `panel.show` gave each app panel, runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
 | `modules/settings/settings-store` | `{ open, sectionId, openSettings(sectionId?), closeSettings, setSection }` |
 
-Tickets: E-004, E-011, E-016, E-022, E-026, E-029, T-097, T-103, T-107, T-117, T-118, T-149, T-151, T-156, T-157, T-170, T-189, T-224.
+Tickets: E-004, E-011, E-016, E-022, E-026, E-029, T-097, T-103, T-107, T-117, T-118, T-149, T-151, T-156, T-157, T-170, T-189, T-224, pomade-agents:T-068.

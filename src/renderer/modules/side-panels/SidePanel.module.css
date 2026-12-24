@@ -89,7 +89,7 @@
   height: var(--strip-icon);
 }
 
-/* Count badge on the icon's top-right corner; red when urgent. Ringed in the strip's colour so
+/* Count badge on the icon's top-right corner; red when urgent, amber when waiting. Ringed in the strip's colour so
    it reads cleanly over the icon. */
 .badge {
   position: absolute;
@@ -120,6 +120,15 @@
 .badge[data-urgent] {
   background: var(--danger);
   color: var(--accent-contrast);
+}
+
+/* Waiting: amber and hollow, so that it differs from the urgent one by more than its colour. */
+.badge[data-waiting] {
+  padding: 0 3px;
+  border: 1.5px solid var(--warning);
+  background: var(--panel-raised);
+  color: var(--text);
+  line-height: 13px;
 }
 
 /* E-028 — the app's backend is down (crashed and restarting, or stopped): a small amber dot on

@@ -41,7 +41,7 @@ export async function interruptAgentTabForApp({ tabId }: MethodParams<'agentTabs
   if (!running(found.tab)) return refused('exited')
   const outcome = await window.pomade.pty.interruptAgent(found.tab.termId).catch((): PtyInterruptOutcome => 'exited')
   if (outcome !== 'interrupted') return refused(REFUSAL[outcome])
-  // The tab's state follows main's: idle, or a wait while text stays in the agent's input box.
+  // The tab's state follows main's: idle, or a wait while the input box holds a text that reads like a dialog's option.
   const until = Date.now() + STATE_WAIT_MS
   while (Date.now() < until) {
     const state = stateOf(tabId)

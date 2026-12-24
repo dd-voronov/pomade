@@ -489,7 +489,8 @@ export async function call(
           appId: session.appId,
           icon: p.params.icon,
           count: p.params.count,
-          urgent: p.params.urgent === true
+          urgent: p.params.urgent === true,
+          ...(p.params.waiting === true ? { waiting: true } : {})
         }
         if (session.sink.alive()) session.sink.badge(badge)
         return { ok: true, value: {} }

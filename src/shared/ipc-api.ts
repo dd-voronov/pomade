@@ -354,7 +354,8 @@ export const CH = {
     // quit gate and re-enters the normal shutdown pipeline (flush renderers →
     // flushPendingWrites → killAll). Nothing else may flip that gate.
     confirmQuit: 'app.confirmQuit',
-    windowVisible: 'app.windowVisible'
+    windowVisible: 'app.windowVisible',
+    windowFocused: 'app.windowFocused'
   },
   // E-027 — app hosting: the app list and the host side of the Host API (docs/HOST-API.md). The
   // renderer owns each app frame and relays its protocol messages; main owns discovery, the
@@ -562,6 +563,8 @@ export const EV = {
   confirmQuit: 'app:confirm-quit',
   // T-415 — the window became visible or not (minimized, fully covered): boolean.
   windowVisible: 'app:window-visible',
+  // T-068 — the window got the focus or lost it: boolean.
+  windowFocused: 'app:window-focused',
   // T-083 — spell context of the most recent right-click: {misspelledWord, suggestions}.
   // Fired by main's webContents 'context-menu' listener for EVERY right-click (empty word =
   // nothing misspelled), a beat after the renderer's own contextmenu event — the open editor
@@ -933,6 +936,10 @@ export interface PomadeApi {
     windowVisible(): Promise<boolean>
     /** T-415 — each change of `windowVisible`. Returns unsubscribe. */
     onWindowVisible(cb: (visible: boolean) => void): () => void
+    /** T-068 — whether the window has the focus now. */
+    windowFocused(): Promise<boolean>
+    /** T-068 — each change of `windowFocused`. Returns unsubscribe. */
+    onWindowFocused(cb: (focused: boolean) => void): () => void
   }
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {

@@ -136,7 +136,8 @@ interface TabsState {
   // ACTS in an already-active unread tab whose activation-edge clear never fired: a terminal/
   // agent keystroke (TerminalPane.onData) or an editor edit (markDirty true). No-op — no set(),
   // no persist — when the tab is absent or already unmarked, so it is safe to call on every
-  // keystroke. Distinct from the setActive edge-clear (which is tied to a tab SWITCH).
+  // keystroke. The end of an agent's turn is seen with it (T-068, `turnUnseen`): a popup's pane is typed
+  // into without its tab coming in front. Distinct from the setActive edge-clear (which is tied to a tab SWITCH).
   clearTabAttention: (projectId: Id, tabId: Id) => void
   // T-063 — COMMIT the preview tab (clear the slot). With `tabId`, only commits when that tab IS
   // the current preview (so a pane commits only its own preview); without it, commits regardless.
@@ -751,12 +752,13 @@ export const useTabsStore = create<TabsState>((set, get) => {
     // Guarded so the common case (keystrokes into an already-clean tab) does no work at all.
     clearTabAttention: (projectId, tabId) => {
       const tabs = get().tabsByProject[projectId] ?? []
-      if (!tabs.some((t) => t.id === tabId && t.attention)) return
+      const marked = (t: Tab): boolean => t.id === tabId && (!!t.attention || (t.kind === 'agent' && !!t.turnUnseen))
+      if (!tabs.some(marked)) return
       set((s) => ({
         tabsByProject: {
           ...s.tabsByProject,
           [projectId]: (s.tabsByProject[projectId] ?? []).map((t) =>
-            t.id === tabId && t.attention ? ({ ...t, attention: undefined } as Tab) : t
+            !marked(t) ? t : t.kind === 'agent' ? { ...t, attention: undefined, turnUnseen: undefined } : ({ ...t, attention: undefined } as Tab)
           )
         }
       }))

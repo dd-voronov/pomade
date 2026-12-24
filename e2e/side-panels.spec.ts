@@ -312,6 +312,42 @@ test.describe('E-029 side panels with the hello app dev-linked', () => {
     await expect(urgent).toHaveCount(0)
   })
 
+  test('T-068 a waiting badge is amber and hollow; urgent wins over it', async () => {
+    const frame = await connectedFrame(page.getByTestId(PANEL_FRAME))
+    const badge = page.getByTestId('strip-badge-app-hello-panel')
+    const beside = page.getByTestId('strip-badge-app-hello-both')
+    await callIn(frame, 'strip.setBadge', { icon: 'panel', count: 2, waiting: true })
+    await callIn(frame, 'strip.setBadge', { icon: 'both', count: 2, urgent: true, waiting: true })
+    await expect(badge).toHaveText('2')
+    await expect(badge).toHaveAttribute('data-waiting', 'true')
+    await expect(beside).toHaveAttribute('data-urgent', 'true')
+    await expect(beside).not.toHaveAttribute('data-waiting', /.*/)
+    const colors = await page.evaluate(() => {
+      const el = document.body.appendChild(document.createElement('div'))
+      const of = (token: string): string => {
+        el.style.color = `var(${token})`
+        return getComputedStyle(el).color
+      }
+      const out = { warning: of('--warning'), raised: of('--panel-raised'), text: of('--text') }
+      el.remove()
+      return out
+    })
+    await expect(badge).toHaveCSS('border-top-color', colors.warning)
+    await expect(badge).toHaveCSS('background-color', colors.raised)
+    await expect(badge).toHaveCSS('color', colors.text)
+    // As tall as the filled one beside it.
+    expect((await badge.boundingBox())!.height).toBe((await beside.boundingBox())!.height)
+    await shot(page, 'badge-waiting.png')
+
+    // The same count, nothing waiting any more: the plain badge.
+    await callIn(frame, 'strip.setBadge', { icon: 'panel', count: 2 })
+    await expect(badge).not.toHaveAttribute('data-waiting', /.*/)
+    expect((await callIn(frame, 'strip.setBadge', { icon: 'panel', count: 1, waiting: 'yes' })).error?.code).toBe('invalid-params')
+    await callIn(frame, 'strip.setBadge', { icon: 'panel', count: 0 })
+    await callIn(frame, 'strip.setBadge', { icon: 'both', count: 0 })
+    await expect(badge).toHaveCount(0)
+  })
+
   test('panels are hidden, never unmounted: app state survives panel and project switches', async () => {
     await page.getByTestId(ICON.panel).click()
     const frame = await connectedFrame(page.getByTestId(PANEL_FRAME))

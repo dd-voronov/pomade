@@ -69,6 +69,13 @@ describe('parseParams', () => {
       params: { icon: 'p', count: 0 }
     })
   })
+  it('T-068 — reads a waiting badge; urgent wins over it', () => {
+    const read = (tone: object): unknown => parseParams('strip.setBadge', { icon: 'p', count: 2, ...tone })
+    expect(read({ waiting: true })).toEqual({ ok: true, params: { icon: 'p', count: 2, waiting: true } })
+    expect(read({ waiting: true, urgent: false })).toEqual({ ok: true, params: { icon: 'p', count: 2, waiting: true } })
+    expect(read({ waiting: true, urgent: true })).toEqual({ ok: true, params: { icon: 'p', count: 2, urgent: true } })
+    expect(read({ waiting: false })).toEqual({ ok: true, params: { icon: 'p', count: 2 } })
+  })
   it('reads tabs.openApp: route defaults to "", projectId only when given, unknown keys dropped', () => {
     expect(parseOpenAppParams(undefined, {})).toEqual({ ok: true, params: { route: '' } })
     expect(parseOpenAppParams({ route: 'planner/today', projectId: 'p1', x: 1 }, {})).toEqual({
@@ -157,6 +164,7 @@ describe('parseParams', () => {
     ['strip.setBadge', { icon: 'p', count: 1.5 }],
     ['strip.setBadge', { icon: 'p', count: '3' }],
     ['strip.setBadge', { icon: 'p', count: 3, urgent: 'yes' }],
+    ['strip.setBadge', { icon: 'p', count: 3, waiting: 'yes' }],
     ['state.get', {}],
     ['state.get', { key: '' }],
     ['state.get', { key: 7 }],

@@ -113,7 +113,10 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   The typed launch of an agent pty also raises `pty:agent-start`.
 - **Live state.** At the agent start main builds the kit's `AgentStateScanner` (provider codex for a
   codex entry, else claude) at the term's size, broadcasts `idle`, then every change: `working`;
-  `waiting` → `needs-you`; `idle` / `unknown` → `idle`. Disposed when the agent ends.
+  `waiting` → `needs-you`, but `idle` when it is the agent's own prompt with the user's unsent text in it
+  (`draft`); `idle` / `unknown` → `idle` (`readAgentState`, `shared/git-branches.ts`). `turnEnded: true` comes with
+  the state in which a turn the agent worked on is over — a prompt on the way does not end it; the renderer
+  notes there whether the end was seen (`modules/agents/turn-seen.ts`). Disposed when the agent ends.
 - **Attention** (`pty:attention`) is raised by a second scanner (`AttentionScanner`, from
   `pomade-kit/scanners`) on a standalone BEL outside any OSC, an OSC 9 / 99 / 777 notification
   (never an OSC 0/1/2 title or a 7879 marker), a **natural** pty exit (a requested kill never raises
@@ -289,10 +292,10 @@ resume `cwd` is a folder (outside the workspace's `.pomade`, or in a git worktre
   of `close` up to the agent; a tab whose agent does not run → `exited`. Then `pty.interruptAgent` (`idle` →
   `idle`, `waits` → `needs-you`, `exited` and `no-agent` → `exited`, `working` → `working`); after
   `interrupted` it waits up to 1 s for the tab's state to follow — `idle`, or `needs-you` while `pty.agentRest`
-  reads a draft.
+  reads a draft (a text the scanner cannot tell from a dialog's option, as "1. …" in codex).
 
 `agentTab.changed` is published from the renderer (`events.platform`) for every change of the tab
-set, a session, title, state or project ([events-and-notices](./events-and-notices.md)). A
+set, a session, title, state, project or `seen` — that last in an event of its own ([events-and-notices](./events-and-notices.md)). A
 `session` change carries `session: { cause, previousSessionId }` (`modules/agents/session-cause.ts`):
 the terminals store notes the cause for the session it is about to bind — `bindCause(trigger,
 forkedFrom, hadSession)` for a window bind, where the trigger is what armed the window (`launch`,

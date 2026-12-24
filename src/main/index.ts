@@ -52,6 +52,7 @@ import { closeAgentPages, registerAgentPages } from './agent-pages'
 import { registerAgentPagesIpc } from './agent-pages/ipc'
 import { installBundledApps } from './bundled-apps'
 import { registerAppKeepers } from './app-keepers'
+import { followWindowFocused } from './window-focused'
 import { followWindowVisible } from './window-visible'
 import { isToggleSidePanel } from './window-shortcuts'
 // T-334 — the performance log and profile capture.
@@ -226,6 +227,8 @@ function requestQuitConfirm(): boolean {
 
 /** T-415 — whether the main window can be seen (window-visible.ts). */
 let windowVisible = (): boolean => true
+/** T-068 — whether the main window has the focus (window-focused.ts). */
+let windowFocused = (): boolean => true
 
 /** Create the main window. `ownerAsked`: the Owner reopened it (a Dock click), so the app is
  *  active already and the window shows as usual, background start or not. */
@@ -260,6 +263,12 @@ function createWindow(ownerAsked = false): void {
     occlusion: !unobtrusive,
     changed: (visible) => {
       if (!win.isDestroyed()) win.webContents.send(EV.windowVisible, visible)
+    }
+  })
+  windowFocused = followWindowFocused(win, {
+    focused: unobtrusive || win.isFocused(),
+    changed: (focused) => {
+      if (!win.isDestroyed()) win.webContents.send(EV.windowFocused, focused)
     }
   })
 
@@ -533,6 +542,7 @@ function registerServices(): void {
   registerPictures(ipcMain)
 
   defineHandler(ipcMain, CH.app.windowVisible, () => windowVisible())
+  defineHandler(ipcMain, CH.app.windowFocused, () => windowFocused())
 
   // T-098 — the renderer's final "Quit" click. Flip the gate, then re-enter the normal quit:
   // before-quit now passes straight through into flushRenderers → will-quit → exit.

@@ -1,7 +1,7 @@
 // Pomade — E-032 marks-store (renderer): the ONE mechanism behind attention marks and count badges
-// on strip icons and rows. A mark is `{ count, urgent, quiet? }`, set by a SOURCE on a TARGET; what a
-// target shows is all its sources combined (counts summed, urgent if any is, quiet — grey — only if
-// all are). Targets:
+// on strip icons and rows. A mark is `{ count, urgent, waiting?, quiet? }`, set by a SOURCE on a TARGET; what a
+// target shows is all its sources combined (counts summed, urgent if any is, else
+// waiting — amber — if any is, quiet — grey — only if all are). Targets:
 //   strip:<stripKey>     — a strip icon (`files`, `git`, `notices`, `app:<appId>/<iconId>`)
 //   row:project:<id>     — a project's row in the Projects panel (and its rail launcher)
 //   row:repo:<root>      — a repository's row in the Git panel's lists (E-039)
@@ -28,6 +28,8 @@ import { useWorkspaceStore } from './workspace-store'
 export interface Mark {
   count: number
   urgent: boolean
+  /** Something waits for the person, nothing is held up by it (drawn amber and hollow); `urgent` wins over it. */
+  waiting?: boolean
   /** Counted but not calling for attention (drawn grey) — e.g. unread notices of a muted app. */
   quiet?: boolean
 }
@@ -53,8 +55,16 @@ export function withMark(marks: Marks, target: string, source: string, mark: Mar
     return next
   }
   const quiet = mark.quiet === true
-  if (cur && cur.count === mark.count && cur.urgent === mark.urgent && (cur.quiet === true) === quiet) return marks
-  const next: Mark = { count: mark.count, urgent: mark.urgent, ...(quiet ? { quiet } : {}) }
+  const waiting = mark.waiting === true && !mark.urgent
+  if (
+    cur &&
+    cur.count === mark.count &&
+    cur.urgent === mark.urgent &&
+    (cur.waiting === true) === waiting &&
+    (cur.quiet === true) === quiet
+  )
+    return marks
+  const next: Mark = { count: mark.count, urgent: mark.urgent, ...(waiting ? { waiting } : {}), ...(quiet ? { quiet } : {}) }
   return { ...marks, [target]: { ...marks[target], [source]: next } }
 }
 
@@ -72,19 +82,21 @@ export function withoutSource(marks: Marks, source: string): Marks {
   return next ?? marks
 }
 
-/** Marks combined: counts summed, urgent if any is, quiet only if all are; undefined when none counts. */
+/** Marks combined: counts summed, urgent if any is, else waiting if any is, quiet only if all are; undefined when none counts. */
 export function combineMarks(all: Iterable<Mark | undefined>): Mark | undefined {
   let count = 0
   let urgent = false
+  let waiting = false
   let quiet = true
   for (const m of all) {
     if (!m) continue
     count += m.count
     urgent ||= m.urgent
+    waiting ||= m.waiting === true
     quiet &&= m.quiet === true
   }
   if (count <= 0) return undefined
-  return quiet ? { count, urgent, quiet } : { count, urgent }
+  return { count, urgent, ...(waiting && !urgent ? { waiting } : {}), ...(quiet ? { quiet } : {}) }
 }
 
 /** What `target` shows: its sources combined, or undefined when none marks it. */

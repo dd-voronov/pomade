@@ -2,12 +2,13 @@
 // Host API view, the list in Projects panel order, and the `agentTab.changed` events between two lists.
 // No stores — `agent-tabs.ts` feeds these from them.
 
-import type {
-  AgentTabChange,
-  AgentTabChangedPayload,
-  AgentTabInfo,
-  AgentTabSessionCause,
-  AgentTabState
+import {
+  splitAgentTabChanges,
+  type AgentTabChange,
+  type AgentTabChangedPayload,
+  type AgentTabInfo,
+  type AgentTabSessionCause,
+  type AgentTabState
 } from 'pomade-kit/protocol'
 
 import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
@@ -42,7 +43,9 @@ export function agentTabInfo(tab: TerminalTab, key: Id, live: LiveContext): Agen
     title: tab.title,
     titleSource: tab.renamed ? 'user' : tab.appTitled ? 'app' : 'default',
     unnamed: !!tab.unnamed,
-    state: running ? (live.states[tab.termId] ?? 'idle') : 'exited'
+    state: running ? (live.states[tab.termId] ?? 'idle') : 'exited',
+    // A group's session is never a tab in front: whether its end was seen is not known.
+    ...(groupId === null ? { seen: tab.turnUnseen !== true } : {})
   }
 }
 
@@ -71,11 +74,13 @@ export function tabChanges(before: AgentTabInfo, after: AgentTabInfo): AgentTabC
   if (before.title !== after.title || before.titleSource !== after.titleSource || before.unnamed !== after.unnamed) out.push('title')
   if (before.state !== after.state) out.push('state')
   if (before.projectId !== after.projectId) out.push('project')
+  if (before.seen !== after.seen) out.push('seen')
   return out
 }
 
 /** Every `agentTab.changed` between two lists: a new tab is `opened`, a gone one `closed` (shown as
  *  it was last, `exited`), and a tab in both with something different names what changed. A
+ *  change of `seen` is an event of its own. A
  *  change in `cwd` or `launchedAt` alone (a relaunch) is not an event. A `session` change also
  *  says why and what the tab held before (`session-cause.ts`); `causeOf` gives the cause noted for
  *  the tab's new session. */
@@ -93,13 +98,13 @@ export function agentTabEvents(
       out.push({ tab, changes: ['opened'] })
       continue
     }
-    const changes = tabChanges(before, tab)
-    if (changes.length === 0) continue
-    out.push(
-      changes.includes('session')
-        ? { tab, changes, session: sessionChange(before.sessionId, tab.sessionId, causeOf(tab.tabId, tab.sessionId)) }
-        : { tab, changes }
-    )
+    for (const changes of splitAgentTabChanges(tabChanges(before, tab))) {
+      out.push(
+        changes.includes('session')
+          ? { tab, changes, session: sessionChange(before.sessionId, tab.sessionId, causeOf(tab.tabId, tab.sessionId)) }
+          : { tab, changes }
+      )
+    }
   }
   for (const [tabId, tab] of prev) {
     if (!seen.has(tabId)) out.push({ tab: { ...tab, state: 'exited' }, changes: ['closed'] })

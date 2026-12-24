@@ -85,6 +85,7 @@ const HEAVY_ZSH_NAMES = [
   'app-agent-send-text',
   'app-agent-close',
   'app-agent-interrupt',
+  'agent-turn-seen',
   'app-agent-crewmates',
   'app-agent-group-session',
   'app-agent-offered',

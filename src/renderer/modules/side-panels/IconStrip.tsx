@@ -56,6 +56,7 @@ function StripButton({
           <span
             className={styles.badge}
             data-urgent={badge.urgent || undefined}
+            data-waiting={badge.waiting || undefined}
             data-quiet={badge.quiet || undefined}
             data-testid={`strip-badge-${testKey}`}
             aria-hidden="true"

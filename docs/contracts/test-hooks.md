@@ -135,6 +135,12 @@ history file there. A spec that needs an rc file passes its own `ZDOTDIR`.
 | `__pomadeWheelReportFactor` | set by a spec: overrides `MOUSE_WHEEL_REPORT_FACTOR` (wheel reports per xterm report while a program has mouse reporting on); `1` hands the wheel back to xterm's own one-report path |
 | `__pomadeAgentStartMaxMs` | set by a spec: overrides `START_MAX_MS` (30 s), how long a started agent may show neither its input box nor a dialog before its first words are dropped |
 
+## The window's focus
+
+A test window never takes the system's focus and counts as focused (`windowFocused`). A spec that means it to be
+away emits the event on the window: `app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur'))`,
+then `'focus'`.
+
 ## Menu accelerators
 
 Synthesized key events do not reach native menu accelerators, so e2e clicks the real menu item:

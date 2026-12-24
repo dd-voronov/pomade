@@ -182,26 +182,31 @@ export interface BulkCloseRequest {
   action: 'stop-terminals' | 'exit-agents'
   projectId: Id
   busyTitles: string[]
+  /** T-068 — of agents: none of them is on a turn, they only hold text the person has not sent. */
+  unsentOnly?: true
 }
 
 /** T-299 — the tabs a bulk action would close that hold work in progress, by the same rule the
  *  per-tab close guard uses: a live plain terminal is busy while a foreground command runs (main's
  *  shell-integration flag, `pty.list()`); a live agent is busy while it is mid-turn — working, or
- *  waiting at a permission prompt (`agent-live-store`). An idle agent at its prompt is not busy:
- *  `/exit` is exactly the clean end the action asks for. */
-async function busyTargets(projectId: Id, action: BulkCloseRequest['action']): Promise<TerminalTab[]> {
+ *  waiting at a permission prompt (`agent-live-store`) — or holds the person's unsent text, which the
+ *  `/exit` typed behind it would send along. An idle agent at its empty prompt is not busy: `/exit` is
+ *  exactly the clean end the action asks for. */
+async function busyTargets(projectId: Id, action: BulkCloseRequest['action']): Promise<{ tabs: TerminalTab[]; unsentOnly?: true }> {
   if (action === 'exit-agents') {
     const states = useAgentLiveStore.getState().states
-    return tabsOf(projectId).filter((t) => {
-      if (t.kind !== 'agent' || t.status !== 'live') return false
-      const state = states[t.termId]
-      return state === 'working' || state === 'needs-you'
-    })
+    const onTurn = ({ termId }: TerminalTab): boolean => states[termId] === 'working' || states[termId] === 'needs-you'
+    const agents = tabsOf(projectId).filter((t) => t.kind === 'agent' && t.status === 'live')
+    const busy = await Promise.all(
+      agents.map(async (t) => onTurn(t) || (await window.pomade.pty.agentRest(t.termId).catch(() => 'busy')) === 'draft')
+    )
+    const tabs = agents.filter((_, i) => busy[i])
+    return { tabs, ...(tabs.length > 0 && !tabs.some(onTurn) ? { unsentOnly: true } : {}) }
   }
   const candidates = tabsOf(projectId).filter((t) => t.kind === 'terminal' && t.status === 'live')
-  if (candidates.length === 0) return []
+  if (candidates.length === 0) return { tabs: [] }
   const busy = new Set((await window.pomade.pty.list()).filter((e) => e.alive && e.busy).map((e) => e.termId))
-  return candidates.filter((t) => busy.has(t.termId))
+  return { tabs: candidates.filter((t) => busy.has(t.termId)) }
 }
 
 async function killAllTerminals(projectId: Id): Promise<void> {
@@ -770,14 +775,14 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
   },
 
   stopAllTerminals: async (projectId) => {
-    const busy = await busyTargets(projectId, 'stop-terminals')
+    const { tabs: busy } = await busyTargets(projectId, 'stop-terminals')
     if (busy.length > 0) set({ bulkClose: { action: 'stop-terminals', projectId, busyTitles: busy.map((t) => t.title) } })
     else await killAllTerminals(projectId)
   },
 
   exitAllAgents: async (projectId) => {
-    const busy = await busyTargets(projectId, 'exit-agents')
-    if (busy.length > 0) set({ bulkClose: { action: 'exit-agents', projectId, busyTitles: busy.map((t) => t.title) } })
+    const { tabs: busy, ...only } = await busyTargets(projectId, 'exit-agents')
+    if (busy.length > 0) set({ bulkClose: { action: 'exit-agents', projectId, busyTitles: busy.map((t) => t.title), ...only } })
     else await exitLiveAgents(projectId)
   },
 
@@ -844,6 +849,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       effort: undefined,
       agentMode: undefined,
       crewmate: undefined,
+      turnUnseen: undefined,
       ...(tab.renamed ? {} : { title: `zsh ${seq}` })
     })
   },

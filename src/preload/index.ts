@@ -327,7 +327,9 @@ const api: PomadeApi = {
     onConfirmQuit: makeEvent<[req: QuitRequest]>(EV.confirmQuit),
     confirmQuit: invoke(CH.app.confirmQuit),
     windowVisible: invoke(CH.app.windowVisible),
-    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible)
+    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible),
+    windowFocused: invoke(CH.app.windowFocused),
+    onWindowFocused: makeEvent<[focused: boolean]>(EV.windowFocused)
   },
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {
