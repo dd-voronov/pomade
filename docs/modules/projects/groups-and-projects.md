@@ -90,11 +90,12 @@ An app that declares a group row (Host API `groupRow` — Crew's first mate) get
 top-level group**, above its projects and sub-groups; sub-groups, Ungrouped and the Workspace get none,
 and groups added, moved, renamed or removed show it or drop it at once. The row is the app's icon and
 title in bold accent text (`--badge-fg`), its number (the app's `groupRow.setCount`) in the red counter,
-and a 1px `--border-strong` line under the rows, 5px above the projects. A click opens the app's screen
+and a 1px `--border-strong` line under the rows, 5px above the projects. The rows start 2px below a
+colored header and 8px over the lower edge of a header without a color. A click opens the app's screen
 keyed by the group's id; while that screen is in front the row is raised (`--panel-raised`, `--shadow-1`)
 with a 2px inset accent border, and no project row is active. The group's kebab hides or shows each app's
 row in that group (`Hide first mate` / `Show first mate`, kept in `hiddenAppRows`): hiding takes away
-exactly the rows' own height and margin, and nothing else in the panel moves or changes. Several apps'
+exactly the space the rows take, and nothing else in the panel moves or changes. Several apps'
 rows stand in the apps' order. The numbers are marks from the app (`row:group-app:<groupId>/<appId>`),
 cleared when the app reloads and when a group stops being top-level.
 

@@ -558,11 +558,18 @@
   margin-bottom: 2px;
 }
 
+/* T-427 — a header without a colour has no fill to end the title's space, so the apps' rows move up
+   into its lower padding. A margin, so the header's own box (the drop bands) keeps its size. */
+.groupHeader:not([data-color]):has(+ .groupRows) {
+  margin-bottom: -8px;
+}
+
 /* T-405 — apps' rows first in a top-level group (Crew's first mate): set apart from the projects by
    a line under them; the text bold in the accent; an accent border (inset, so nothing moves) and a
-   raised fill while the app's screen for the group is in front. Hiding the rows takes away exactly
-   their own height and margin — nothing else in the group moves or changes. */
+   raised fill while the app's screen for the group is in front. Positioned, so they lie over the
+   header where they overlap it (T-427) and a click on their top edge is theirs. */
 .groupRows {
+  position: relative;
   margin: 0 var(--space-2) 5px;
   padding-bottom: var(--space-1);
   border-bottom: 1px solid var(--border-strong);

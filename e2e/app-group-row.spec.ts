@@ -4,7 +4,7 @@
 // draws the row first in every top-level group — never in a sub-group — in bold accent text with a line
 // under it; the app sets its number (`groupRow.setCount`); a click opens the app's screen keyed by the
 // group's id, and the row carries an accent border while that screen is in front. The group's menu hides
-// or shows the row, which moves the projects up by exactly the row's own height and changes nothing else.
+// or shows the row, which moves the projects up by the space the row takes and changes nothing else.
 // A folded group shows the rows' numbers in the red bubble — a hidden row's too — and the rest as a small
 // "+N" at its corner; alone, the rest is a grey pill. Groups added, renamed and removed update live.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
@@ -126,7 +126,8 @@ test.describe('T-405 an app group row', () => {
     const header = await box(`group-header-${POM}`)
     const rowBox = await box(`group-row-${POM}-hello`)
     const alphaBox = await box(`project-${fixture.projects.alpha}`)
-    expect(rowBox.y).toBeGreaterThan(header.y + header.height)
+    // T-427 — a header without a colour: the row starts 8px above the header's bottom edge.
+    expect(rowBox.y).toBe(header.y + header.height - 8)
     expect(rowBox.y + rowBox.height).toBeLessThan(alphaBox.y)
     // As wide as the group's list: its edges where a project row's are, less indented than the projects.
     expect(rowBox.x + rowBox.width).toBe(alphaBox.x + alphaBox.width)
@@ -174,7 +175,8 @@ test.describe('T-405 an app group row', () => {
     expect(await box(`group-row-${POM}-hello`)).toEqual(before)
     await saveShot(SHOTS, projectsPanel(), '02-active.png')
 
-    await row(JOBS).click()
+    // T-427 — the row's top edge lies over the header: a click there opens the screen, never folds the group.
+    await row(JOBS).click({ position: { x: 80, y: 1 } })
     await expect(page.getByTestId('screen-host')).toHaveAttribute('data-shown', `hello/crew/${JOBS}`)
     await expect(row(POM)).toHaveAttribute('data-active', 'false')
     await expect(row(JOBS)).toHaveAttribute('data-active', 'true')
@@ -184,7 +186,7 @@ test.describe('T-405 an app group row', () => {
     await expect(row(JOBS)).toHaveAttribute('data-active', 'false')
   })
 
-  test("the group's menu hides the row: the projects move up by its own height, nothing else changes", async () => {
+  test("the group's menu hides the row: the projects move up by the space it takes, nothing else changes", async () => {
     const header = await box(`group-header-${POM}`)
     const rowsBox = await box(`group-rows-${POM}`)
     const alpha = await box(`project-${fixture.projects.alpha}`)
@@ -193,7 +195,8 @@ test.describe('T-405 an app group row', () => {
     await toggleRowFromMenu(POM, 'Hide first mate')
     await expect(rows(POM)).toHaveCount(0)
     await expect.poll(async () => (await savedGroups()).find((g) => g.id === POM)?.hiddenAppRows).toEqual(['hello'])
-    const moved = rowsBox.height + 5
+    // Its height and 5px margin, less the 10px it sits closer to the header than a list does (T-427).
+    const moved = rowsBox.height + 5 - 10
     expect(await box(`group-header-${POM}`)).toEqual(header)
     expect(await box(`project-${fixture.projects.alpha}`)).toEqual({ ...alpha, y: alpha.y - moved })
     expect(await box(`group-rows-${JOBS}`)).toEqual({ ...jobsRows, y: jobsRows.y - moved })

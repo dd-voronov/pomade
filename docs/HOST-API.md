@@ -1726,7 +1726,7 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   as it was left. While that screen is in front the row has an accent border; no project row is active.
 - **The group's menu** (`⋮`) shows or hides each app's row in that group (`Hide first mate` / `Show first
   mate`), kept with the group in the workspace config. Hiding changes nothing else: the projects move up
-  by the row's own height, and the row's number still counts when the group is folded.
+  by the space the row takes, and the row's number still counts when the group is folded.
 - **A folded group** shows the rows' numbers — hidden rows' included — in its red bubble, and the rest of
   its unread count (§"Unread counters" of the Projects panel: its projects', sub-groups' included) as a
   small `+N` at the bubble's upper right corner; with no row number, the rest is a grey pill. A group
