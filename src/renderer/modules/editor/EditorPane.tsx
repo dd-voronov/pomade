@@ -1087,6 +1087,14 @@ export function EditorPane({
           onPaste={handlePaste}
           onFindReplace={handleFindReplace}
           onNewAgentChat={handleNewAgentChat}
+          onShowAsLink={
+            menu.toLink
+              ? () => {
+                  menu.toLink?.()
+                  controllerRef.current?.focus()
+                }
+              : null
+          }
           onComment={comments.available ? () => comments.commentOn(menu) : null}
         />
       )}

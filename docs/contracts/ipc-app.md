@@ -68,6 +68,9 @@ clipboardRead(): Promise<string>
 clipboardWrite(text: string): Promise<void>
 clipboardMayHoldAssets(): Promise<boolean>
 nativePaste(): Promise<void>
+clipboardWriteFiles(paths: string[]): Promise<void>
+copiedFiles(text: string): string[] | null   // in the preload, no IPC
+forgetCopiedFiles(): void              // in the preload, no IPC
 pathForFile(file: File): string        // in the preload, no IPC
 replaceMisspelling(suggestion: string): Promise<void>
 addToDictionary(word: string): Promise<void>
@@ -97,6 +100,12 @@ flushAck(): void                       // send on 'app.flushed'
   the clipboard has a file or a picture on it, the menu has main send a real paste (`webContents.paste`), and
   the paste event decides between files and text, as for Cmd+V. Under `NODE_ENV=test` the first says whether
   `__pomadeCopiedPicture` is set, the second only counts ([test-hooks](./test-hooks.md)).
+- `clipboardWriteFiles(paths)` / `copiedFiles(text)` — Copy in the file tree (E-060). The system clipboard gets the
+  files' absolute paths as plain text, one to a line, which is what every other field, a terminal and another app
+  paste. The preload remembers the files with that text, and `copiedFiles(text)` answers them when the pasted text
+  is that text, so a markdown document adds the files. A later copy in another app replaces the text; a later
+  copy in Pomade (`clipboardWrite`, Cmd+C on selected text, through `forgetCopiedFiles`) makes the preload forget the files, so the latest copy
+  always wins. The tree's Cut writes nothing.
 - `pathForFile(file)` — where a pasted or dropped file is on disk (`webUtils.getPathForFile`); `''` for one
   that is on none, such as a screenshot.
 - `replaceMisspelling(suggestion)` — `webContents.replaceMisspelling`: replaces the word under the

@@ -24,10 +24,12 @@ import {
 import { pathOfTarget, type AssetStore } from './asset-store'
 import styles from './assets.module.css'
 
-/** Correcting the target in the document. */
+/** What can be done with the image in the document. */
 export interface TargetEdit {
   /** Write the target typed by hand: one undo step, nothing but the target changes. */
   apply: (typed: string) => void
+  /** Make it an ordinary link, one undo step; null where it cannot be one. */
+  toLink: (() => void) | null
   focusEditor: () => void
 }
 
@@ -126,6 +128,18 @@ function span(className: string, text = '', testId?: string): HTMLSpanElement {
 const PAGE_ICON =
   '<svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5zM9 1.5V5h3.5"/></svg>'
 
+const views = new WeakMap<Element, AssetView>()
+
+/** The image drawn in `dom`. */
+export const viewOf = (dom: Element): AssetView | undefined => views.get(dom)
+
+/** What makes a link of the image an event is on; null when it is on none, or it cannot be one. */
+export function linkMakerAt(e: Event): (() => void) | null {
+  const dom = e.target instanceof Element ? e.target.closest('[data-testid="asset"]') : null
+  const view = dom && viewOf(dom)
+  return view?.owns(e) ? view.edit().toLink : null
+}
+
 export class AssetView {
   readonly dom = span(styles.asset, '', 'asset')
   private target = ''
@@ -142,6 +156,7 @@ export class AssetView {
     private readonly place: AssetPlace,
     link: { target: string; alt: string; inPlace: boolean }
   ) {
+    views.set(this.dom, this)
     // A press on it leaves the caret and the focus where they are.
     this.dom.addEventListener('mousedown', (e) => {
       if (this.owns(e)) e.preventDefault()
@@ -189,6 +204,10 @@ export class AssetView {
   /** Whether an event is the image's own; the free space beside a small picture belongs to the text. */
   owns(e: Event): boolean {
     return e.target !== this.dom
+  }
+
+  edit(): TargetEdit {
+    return this.place.edit(this.dom, this.target)
   }
 
   private get state(): AssetState | undefined {
@@ -337,7 +356,7 @@ export class AssetView {
       x: e.clientX,
       y: e.clientY,
       box: (this.body.classList.contains(styles.broken) ? this.body.firstElementChild! : this.body).getBoundingClientRect(),
-      edit: this.place.edit(this.dom, this.target)
+      edit: this.edit()
     })
   }
 }

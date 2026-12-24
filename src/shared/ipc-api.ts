@@ -914,6 +914,13 @@ export interface PomadeApi {
     clipboardMayHoldAssets(): Promise<boolean>
     /** E-060 — paste as Cmd+V does: the focused element gets a paste event, with the clipboard's files. */
     nativePaste(): Promise<void>
+    /** E-060 — a copy of files in the file tree: their absolute `paths`, one to a line, become the system
+     *  clipboard's text, and `copiedFiles` knows that text until the next copy in Pomade. */
+    clipboardWriteFiles(paths: string[]): Promise<void>
+    /** E-060 — the files the clipboard's `text` stands for; null when the text is only text. */
+    copiedFiles(text: string): string[] | null
+    /** E-060 — selected text was copied in the window, past `clipboardWrite`. */
+    forgetCopiedFiles(): void
     /** E-060 — where a pasted or dropped `file` is on disk; '' when it is on none. */
     pathForFile(file: File): string
     /** E-001 (T-012) — subscribe to the Cmd+F app-menu accelerator (open in-document find in

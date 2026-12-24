@@ -10,6 +10,7 @@ import {
   assetFileName,
   assetOwnName,
   assetStamp,
+  linkPathFrom,
   splitAssetExt,
   type AssetLink,
   type AssetSource,
@@ -46,12 +47,6 @@ async function under(folders: readonly string[], path: string): Promise<string |
     if (isInside(realFolder, realPath)) return join(folder, relative(realFolder, realPath))
   }
   return null
-}
-
-/** The path a document in `docDir` links `target` by: relative, or absolute when the two share nothing but
- *  `/`, as with a folder on another volume. */
-export function linkPathFrom(docDir: string, target: string): string {
-  return docDir.split('/')[1] === target.split('/')[1] ? relative(docDir, target) : target
 }
 
 /** The folder new assets go to, there and writable. */
@@ -97,7 +92,7 @@ async function saveNew(dir: string, own: string, ext: string, at: Date, fill: (p
 }
 
 /** Save `sources` for a document and answer the links to them, in their order. A file that is already in the
- *  workspace, or under the folder the assets go to, is linked where it is. */
+ *  workspace, or under the folder the assets go to, is linked where it is; so is one that asks for it. */
 export async function saveAssets(req: SaveAssetsRequest): Promise<AssetLink[]> {
   const { root, doc, docName, sources, at } = req
   for (const s of sources) {
@@ -115,7 +110,7 @@ export async function saveAssets(req: SaveAssetsRequest): Promise<AssetLink[]> {
   let dir: string | null = null
   try {
     for (const s of sources) {
-      const there = 'path' in s ? await under(homes, s.path) : null
+      const there = 'path' in s ? ((await under(homes, s.path)) ?? (s.inPlace ? s.path : null)) : null
       if (there !== null) {
         links.push(link(there))
         continue

@@ -28,6 +28,7 @@
 // path holding `*` is a glob: it names the folder up to its first `*` (`a/b/*/c.md` → `a/b/`).
 
 import type { LinkGesture } from '@shared/browser'
+import type { BlockLink } from './assets/block-link'
 import { scanCandidates, type LinkCandidate } from '../terminal/term-links'
 import {
   activateResolved,
@@ -375,6 +376,8 @@ export interface EditorLinkPopoverState {
   target: string
   /** Write an edited target back into the doc. Absent ⇒ the popover shows the target read-only. */
   apply?: (next: string) => void
+  /** Put an image in the link's place, one undo step; absent where a block cannot show. `Show as block` calls it. */
+  toBlock?: (link: BlockLink) => void
   /** The target of an image's broken link, to correct by hand: the box takes the keyboard and offers Save
    *  in place of Open. */
   fix?: boolean

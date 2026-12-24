@@ -8,10 +8,10 @@
 // already rendered as literal `[[…]]` text and visually styled `.pm-wikilink` (T-054); this plugin
 // adds the Cmd affordance + activation on top of the SAME text run rather than re-detecting them.
 //
-// Read-only by construction: it only reads the doc and dispatches meta-only transactions carrying
-// its decorations — it never edits content, so the round-trip guard is untouched (this plugin, like
-// the wikilink-decoration plugin beside it, is used ONLY by the live editor, never the headless
-// guard). A markdown `[text](href)` link arrives here as a `link` MARK on its text: each run of
+// The layer itself only reads the doc and dispatches meta-only transactions carrying its
+// decorations; its one edit is the popover's Show as block. The round-trip guard is untouched: this
+// plugin, like the wikilink-decoration plugin beside it, is used ONLY by the live editor, never the
+// headless guard. A markdown `[text](href)` link arrives here as a `link` MARK on its text: each run of
 // link-marked text is one region whose target is the mark's `href` (resolved like every other
 // region, `resolveRegionOutcome`), and a plain
 // candidate overlapping a link-marked run is skipped, so the link's TEXT is never guessed at
@@ -21,6 +21,8 @@ import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 
+import type { BlockLink } from './assets/block-link'
+import { dispatchOwnStep, takesBlock, toBlock } from './assets/rendered-blocks'
 import {
   activateEditorLink,
   openEditorLinkRegion,
@@ -234,14 +236,30 @@ export function editorLinksProsePlugin(nav: EditorLinkNav): Plugin<LinkPluginSta
     if (!region || !opensPopoverOnClick(region)) return
     const at = linkPoint(view, info.pos, e.clientX, e.clientY)
     const target = 'href' in region ? region.href : built.text.slice(region.targetFrom, region.targetTo)
+    const doc = view.state.doc
+    const link = { from: built.map[region.from], to: built.map[region.to - 1] + 1 }
+    const text = built.text.slice(region.from, region.to)
+    // An address in `<…>` and a bare path have no text of their own.
+    const label = region.kind === 'markdown' && text !== target ? text : ''
+    const canBlock = region.kind !== 'wikilink' && takesBlock(doc, link)
     const show = (): void =>
-      nav.onPopover({ at, kind: region.kind, target, focusEditor: () => view.focus() })
+      nav.onPopover({
+        at,
+        kind: region.kind,
+        target,
+        ...(canBlock && {
+          toBlock: (block: BlockLink) => {
+            // The document may have changed under the open popover.
+            if (view.state.doc === doc) dispatchOwnStep(view, toBlock(view.state, link, label, block))
+          }
+        }),
+        focusEditor: () => view.focus()
+      })
     const mySeq = ++clickSeq
     if (region.kind !== 'plain' || ('candidate' in region && region.candidate.kind === 'url')) {
       show()
       return
     }
-    const doc = view.state.doc
     void resolveRegionOutcome(region, nav.getContext()).then((outcome) => {
       if (outcome && mySeq === clickSeq && view.state.doc === doc) show()
     })

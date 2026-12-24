@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { linkPathFrom, saveAssets, type SaveAssetsRequest } from './asset-files'
+import { saveAssets, type SaveAssetsRequest } from './asset-files'
 
 const STAMP = '2026-12-24-131042'
 const at = new Date(2026, 11, 24, 13, 10, 42)
@@ -79,6 +79,12 @@ describe('saveAssets', () => {
     expect(await listed(away)).toEqual(['price list.pdf'])
   })
 
+  it('links a file from elsewhere where it is when asked to', async () => {
+    const links = await save({ sources: [{ path: join(away, 'price list.pdf'), inPlace: true }] })
+    expect(links).toEqual([{ name: 'price list.pdf', path: '../../away/price list.pdf' }])
+    expect(await listed(join(root, 'docs'))).toEqual(['note.md'])
+  })
+
   it('knows a file of the workspace by another spelling of its path', async () => {
     await fs.writeFile(join(root, 'chart.png'), 'chart')
     await fs.symlink(root, join(base, 'alias'))
@@ -110,12 +116,5 @@ describe('saveAssets', () => {
     await fs.chmod(join(root, 'docs'), 0o555)
     await expect(save({ sources })).rejects.toThrow('Pomade cannot save files in')
     await expect(save({ place: 'subfolder', sources })).rejects.toThrow('Pomade cannot save files in')
-  })
-})
-
-describe('linkPathFrom', () => {
-  it('is relative within one disk tree, absolute across two', () => {
-    expect(linkPathFrom('/Users/me/ws/docs', '/Users/me/Pictures/a.png')).toBe('../../Pictures/a.png')
-    expect(linkPathFrom('/Users/me/ws/docs', '/Volumes/Disk/a.png')).toBe('/Volumes/Disk/a.png')
   })
 })

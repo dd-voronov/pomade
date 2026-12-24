@@ -250,11 +250,12 @@ pickAssetsFolder(): Promise<string | null>
 `assetsFolder` say, and answers their links in order: `{ name, path }`, the path relative to the document's
 folder, or absolute when the two share nothing but `/` (another volume).
 
-- A source is `{ path }`, a file on disk (absolute), or `{ bytes, name, pasted }`, one that is on none.
+- A source is `{ path, inPlace? }`, a file on disk (absolute), or `{ bytes, name, pasted }`, one that is on none.
 - **Names** (`shared/assets.ts`): `<own>-<YYYY-MM-DD-HHMMSS>[-<n>]<.ext>`; `<own>` is `docName` for a pasted
   picture, else the file's own name, made safe for a file system and a link. `parseAssetName` recognises one.
   An existing file is never written to: a taken name gets the next `n`.
-- A file inside the workspace, the document's folder or the one folder is linked where it is, not copied.
+- A file inside the workspace, the document's folder or the one folder is linked where it is, not copied; so is any
+  file with `inPlace`, which the file tree's Copy and drag set.
 - All or nothing: a folder among the sources, a source that is gone, a missing or closed target folder reject
   with a message for the user, and what the call had saved is removed. Only the `assets` folder is created.
 

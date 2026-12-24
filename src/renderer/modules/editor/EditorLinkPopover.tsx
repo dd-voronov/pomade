@@ -7,6 +7,8 @@
 // in the document and closes the popover; clicking elsewhere, scrolling or Esc closes it too.
 // For an image whose broken link is to be corrected (`fix`) it takes the keyboard, and Save, like Enter,
 // writes the target back in both views.
+// Show as block, for a link to a file that exists where a block can show, puts the file's picture or block in the
+// link's place; not while the target in the box is edited, for it was looked up as written.
 // Open resolves the target through the one link resolver: a file opens, a folder reveals in Files,
 // a missing local target shows the note.
 //
@@ -16,6 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LinkGesture } from '@shared/browser'
+import type { PathProbe } from '@shared/types'
 import { useClampedPosition } from '../../hooks/use-clamped-position'
 import { useDismissOnInput } from '../../hooks/use-dismiss-on-input'
 import { Tooltip, TooltipBubble } from '../../components/Tooltip'
@@ -26,6 +29,7 @@ import {
   type EditorLinkNoteState,
   type EditorLinkPopoverState
 } from './editor-links'
+import { blockLinkOf, type BlockLink } from './assets/block-link'
 import styles from './EditorPane.module.css'
 
 export function EditorLinkPopover({
@@ -39,7 +43,22 @@ export function EditorLinkPopover({
 }): React.JSX.Element {
   const [target, setTarget] = useState(state.target)
   const editable = !!state.apply
-  const { ref, left, top } = useClampedPosition<HTMLDivElement>(state.at.x, state.at.bottom + 4)
+  const [block, setBlock] = useState<BlockLink | null>(null)
+  useEffect(() => {
+    if (!state.toBlock) return
+    let closed = false
+    const probe = (path: string, base?: string): Promise<PathProbe | null> => window.pomade.fs.probePath(path, base)
+    void blockLinkOf(state.kind, state.target, nav.getContext(), { probe }).then(
+      (link) => {
+        if (!closed) setBlock(link)
+      },
+      () => {} // the disk could not be asked: nothing is offered
+    )
+    return () => {
+      closed = true
+    }
+  }, [state, nav])
+  const { ref, left, top } = useClampedPosition<HTMLDivElement>(state.at.x, state.at.bottom + 4, block)
   const closeToEditor = (): void => {
     onClose()
     state.focusEditor()
@@ -103,6 +122,21 @@ export function EditorLinkPopover({
         <Tooltip lines={['Open link']}>
           <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-open" onClick={(e) => open(e)}>
             Open
+          </button>
+        </Tooltip>
+      )}
+      {block && target === state.target && (
+        <Tooltip lines={['Show the file itself here, in place of the link']}>
+          <button
+            type="button"
+            className={styles.linkPopoverBtn}
+            data-testid="link-popover-block"
+            onClick={() => {
+              state.toBlock?.(block)
+              closeToEditor()
+            }}
+          >
+            Show as block
           </button>
         </Tooltip>
       )}

@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
+import { createCopiedFiles } from './copied-files'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
 import type { AgentPageChanged, AgentPageFrame } from '@shared/agent-pages'
 import type { GitSnapshot } from '@shared/git-state'
@@ -157,6 +158,9 @@ function onAgentPageFrame(watchId: string, cb: (frame: AgentPageFrame) => void):
   }
 }
 
+const copied = createCopiedFiles()
+const writeClipboard = invoke(CH.app.clipboardWrite)
+
 const api: PomadeApi = {
   workspace: {
     pick: invoke(CH.workspace.pick),
@@ -299,10 +303,16 @@ const api: PomadeApi = {
     setSettings: invoke(CH.app.setSettings),
     // E-001 (T-011) — clipboard via Electron main.
     clipboardRead: invoke(CH.app.clipboardRead),
-    clipboardWrite: invoke(CH.app.clipboardWrite),
+    clipboardWrite: (text) => {
+      copied.forget()
+      return writeClipboard(text)
+    },
     // E-060 — pasting files and pictures.
     clipboardMayHoldAssets: invoke(CH.app.clipboardMayHoldAssets),
     nativePaste: invoke(CH.app.nativePaste),
+    clipboardWriteFiles: (paths) => writeClipboard(copied.put(paths)),
+    copiedFiles: (text) => copied.of(text),
+    forgetCopiedFiles: () => copied.forget(),
     pathForFile: (file) => webUtils.getPathForFile(file),
     // E-001 (T-012) — Cmd+F app-menu accelerator (open in-document find).
     onEditorFind: makeEvent(EV.editorFind),

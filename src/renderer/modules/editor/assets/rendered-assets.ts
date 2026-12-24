@@ -4,13 +4,13 @@
 // Whether an image is shown in place depends on the text around it, which a node view is not told of: a
 // decoration on the node says it, and ProseMirror hands a changed decoration to the view.
 
-import { closeHistory } from '@milkdown/kit/prose/history'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from '@milkdown/kit/prose/view'
 
 import { nodeTarget } from './asset-link'
 import { AssetView, type AssetPlace, type DocAssets } from './asset-view'
+import { dispatchOwnStep, toLink } from './rendered-blocks'
 
 /** The positions of the images shown in place: those that end their line of a paragraph, outside tables.
  *  Only images in place follow one there; an image inside a link or other markup is a chip. */
@@ -70,6 +70,10 @@ export function assetNodeView(
   decorations: readonly Decoration[],
   assets: DocAssets
 ): NodeView {
+  const canLink = (): boolean => {
+    const pos = getPos()
+    return pos !== undefined && toLink(view.state, pos) !== null
+  }
   const place: AssetPlace = {
     // Chromium's scroll anchoring holds the text on screen.
     resize: (_dom, change) => change(),
@@ -79,10 +83,15 @@ export function assetNodeView(
         const pos = getPos()
         const image = pos === undefined ? null : view.state.doc.nodeAt(pos)
         if (!next || next === target || image?.type.name !== 'image' || image.attrs.src !== target) return
-        // Closed on both sides: its own undo step.
-        view.dispatch(closeHistory(view.state.tr))
-        view.dispatch(closeHistory(view.state.tr.setNodeAttribute(pos!, 'src', next)))
+        dispatchOwnStep(view, view.state.tr.setNodeAttribute(pos!, 'src', next))
       },
+      toLink: canLink()
+        ? () => {
+            const pos = getPos()
+            const tr = pos !== undefined && view.state.doc.nodeAt(pos)?.attrs.src === target && toLink(view.state, pos)
+            if (tr) dispatchOwnStep(view, tr)
+          }
+        : null,
       focusEditor: () => view.focus()
     })
   }

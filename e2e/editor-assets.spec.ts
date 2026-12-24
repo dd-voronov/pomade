@@ -190,15 +190,94 @@ test('a file dragged over the document shows where its link would go', async () 
   await expect(vis('asset-drop-caret')).toHaveCount(0)
 })
 
-test('a drag of the file tree over the document saves and links nothing', async () => {
-  await openDoc('tree-drag.md', 'Alpha\n', 'live')
-  const files = await listed(abs(''))
-  await page.getByTestId(`tree-node-${DIR}/notes.txt`).dragTo(editable())
-  await expectQuiet(async () => {
+for (const mode of MODES) {
+  test(`${mode}: a file copied in the file tree is pasted as a link to where it is; a later copy of text wins`, async () => {
+    const name = `tree-copy-${mode}.md`
+    await openDoc(name, 'First line\n\nLast line\n', mode)
+    const files = await listed(abs(''))
+    await copyInTree('notes.txt')
+    const text = await clipboardText()
+    expect(text).toBe(abs('notes.txt'))
+    await caretAfter('First line')
+    await page.keyboard.type(' ')
+    await bring({ text })
+    await expect(async () => {
+      await save()
+      expect(await read(name)).toBe('First line ![notes.txt](notes.txt)\n\nLast line\n')
+    }).toPass()
     expect(await listed(abs(''))).toEqual(files)
-    await expect(vis('image-chip')).toHaveCount(0)
-  }, 500)
+    await page.keyboard.press('Meta+z')
+    await expect(async () => {
+      await save()
+      expect(await read(name)).not.toContain('![')
+    }).toPass()
+
+    // The very same words, copied as text after the file.
+    await page.evaluate((words) => window.pomade.app.clipboardWrite(words), text)
+    await caretAfter('Last line')
+    await page.keyboard.type(' ')
+    await bring({ text })
+    await expect(async () => {
+      await save()
+      expect(await read(name)).toContain(`Last line ${text}`)
+    }).toPass()
+    expect(await read(name)).not.toContain('![')
+  })
+
+  test(`${mode}: a file dragged from the file tree is linked at the drop point, and stays where it is`, async () => {
+    const name = `tree-drag-${mode}.md`
+    await openDoc(name, 'Alpha\n\nOmega\n', mode)
+    const files = await listed(abs(''))
+    const line = editable().getByText('Omega').first()
+    const box = present(await line.boundingBox(), 'the line to drop on')
+    await page.getByTestId(`tree-node-${DIR}/notes.txt`).hover()
+    await page.mouse.down()
+    await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 5 })
+    await page.mouse.move(box.x + 1, box.y + box.height / 2, { steps: 3 })
+    await expect(vis('asset-drop-caret')).toBeVisible()
+    await saveShot(SHOTS, page, `tree-drag-${mode}`)
+    await page.mouse.up()
+    await expect(vis('asset-drop-caret')).toHaveCount(0)
+    await expect(async () => {
+      await save()
+      expect(await read(name)).toContain('![notes.txt](notes.txt)')
+    }).toPass()
+    expect(await read(name)).toMatch(/^Alpha\n\n!\[notes\.txt\]\(notes\.txt\)\s*Omega\n$/)
+    expect(await listed(abs(''))).toEqual(files)
+  })
+}
+
+test('the menu’s Paste adds a file copied in the file tree; a copied folder is refused; Cut adds nothing', async () => {
+  await openDoc('tree-menu.md', 'Alpha\n', 'live')
+  await copyInTree('notes.txt')
+  await editable().getByText('Alpha').click({ button: 'right' })
+  await page.getByTestId('menu-paste').click()
+  await expect(async () => {
+    await save()
+    expect(await read('tree-menu.md')).toContain('![notes.txt](notes.txt)')
+  }).toPass()
+  const added = await read('tree-menu.md')
+
+  await fs.mkdir(abs('a folder'), { recursive: true })
+  await copyInTree('a folder')
+  await editable().click()
+  await waitCaretRegistered(page)
+  await bring({ text: await clipboardText() })
+  await expect(page.getByTestId('toast').filter({ hasText: 'a folder is a folder. Only files can be added' })).toBeVisible()
+
+  await page.evaluate(() => window.pomade.app.clipboardWrite('kept'))
+  await page.getByTestId(`tree-node-${DIR}/notes.txt`).click({ button: 'right' })
+  await page.getByTestId('menu-cut').click()
+  await expectQuiet(async () => expect(await clipboardText()).toBe('kept'), 300)
+  expect(await read('tree-menu.md')).toBe(added)
 })
+
+const clipboardText = (): Promise<string> => page.evaluate(() => window.pomade.app.clipboardRead())
+const copyInTree = async (name: string): Promise<void> => {
+  await page.getByTestId(`tree-node-${DIR}/${name}`).click({ button: 'right' })
+  await page.getByTestId('menu-copy').click()
+  await expect.poll(clipboardText).toBe(abs(name))
+}
 
 test('an unsaved document takes no files and says so', async () => {
   await page.getByTestId('tab-add').click()

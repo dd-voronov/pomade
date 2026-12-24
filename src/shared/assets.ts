@@ -13,9 +13,9 @@ export type AssetsPlace = 'document' | 'subfolder' | 'folder'
 /** The folder of `subfolder`. */
 export const ASSETS_SUBFOLDER = 'assets'
 
-/** One file to add to a document: a file on disk, or the bytes of one that is on none. `pasted`: a picture
- *  from the clipboard, which has no name of its own. */
-export type AssetSource = { path: string } | { bytes: ArrayBuffer; name: string; pasted: boolean }
+/** One file to add to a document: a file on disk, or the bytes of one that is on none. `inPlace`: the file is
+ *  linked where it is, wherever that is. `pasted`: a picture from the clipboard, which has no name of its own. */
+export type AssetSource = { path: string; inPlace?: boolean } | { bytes: ArrayBuffer; name: string; pasted: boolean }
 
 /** What a document links to: the file's name, and its path from the document's folder (or an absolute path). */
 export interface AssetLink {
@@ -108,9 +108,24 @@ export function encodeLinkPath(path: string): string {
   )
 }
 
+/** `name` as the text between the brackets of a link or an image. */
+export function linkLabel(name: string): string {
+  return name.replace(/\s+/gu, ' ').replace(/[\\[\]`<]/g, '\\$&')
+}
+
 export function assetMarkdown({ name, path }: AssetLink): string {
-  const alt = name.replace(/\s+/gu, ' ').replace(/[\\[\]`<]/g, '\\$&')
-  return `![${alt}](${encodeLinkPath(path)})`
+  return `![${linkLabel(name)}](${encodeLinkPath(path)})`
+}
+
+/** The path a document in `docDir` links `target` by, both absolute: relative, or absolute when the two share
+ *  nothing but `/`, as with a folder on another volume. */
+export function linkPathFrom(docDir: string, target: string): string {
+  const from = docDir.split('/').filter(Boolean)
+  const to = target.split('/').filter(Boolean)
+  let same = 0
+  while (same < from.length && same < to.length - 1 && from[same] === to[same]) same++
+  if (same === 0) return target
+  return [...from.slice(same).map(() => '..'), ...to.slice(same)].join('/')
 }
 
 /** The links as they are written into a document: one to a line. */

@@ -14,7 +14,8 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { focusView } from '../cm-focus'
 import { scrollParent } from '../initial-view'
 import { writtenTarget } from './asset-link'
-import { AssetView, heightInPlace, type AssetPlace, type DocAssets, type TargetEdit } from './asset-view'
+import { AssetView, heightInPlace, viewOf, type AssetPlace, type DocAssets, type TargetEdit } from './asset-view'
+import { toLink } from './live-blocks'
 
 interface LiveImage {
   from: number
@@ -60,7 +61,6 @@ export function liveImages(state: EditorState, tree: Tree): LiveImage[] {
   return images
 }
 
-const views = new WeakMap<HTMLElement, AssetView>()
 /** The width of the text column of each document's editor, as last measured. */
 const columns = new WeakMap<DocAssets, number>()
 
@@ -81,16 +81,15 @@ class AssetWidget extends WidgetType {
   }
   toDOM(view: EditorView): HTMLElement {
     const shown = new AssetView(this.assets, livePlace(view, this.assets), this.link)
-    views.set(shown.dom, shown)
     return shown.dom
   }
   updateDOM(dom: HTMLElement): boolean {
-    const shown = views.get(dom)
+    const shown = viewOf(dom)
     shown?.update(this.link)
     return !!shown
   }
   destroy(dom: HTMLElement): void {
-    views.get(dom)?.destroy()
+    viewOf(dom)?.destroy()
   }
   get estimatedHeight(): number {
     if (!this.link.inPlace) return -1
@@ -98,12 +97,12 @@ class AssetWidget extends WidgetType {
   }
   /** The caret beside it stands at the edge of the picture, not of its row. */
   coordsAt(dom: HTMLElement, pos: number): Rect {
-    const { left, right, top, bottom } = (views.get(dom)?.body ?? dom).getBoundingClientRect()
+    const { left, right, top, bottom } = (viewOf(dom)?.body ?? dom).getBoundingClientRect()
     const x = pos > 0 ? right : left
     return { left: x, right: x, top, bottom }
   }
   ignoreEvent(e: Event): boolean {
-    const dom = e.target instanceof HTMLElement ? views.get(e.target) : undefined
+    const dom = e.target instanceof HTMLElement ? viewOf(e.target) : undefined
     return !dom || dom.owns(e)
   }
 }
@@ -136,7 +135,16 @@ function editTarget(view: EditorView, dom: HTMLElement, target: string): TargetE
   let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(at, 1)
   while (node && node.name !== 'Image') node = node.parent
   const url = node?.getChild('URL')
+  const link = node && toLink(view.state, node, target)
+  const source = node && view.state.sliceDoc(node.from, node.to)
   return {
+    toLink:
+      node && link
+        ? () => {
+            if (view.state.sliceDoc(node.from, node.to) !== source) return
+            view.dispatch({ changes: link, annotations: isolateHistory.of('full'), userEvent: 'input.replace' })
+          }
+        : null,
     apply: (typed) => {
       const next = writtenTarget(typed)
       // The document may have changed under the open box.

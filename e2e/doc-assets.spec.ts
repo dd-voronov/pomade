@@ -12,6 +12,7 @@ import { present } from './fixtures/assert'
 import { PICTURES, png } from './fixtures/pictures'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf, resetTabs, setEditorMode, tabsOf, waitCaretRegistered, waitEditorModeSettled } from './fixtures/stores'
+import { expectQuiet } from './fixtures/timing'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const SHOTS = shotsDir(__filename)
@@ -215,6 +216,73 @@ for (const mode of MODES) {
     await page.keyboard.type(' Here.')
     await page.keyboard.press('Meta+s')
     await expect.poll(() => fs.readFile(abs(file), 'utf8')).toBe(text.replace('Line number 7.', 'Line number 7. Here.'))
+  })
+}
+
+for (const mode of MODES) {
+  test(`${mode}: Show as block turns a link into the file’s block, on its own line, and Show as link turns it back`, async () => {
+    const file = `block-${mode}.md`
+    const text = '# Blocks\n\nSee [the plan](img/plan.pdf) for more\n\nimg/small.png\n'
+    await open(file, text, mode)
+    const saved = async (expected: string): Promise<void> => {
+      await page.keyboard.press('Meta+s')
+      await expect.poll(() => fs.readFile(abs(file), 'utf8')).toBe(expected)
+    }
+    await editable().getByText('the plan').click()
+    await expect(page.getByTestId('link-popover-block')).toBeVisible()
+    await saveShot(SHOTS, page, `07-link-box-${mode}`)
+    await page.getByTestId('link-popover-block').click()
+    await expect(vis('asset-file').filter({ hasText: 'plan.pdf' })).toBeVisible()
+    await saveShot(SHOTS, page, `08-block-${mode}`)
+    const blocked = text.replace('See [the plan](img/plan.pdf) for', 'See\n![the plan](img/plan.pdf)\nfor')
+    await saved(blocked)
+    await page.keyboard.press('Meta+z')
+    await saved(text)
+
+    // A bare path.
+    await editable().getByText('img/small.png').click()
+    await page.getByTestId('link-popover-block').click()
+    await expect(pictures()).toHaveCount(1)
+    await saved(text.replace('\nimg/small.png', '\n![small.png](img/small.png)'))
+    await pictures().click({ button: 'right' })
+    await expect(page.getByTestId('menu-show-as-link')).toBeVisible()
+    await saveShot(SHOTS, page, `09-menu-${mode}`)
+    await page.getByTestId('menu-show-as-link').click()
+    await expect(pictures()).toHaveCount(0)
+    await saved(text.replace('\nimg/small.png', '\n[small.png](img/small.png)'))
+    await page.keyboard.press('Meta+z')
+    await expect(pictures()).toHaveCount(1)
+  })
+
+  test(`${mode}: the box of a file’s block has Show as link; an ordinary place has no such item`, async () => {
+    const file = `unblock-${mode}.md`
+    await open(file, 'Files here\n\n![](img/plan.pdf)\n', mode)
+    await vis('asset-file').click()
+    await saveShot(SHOTS, page, `10-file-box-${mode}`)
+    await page.getByTestId('asset-to-link').click()
+    await expect(vis('asset-file')).toHaveCount(0)
+    await page.keyboard.press('Meta+s')
+    await expect.poll(() => fs.readFile(abs(file), 'utf8')).toBe('Files here\n\n[plan.pdf](img/plan.pdf)\n')
+    await editable().getByText('Files here').click({ button: 'right' })
+    await expect(page.getByTestId('editor-context-menu')).toBeVisible()
+    await expect(page.getByTestId('menu-show-as-link')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+  })
+
+  test(`${mode}: Show as block is not offered for a web address, a folder, a missing file, a wikilink or in a heading`, async () => {
+    await open(
+      `no-block-${mode}.md`,
+      '# Head [one](img/small.png)\n\n[two](https://example.com/a.png)\n\n[three](img)\n\n[four](img/gone.png)\n\n[[steps]]\n\n[six](img/small.png)\n',
+      mode
+    )
+    for (const text of ['one', 'two', 'three', 'four', 'steps']) {
+      await editable().getByText(text).first().click()
+      await expect(page.getByTestId('link-popover')).toBeVisible()
+      await expectQuiet(() => expect(page.getByTestId('link-popover-block')).toHaveCount(0), 300)
+      await page.keyboard.press('Escape')
+    }
+    await editable().getByText('six').click()
+    await expect(page.getByTestId('link-popover-block')).toBeVisible()
   })
 }
 

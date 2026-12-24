@@ -1,14 +1,18 @@
 // Pomade — E-060: files pasted or dropped into a markdown document, in Raw, Live and Rendered: main saves
-// them, the editor gets a link to each. The handlers sit on the pane's body in the capture phase, so one place
+// them, the editor gets a link to each. A file copied in the file tree, or a row dragged from it, is linked
+// where it is. The handlers sit on the pane's body in the capture phase, so one place
 // serves the three engines; a paste or a drop that brings no file to save goes on to the engine untouched.
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
 import { pastesAssets, type AssetSource } from '@shared/assets'
 import { readFrontmatter } from 'pomade-kit/protocol'
+import { isTreeDrag, TREE_DRAG_MIME } from '../../dnd'
 import { cleanIpcError } from '../../lib/ipc-errors'
+import { useWorkspaceStore } from '../../stores/workspace-store'
 import type { AssetSurface } from './asset-slots'
 import type { TextRange } from './comment-text'
+import { docAbsolutePath } from './doc-io'
 import { basename } from './doc-kind'
 import type { EditorController } from './editor-controller'
 
@@ -30,8 +34,9 @@ export interface AssetInsert {
     onDropCapture: (e: React.DragEvent) => void
   }
   dropCaret: DropCaret | null
-  /** The context menu's Paste into `range`: true when a paste event was sent, which adds the clipboard's files
-   *  or calls `pasteText`; false when the clipboard can only hold text. */
+  /** The context menu's Paste into `range`: true when it is taken care of: files copied in the file tree are
+   *  added, or a paste event was sent, which adds the clipboard's files or calls `pasteText`. False when the
+   *  clipboard can only hold text. */
   pasteFromMenu: (range: TextRange, pasteText: () => void) => Promise<boolean>
 }
 
@@ -41,6 +46,14 @@ let dragFromHere = false
 window.addEventListener('dragstart', () => (dragFromHere = true), true)
 for (const over of ['dragend', 'pointermove', 'pointerdown']) {
   window.addEventListener(over, () => (dragFromHere = false), true)
+}
+
+// Cmd+C on selected text, which may be the very path the file tree's Copy put on the clipboard. With nothing to
+// copy it leaves the clipboard as it is.
+for (const type of ['copy', 'cut']) {
+  window.addEventListener(type, (e) => {
+    if (e.defaultPrevented || window.getSelection()?.toString()) window.pomade.app.forgetCopiedFiles()
+  })
 }
 
 const bringsFiles = (e: React.DragEvent): boolean => !dragFromHere && e.dataTransfer.types.includes('Files')
@@ -62,6 +75,11 @@ function docNameOf(path: string, content: string): string {
   if ((typeof id === 'string' && id.trim() !== '') || typeof id === 'number') return String(id)
   return basename(path).replace(/(?!^)\.[^.]*$/, '')
 }
+
+const inPlace = (paths: readonly string[]): AssetSource[] => paths.map((path) => ({ path, inPlace: true }))
+
+const sourcesOf = (files: readonly File[], pasted: boolean): Promise<AssetSource[]> =>
+  Promise.all(files.map((f) => sourceOf(f, window.pomade.app.pathForFile(f), pasted)))
 
 async function sourceOf(file: File, path: string, pasted: boolean): Promise<AssetSource> {
   if (path !== '') return { path }
@@ -88,15 +106,18 @@ export function useAssetInsert(params: {
 
   const surfaceNow = (): AssetSurface | null => (enabled ? (controllerRef.current?.assets ?? null) : null)
 
-  const add = async (surface: AssetSurface, range: TextRange, files: File[], pasted: boolean): Promise<void> => {
+  const add = async (
+    surface: AssetSurface,
+    range: TextRange,
+    files: AssetSource[] | Promise<AssetSource[]>
+  ): Promise<void> => {
     if (path === '') {
       toast('Save the document first: the files are saved next to it.', 'error')
       return
     }
     const slot = surface.hold(range)
     try {
-      const sources = await Promise.all(files.map((f) => sourceOf(f, window.pomade.app.pathForFile(f), pasted)))
-      const links = await window.pomade.fs.saveAssets(path, docNameOf(path, contentRef.current), sources)
+      const links = await window.pomade.fs.saveAssets(path, docNameOf(path, contentRef.current), await files)
       if (!slot.insert(links)) {
         toast(`The editor closed before it got the link to ${links.map((l) => l.name).join(', ')}. The file is saved.`, 'error')
       }
@@ -116,16 +137,19 @@ export function useAssetInsert(params: {
     const files = [...e.clipboardData.files]
     const offered = files.map((f) => ({ path: window.pomade.app.pathForFile(f), type: f.type }))
     const adds = pastesAssets(offered, hasText(e.clipboardData))
-    if (!adds && !menu) return
+    const copied = files.length === 0 ? window.pomade.app.copiedFiles(e.clipboardData.getData('text/plain')) : null
+    if (!adds && !copied && !menu) return
     e.preventDefault()
     e.stopPropagation()
-    if (adds) void add(surface, menu?.range ?? controller.getSelection(), files, true)
+    const range = menu?.range ?? controller.getSelection()
+    if (adds) void add(surface, range, sourcesOf(files, true))
+    else if (copied) void add(surface, range, inPlace(copied))
     else menu?.pasteText()
   }
 
-  /** The surface a drag of files is over: the editor, or the room around its text. */
+  /** The surface a drag of files or of a tree row is over: the editor, or the room around its text. */
   const dropSurface = (e: React.DragEvent): AssetSurface | null => {
-    const surface = bringsFiles(e) ? surfaceNow() : null
+    const surface = isTreeDrag(e.dataTransfer) || bringsFiles(e) ? surfaceNow() : null
     const target = e.target as Element
     return surface && (inEditor(target, surface) || (target !== surface.dom && target.contains(surface.dom))) ? surface : null
   }
@@ -137,7 +161,8 @@ export function useAssetInsert(params: {
       return
     }
     e.preventDefault()
-    e.dataTransfer.dropEffect = 'copy'
+    // A tree row allows only `move`, which its other targets do; here nothing moves.
+    e.dataTransfer.dropEffect = isTreeDrag(e.dataTransfer) ? 'move' : 'copy'
     const at = surface.caretAt(surface.posAt(e.clientX, e.clientY))
     const body = e.currentTarget.getBoundingClientRect()
     const next = at && { left: at.left - body.left, top: at.top - body.top, height: at.bottom - at.top }
@@ -154,16 +179,27 @@ export function useAssetInsert(params: {
     setDropCaret(null)
     const surface = dropSurface(e)
     const files = [...e.dataTransfer.files]
-    if (!surface || files.length === 0) return
+    const row = e.dataTransfer.getData(TREE_DRAG_MIME)
+    if (!surface || (files.length === 0 && row === '')) return
     e.preventDefault()
     e.stopPropagation()
     const at = surface.setCaret(surface.posAt(e.clientX, e.clientY))
     controllerRef.current?.focus()
-    void add(surface, { from: at, to: at }, files, false)
+    const wsRoot = useWorkspaceStore.getState().root
+    void add(surface, { from: at, to: at }, row ? inPlace([docAbsolutePath(row, wsRoot)]) : sourcesOf(files, false))
   }
 
   const pasteFromMenu = async (range: TextRange, pasteText: () => void): Promise<boolean> => {
-    if (!surfaceNow() || !(await window.pomade.app.clipboardMayHoldAssets().catch(() => false))) return false
+    const surface = surfaceNow()
+    if (!surface) return false
+    const { app } = window.pomade
+    if (!(await app.clipboardMayHoldAssets().catch(() => false))) {
+      const copied = app.copiedFiles(await app.clipboardRead())
+      if (!copied) return false
+      controllerRef.current?.focus()
+      void add(surface, range, inPlace(copied))
+      return true
+    }
     controllerRef.current?.focus()
     const timer = window.setTimeout(() => {
       menuPaste.current = null

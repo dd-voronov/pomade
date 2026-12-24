@@ -23,6 +23,7 @@ import { useRevealStore } from '../../stores/reveal-store'
 import { useNewProjectStore } from '../../stores/new-project-store'
 import { useToast } from '../../hooks/useToast'
 import { cleanIpcError } from '../../lib/ipc-errors'
+import { docAbsolutePath } from '../editor/doc-io'
 import { openDocHistory } from '../git/history/open-doc-history'
 import { openFileCompare } from '../git/history/history-actions'
 import { NamePrompt } from './NamePrompt'
@@ -35,6 +36,7 @@ import {
   statD,
   toSel,
   useTreeOps,
+  type ClipState,
   type MenuState,
   type RootDesc
 } from './filetree-ops'
@@ -441,6 +443,15 @@ export function FileTree(): React.JSX.Element | null {
     openRootKebab
   }
 
+  // E-060 — a copied file can be pasted into a document too, so it goes to the system clipboard.
+  const setClip = (clip: ClipState): void => {
+    ops.setClip(clip)
+    if (clip.op !== 'copy') return
+    window.pomade.app
+      .clipboardWriteFiles(clip.paths.map((p) => docAbsolutePath(p, wsRoot)))
+      .catch((err: unknown) => toast(cleanIpcError(err), 'error'))
+  }
+
   const menuActions: TreeMenuActions = {
     wsRoot,
     clip: ops.clip,
@@ -465,7 +476,7 @@ export function FileTree(): React.JSX.Element | null {
         toast(`Could not compare: ${cleanIpcError(err)}`, 'error')
       )
     },
-    setClip: ops.setClip,
+    setClip,
     pasteBlocked: ops.pasteBlocked,
     targetDirFor: ops.targetDirFor,
     pasteInto: ops.pasteInto,

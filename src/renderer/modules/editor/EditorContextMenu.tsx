@@ -27,6 +27,8 @@ export interface EditorContextMenuProps {
   onFindReplace: () => void
   // T-387 — comment on the selection; null where the document takes no comments.
   onComment: (() => void) | null
+  /** E-060 — the click was on a picture, block or chip; null anywhere else. */
+  onShowAsLink: (() => void) | null
   // both: launch an agent chat with the file (and, when there's a selection, the selection)
   onNewAgentChat: (agent: AgentInfo) => void
   // T-083 — the misspelled word under the right-click (null = spelled fine / not over text).
@@ -66,6 +68,10 @@ export function EditorContextMenu(props: EditorContextMenuProps): React.JSX.Elem
       ]
     : []
 
+  const assetSection: MenuItem[] = props.onShowAsLink
+    ? [{ label: 'Show as link', testId: 'menu-show-as-link', onSelect: props.onShowAsLink }, { separator: true }]
+    : []
+
   const body: MenuItem[] = hasSelection
     ? [
         { label: 'Cut', testId: 'menu-cut', onSelect: props.onCut },
@@ -91,7 +97,7 @@ export function EditorContextMenu(props: EditorContextMenuProps): React.JSX.Elem
     <ContextMenu
       x={x}
       y={y}
-      items={[...spellSection, ...body]}
+      items={[...spellSection, ...assetSection, ...body]}
       onClose={props.onClose}
       testId="editor-context-menu"
       scrimTestId="editor-menu-scrim"

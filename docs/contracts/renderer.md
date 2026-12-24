@@ -138,10 +138,15 @@ The files `![alt](target)` names, in Live and Rendered (`modules/editor/assets/`
   any other is a chip.
 - `EditorLinkPopoverState.fix` makes the link popover the box that corrects a broken target: it takes the keyboard and
   offers Save (`link-popover-save`) in place of Open.
+- `EditorLinkPopoverState.toBlock` puts an image in a link's place (`Show as block`); an engine sets it where a block
+  can show. The popover offers it once `block-link.ts#blockLinkOf` finds a file by the link. `TargetEdit.toLink` is
+  the way back (`Show as link`, in the context menu and in the box of a file's block). `live-blocks.ts` and
+  `rendered-blocks.ts` write both; `own-line.ts` decides when a block needs a line of its own.
+- `dnd.ts#TREE_DRAG_MIME` marks a dragged row of the file tree; its value is the path as the tree has it.
 - `image-chip.ts` has the chip (`imageChip`, testid `image-chip`) and `openImage`, which finds the file as a link is
   found: a picture opens in the popup, with Cmd in a tab; anything else does what a link does.
 - Test ids: `asset` (with `data-state`), `asset-picture`, `asset-file`, `asset-facts`, `asset-note`, `asset-open`,
-  `asset-file-note`, `asset-reveal`.
+  `asset-file-note`, `asset-reveal`, `asset-to-link`, `link-popover-block`, `menu-show-as-link`.
 
 ## Web links
 

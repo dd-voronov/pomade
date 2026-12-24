@@ -308,7 +308,7 @@ export function registerFsService(ipc: typeof ipcMain): void {
       docName,
       place: assetsPlace,
       folder: assetsFolder === '' ? null : absOf(assetsFolder),
-      sources: sources.map((s) => ('path' in s ? { path: requireAbs(s.path) } : s)),
+      sources: sources.map((s) => ('path' in s ? { ...s, path: requireAbs(s.path) } : s)),
       at: new Date()
     })
   })

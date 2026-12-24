@@ -51,7 +51,8 @@ export async function lookUp(target: string, ctx: LinkContext, disk: AssetDisk):
   return matches.length === 1 ? { kind: 'moved', match: matches[0] } : { kind: 'several', name, matches }
 }
 
-async function probeLink(path: string, ctx: LinkContext, disk: AssetDisk): Promise<PathProbe | null> {
+/** The file or folder an asset's link to `path` finds. */
+export async function probeLink(path: string, ctx: LinkContext, disk: Pick<AssetDisk, 'probe'>): Promise<PathProbe | null> {
   if (path.startsWith('/') || path.startsWith('~')) return disk.probe(path)
   for (const base of new Set([ctx.cwdAbs, ctx.projectRootAbs, ctx.wsRootAbs])) {
     const probe = base ? await disk.probe(path.replace(/^\.\//, ''), base) : null

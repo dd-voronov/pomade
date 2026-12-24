@@ -13,7 +13,7 @@ import { activatePickedMatch, type EditorLinkNav } from '../editor-links'
 import { openImage } from '../image-chip'
 import { isBroken, nameOf, typeLabel, type AssetState } from './asset-link'
 import { AssetStore, probedPath, type AssetDisk } from './asset-store'
-import type { AssetClick, DocAssets } from './asset-view'
+import type { AssetClick, DocAssets, TargetEdit } from './asset-view'
 import styles from './assets.module.css'
 
 const disk: AssetDisk = {
@@ -29,6 +29,7 @@ interface FileNote {
   abs: string
   text: string
   box: DOMRect
+  edit: TargetEdit
 }
 
 /** Why the Editor does not show the file; null when it opens as text. */
@@ -56,10 +57,10 @@ export function useDocAssets(opts: {
   const [note, setNote] = useState<FileNote | null>(null)
 
   const [assets] = useState<DocAssets>(() => {
-    const openFile = async (state: FileState, box: DOMRect): Promise<void> => {
+    const openFile = async (state: FileState, box: DOMRect, edit: TargetEdit): Promise<void> => {
       const text = await refusalOf(state)
       if (text === null) await routeProbe(state.probe)
-      else setNote({ abs: state.probe.abs, text, box })
+      else setNote({ abs: state.probe.abs, text, box, edit })
     }
     const onOpenFound: DocAssets['onOpenFound'] = (state, x, y) => {
       if (state.kind === 'moved') void activatePickedMatch(state.match)
@@ -71,7 +72,7 @@ export function useDocAssets(opts: {
       if (isBroken(state) && gesture.metaKey && state.kind !== 'missing') onOpenFound(state, x, bottom)
       else if (isBroken(state)) {
         linkNav.onPopover({ at: { x: box.left, y, top, bottom }, kind: 'markdown', target, fix: true, ...edit })
-      } else if (state?.kind === 'file' && !gesture.metaKey) void openFile(state, box)
+      } else if (state?.kind === 'file' && !gesture.metaKey) void openFile(state, box, edit)
       else void openImage(target, gesture, { x, y, top, bottom }, linkNav, focusEditor)
     }
     return {
@@ -101,7 +102,7 @@ export function useDocAssets(opts: {
 }
 
 function AssetFileNote({ note, onClose }: { note: FileNote; onClose: () => void }): React.JSX.Element {
-  const { text, abs, box } = note
+  const { text, abs, box, edit } = note
   const { ref, left, top } = useClampedPosition<HTMLDivElement>(box.left, box.bottom + 4, text, box.top - 4)
   useDismissOnInput(onClose, ref as RefObject<HTMLElement | null>)
   return (
@@ -118,6 +119,20 @@ function AssetFileNote({ note, onClose }: { note: FileNote; onClose: () => void 
       >
         Reveal in Finder
       </button>
+      {edit.toLink && (
+        <button
+          type="button"
+          className={dialogStyles.btnGhost}
+          data-testid="asset-to-link"
+          onClick={() => {
+            onClose()
+            edit.toLink?.()
+            edit.focusEditor()
+          }}
+        >
+          Show as link
+        </button>
+      )}
     </div>
   )
 }

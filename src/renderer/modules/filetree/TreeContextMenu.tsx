@@ -43,7 +43,7 @@ export interface TreeMenuActions {
   showHistory: (path: string) => void
   /** E-038 — a comparison tab for two files. */
   compareFiles: (left: string, right: string) => void
-  setClip: React.Dispatch<React.SetStateAction<ClipState | null>>
+  setClip: (clip: ClipState) => void
   pasteBlocked: (target: FileNode | null) => boolean
   targetDirFor: (node: { kind: 'file' | 'dir'; path: string } | null) => string
   pasteInto: (dir: string) => Promise<void>

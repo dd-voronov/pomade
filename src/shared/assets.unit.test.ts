@@ -4,6 +4,7 @@ import {
   assetFileName,
   assetOwnName,
   assetStamp,
+  linkPathFrom,
   parseAssetName,
   pastesAssets,
   splitAssetExt
@@ -100,4 +101,13 @@ describe('pastesAssets', () => {
     ['text alone', [], true, false],
     ['nothing', [], false, false]
   ])('%s', (_what, files, text, adds) => expect(pastesAssets(files, text)).toBe(adds))
+})
+
+describe('linkPathFrom', () => {
+  it.each([
+    ['/Users/me/ws/docs', '/Users/me/Pictures/a.png', '../../Pictures/a.png'],
+    ['/Users/me/ws', '/Users/me/ws/a.png', 'a.png'],
+    ['/Users/me/ws/docs', '/Users/me/ws/docs/img/a.png', 'img/a.png'],
+    ['/Users/me/ws/docs', '/Volumes/Disk/a.png', '/Volumes/Disk/a.png']
+  ])('from %s to %s', (dir, target, path) => expect(linkPathFrom(dir, target)).toBe(path))
 })

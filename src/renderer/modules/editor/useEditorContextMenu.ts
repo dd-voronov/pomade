@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
+import { linkMakerAt } from './assets/asset-view'
 import type { EditorController, EditorSelection } from './editor-controller'
 
 export interface MenuState {
@@ -18,6 +19,8 @@ export interface MenuState {
   // the live selection, so Cut/Paste must act on this snapshot, not on read-back).
   from: number
   to: number
+  /** E-060 — makes the picture, block or chip under the click a link. */
+  toLink?: () => void
 }
 
 export interface EditorContextMenuState {
@@ -115,7 +118,8 @@ export function useEditorContextMenu(
       hasSelection: !!sel && !sel.empty,
       selectionText: sel?.text ?? '',
       from: sel?.from ?? 0,
-      to: sel?.to ?? 0
+      to: sel?.to ?? 0,
+      toLink: linkMakerAt(e.nativeEvent) ?? undefined
     }
     if (pendingTimerRef.current !== null) window.clearTimeout(pendingTimerRef.current)
     // Fallback: if main's push never arrives (it fires for every right-click in the window,

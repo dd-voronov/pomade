@@ -11,6 +11,7 @@ import type { FileNode } from '@shared/types'
 import type { GhostEntry } from '@shared/git-state'
 
 import { Tooltip } from '../../components/Tooltip'
+import { TREE_DRAG_MIME } from '../../dnd'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useGitStateStore, useGitStateSubscription } from '../git/git-state-store'
 import { useGitUiStore } from '../git/git-ui-store'
@@ -153,6 +154,7 @@ export function TreeNodes({ dir, ctx }: { dir: string; ctx: TreeCtx }): React.JS
             if (ctx.selectionCount > 1) ctx.selectOnly(node)
             e.dataTransfer.effectAllowed = 'move'
             e.dataTransfer.setData('text/plain', node.path)
+            e.dataTransfer.setData(TREE_DRAG_MIME, node.path)
             ctx.setDragPath(node.path)
           }}
           onDragEnd={ctx.clearDrag}
