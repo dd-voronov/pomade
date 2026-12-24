@@ -18,5 +18,5 @@
       "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["e2e/**/*", "playwright.config.ts", "src/shared/**/*", "src/main/app-install-core.ts", "src/main/agent-pages/host/**/*", "src/main/agent-pages/ported/**/*", "src/main/agent-pages/window-mark.ts"]
+  "include": ["e2e/**/*", "playwright.config.ts", "src/shared/**/*", "src/main/app-install-core.ts", "src/main/atomic-write.ts", "src/main/local-history-pack.ts", "src/main/agent-pages/host/**/*", "src/main/agent-pages/ported/**/*", "src/main/agent-pages/window-mark.ts"]
 }

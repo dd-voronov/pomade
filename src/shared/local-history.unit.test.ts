@@ -4,8 +4,8 @@ import {
   LOCAL_HISTORY_CAP_CHOICES_MB,
   MAX_FILE_BYTES,
   SNAPSHOT_CAP_BYTES,
-  SNAPSHOT_TTL_MS,
   capBytesOf,
+  capFloor,
   capLabel,
   formatBytes,
   hasListedExtension,
@@ -15,15 +15,13 @@ import {
   looksBinary,
   originLabel,
   pathBeforeMove,
-  planPrune,
-  planPurge,
   normalizeExtension,
   removalLabel,
-  removalSize,
+  removalBefore,
   snapshotId,
   versionKind,
   versionRule,
-  type PruneCandidate
+  type KeptSnapshot
 } from './local-history'
 
 describe('isTrackablePath', () => {
@@ -62,6 +60,7 @@ describe('isTrackablePath', () => {
     for (const p of [
       'Apps/Pomade/local-history/paths/abc.json',
       'Apps/Pomade/local-history/blobs/abc.txt',
+      'Apps/Pomade/local-history/packs/0a1b2c3d4e5f/2026-03-07-0a1b2c3d.pack',
       'Apps/Pomade/local-history/.gitignore',
       'Apps/Pomade/dev/local-history/paths/abc.json'
     ]) {
@@ -85,47 +84,29 @@ describe('looksBinary', () => {
   })
 })
 
-describe('planPrune', () => {
-  const DAY = 24 * 60 * 60 * 1000
-  const now = 100 * DAY
-  const c = (ref: string, ageDays: number, hash: string, size = 100): PruneCandidate => ({
-    ref,
-    at: now - ageDays * DAY,
-    hash,
-    size
-  })
+describe('capFloor', () => {
+  const c = (at: number, hash: string, size = 100): KeptSnapshot => ({ at, hash, size })
+  const left = (all: KeptSnapshot[], cap: number): number[] => all.filter((e) => e.at >= capFloor(all, cap)).map((e) => e.at)
 
-  it('removes what is older than the retention', () => {
-    const gone = planPrune([c('a', 8, 'h1'), c('b', 6.9, 'h2'), c('c', 7.1, 'h3')], now, SNAPSHOT_TTL_MS, 1e9)
-    expect([...gone].sort()).toEqual(['a', 'c'])
-  })
-
-  it('removes a snapshot whose time is unreadable', () => {
-    const gone = planPrune([{ ref: 'x', at: NaN, hash: 'h', size: 1 }], now, SNAPSHOT_TTL_MS, 1e9)
-    expect([...gone]).toEqual(['x'])
-  })
-
-  it('under the cap removes nothing more', () => {
-    expect(planPrune([c('a', 1, 'h1'), c('b', 2, 'h2')], now, SNAPSHOT_TTL_MS, 200).size).toBe(0)
+  it('under the cap removes nothing', () => {
+    expect(capFloor([c(10, 'h1'), c(20, 'h2')], 200)).toBe(0)
+    expect(capFloor([], 0)).toBe(0)
   })
 
   it('over the cap removes the oldest first, until the distinct content fits', () => {
-    const all = [c('new', 1, 'h1'), c('mid', 3, 'h2'), c('old', 5, 'h3'), c('oldest', 6, 'h4')]
-    expect([...planPrune(all, now, SNAPSHOT_TTL_MS, 250)].sort()).toEqual(['old', 'oldest'])
-    expect([...planPrune(all, now, SNAPSHOT_TTL_MS, 150)].sort()).toEqual(['mid', 'old', 'oldest'])
+    const all = [c(40, 'h1'), c(30, 'h2'), c(20, 'h3'), c(10, 'h4')]
+    expect(left(all, 250)).toEqual([40, 30])
+    expect(left(all, 150)).toEqual([40])
+    expect(left(all, 50)).toEqual([])
   })
 
   it('shared content counts once and is freed only with its last snapshot', () => {
-    // h1 appears in 'old' and 'new'; removing 'old' frees nothing, so the next oldest goes too.
-    const all = [c('old', 5, 'h1'), c('mid', 3, 'h2'), c('new', 1, 'h1')]
-    const gone = planPrune(all, now, SNAPSHOT_TTL_MS, 100)
-    expect([...gone].sort()).toEqual(['mid', 'old'])
+    // h1 is in the oldest and the newest: removing the oldest frees nothing, so the next one goes too.
+    expect(left([c(10, 'h1'), c(20, 'h2'), c(30, 'h1')], 100)).toEqual([30])
   })
 
-  it('expiry and cap combine', () => {
-    const all = [c('exp', 9, 'h0', 500), c('a', 2, 'h1'), c('b', 1, 'h2')]
-    const gone = planPrune(all, now, SNAPSHOT_TTL_MS, 100)
-    expect([...gone].sort()).toEqual(['a', 'exp'])
+  it('snapshots of one moment go together', () => {
+    expect(left([c(10, 'h1'), c(10, 'h2'), c(20, 'h3')], 200)).toEqual([20])
   })
 })
 
@@ -193,28 +174,19 @@ describe('version lists (T-274)', () => {
 })
 
 describe('limits (T-234)', () => {
-  const c = (ref: string, at: number, hash: string, size: number): PruneCandidate => ({ ref, at, hash, size })
+  const c = (at: number, hash: string, size: number): KeptSnapshot => ({ at, hash, size })
 
-  it('planPurge removes what was kept before the moment, and unreadable times; never the rest', () => {
-    const all = [c('a', 100, 'h1', 10), c('b', 200, 'h2', 10), c('c', 300, 'h3', 10), c('d', Number.NaN, 'h4', 10)]
-    expect([...planPurge(all, 200)].sort()).toEqual(['a', 'd'])
-    expect([...planPurge(all, 301)].sort()).toEqual(['a', 'b', 'c', 'd'])
-    expect([...planPurge(all, 0)]).toEqual(['d'])
-    expect(planPurge([], 1000).size).toBe(0)
+  it('removalBefore counts every version that goes, but frees content only when nothing left shares it', () => {
+    const all = [c(1, 'h1', 10), c(2, 'h1', 10), c(3, 'h2', 7), c(4, 'h3', 5)]
+    expect(removalBefore(all, 1)).toEqual({ versions: 0, bytes: 0 })
+    expect(removalBefore(all, 2)).toEqual({ versions: 1, bytes: 0 })
+    expect(removalBefore(all, 3)).toEqual({ versions: 2, bytes: 10 })
+    expect(removalBefore(all, 5)).toEqual({ versions: 4, bytes: 22 })
   })
 
-  it('removalSize counts every version that goes, but frees content only when nothing left shares it', () => {
-    const all = [c('a', 1, 'h1', 10), c('b', 2, 'h1', 10), c('c', 3, 'h2', 7), c('d', 4, 'h3', 5)]
-    expect(removalSize(all, new Set(['a']))).toEqual({ versions: 1, bytes: 0 })
-    expect(removalSize(all, new Set(['a', 'b']))).toEqual({ versions: 2, bytes: 10 })
-    expect(removalSize(all, new Set(['a', 'b', 'c', 'd']))).toEqual({ versions: 4, bytes: 22 })
-    expect(removalSize(all, new Set())).toEqual({ versions: 0, bytes: 0 })
-  })
-
-  it('removalSize of a prune plan is what the plan frees', () => {
-    const all = [c('a', 10, 'h1', 10), c('b', 20, 'h2', 10), c('c', 30, 'h3', 10)]
-    const gone = planPrune(all, 40, SNAPSHOT_TTL_MS, 15)
-    expect(removalSize(all, gone)).toEqual({ versions: 2, bytes: 20 })
+  it('what the cap frees is what it had to', () => {
+    const all = [c(10, 'a', 10), c(20, 'b', 10), c(30, 'c', 10)]
+    expect(removalBefore(all, capFloor(all, 15))).toEqual({ versions: 2, bytes: 20 })
   })
 
   it('capBytesOf reads the setting in MB; anything but a positive number is the default', () => {

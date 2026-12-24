@@ -3,7 +3,7 @@
 // space cap prunes the oldest local versions first (after a confirm that previews them; cancel keeps
 // everything); Delete versions now removes exactly one group's versions older than the chosen age and
 // leaves the other group; the preview's count is what goes. The workspace's store and the drafts are
-// seeded before launch, aged by days; a seeded record claims its content's size (blobs stay tiny), so
+// seeded before launch, aged by days, in the files of an older Pomade, which both removals must reach too; a seeded record claims its content's size (blobs stay tiny), so
 // tens of MB cost nothing on disk. The plan math is pinned in local-history.unit.test.ts.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
@@ -57,6 +57,9 @@ async function seedStore(versions: readonly Seeded[]): Promise<void> {
     await fs.writeFile(join(dir, 'paths', recoveryFileName(v.path)), JSON.stringify({ path: v.path, entries }))
   }
 }
+
+/** How many of the seeded contents are still on disk. */
+const seededContents = async (): Promise<number> => (await fs.readdir(join(fx.workspaceRoot, STORE, 'blobs')).catch(() => [])).length
 
 /** Discarded drafts of `workspace`, `ageDays` old each. */
 async function seedDrafts(workspace: string, drafts: readonly { id: string; path: string; ageDays: number }[]): Promise<void> {
@@ -143,12 +146,14 @@ test('a lower space cap previews, then prunes the oldest local versions first; c
   await expect(page.getByTestId('settings-modal')).toBeVisible()
   await expect(cap).toHaveValue('256')
   expect(await withVersions(capPaths)).toEqual(capPaths)
+  expect(await seededContents()).toBe(6)
 
   await cap.selectOption('64')
   await page.getByTestId('confirm-ok').click()
   await expect(cap).toHaveValue('64')
   await expect.poll(() => withVersions(capPaths)).toEqual(capPaths.slice(3))
   await expect(page.getByTestId('lh-usage')).toContainText('Now: 60.0 MB.')
+  await expect.poll(seededContents).toBe(3)
   expect((await readSettingsJson(fx.workspaceRoot))['localHistoryCapMb']).toBe(64)
 
   // Raising the cap deletes nothing and asks nothing.
@@ -215,4 +220,5 @@ test('Delete versions now removes exactly one group older than the age, as previ
   await page.getByTestId('confirm-ok').click()
   await expect.poll(() => withVersions(paths)).toEqual([])
   await expect(page.getByTestId('lh-usage')).toContainText('Now: 0 B.')
+  expect(await seededContents()).toBe(0)
 })

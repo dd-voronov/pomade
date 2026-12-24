@@ -127,6 +127,7 @@ src/
 │   ├── recovery-store.ts · discarded-copies.ts   # recovery copies and discarded drafts; byte copies of discarded files (user data)
 │   ├── comments-store.ts    # the comments on documents (user data)
 │   ├── local-history.ts · local-history-store.ts · local-history-scheduler.ts   # file snapshots (Apps/Pomade/local-history)
+│   ├── local-history-pack.ts · local-history-loose.ts · machine-id.ts   # its packs; an older Pomade's files; this Mac's name in the packs
 │   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-pressure.ts · pty-pressure-core.ts   # the Mac's PTYs in use; the Workspace notice when they run low
 │   ├── pty-manager.ts       # PTYs, zsh shim markers, busy/cwd/exec/attention, scrollback snapshots
@@ -295,7 +296,7 @@ The contract apps code against: [HOST-API](./HOST-API.md).
 └── .gitignore            # written by Pomade: "state/"
 
 <workspace>/Apps/Pomade/
-├── local-history/        # file snapshots (blobs/ + paths/, and pictures/ alike; 7 days, a 256 MB cap each; its own .gitignore "*";
+├── local-history/        # file snapshots (packs/<machine-id>/, one Mac's each, and pictures/ alike; 7 days, a 256 MB cap each; its own .gitignore "*";
 │                         #   skipped by path by watchers, indexes and the tree — shown only with ignored items)
 ├── perf/                 # the performance log: <day>.jsonl, one line a minute, and captured profiles
 │                         #   (30 days; its own .gitignore "*"; skipped by path like local-history)

@@ -89,6 +89,7 @@ opts one app back to production by setting the variable to `''`.
 | `POMADE_TEST_SESSION_CLOSE_DELAY_MS` | 60000 | "Finish and close session": from the end of the answering turn to the closed tab |
 | `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` | the setting `localHistoryCapMb` | size cap of the texts' snapshot store (bytes, not ms); set, it overrides the setting |
 | `POMADE_TEST_LOCAL_HISTORY_PICTURES_CAP_BYTES` | the setting `localHistoryPicturesCapMb` | the same for the pictures' store |
+| `POMADE_TEST_MACHINE_ID` | a hash of the hardware id | the name of this Mac's folder in local history's packs (`machine-id.ts`; not ms): another value is another Mac |
 
 `SUBMIT_TIE_MS` has no hook — the tie window is product semantics.
 

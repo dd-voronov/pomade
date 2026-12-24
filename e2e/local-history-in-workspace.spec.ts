@@ -1,9 +1,12 @@
 // modules: git, editor
 // Pomade T-314 e2e — local history lives in the workspace: `Apps/Pomade/local-history/` (the stable
 // Pomade) or `Apps/Pomade/dev/local-history/` (a dev build), keyed by workspace-relative path.
+// Kept in packs, one folder per Mac (T-317), beside the loose files an older Pomade left.
 // Acceptance: the stable Pomade keeps a file's versions in `Apps/Pomade/local-history/` and
 // Document history shows them from there, a dev build's store staying absent; a copy of the
-// workspace at another path shows the same versions; the store follows a workspace switch; the
+// workspace on another Mac shows the same versions, and what is kept there goes into that Mac's own packs; a
+// store of an older Pomade keeps its versions and Document history, its files untouched until all are past
+// their 7 days; the store follows a workspace switch; the
 // store's own writes reach no tree listener, name-index patch or git-state broadcast (skipped by
 // path).
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
@@ -13,9 +16,9 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { blobHash } from '../src/shared/local-history'
-import { recoveryFileName } from '../src/shared/recovery'
 import { launchAppPage } from './fixtures/app'
 import { commitAt, configRepo, git } from './fixtures/git-repos'
+import { looseFiles, packFiles, packedVersions, seedLooseVersions } from './fixtures/local-history'
 import { tempDir } from './fixtures/temp'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { saveShot, shotsDir } from './fixtures/shots'
@@ -27,6 +30,7 @@ const STABLE_STORE = 'Apps/Pomade/local-history'
 const DEV_STORE = 'Apps/Pomade/dev/local-history'
 const FIRST = '# Beta\n\nFirst draft.\n'
 const SECOND = '# Beta\n\nSecond draft.\n'
+const DAY = 24 * 60 * 60 * 1000
 const STABLE = { POMADE_TEST_BUILD_FLAVOR: 'stable' }
 const ENV = { POMADE_TEST_LOCAL_HISTORY_DEBOUNCE_MS: '150', POMADE_TEST_LOCAL_HISTORY_MAX_WAIT_MS: '2000' }
 
@@ -101,13 +105,16 @@ test('the stable Pomade keeps a file’s versions in Apps/Pomade/local-history; 
   await shot(page, 'history-stable-store')
 
   const store = join(fx.workspaceRoot, STABLE_STORE)
-  expect((await fs.readdir(join(store, 'paths'))).sort()).toEqual([recoveryFileName(README)])
-  expect(await fs.readFile(join(store, 'blobs', `${blobHash(FIRST)}.txt`), 'utf8')).toBe(FIRST)
+  expect((await packedVersions(store)).map((v) => [v.p, v.h])).toEqual([
+    [README, blobHash(FIRST)],
+    [README, blobHash(SECOND)]
+  ])
+  expect(await packFiles(store)).toHaveLength(1)
   expect(await fs.readFile(join(store, '.gitignore'), 'utf8')).toBe('*\n')
   expect(await exists(join(fx.workspaceRoot, DEV_STORE))).toBe(false)
 })
 
-test('a workspace opened at another path still shows its files’ local versions', async () => {
+test('a workspace opened on another Mac, at another path, still shows its files’ local versions', async () => {
   test.slow() // two app starts
   const fx = await fixture()
   const page = await start(fx)
@@ -122,12 +129,65 @@ test('a workspace opened at another path still shows its files’ local versions
   }
   extraDirs.push(join(moved.workspaceRoot, '..'), moved.userDataDir)
   await fs.cp(fx.workspaceRoot, moved.workspaceRoot, { recursive: true })
-  const there = await start(moved)
+  const store = join(moved.workspaceRoot, DEV_STORE)
+  const [theirs] = await packFiles(store)
+  const before = await fs.readFile(theirs)
+  const there = await start(moved, { POMADE_TEST_MACHINE_ID: 'mac-b' })
   await expect.poll(() => contents(there, README)).toEqual([SECOND, FIRST])
   await showHistory(there)
   // The newest version holds the disk's text, so the Saved row stands for it: one snapshot row.
   await expect(snapshotRows(there)).toHaveCount(1)
   await shot(there, 'history-moved-workspace')
+
+  // What this Mac keeps joins them, in a pack of its own.
+  await fs.writeFile(join(moved.workspaceRoot, README), '# Beta\n\nThird draft.\n')
+  await expect.poll(() => contents(there, README)).toEqual(['# Beta\n\nThird draft.\n', SECOND, FIRST])
+  expect(await packFiles(store, 'mac-b')).toHaveLength(1)
+  expect(await packFiles(store)).toHaveLength(2)
+  expect((await fs.readFile(theirs)).equals(before)).toBe(true)
+})
+
+test('a store of an older Pomade keeps its versions and Document history, and its files stay as they are', async () => {
+  test.slow() // two app starts
+  const fx = await fixture()
+  const store = join(fx.workspaceRoot, DEV_STORE)
+  const now = Date.now()
+  await seedLooseVersions(store, [
+    { path: README, text: FIRST, at: now - 5 * DAY },
+    { path: README, text: SECOND, at: now - 2 * DAY },
+    { path: README, text: SECOND, at: now - 2 * DAY + 1000, from: 'Projects/beta/OLD.md' }
+  ])
+  const files = await looseFiles(store)
+  const prune = { POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS: '200' }
+  const page = await start(fx, prune)
+  expect(await contents(page, README)).toEqual([SECOND, SECOND, FIRST])
+  await fs.writeFile(join(fx.workspaceRoot, README), '# Beta\n\nThird draft.\n')
+  await expect.poll(() => contents(page, README)).toEqual(['# Beta\n\nThird draft.\n', SECOND, SECOND, FIRST])
+  await showHistory(page)
+  // The newest version is the Saved row.
+  await expect(snapshotRows(page)).toHaveCount(3)
+  await expect(snapshotRows(page).first()).toContainText('renamed from OLD.md')
+  await shot(page, 'history-older-store')
+  await stop()
+
+  const again = await start(fx, prune)
+  expect(await contents(again, README)).toEqual(['# Beta\n\nThird draft.\n', SECOND, SECOND, FIRST])
+  expect((await packedVersions(store)).map((v) => v.p)).toEqual([README])
+  // Past the first prune.
+  await new Promise((r) => setTimeout(r, 1500))
+  expect(await looseFiles(store)).toEqual(files)
+})
+
+test('the files of an older Pomade go once every version in them is past its 7 days', async () => {
+  const fx = await fixture()
+  const store = join(fx.workspaceRoot, DEV_STORE)
+  await seedLooseVersions(store, [
+    { path: README, text: FIRST, at: Date.now() - 9 * DAY },
+    { path: README, text: SECOND, at: Date.now() - 8 * DAY }
+  ])
+  const page = await start(fx, { POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS: '200' })
+  await expect.poll(async () => (await exists(join(store, 'blobs'))) || (await exists(join(store, 'paths')))).toBe(false)
+  expect(await list(page, README)).toEqual([])
 })
 
 test('the store follows a workspace switch: a change is kept in the active workspace’s store only', async () => {
@@ -150,11 +210,11 @@ test('the store follows a workspace switch: a change is kept in the active works
   await expect.poll(() => contents(page, README)).toEqual(['# Beta\n\nChanged in B.\n'])
 
   // The store's own writes are never snapshotted: well past the quiet window, each store still
-  // holds README's record alone.
+  // holds README's version alone.
   await new Promise((r) => setTimeout(r, 1500))
-  const paths = (root: string): Promise<string[]> => fs.readdir(join(root, DEV_STORE, 'paths'))
-  expect(await paths(a.workspaceRoot)).toHaveLength(1)
-  expect(await paths(b.workspaceRoot)).toHaveLength(1)
+  const paths = async (root: string): Promise<string[]> => (await packedVersions(join(root, DEV_STORE))).map((v) => v.p)
+  expect(await paths(a.workspaceRoot)).toEqual([README])
+  expect(await paths(b.workspaceRoot)).toEqual([README])
   expect(await exists(join(a.workspaceRoot, STABLE_STORE))).toBe(false)
 })
 
@@ -166,7 +226,7 @@ test('writes into the store reach no tree listener, no name-index patch and no g
   commitAt(fx.workspaceRoot, '2026-11-01T09:00:00', '-m', 'Fixture')
   // The store folder exists before start, so only the store's own files change below.
   const store = join(fx.workspaceRoot, DEV_STORE)
-  await fs.mkdir(join(store, 'blobs'), { recursive: true })
+  await fs.mkdir(join(store, 'packs/mac-b'), { recursive: true })
   await fs.writeFile(join(store, '.gitignore'), '*\n')
   const page = await start(fx)
   await expect(page.getByTestId('tree-node-welcome.md')).toBeVisible()
@@ -195,7 +255,7 @@ test('writes into the store reach no tree listener, no name-index patch and no g
     .toBe(true)
   const base = { heard: await heard(), patches: await patches() }
 
-  for (let i = 0; i < 200; i++) await fs.writeFile(join(store, 'blobs', `churn${i}.txt`), `${i}\n`)
+  for (let i = 0; i < 200; i++) await fs.writeFile(join(store, 'packs/mac-b', `churn${i}.txt`), `${i}\n`)
   await new Promise((r) => setTimeout(r, 2000))
   expect(await heard()).toEqual(base.heard)
   expect(await patches()).toBe(base.patches)

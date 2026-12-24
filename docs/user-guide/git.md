@@ -251,7 +251,8 @@ workspace folder to another Mac. Texts take up to 256 MB per workspace and pictu
 go first beyond that. **Settings ▸
 General ▸ Local history** has **Space for local versions** and **Space for local versions of pictures** (64 MB to 2 GB each) and **Delete versions now** — pick a group
 (**Local versions** or **Discarded**) and an age (**Any age**, or older than 1–6 days); Pomade shows how many versions
-and how much space go before **Delete…** asks you to confirm. It cannot be undone.
+and how much space go before **Delete…** asks you to confirm. It cannot be undone. On another Mac that
+shares the workspace folder, the space is freed when Pomade next runs there.
 
 ### Get back discarded work
 

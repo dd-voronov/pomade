@@ -12,11 +12,11 @@ import { contentHash } from './recovery'
  *  file to this path ('renamed' — the content as it arrived, `from` = the path it left). */
 export type SnapshotOrigin = 'disk' | 'saved' | 'renamed'
 
-/** One kept version of a file, as the per-path index stores it. */
+/** One kept version of a file. */
 export interface SnapshotEntry {
   /** When the content was observed (epoch ms). */
   at: number
-  /** Content hash — names the blob; equal content shares one blob. */
+  /** Content hash — equal content is stored once. */
   hash: string
   /** The content's size in bytes. */
   size: number
@@ -77,7 +77,7 @@ export function capLabel(capMb: number): string {
 }
 
 /** A snapshot's content hash: two independently seeded hashes (106 bits) — distinct content never
- *  shares a blob. The renderer hashes the disk text the same way to tell a snapshot of it. */
+ *  shares a hash. The renderer hashes the disk text the same way to tell a snapshot of it. */
 export function blobHash(content: string): string {
   return `${contentHash(content, 11)}${contentHash(content, 12)}`
 }
@@ -187,56 +187,34 @@ export function looksBinary(bytes: Uint8Array): boolean {
   return false
 }
 
-/** One snapshot as a prune sees it. `ref` identifies it across the store. */
-export interface PruneCandidate {
-  ref: string
-  at: number
-  hash: string
-  size: number
-}
+/** One snapshot as a prune or a purge sees it. */
+export type KeptSnapshot = Pick<SnapshotEntry, 'at' | 'hash' | 'size'>
 
-/** The snapshots a prune removes: those older than `ttlMs`, then — oldest first — as many as it
- *  takes for the distinct content left to fit `capBytes` (a blob shared by several snapshots
- *  counts once and is freed only with the last of them). A snapshot with an unreadable time is
- *  removed too: nothing can tell its age. */
-export function planPrune(
-  all: readonly PruneCandidate[],
-  now: number,
-  ttlMs: number,
-  capBytes: number
-): Set<string> {
-  const removed = new Set<string>()
-  const kept: PruneCandidate[] = []
-  for (const c of all) {
-    if (!Number.isFinite(c.at) || now - c.at > ttlMs) removed.add(c.ref)
-    else kept.push(c)
-  }
-  const refs = new Map<string, number>()
-  const sizes = new Map<string, number>()
-  for (const c of kept) {
-    refs.set(c.hash, (refs.get(c.hash) ?? 0) + 1)
-    sizes.set(c.hash, c.size)
-  }
+/** Whatever removes snapshots removes all those observed before one moment, so a removal is that moment
+ *  alone. This is the size cap's: the earliest one after which the distinct content fits `capBytes` (content
+ *  shared by several snapshots counts once and is freed only with the last of them); 0 when it all fits. */
+export function capFloor(all: Iterable<KeptSnapshot>, capBytes: number): number {
+  // Content goes with its newest snapshot, so only that one's time matters.
+  const newest = new Map<string, { at: number; size: number }>()
   let total = 0
-  for (const s of sizes.values()) total += s
-  if (total <= capBytes) return removed
-  const oldestFirst = [...kept].sort((a, b) => a.at - b.at)
-  for (const c of oldestFirst) {
-    if (total <= capBytes) break
-    removed.add(c.ref)
-    const left = (refs.get(c.hash) ?? 1) - 1
-    refs.set(c.hash, left)
-    if (left === 0) total -= sizes.get(c.hash) ?? 0
+  for (const e of all) {
+    const known = newest.get(e.hash)
+    if (known) {
+      if (e.at > known.at) known.at = e.at
+    } else {
+      newest.set(e.hash, { at: e.at, size: e.size })
+      total += e.size
+    }
   }
-  return removed
-}
-
-/** The snapshots a purge removes: those observed before `before` (epoch ms), and those with an
- *  unreadable time. */
-export function planPurge(all: readonly PruneCandidate[], before: number): Set<string> {
-  const removed = new Set<string>()
-  for (const c of all) if (!Number.isFinite(c.at) || c.at < before) removed.add(c.ref)
-  return removed
+  if (total <= capBytes) return 0
+  let floor = 0
+  for (const c of [...newest.values()].sort((a, b) => a.at - b.at)) {
+    // Content of the same moment as the last that went goes with it.
+    if (total <= capBytes && c.at >= floor) break
+    total -= c.size
+    floor = c.at + 1
+  }
+  return floor
 }
 
 /** What removing some stored versions frees: how many go, and the bytes they take. */
@@ -245,17 +223,17 @@ export interface RemovalSize {
   bytes: number
 }
 
-/** The size of removing `removed` from `all`: the content no snapshot left references — content
- *  shared with a snapshot that stays frees nothing. */
-export function removalSize(all: readonly PruneCandidate[], removed: ReadonlySet<string>): RemovalSize {
+/** The size of removing every snapshot of `all` observed before `floor`: the content no snapshot left
+ *  references — content shared with a snapshot that stays frees nothing. */
+export function removalBefore(all: Iterable<KeptSnapshot>, floor: number): RemovalSize {
   const kept = new Set<string>()
   const sizes = new Map<string, number>()
   let versions = 0
-  for (const c of all) {
-    if (removed.has(c.ref)) {
+  for (const e of all) {
+    if (e.at < floor) {
       versions++
-      sizes.set(c.hash, c.size)
-    } else kept.add(c.hash)
+      sizes.set(e.hash, e.size)
+    } else kept.add(e.hash)
   }
   let bytes = 0
   for (const [hash, size] of sizes) if (!kept.has(hash)) bytes += size
