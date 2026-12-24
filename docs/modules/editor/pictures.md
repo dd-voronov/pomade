@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/pictures.md
 audience: engineers, product
-holds: pictures in the Editor — the picture tab (types, drawing, zoom, pan, copying, stepping through a folder, an SVG's Rendered / Raw, a picture that changes on disk), the picture popup (opened by an image chip or by an app), the image chips of markdown; how it is built, invariants, tests, known limits
+holds: pictures in the Editor — the picture tab (types, drawing, zoom, pan, copying, stepping through a folder, an SVG's Rendered / Raw, a picture that changes on disk), the picture popup (opened from a markdown document or by an app); how it is built, invariants, tests, known limits
 kind: reference
 ---
 
@@ -81,7 +81,7 @@ with `Reload` and `Dismiss` stands over the picture and the old picture stays. `
 
 ## The picture popup
 
-A click on the chip of a picture in a markdown document, or an app's `pictures.show`, opens the picture **over the window** (`PicturePopup.tsx`, one host in `App.tsx`, a `Modal` of 82 % × 86 % with no header of its own), so what you read stays where it was. It also draws over a tab with a web page and holds the keyboard while it is open
+A click on a picture or its chip in a markdown document, or an app's `pictures.show`, opens the picture **over the window** (`PicturePopup.tsx`, one host in `App.tsx`, a `Modal` of 82 % × 86 % with no header of its own), so what you read stays where it was. It also draws over a tab with a web page and holds the keyboard while it is open
 (a tab beneath that asks for the keyboard does not get Escape or the arrows).
 
 - **The bar:** `Previous` / `Next` and `N of M` when there is more than one picture, the name (tooltip: the path), the facts, the zoom button, `Open in a new tab` and `Close (Esc)`. **Esc** closes an open menu first, then the popup; a click beside the popup closes it.
@@ -96,24 +96,15 @@ A click on the chip of a picture in a markdown document, or an app's `pictures.s
   frame, a backend and a command cannot. A refusal opens nothing. A missing file does not refuse the call: the popup says `No file at <path>.` in its place. Closing returns the keyboard to the frame that called (`returnFocus`); a new call replaces what the popup shows.
 - It shows the file on disk: an SVG's unsaved edits in a tab do not show in it, and a file that changes while the popup is open stays as it was until the popup is opened again.
 
-## Image chips
+## Pictures of a markdown document
 
-`![alt](target)` in a markdown document shows as the chip `🖼 name` in **Live** and **Rendered** (`image-chip.ts`): `name` is the file's name in the destination (`<…>`, `?query` and `#fragment` dropped), else the alt text, else the destination; the tooltip is the destination as written. Live draws it as an atomic CodeMirror widget
-(`ImageChipWidget`), Rendered as a ProseMirror node view of the `image` node (`imageView`); Backspace and the arrows treat it as one character. **Raw** shows only the text. A click on a chip keeps the caret and the focus where they are and changes neither the text nor the saved bytes of the document.
-
-`openImage` resolves the destination as a link is resolved ([editor-links](./editor-links.md) "Resolution and routing": the document's folder, the project, the workspace, then by name; read fresh at each click) and then:
-
-| The destination | A plain click | Cmd+click |
-|---|---|---|
-| a picture file | the popup, with this one picture and no arrows | the picture tab |
-| a web address | where web links open | the same; Cmd+Shift+click opens the other place |
-| another file, a folder, several matches | as a link: tab, tree, picker | the same |
-| nothing there | `No file at <path>` under the chip, as for links (`editor-link-missing`) | the same |
+`![alt](target)` shows in Live and Rendered as the picture itself, a grey block or the chip `🖼 name` ([assets](./assets.md)). A click on a picture or its chip opens it in the popup, with this one picture and no arrows; Cmd+click opens the picture tab (`openImage` in `image-chip.ts`). The
+caret and the focus stay where they are.
 
 ## Invariants
 
 - A raster picture's bytes are never read as text, carried over IPC or written by the Editor; they reach the screen only through `pomade-picture://`. The address carries a random key of the run, so no page and no app can load a picture; it serves picture extensions only and keeps no cache ([ipc-app](../../contracts/ipc-app.md) "Pictures").
-- A picture on screen changes only when the Owner reloads it, or when Pomade itself put another version there.
+- A picture in a tab changes only when the Owner reloads it, or when Pomade itself put another version there. A picture in a markdown document follows the disk.
 - `PictureView` knows no tab, file or header: the tab, the popup, the comparison and the deleted-file view draw through it.
 - `PICTURE_EXTS` is the one list of picture types, `pomade-kit`'s; Pomade, its apps and the fake host share it; nothing else keeps a copy.
 

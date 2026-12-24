@@ -21,7 +21,7 @@ Esc closes). Which variant depends on whether text is selected at the click.
 **With a selection** (any view; in the CSV table, a selection inside the cell being edited):
 
 - **Cut**, **Copy**, **Paste**: act on the selection captured at the click (see below); Paste replaces it with
-  the clipboard text.
+  the clipboard text; in a markdown document files and pictures are added as [assets](./assets.md).
 - **Find & replace**: opens find prefilled with the selection's first line ([find-in-document.md](./find-in-document.md)).
 - **Comment**: opens the comment box for the selection; only where the view takes [comments](./comments.md).
 - **New agent chat ▸**: a submenu of the agents the project shows (all, or the project's visible set); an agent
@@ -30,6 +30,8 @@ Esc closes). Which variant depends on whether text is selected at the click.
   and the selection typed in unsubmitted. Toast: "Starting <agent>…". The row, its submenu and the hand-off
   (`agentChatItem`, `startAgentChat` in `agent-chat.tsx`) are shared with a page's right-click menu
   ([page quotes](../browser/page-quotes.md)); see "Handing text to the agent" below.
+
+**On a picture, a block or a chip**: **Show as link** comes first ([assets](./assets.md)).
 
 **Without a selection** (and the header's name field):
 

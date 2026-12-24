@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `filetree` · **UI:** the tree context menu, the header buttons, row drag and drop ·
 **Code:** `src/renderer/modules/filetree/{filetree-ops.ts,TreeContextMenu.tsx,TreeModals.tsx,NamePrompt.tsx,TreeRenameField.tsx,entry-name.ts,FileTree.tsx}`,
-`src/main/{fs-service,fs-ops}.ts` (`fs.move` / `fs.copy` / `fs.trash`, the `*Outside` doors) ·
+`src/main/{fs-service,fs-ops}.ts` (`fs.relocate` / `fs.trash` / `fs.trashOutside`), `editor/assets/relocate.ts` ·
 **e2e:** `filetree-manage.spec.ts`, `filetree-open-view.spec.ts`, `filetree-mounts.spec.ts`
 
 ## What it does
@@ -43,7 +43,8 @@ Right-click a row. Items, in order:
   *From existing folder* mode (`new-project-store.startFromFolder`; the Projects panel owns the dialog, see
   [groups and projects](../projects/groups-and-projects.md)). Disabled with the tooltip `This folder
   is outside your workspace` under an outside root; enabled under a within-workspace mount.
-- **Cut** / **Copy** / **Paste** — the tree's own clipboard, not the OS one. Cut → Paste moves; Copy →
+- **Cut** / **Copy** / **Paste** — the tree's own clipboard. Copy also puts the full paths on the system clipboard as text, and a
+  markdown document takes them as [files](../editor/assets.md). Cut → Paste moves; Copy →
   Paste duplicates (into the same folder it yields `name copy`). Paste is disabled until something is
   on the clipboard, and lands in the target folder (a file target's parent; the root for the
   empty-area menu).
@@ -58,7 +59,8 @@ Right-click a row. Items, in order:
   reloads; it closes once the folder has reloaded under the new name. New file and New folder keep
   their prompt (`NamePrompt`).
 - **Move to Trash** — the OS trash, always recoverable; Pomade never `rm`s. An in-workspace item goes
-  straight to the trash; an item under an outside root asks first.
+  straight to the trash; an item under an outside root asks first, and so does a document with
+  [assets of its own](../editor/assets.md), which can go with it.
 - **Copy path** / **Copy full path** — workspace-relative vs absolute (an outside path is absolute
   either way); a `Copied path` toast confirms.
 - **Reveal in Finder** — a file's parent folder or the folder itself, through `app.openPath`.
@@ -68,7 +70,8 @@ Reveal in Finder); a mount header shows its root menu instead ([mounts](./mounts
 
 ## Drag and drop
 
-Every row is draggable; drop targets are **folder rows** and **root headers**. A drop into the item's
+Every row is draggable; drop targets are **folder rows**, **root headers** and an open
+markdown document, which gets a [link to the file](../editor/assets.md). A drop into the item's
 own current folder is a no-op, and a folder can never be dropped into itself or a descendant
 (`canDrop`). The drop highlight shows the receiving folder. Dragging a row out of a multi-selection
 moves only that row ([multi-select](./multi-select.md)). A drag moves; there is no drag-to-copy.
@@ -78,12 +81,12 @@ moves only that row ([multi-select](./multi-select.md)). A drag moves; there is 
 A move (drag or single-item Cut → Paste) landing on an existing name opens the collision dialog
 (`“<name>” already exists`):
 
-- **Move with a new name** — `fs.move` with `onCollision: 'rename'`; picks a free `name copy`,
+- **Move with a new name** — `fs.relocate` with `onCollision: 'rename'`; picks a free `name copy`,
   `name copy 2`, … name.
 - **Overwrite** — offered only when **both sides are files**; the displaced file goes to the OS trash.
 - **Cancel**.
 
-Copies never need the dialog: `fs.copy` renames itself around a clash. A multi-item paste applies the
+Copies never need the dialog: a copy renames itself around a clash. A multi-item paste applies the
 same rules item-wise with no dialog ([multi-select](./multi-select.md)).
 
 ## Open tabs follow
@@ -93,21 +96,22 @@ open doc tab whose path is the moved file or lies under a moved folder, **in eve
 tab's path and title change, the buffer (including unsaved edits) is untouched, and later saves go
 to the new location. A genuine external delete still surfaces as the editor's "no longer exists on
 disk" notice. Main records in-workspace moves for [local history](../git/local-history.md)
-(`noteMoved`), so a moved document keeps its versions.
+(`noteMoved`), so a moved document keeps its versions. A moved document's
+[assets](../editor/assets.md) come along, or its links are updated.
 
 ## Implementation notes
 
-- The renderer dispatches on the path: absolute → the `*Outside` doors, relative → the escape-guarded
-  in-workspace channels (`createFileD`, `moveD`, `copyD`, `trashD`, `existsD`, `statD`).
-- Moves and copies share `moveEntryCore` / `copyEntryCore` in `fs-ops.ts` (collision, folder-into-self
-  and trash rules) for both families.
+- Moves, renames and copies go through one channel, `fs.relocate`, inside the workspace and outside it, and one
+  renderer function, `relocate` in `editor/assets/relocate.ts`; `moveEntry` / `copyEntry` in `fs-ops.ts` hold the
+  collision and folder-into-self rules.
+- For the rest the renderer dispatches on the path: absolute → the `*Outside` doors, relative → the escape-guarded
+  in-workspace channels (`createFileD`, `trashD`, `existsD`, `statD`).
 - After an operation the tree reloads the affected directories and expands the destination.
 - Errors from main reach the user as toasts through `cleanIpcError`.
 
 ## Boundaries worth knowing
 
-- The tree clipboard is renderer-local and per-session; it does not use the OS clipboard (Copy path
-  does).
+- The tree's Paste reads the tree's own clipboard, per session: files copied in Finder do not paste into the tree.
 - Deleting is always trash; there is no delete-permanently affordance.
 - Multi-selection changes the menu and the paste rules — see [multi-select](./multi-select.md).
 

@@ -101,16 +101,20 @@ follow the new name in every project, and unsaved text is untouched.
   itself, or into the folder it is already in.
 - Or right-click ▸ **Cut** (or **Copy**), then right-click the target folder ▸ **Paste**. Copying into the
   same folder makes `name copy`, then `name copy 2`.
+- A copied file, or a dragged row, also goes into an open markdown document: see
+  [Pictures and files in a document](./editor.md#pictures-and-files-in-a-document). In a terminal or another app, Paste gives
+  the file's full path.
 - If a move lands on a name that exists, a dialog asks: **Move with a new name** (adds ` copy`),
   **Overwrite** (only file onto file; the old file goes to the Trash) or **Cancel**.
 
-Open tabs follow a moved file too.
+Open tabs follow a moved file too. A markdown document takes its own pictures and files along.
 
 ## Delete
 
 Right-click ▸ **Move to Trash**. Items go to the macOS Trash, so Finder's **Put Back** recovers them;
 Pomade never deletes permanently. Items inside the workspace go straight to the Trash; items in an outside
-mounted folder ask `Delete “name”?` first.
+mounted folder ask `Delete “name”?` first. So does a markdown document with pictures or files of its own: untick the ones to
+keep.
 
 ## Select several
 

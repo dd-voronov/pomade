@@ -52,6 +52,9 @@ Everything here is **app-level**: persisted in the active workspace's `.pomade/s
 - **Replace -- with — while typing** — on by default. Typing `--` followed by a space, Tab or Enter
   becomes an em-dash in the three editable markdown views; never inside code blocks, inline code or
   frontmatter. (`emDashReplace`)
+- **Save files added to documents** — where a picture or file pasted or dropped into a markdown document is saved: next to
+  the document (default), in an `assets` folder there, or in one folder, picked with **Choose…**. A cancelled picker keeps
+  the setting. (`assetsPlace`, `assetsFolder`; [assets](../editor/assets.md))
 
 **Tabs**
 

@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/editor/editor-links.md
 audience: engineers, product
-holds: links in the editor — plain paths and URLs, [[wikilinks]], markdown links; one resolution chain, routing, the link popover, the missing-target note, the ambiguity picker, the image chip
+holds: links in the editor — plain paths and URLs, [[wikilinks]], markdown links; one resolution chain, routing, the link popover, the missing-target note, the ambiguity picker
 kind: reference
 ---
 
@@ -116,11 +116,10 @@ a click elsewhere, the wheel or Esc closes it too. A double click or a range sel
 - **Open** writes an edit (Live), then opens the target through `openEditorLinkRegion` — the same path as
   Cmd+click: file → tab, folder → Files, missing → the note, several matches → the picker.
 
-## Image chip
+## Images
 
-`![alt](target)` shows as the chip `🖼 name` in Live and Rendered; a click on it goes through `openImage` (`image-chip.ts`), which resolves the destination with the one resolver above (fresh, no cache) and then: a picture opens in the
-[picture popup](./pictures.md), and in a tab with Cmd; an `http(s)` destination opens where web links open (`openWebLink`; Cmd+Shift+click opens the other place); any other file, a folder or several matches do what a link does; a missing file
-shows the note `No file at <path>` at the click. Raw shows no chip. Full behavior: [pictures.md](./pictures.md) "Image chips".
+`![alt](target)` is not a link to this layer: [assets](./assets.md) says what it shows and what a click does. The link popover serves it in two places: on a link to a file it offers **Show as block**, and on a `Not found` image it is the box that corrects the target (`EditorLinkPopoverState.fix`, **Save** in place of
+**Open**).
 
 ## Test hook
 
