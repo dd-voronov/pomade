@@ -941,7 +941,9 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       // at the NEXT first-prompt submit. The last-known id is deliberately KEPT until the
       // rebind succeeds (ratified post-/clear-gap semantics — an app restart in the gap
       // resumes the pre-clear session, which is the best-known state).
+      // Main notes the moment: the new transcript may be written now, long before that submit.
       bindPhase.set(tabId, { kind: 'await-new', trigger: command })
+      void window.pomade.pty.expectNewSession(tab.termId, Date.now())
       return
     }
     if (command === 'resume') {
@@ -974,7 +976,10 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     const needsBind = phase !== undefined || !tab.resumeSessionId || tab.bindState === 'unbound'
     if (!needsBind) return
     bindPhase.delete(tabId)
-    windowTrigger.set(tabId, phase === undefined ? 'retry' : phase.kind === 'adopt-existing' ? 'resume' : phase.trigger)
+    // A retry after a clear or a fork still looks for the session that command started.
+    const last = windowTrigger.get(tabId)
+    const again = last === 'clear' || last === 'fork' ? last : 'retry'
+    windowTrigger.set(tabId, phase === undefined ? again : phase.kind === 'adopt-existing' ? 'resume' : phase.trigger)
     void window.pomade.pty.armSessionWindow(tab.termId, {
       mode: phase?.kind === 'adopt-existing' ? 'adopt-existing' : 'await-new',
       submitAt: Date.now(),

@@ -420,7 +420,8 @@ export const EXEC_MARKER_CAPS: number[] = [160, EXEC_MARKER_CAP]
 // agent tab opens a BIDIRECTIONAL ±window on that tab's session store — a transcript created up
 // to this long BEFORE the submit qualifies too (the watcher may have been armed late), as does
 // one appearing up to this long after. Widen if the real-world capture rate isn't high enough;
-// a wider window only ever risks `Unbound` (refuse-don't-guess), never a wrong bind.
+// a wider window only ever risks `Unbound` (refuse-don't-guess), never a wrong bind. After a clear or
+// a fork it also says how long after that command the new transcript may be born.
 export const SESSION_BIND_WINDOW_MS = 30_000
 
 // E-025 — the per-agent SESSION-COMMAND table (data, not code — the anti-vendor-lock lever;

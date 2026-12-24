@@ -269,6 +269,9 @@ export const CH = {
     // immediately). The window resolves to a `pty:session-id` bind or a `pty:session-unbound`
     // refusal — never a guess.
     armSessionWindow: 'pty.armSessionWindow',
+    // A clear or a fork was submitted in an agent tab: note when. Its transcript may be written at
+    // once, and the next message — whenever it comes — opens the window that binds it.
+    expectNewSession: 'pty.expectNewSession',
     // E-025 — seed session-id OWNERSHIP for a term (manual ⚠️-popover bind): an owned id is
     // never a bind candidate for any other tab while the ownership stands.
     claimSession: 'pty.claimSession',
@@ -990,6 +993,9 @@ export interface PomadeApi {
       termId: string,
       opts: { mode: 'await-new' | 'adopt-existing'; submitAt: number; resumeId?: string }
     ): Promise<void>
+    /** Note that a clear or a fork was submitted in this agent term at `at` (the renderer's submit
+     *  timestamp). Binds nothing: the next `armSessionWindow` finds the session it started. */
+    expectNewSession(termId: string, at: number): Promise<void>
     /** E-025 — seed session-id ownership for a term (the ⚠️ popover's manual bind). The
      *  renderer validates the id on disk FIRST (agents.validateSession) — claiming a
      *  nonexistent id would arm a resume that must fail. */

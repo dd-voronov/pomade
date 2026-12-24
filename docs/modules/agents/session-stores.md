@@ -211,7 +211,7 @@ the `session_meta.cwd` match Pomade already does).
 ## What the capture design takes from these facts
 
 Capture is **prompt-gated and tab-owned** ([session-attribution](./session-attribution.md)): an id binds only inside a bounded
-±window opened by a first-prompt submit in a specific tab, ownership is per-(store, id), and ambiguity
+±window opened by a first-prompt submit in a specific tab (after a clear or a fork, also right after that command), ownership is per-(store, id), and ambiguity
 is refused, never guessed. The probe facts above shape it:
 
 1. **The store may not exist yet.** For claude-style, the watcher polls `<configDir>/projects/` for
@@ -223,7 +223,10 @@ is refused, never guessed. The probe facts above shape it:
    to resume.
 3. **The live id can move without a process restart.** A clear or a fork (new file, new id) and
    in-session `/resume` (switch to another existing file/id) all re-arm the bind cycle; the last-known
-   id is kept until a rebind succeeds.
+   id is kept until a rebind succeeds. Claude writes a clear's or a fork's file at the command, any time
+   before the next message, so the command's own time is noted and the message landing in that file is
+   the proof ([session-attribution](./session-attribution.md) "After a clear or a fork"). That the old file
+   is frozen after the command is what tells a clear that did not run.
 4. **A new transcript says where it came from, and a background copy is not the tab's.** An
    `await-new` bind reports the parent the transcript records — claude `forkedFrom.sessionId` on the
    first message line, codex `forked_from_id` on line 0 — which is the fork evidence behind an app's

@@ -389,7 +389,8 @@ window and what the new transcript says about itself (`session-cause.ts`,
   `clear` or `fork` (the command the person typed in the tab, matched per provider by
   `agent-commands.ts#matchSessionCommand` — [session-attribution](./session-attribution.md) "The
   signals"), `resume` (an in-session `/resume`, with or without an id), or `retry` (a submit while the
-  tab had no trusted session).
+  tab had no trusted session). A retry whose last window was a clear's or a fork's keeps that trigger: it
+  can only bind a session born after the command.
 - **Evidence from the transcript.** Main reports a bind with `forkedFrom`, the parent session the new
   transcript records (`pty:session-id`, [ipc-terminal](../../contracts/ipc-terminal.md) "Session
   attribution"; what each provider writes: [session-stores](./session-stores.md)). A transcript that

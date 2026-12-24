@@ -1243,7 +1243,7 @@ interface AgentTabInfo {
   tab is a terminal again and leaves the list.
 - **Bindings over time.** `sessionId` follows the tab: the session a fresh agent starts, the one a
   resume names, a new one after a clear (claude `/clear`, `/reset`, `/new`; codex `/clear`, `/new`)
-  or a fork (claude `/branch`, codex `/fork`), the one an in-session `/resume` adopts. Claude's
+  or a fork (claude `/branch`, codex `/fork`) — at the first message after it, however late — the one an in-session `/resume` adopts. Claude's
   `/fork` starts a copy in the background and keeps the tab on its own session, so the binding stays.
   Pomade binds a session only when it knows which tab started it; when it cannot tell (two tabs
   prompted at once in one folder), `sessionId` is `null` rather than a guess. Each change of

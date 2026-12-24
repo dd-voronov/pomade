@@ -25,6 +25,7 @@ import { readBuffer, tabsOf, writePty } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import type { CallResult } from './fixtures/globals'
 import { saveShot, shotsDir } from './fixtures/shots'
+import { expectQuiet } from './fixtures/timing'
 
 const AGENTS_DIR = resolve(__dirname, 'fixtures/apps/agents')
 const SHOTS = shotsDir(__filename)
@@ -73,8 +74,8 @@ while IFS= read -r line; do
       if [[ -z "$current" ]]; then
         current="$(uuidgen | tr A-Z a-z)"
         mkdir -p "$store"
-        line_json "$line" >> "$store/$current.jsonl"
       fi
+      line_json "$line" >> "$store/$current.jsonl"
       echo "AGENT_GOT: $line"; composer ;;
   esac
 done
@@ -591,5 +592,73 @@ test.describe('E-033 agent tabs API', () => {
     await expect(page.getByTestId('tab-add-agent-codex')).toHaveCount(0)
     await expect(page.getByTestId('tab-add-agent-app-only')).toHaveCount(0)
     await page.keyboard.press('Escape')
+  })
+})
+
+// The bind window is short here, so a pause longer than it is a few seconds instead of half a minute.
+test.describe('a pause after /clear or /branch longer than the bind window', () => {
+  const WINDOW_MS = 4_000
+  let fixture: Fixture
+  let app: ElectronApplication
+  let page: Page
+  let agents: Frame
+
+  test.beforeAll(async () => {
+    fixture = await createFixtureWorkspace()
+    const script = await seedFakeAgentScript(fixture.workspaceRoot, { script: FAKE_AGENT_TABS })
+    const store = join(fixture.userDataDir, 'agent-store')
+    await fs.mkdir(store, { recursive: true })
+    app = await launchApp(fixture, {
+      POMADE_DEV_APPS: AGENTS_DIR,
+      FAKE_AGENT_STORE: store,
+      POMADE_TEST_SESSION_BIND_WINDOW_MS: String(WINDOW_MS)
+    })
+    page = await firstAppWindow(app)
+    await expect(page.getByTestId('app-shell')).toBeVisible()
+    await setActiveProject(page, fixture.projects.beta)
+    await openHelloFromMenu(page, 'pomade-agents')
+    agents = await agentsFrame(page)
+    await agents.evaluate(
+      ([s, cmd]) => {
+        window.__agents.roster = [{ id: 'claude-test', name: 'Claude Test', command: cmd, provider: 'claude', configDir: s }]
+      },
+      [store, script] as const
+    )
+  })
+
+  test.afterAll(async () => {
+    await app?.close().catch(() => {})
+    await fixture?.cleanup()
+  })
+
+  test('the tab is bound to the new session, and the app hears why and which session it left', async () => {
+    test.slow()
+    const alpha = fixture.projects.alpha
+    const r = await callIn(agents, 'agentTabs.launch', { agentId: 'claude-test', projectId: alpha, prompt: 'hello there' })
+    const tabId = (r.value as { tabId: string }).tabId
+    const termId = await termOf(page, alpha, tabId)
+    const sessionOf = async (): Promise<string | null> => (await listed(agents)).find((t) => t.tabId === tabId)?.sessionId ?? null
+    await expect.poll(sessionOf, { timeout: 20_000 }).toMatch(/^[0-9a-f-]{36}$/)
+    const first = (await sessionOf())!
+
+    /** The command, a pause past the window, then a message: the session the agent moved to. */
+    const moveTo = async (command: string, said: RegExp): Promise<string> => {
+      const before = await sessionOf()
+      await typeSubmit(page, tabId, command)
+      await expect.poll(() => readBuffer(page, termId), { timeout: 10_000 }).toMatch(said)
+      const id = said.exec(await readBuffer(page, termId))![1]
+      await expectQuiet(async () => expect(await sessionOf()).toBe(before), WINDOW_MS + 1_000)
+      await typeSubmit(page, tabId, `a message after ${command.slice(1)}`)
+      await expect.poll(sessionOf, { timeout: 15_000 }).toBe(id)
+      return id
+    }
+    const cleared = await moveTo('/clear', /CLEARED ([0-9a-f-]{36})/)
+    const branched = await moveTo('/branch', /BRANCHED ([0-9a-f-]{36})/)
+    expect(await sessionChangesOf(agents, tabId)).toEqual([
+      [first, { cause: 'first', previousSessionId: null }],
+      [cleared, { cause: 'clear', previousSessionId: first }],
+      [branched, { cause: 'fork', previousSessionId: cleared }]
+    ])
+    await expect(page.getByTestId(`tab-unbound-${tabId}`)).toHaveCount(0)
   })
 })

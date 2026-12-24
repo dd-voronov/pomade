@@ -407,6 +407,7 @@ const api: PomadeApi = {
     onSessionUnbound: makeTermEvent(EV.ptySessionUnbound, (_p: { termId: string }): [] => []),
     // E-025 — prompt-gated bind window + manual-bind ownership claim.
     armSessionWindow: invoke(CH.pty.armSessionWindow),
+    expectNewSession: invoke(CH.pty.expectNewSession),
     claimSession: invoke(CH.pty.claimSession),
     // E-031 — the tab a term runs in (for `agentTab.exited`).
     setTab: invoke(CH.pty.setTab),

@@ -819,7 +819,8 @@ class PtyManager {
         setBusy(true)
         const command = ev.command
         const matched = matchAgentCommand(command)
-        pendingExec = { matched, at: Date.now() }
+        const startedAt = Date.now()
+        pendingExec = { matched, at: startedAt }
         const isLaunch = launchPending
         launchPending = false
         void matched.then(async (agent) => {
@@ -874,7 +875,7 @@ class PtyManager {
             // deterministic ownership, no window, no timing (T-127's pin; claim-known-first on
             // a concurrent project-open revive is inherited from this being at-spawn). Fresh
             // launches register unarmed: capture waits for the renderer's first-prompt submit.
-            sessionWatcher.start(termId, agent.id, launchCwd, parseResumeId(command))
+            sessionWatcher.start(termId, agent.id, launchCwd, startedAt, parseResumeId(command))
             // E-033 — read the agent's live state from here on (a new agent starts idle).
             await this.watchAgentState(term, agent.id)
           }
@@ -1252,9 +1253,13 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
     ptyManager.forgetSnapshot(key)
   })
   // E-025 — prompt-gated session attribution: the renderer's first-prompt-submit signal opens a
-  // bounded ±window on the term's session store; `claimSession` seeds ownership (manual bind).
+  // bounded ±window on the term's session store; `expectNewSession` notes a clear or a fork, whose
+  // session the next such window binds; `claimSession` seeds ownership (manual bind).
   defineHandler(ipc, CH.pty.armSessionWindow, (_e, termId, opts) => {
     sessionWatcher.armWindow(termId, opts)
+  })
+  defineHandler(ipc, CH.pty.expectNewSession, (_e, termId, at) => {
+    sessionWatcher.expectNewSession(termId, at)
   })
   defineHandler(ipc, CH.pty.claimSession, (_e, termId, sessionId) => {
     sessionWatcher.claim(termId, sessionId)

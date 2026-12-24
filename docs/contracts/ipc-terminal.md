@@ -35,6 +35,7 @@ replay(termId): Promise<string>        // the attach paint; '' for an unknown te
 forgetSnapshot(key): Promise<void>     // delete one tab's scrollback; idempotent
 cwd(termId): Promise<string>           // shell's current dir (absolute); '' before the first prompt
 armSessionWindow(termId, opts: { mode: 'await-new' | 'adopt-existing'; submitAt: number; resumeId?: string }): Promise<void>
+expectNewSession(termId, at: number): Promise<void>   // a clear or a fork was submitted at `at`
 claimSession(termId, sessionId): Promise<void>
 setTab(termId, tab: PtyTabRef): Promise<void>
 ```
@@ -142,11 +143,17 @@ Store routing is by roster `kind` (`codex` ⇒ codex, else claude). The built-in
 - A **first-prompt submit** in an agent tab (genuine keystrokes only — `xterm.onKey` and the DOM
   `paste` listener, never `onData` or output) calls `armSessionWindow(termId, { mode, submitAt })`,
   opening a bidirectional ±`SESSION_BIND_WINDOW_MS` (30 s) window on that tab's store.
-  `await-new` (fresh session, a clear, a fork): a new transcript born inside the window.
+  `await-new` (fresh session, a clear, a fork): a new transcript born inside the window, never one
+  older than the tab's agent.
   `adopt-existing` (in-session `/resume`): an existing transcript growing in the window — one written
   between the submit and the store's first listing counts, by its mtime — or the
   explicit `resumeId` validated on disk and adopted at once. Command vocabulary:
   `AGENT_SESSION_COMMANDS` ([types](./types.md)), read by `agent-commands.ts#matchSessionCommand`.
+- A **clear or a fork** calls `expectNewSession(termId, at)`. It binds nothing. The next `await-new`
+  window takes no transcript older than `at`, and also reaches those born within
+  `SESSION_BIND_WINDOW_MS` after `at`, however long ago that was: one the message was written into, that
+  no other tab's command can have made ([session-attribution](../modules/agents/session-attribution.md)
+  "After a clear or a fork"). A bind, or an agent's exit, ends it.
 - An `await-new` bind reports the parent the new transcript records as `forkedFrom`: claude — the
   first message line's `forkedFrom.sessionId` (`claude-transcript.ts#readClaudeHead`, a `/branch`
   copy); codex — line 0's `session_meta.forked_from_id` (`codex-rollout.ts`). A claude transcript
@@ -154,8 +161,9 @@ Store routing is by roster `kind` (`codex` ⇒ codex, else claude). The built-in
   starts) is never an `await-new` candidate. Decided heads are cached per file.
 - Disambiguation: an ownership registry keyed by (store dir, id) — an owned id is never a candidate;
   retired ids (released this run) are never `await-new` candidates but stay adoptable; submit order
-  pairs waiting tabs with transcripts per store. The only refusals: submits closer than
-  `SUBMIT_TIE_MS` (750 ms) and a window expiring empty → `pty:session-unbound`.
+  pairs waiting tabs with transcripts per store. Refusals, all → `pty:session-unbound`: submits closer
+  than `SUBMIT_TIE_MS` (750 ms); a window expiring empty; after a clear or a fork, two transcripts the
+  message may have gone into, or a message that went into the old session.
 - `claimSession` seeds ownership for a manual bind (the renderer validates the id first). A resume
   command at the exec marker (`--resume <id>` / `<cmd> resume <id>`) is claimed too.
 - **`resumeSessionId` writers** (and nothing else): a window bind (`handleSessionId`), the launch
