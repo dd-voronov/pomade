@@ -85,7 +85,7 @@
   color: var(--git-modified);
   text-overflow: ellipsis;
 }
-.noteOpen {
+.noteButton {
   min-width: var(--hit-target);
   padding: 2px 5px;
   border: 0;
@@ -95,9 +95,16 @@
   font-weight: var(--fw-medium);
   cursor: pointer;
 }
-.noteOpen:hover {
+.noteFix {
+  color: var(--accent-active);
+}
+.noteButton:hover:enabled {
   background: var(--accent-soft);
   color: var(--accent-active);
+}
+.noteButton:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* What stands in place until the image is looked up and loaded, which takes a moment: seen only when it

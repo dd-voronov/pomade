@@ -131,8 +131,8 @@ interface PurgePreview extends RemovalSize { group: PurgeGroup; before: number /
   versions until a full hour passes with no burst; its versions stay. Pomade's own save, move and
   `keep` skip the rule. Extensions match the end of the file name, case-insensitive
   (`hasListedExtension`).
-  `fs.write` calls `noteSaved` (records `'saved'` at once); `fs.rename` / `fs.move` call
-  `noteMoved(from, to)` (carries a file's or folder's snapshots to the new path and keeps a
+  `fs.write` calls `noteSaved` (records `'saved'` at once); `fs.relocate` calls
+  `noteMoved(from, to)` for what it moved (carries a file's or folder's snapshots to the new path and keeps a
   `'renamed'` snapshot). A new path whose content is exactly the newest snapshot of a path that no
   longer exists (a terminal `mv`) is `'renamed'` too. Prune 30 s after start, then hourly
   (expired first, then `capFloor`: oldest until the distinct content fits; shared content counts once).
@@ -349,15 +349,18 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
 
 - **`DocChannel`** (`modules/editor/doc-buffers.ts`): each mounted `EditorPane` of a document
   registers `{ tabId, projectId, path(), read(), pageText(), state(): { loaded, dirty, changedOutside,
-  behind, missing, refused }, write(next), save(), reload(), dismissChange(), checkDisk(), keepMine(),
-  loadDisk(), subscribe(fn) }`. `behind` = the disk holds another writer's change that the buffer does not,
+  behind, missing, refused }, unsaved(), write(next), save(), reload(), dismissChange(), checkDisk(), keepMine(),
+  loadDisk(), relinked(doc), subscribe(fn) }`. `behind` = the disk holds another writer's change that the buffer does not,
   its notice dismissed or not; `changedOutside` = the notice shows. A dismissed notice returns when the
   file's content changes again, or when edits are made on top. `pageText()` is what the file's page shows in
   place of the disk (`EditorText`): the unsaved text as Save would write it, or the saved text while
   `behind`; null when the disk holds it; `'as-shown'` when the saved text cannot be written back as it was
   read (another encoding, mixed line ends) and the page is left as it is.
   `docChannelOf(tabId)`, `findDocChannel(projectId, path)`, `findDocChannelsFor(path)`,
-  `onDocChannels(fn)`, `readDocBuffer(tabId)`. The quick peek, the comparison tab and an html file's page
+  `onDocChannels(fn)`, `readDocBuffer(tabId)`, `docChannels()`. `relinked(doc)` takes over the image links Pomade wrote
+  into the file: the sync point moves, unsaved edits stay, and undo passes the change by; a buffer that was behind the
+  disk keeps its text and its notice. While Pomade moves files `holdDocs()` stops every channel's disk checks, and its
+  saves wait (`docsFree`); on release each looks at the disk. The quick peek, the comparison tab and an html file's page
   reach a live buffer only through it.
 - **`EditorController`** (`modules/editor/editor-controller.ts`): each engine (raw, live, rendered,
   table) registers one with `EditorPane`. Common: `kind`, `getSelection()`,
@@ -368,6 +371,7 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`), `comments` (`CommentSurface`: the marks of
   comments; an engine without it takes none), `assets` (`AssetSurface`, `asset-slots.ts`: the caret or drop
   point where the links to added files go, held through the edits made while the files are saved and written as
-  one undo step of their own; `useAssetInsert.ts` drives it).
+  one undo step of their own, on lines of their own where text follows the place, so that a picture is shown;
+  `useAssetInsert.ts` drives it; `relink` writes new targets into its images, as an undo step or not).
 
 Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387, T-390.

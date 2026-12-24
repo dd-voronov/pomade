@@ -6,7 +6,9 @@
 // Nothing is looked up before the image comes near the screen, and a picture is put in place once its size
 // is known, so the text moves once and to its final place. A size stays known while Pomade runs.
 
+import type { AssetFix } from '@shared/asset-moves'
 import type { LinkGesture } from '@shared/browser'
+import { pathOfTarget } from '@shared/href'
 import { isPicturePath } from '@shared/pictures'
 
 import { sizeLabel } from '../../../lib/size-label'
@@ -21,7 +23,7 @@ import {
   type AssetState,
   type BrokenState
 } from './asset-link'
-import { pathOfTarget, type AssetStore } from './asset-store'
+import type { AssetStore } from './asset-store'
 import styles from './assets.module.css'
 
 /** What can be done with the image in the document. */
@@ -50,6 +52,11 @@ export interface DocAssets {
   onClick: (click: AssetClick) => void
   /** Open the file a broken link's name was found at, or the picker of several. */
   onOpenFound: (state: BrokenState, x: number, y: number) => void
+  /** What can be done about a link whose file, of this name, is elsewhere: nothing in a document that is not
+   *  a file. */
+  fixes: (name: string) => readonly AssetFix[]
+  /** Do it; settles once it is done or was refused. */
+  onFix: (fix: AssetFix, target: string, match: string) => Promise<void>
   /** The project's root from the workspace, and the workspace's name: a found folder is named from them. */
   roots: () => { project: string; workspace: string }
 }
@@ -125,6 +132,13 @@ function span(className: string, text = '', testId?: string): HTMLSpanElement {
   return el
 }
 
+const FIX_LABELS: Record<AssetFix, string> = { move: 'Move', copy: 'Copy', link: 'Update link' }
+const FIX_TITLES: Record<AssetFix, string> = {
+  move: 'Move the file to this document',
+  copy: 'Copy the file to this document',
+  link: 'Make the link lead to the file where it is'
+}
+
 const PAGE_ICON =
   '<svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5zM9 1.5V5h3.5"/></svg>'
 
@@ -138,6 +152,20 @@ export function linkMakerAt(e: Event): (() => void) | null {
   const dom = e.target instanceof Element ? e.target.closest('[data-testid="asset"]') : null
   const view = dom && viewOf(dom)
   return view?.owns(e) ? view.edit().toLink : null
+}
+
+function noteButton(text: string, title: string, testId: string, onClick: (e: MouseEvent) => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = styles.noteButton
+  button.textContent = text
+  button.title = title
+  button.setAttribute('data-testid', testId)
+  button.addEventListener('click', (e) => {
+    e.stopPropagation()
+    onClick(e)
+  })
+  return button
 }
 
 export class AssetView {
@@ -277,21 +305,31 @@ export class AssetView {
     }
     const text = span(styles.noteText, `Moved: found in ${foundFolder(state.match, project, workspace)}`)
     text.title = state.match
-    return [text, this.openButton(state, opensInTab(state.match) ? 'Open in a new tab' : 'Reveal in Finder')]
+    return [
+      text,
+      ...this.fixButtons(state.match),
+      this.openButton(state, opensInTab(state.match) ? 'Open in a new tab' : 'Reveal in Finder')
+    ]
+  }
+
+  private fixButtons(match: string): HTMLElement[] {
+    const { target } = this
+    const buttons = this.assets.fixes(nameOf(match)).map((fix) =>
+      noteButton(FIX_LABELS[fix], FIX_TITLES[fix], `asset-fix-${fix}`, () => {
+        const enable = (on: boolean): void => buttons.forEach((b) => (b.disabled = !on))
+        enable(false)
+        void this.assets.onFix(fix, target, match).finally(() => enable(true))
+      })
+    )
+    for (const button of buttons) button.classList.add(styles.noteFix)
+    return buttons
   }
 
   private openButton(state: BrokenState, label: string): HTMLElement {
-    const open = document.createElement('button')
-    open.type = 'button'
-    open.className = styles.noteOpen
-    open.textContent = '↗'
-    open.title = label
-    open.setAttribute('aria-label', label)
-    open.setAttribute('data-testid', 'asset-open')
-    open.addEventListener('click', (e) => {
-      e.stopPropagation()
+    const open = noteButton('↗', label, 'asset-open', (e) =>
       this.assets.onOpenFound(state, e.clientX, open.getBoundingClientRect().bottom)
-    })
+    )
+    open.setAttribute('aria-label', label)
     return open
   }
 

@@ -12,7 +12,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { launchAppPage, relaunchApp } from './fixtures/app'
 import { comment, markText, ownAgentStores, selectWords } from './fixtures/comments'
 import { saveShot, shotsDir } from './fixtures/shots'
-import { tabsOf } from './fixtures/stores'
+import { moveOnDisk, tabsOf } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const SHOTS = shotsDir(__filename)
@@ -268,7 +268,7 @@ test.describe('T-387 comments on a document', () => {
     await page.evaluate(({ p, t }) => window.__pomadeStores.useTabsStore.getState().closeTab(p, t), { p: ALPHA, t: tab.id })
     ;({ app, page } = await relaunchApp(app, fixture, ownAgentStores(fixture)))
     await ready()
-    await page.evaluate(() => window.pomade.fs.move('Projects/alpha/docs', 'Projects/alpha/papers'))
+    await moveOnDisk(page, 'Projects/alpha/docs', 'Projects/alpha/papers')
     expect((await stored()).map((r) => r.subject)).toEqual([{ kind: 'file', path: MOVED }])
     await open(MOVED, 'live')
     await expect(toggle()).toHaveText('Comments 2')

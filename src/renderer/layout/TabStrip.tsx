@@ -43,6 +43,7 @@ import { useAgentPageTitle } from '../modules/agent-pages/agent-pages-store'
 import { AgentPageIcon } from '../modules/agent-pages/icons'
 import { InlineRenameInput } from '../components/InlineRenameInput'
 import { basename, parentOf } from '../lib/path-display'
+import { relocateOne } from '../modules/editor/assets/relocate'
 import { docAbsolutePath } from '../modules/editor/doc-io'
 import { TabContextMenu } from './TabContextMenu'
 import { StripContextMenu } from './StripContextMenu'
@@ -206,7 +207,6 @@ export function TabStrip(): React.JSX.Element {
   const setActive = useTabsStore((s) => s.setActive)
   const updateTab = useTabsStore((s) => s.updateTab)
   const markUnread = useTabsStore((s) => s.markUnread)
-  const retargetPaths = useTabsStore((s) => s.retargetPaths)
   const reorderTab = useTabsStore((s) => s.reorderTab)
   const moveTabToProject = useTabsStore((s) => s.moveTabToProject)
   const openDocInProject = useTabsStore((s) => s.openDocInProject)
@@ -312,10 +312,8 @@ export function TabStrip(): React.JSX.Element {
       // single-shot guard.
       return (async (): Promise<void | 'retry'> => {
         try {
-          const rel = await window.pomade.fs.rename(oldPath, dest)
-          // E-016 — retarget THIS tab and any other project's tab pointing at the same file
-          // (dual-open) so every open doc follows the rename and saves to the new path.
-          retargetPaths(oldPath, rel)
+          // Every open tab of the file follows the rename; a `/` in the name moves it.
+          const rel = await relocateOne('move', oldPath, dest, toast)
           toast(`Renamed to ${basename(rel)}`)
           setRename(null)
         } catch (err) {

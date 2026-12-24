@@ -7,6 +7,7 @@ import { useState, type MutableRefObject } from 'react'
 
 import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
+import { relocateOne } from './assets/relocate'
 import { basename } from './doc-kind'
 import { docAbsolutePath, duplicatePath } from './doc-io'
 import { cleanIpcError } from '../../lib/ipc-errors'
@@ -85,7 +86,7 @@ export function useDocActions(params: {
     setCopyToOpen(false)
     void (async () => {
       try {
-        const rel = await window.pomade.fs.copyTo(path, destDir)
+        const rel = await relocateOne('copy', path, destDir ? `${destDir}/${basename(path)}` : basename(path), toast)
         openDocTab(rel)
         toast(`Copied to ${rel}`)
       } catch (err) {

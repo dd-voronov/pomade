@@ -17,6 +17,7 @@ import { clickInPage, goTo, guestId, newBrowserTab, pressInPage, runInPage } fro
 import { ownAgentStores } from './fixtures/comments'
 import { boxInPage, commentInPage, dragInPage, hasOutlines, marksInPage, standInWebsites } from './fixtures/page-comments'
 import { saveShot, shotsDir } from './fixtures/shots'
+import { moveOnDisk } from './fixtures/stores'
 import { WebServer } from './fixtures/web-server'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
@@ -353,7 +354,7 @@ test.describe('T-391 comment mode', () => {
     await openFile(REPORT)
     const kept = await pictures()
     expect(kept).toHaveLength(2)
-    await page.evaluate(({ from, to }) => window.pomade.fs.rename(from, to), { from: REPORT, to: RENAMED })
+    await moveOnDisk(page, REPORT, RENAMED)
     await expect.poll(async () => (await reviews()).map((r) => (r.subject.kind === 'file' ? r.subject.path : ''))).toContain(RENAMED)
     const stray = '01234567-89ab-cdef-0123-456789abcdef'
     await fs.copyFile(join(fixture.userDataDir, 'doc-review-shots', kept[0]), join(fixture.userDataDir, 'doc-review-shots', `${stray}.png`))

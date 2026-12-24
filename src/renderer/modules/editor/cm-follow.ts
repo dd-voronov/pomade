@@ -21,6 +21,9 @@ export function followValue(view: EditorView, value: string): void {
   if (change) view.dispatch({ changes: change, annotations: follow.of(true) })
 }
 
+/** The mark of a change the buffer already has, for one made otherwise than by `followValue`. */
+export const following = follow.of(true)
+
 /** True when `update` changed the doc by an edit of the editor's own (typing, a command, an
  *  extension), not only by following the value. */
 export function editedHere(update: ViewUpdate): boolean {

@@ -134,6 +134,10 @@ The files `![alt](target)` names, in Live and Rendered (`modules/editor/assets/`
   life; `EditorBody` hands it to `LiveEditor` and `RenderedMarkdown` as `assets`.
 - `asset-view.ts#AssetView` draws one image for both views; `live-assets.ts` wraps it in a CodeMirror widget,
   `rendered-assets.ts` in a ProseMirror node view. `noteParts` has the parts of a broken link's note, in order.
+- `relocate.ts` has every move, rename and copy of files a person makes in Pomade (`relocate`, `relocateOne`) and Move and
+  Copy on the note (`bringAsset`): it tells main what only the renderer knows (`docsContext`), holds the open documents'
+  disk checks and saves meanwhile (`doc-buffers.ts#holdDocs`), retargets the tabs and hands each rewritten document to its
+  `DocChannel.relinked`. `DocAssets.fixes(name)` says what the note offers (`fixesFor`: Move and Copy, or Update link).
 - An image that ends its line in a paragraph or a list item is shown in place (`liveImages`, `imagesInPlace`: one rule);
   any other is a chip.
 - `EditorLinkPopoverState.fix` makes the link popover the box that corrects a broken target: it takes the keyboard and
@@ -146,7 +150,8 @@ The files `![alt](target)` names, in Live and Rendered (`modules/editor/assets/`
 - `image-chip.ts` has the chip (`imageChip`, testid `image-chip`) and `openImage`, which finds the file as a link is
   found: a picture opens in the popup, with Cmd in a tab; anything else does what a link does.
 - Test ids: `asset` (with `data-state`), `asset-picture`, `asset-file`, `asset-facts`, `asset-note`, `asset-open`,
-  `asset-file-note`, `asset-reveal`, `asset-to-link`, `link-popover-block`, `menu-show-as-link`.
+  `asset-fix-move`, `asset-fix-copy`, `asset-fix-link`, `asset-file-note`, `asset-reveal`, `asset-to-link`,
+  `link-popover-block`, `menu-show-as-link`.
 
 ## Web links
 

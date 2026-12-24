@@ -23,6 +23,8 @@ const SHOTS = shotsDir(__filename)
 const DIR = 'Projects/alpha'
 const STAMP = String.raw`\d{4}-\d{2}-\d{2}-\d{6}`
 const MODES = ['raw', 'live', 'rendered'] as const
+/** Raw shows the link's text. */
+const SHOWN = { raw: 0, live: 1, rendered: 1 }
 
 /** What a made paste or drop carries. */
 interface Bring {
@@ -143,7 +145,7 @@ for (const mode of MODES) {
     const box = present(await editable().getByText('Omega').first().boundingBox(), 'the line to drop on')
     await bring({ paths: [join(away, 'price list (1).pdf'), abs('in place.png')] }, { x: box.x + 1, y: box.y + box.height / 2 })
     const links = new RegExp(
-      String.raw`^Alpha\n\n!\[(price-list-1-${STAMP}\.pdf)\]\(\1\)\n!\[in place\.png\]\(in%20place\.png\)Omega\n$`
+      String.raw`^Alpha\n\n!\[(price-list-1-${STAMP}\.pdf)\]\(\1\)\n!\[in place\.png\]\(in%20place\.png\)\nOmega\n$`
     )
     await expect(async () => {
       await save()
@@ -151,6 +153,26 @@ for (const mode of MODES) {
     }).toPass()
     expect((await listed(abs(''))).filter((n) => /^in.place/.test(n))).toEqual(['in place.png'])
     await expect(vis('asset-drop-caret')).toHaveCount(0)
+  })
+
+  test(`${mode}: a picture pasted into a sentence of a list gets a line of its own, in one undo step`, async () => {
+    const name = `sentence-${mode}.md`
+    const before = '- one two\n- three\n'
+    await openDoc(name, before, mode)
+    await caretAfter('one two')
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
+    await bring({ picture: true })
+    await expect(async () => {
+      await save()
+      expect(await read(name)).toMatch(new RegExp(String.raw`^- one\n  !\[(sentence-${mode}-${STAMP}\.png)\]\(\1\)\n  two\n- three\n$`))
+    }).toPass()
+    await expect(vis('asset-picture')).toHaveCount(SHOWN[mode])
+    await saveShot(SHOTS, page, `keep-sentence-${mode}`)
+    await page.keyboard.press('Meta+z')
+    await expect(async () => {
+      await save()
+      expect(await read(name)).toBe(before)
+    }).toPass()
   })
 
   test(`${mode}: text that brings a picture along pastes as text`, async () => {

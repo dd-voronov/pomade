@@ -15,7 +15,6 @@ import type { FileNode } from '@shared/types'
 import { PROJECT_ROOT_ID } from '@shared/types'
 import { ancestorsWithin, isUnderFolder } from '@shared/paths'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
-import { useTabsStore } from '../../stores/tabs-store'
 import { useMountsStore, validateMountPath } from '../../stores/mounts-store'
 import { useProjectScopeFolders } from '../../stores/project-scope'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
@@ -65,8 +64,6 @@ export function FileTree(): React.JSX.Element | null {
 
   // T-063 — preview-tab mode: a single tree click reuses ONE tab until it's committed.
   const previewTabMode = useAppSettingsStore((s) => s.previewTabMode)
-  // E-016 — retarget open doc tabs when an in-app move/rename changes their on-disk path.
-  const retargetPaths = useTabsStore((s) => s.retargetPaths)
   // E-012 (final) / P-021 — reveal requests from the symlink popover and the go-to-path row funnel
   // through this store; FileTree performs the reveal for its active project.
   const revealRequest = useRevealStore((s) => s.request)
@@ -120,8 +117,7 @@ export function FileTree(): React.JSX.Element | null {
     loadDir: data.loadDir,
     setExpanded: data.setExpanded,
     clearSelIfAffected: selection.clearSelIfAffected,
-    toast,
-    retargetPaths
+    toast
   })
 
   // ── cross-cutting glue state ─────────────────────────────────────────────────────
@@ -480,7 +476,7 @@ export function FileTree(): React.JSX.Element | null {
     pasteBlocked: ops.pasteBlocked,
     targetDirFor: ops.targetDirFor,
     pasteInto: ops.pasteInto,
-    requestDelete: ops.requestDelete,
+    requestDelete: (items) => void ops.requestDelete(items),
     copySelectionPath: ops.copySelectionPath,
     bulkReveal: ops.bulkReveal,
     setPrompt: ops.setPrompt,
@@ -549,12 +545,9 @@ export function FileTree(): React.JSX.Element | null {
 
       {ops.deleteConfirm && (
         <DeleteConfirmModal
-          items={ops.deleteConfirm}
-          onCancel={() => ops.setDeleteConfirm(null)}
-          onConfirm={(items) => {
-            ops.setDeleteConfirm(null)
-            void ops.bulkTrash(items)
-          }}
+          request={ops.deleteConfirm}
+          onCancel={ops.cancelDelete}
+          onConfirm={(items, assets) => void ops.confirmDelete(items, assets)}
         />
       )}
 

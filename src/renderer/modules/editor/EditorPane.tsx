@@ -268,6 +268,9 @@ export function EditorPane({
     path,
     rootPath,
     wsRoot,
+    fixable: path !== '' && !versionTab,
+    relink: (relinks) => controllerRef.current?.assets?.relink(relinks, true),
+    toast,
     focusEditor: () => controllerRef.current?.focus()
   })
 
@@ -408,6 +411,11 @@ export function EditorPane({
         return unsaved || asRead ? { text: written, unsaved } : 'as-shown'
       },
       state: () => channelStateRef.current,
+      unsaved: () => docFile.contentRef.current !== savedRef.current,
+      relinked: (doc) => {
+        controllerRef.current?.flushPendingEdits?.()
+        if (docFile.relinked(doc)) controllerRef.current?.assets?.relink(doc.relinks, false)
+      },
       write: (next) => {
         if (next === read()) return
         docFile.setContent(next)

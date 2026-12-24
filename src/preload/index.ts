@@ -198,14 +198,8 @@ const api: PomadeApi = {
     pickImage: invoke(CH.fs.pickImage),
     readDataUrl: invoke(CH.fs.readDataUrl),
     stat: invoke(CH.fs.stat),
-    // E-001 (T-010) — collision-safe file copies.
+    // A collision-safe copy next to the file, and the OS trash.
     duplicate: invoke(CH.fs.duplicate),
-    copyTo: invoke(CH.fs.copyTo),
-    // E-004 (T-020) — collision-refusing rename/move.
-    rename: invoke(CH.fs.rename),
-    // E-012 — file-manager move / copy / trash for the tree.
-    move: invoke(CH.fs.move),
-    copy: invoke(CH.fs.copy),
     trash: invoke(CH.fs.trash),
     // E-012 (final) — resolve a symlink target for the popover.
     linkTarget: invoke(CH.fs.linkTarget),
@@ -231,10 +225,7 @@ const api: PomadeApi = {
     // T-133 (E-026) — outside-workspace write doors (each on absolute path(s)).
     createFileOutside: invoke(CH.fs.createFileOutside),
     createDirOutside: invoke(CH.fs.createDirOutside),
-    renameOutside: invoke(CH.fs.renameOutside),
     duplicateOutside: invoke(CH.fs.duplicateOutside),
-    moveOutside: invoke(CH.fs.moveOutside),
-    copyOutside: invoke(CH.fs.copyOutside),
     trashOutside: invoke(CH.fs.trashOutside),
     // E-035 — the open-doc watcher (rule 8).
     watchDocs: invoke(CH.fs.watchDocs),
@@ -243,7 +234,11 @@ const api: PomadeApi = {
     linkTargetOutside: invoke(CH.fs.linkTargetOutside),
     // E-060 — the assets of markdown documents.
     saveAssets: invoke(CH.fs.saveAssets),
-    pickAssetsFolder: invoke(CH.fs.pickAssetsFolder)
+    pickAssetsFolder: invoke(CH.fs.pickAssetsFolder),
+    relocate: invoke(CH.fs.relocate),
+    bringAsset: invoke(CH.fs.bringAsset),
+    ownAssets: invoke(CH.fs.ownAssets),
+    trashAssets: invoke(CH.fs.trashAssets)
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts.
   recovery: {

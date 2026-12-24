@@ -3,17 +3,22 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
+import { dirOf, fixesFor, targetFor, type Relinks } from '@shared/asset-moves'
+
 import { useClampedPosition } from '../../../hooks/use-clamped-position'
 import { useDismissOnInput } from '../../../hooks/use-dismiss-on-input'
 import dialogStyles from '../../../components/dialog.module.css'
 import { routeProbe } from '../../terminal/term-link-open'
-import { MAX_BYTES, readPath, statPath } from '../doc-io'
+import { cleanIpcError } from '../../../lib/ipc-errors'
+import { useAppSettingsStore } from '../../../stores/app-settings-store'
+import { docAbsolutePath, MAX_BYTES, readPath, statPath } from '../doc-io'
 import { opensInTab } from '../doc-kind'
 import { activatePickedMatch, type EditorLinkNav } from '../editor-links'
 import { openImage } from '../image-chip'
-import { isBroken, nameOf, typeLabel, type AssetState } from './asset-link'
+import { isBroken, nameOf, nodeTarget, typeLabel, type AssetState } from './asset-link'
 import { AssetStore, probedPath, type AssetDisk } from './asset-store'
 import type { AssetClick, DocAssets, TargetEdit } from './asset-view'
+import { bringAsset } from './relocate'
 import styles from './assets.module.css'
 
 const disk: AssetDisk = {
@@ -49,6 +54,11 @@ export function useDocAssets(opts: {
   path: string
   rootPath: string
   wsRoot: string | null
+  /** Whether broken links can be fixed here: the document is a file, and the tab is not a version of it. */
+  fixable: boolean
+  /** Write new targets into the document as one undo step. */
+  relink: (relinks: Relinks) => void
+  toast: (message: string, tone?: 'info' | 'error') => void
   focusEditor: () => void
 }): { assets: DocAssets; assetNote: React.JSX.Element | null } {
   const { visible, path, rootPath, wsRoot } = opts
@@ -75,9 +85,26 @@ export function useDocAssets(opts: {
       } else if (state?.kind === 'file' && !gesture.metaKey) void openFile(state, box, edit)
       else void openImage(target, gesture, { x, y, top, bottom }, linkNav, focusEditor)
     }
+    const onFix: DocAssets['onFix'] = async (fix, written, match) => {
+      const target = nodeTarget(written)
+      const { path: doc, wsRoot: root, rootPath: project, toast } = latest.current
+      try {
+        const relinks =
+          fix === 'link'
+            ? { [target]: targetFor(dirOf(docAbsolutePath(doc, root)), docAbsolutePath(match, root)) }
+            : await bringAsset({ doc, target, found: match, mode: fix }, project, toast)
+        latest.current.relink(relinks)
+      } catch (err) {
+        toast(cleanIpcError(err), 'error')
+      }
+      store.checkAll()
+    }
+    const store = new AssetStore(() => latest.current.linkNav.getContext(), disk)
     return {
-      store: new AssetStore(() => latest.current.linkNav.getContext(), disk),
+      store,
       onClick,
+      fixes: (name) => (latest.current.fixable ? fixesFor(useAppSettingsStore.getState().assetsPlace, name) : []),
+      onFix,
       onOpenFound,
       roots: () => ({ project: latest.current.rootPath, workspace: nameOf(latest.current.wsRoot ?? '') })
     }
@@ -97,6 +124,9 @@ export function useDocAssets(opts: {
       window.removeEventListener('focus', onFocus)
     }
   }, [store, visible, path, rootPath, wsRoot])
+
+  const place = useAppSettingsStore((s) => s.assetsPlace)
+  useEffect(() => store.redraw(), [store, place])
 
   return { assets, assetNote: note && <AssetFileNote note={note} onClose={() => setNote(null)} /> }
 }

@@ -21,6 +21,7 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { launchApp, firstAppWindow } from './fixtures/app'
 import { tempDir } from './fixtures/temp'
 import { saveShot, shotsDir } from './fixtures/shots'
+import { moveOnDisk } from './fixtures/stores'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const SHOTS = shotsDir(__filename)
@@ -240,14 +241,14 @@ test.describe('E-035 — external writes', () => {
     await input.press('Enter')
     await expect(paneOf(page, 'Projects/alpha/c2.txt')).toBeVisible()
 
-    // … and in-app move (the file tree's fs.move + tab retarget).
-    await page.evaluate(async () => {
-      await window.pomade.fs.createDir('Projects/alpha/sub')
-      const dest = await window.pomade.fs.move('Projects/alpha/c2.txt', 'Projects/alpha/sub/c2.txt')
+    // … and in-app move (the file tree's move + tab retarget).
+    await page.evaluate(() => window.pomade.fs.createDir('Projects/alpha/sub'))
+    const dest = await moveOnDisk(page, 'Projects/alpha/c2.txt', 'Projects/alpha/sub/c2.txt')
+    await page.evaluate((to) => {
       window.__pomadeStores.useTabsStore
         .getState()
-        .retargetPaths('Projects/alpha/c2.txt', dest)
-    })
+        .retargetPaths('Projects/alpha/c2.txt', to)
+    }, dest)
     const moved = paneOf(page, 'Projects/alpha/sub/c2.txt')
     await expect(moved).toBeVisible()
 

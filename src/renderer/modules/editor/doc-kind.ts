@@ -10,6 +10,7 @@ import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
 import { isHtmlPath } from '@shared/local-pages'
+import { MARKDOWN_EXTS } from '@shared/markdown-files'
 import { isPicturePath } from '@shared/pictures'
 import { basename } from '../../lib/path-display'
 
@@ -31,13 +32,9 @@ export function extOf(path: string): string {
 // now backed by `lib/path-display.ts` alongside every other former copy.
 export { basename }
 
-/**
- * The single source of truth for the markdown extensions (E-023). `isMarkdownPath` /
- * `richKindFor` / `languageLabel` / `languageExtension` and the raw-mode prose gate all read it,
- * and the file-tree icon set (`filetree/icons.tsx`) imports it instead of keeping a partial copy
- * (T-096) — so `.markdown`/`.mkd`/`.mdown`/`.mdx` are first-class everywhere `.md` is.
- */
-export const MARKDOWN_EXTS = new Set(['md', 'markdown', 'mdown', 'mkd', 'mdx'])
+/** The markdown extensions (`shared/markdown-files.ts`): `.markdown`, `.mkd`, `.mdown` and `.mdx` are
+ *  first-class everywhere `.md` is. */
+export { MARKDOWN_EXTS }
 const HTML_EXTS = new Set(['html', 'htm'])
 
 /**

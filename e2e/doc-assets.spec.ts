@@ -129,7 +129,7 @@ for (const mode of MODES) {
 
   test(`${mode}: a moved file shows no picture, says where it is and opens in a tab; several offer a choice`, async () => {
     await open(`moved-${mode}.md`, 'Moved\n\n![m](img/moved.png)\n\n![t](img/twice.png)\n', mode)
-    await expect(note()).toHaveText([/^Moved: found in shared\/·↗$/, /^Moved: several files have this name·↗$/])
+    await expect(note()).toHaveText([/^Moved: found in shared\/·Update link·↗$/, /^Moved: several files have this name·↗$/])
     await expect(pictures()).toHaveCount(0)
     await saveShot(SHOTS, page, `04-moved-${mode}`)
     await note().nth(1).getByTestId('asset-open').click()

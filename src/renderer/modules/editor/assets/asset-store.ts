@@ -3,11 +3,12 @@
 // in that order, as every link is; only then is its name searched for in the workspace, and a file found so
 // does not make the link work.
 
+import { pathOfTarget } from '@shared/href'
 import { isPicturePath } from '@shared/pictures'
 import { createSettler } from '@shared/settle'
 import type { FsChange, PathProbe } from '@shared/types'
 
-import { normalizeHref, type LinkContext } from '../editor-links'
+import type { LinkContext } from '../editor-links'
 import { likelyMatches, nameOf, touchedBy, type AssetState } from './asset-link'
 
 /** The disk, as the store asks it (`window.pomade` in the app). */
@@ -21,12 +22,6 @@ export interface AssetDisk {
 
 /** The path a tab for the probed file has: from the workspace inside it, else absolute. */
 export const probedPath = (probe: PathProbe): string => probe.wsRel ?? probe.abs
-
-/** The path an image's target names; null for a web address and anything else that is no path. */
-export function pathOfTarget(target: string): string | null {
-  const href = normalizeHref(target)
-  return href?.kind === 'path' ? href.path : null
-}
 
 export async function lookUp(target: string, ctx: LinkContext, disk: AssetDisk): Promise<AssetState> {
   const path = pathOfTarget(target)
@@ -122,6 +117,11 @@ export class AssetStore {
       if (entry.views.size === 0) this.entries.delete(target)
       else void this.check(target)
     }
+  }
+
+  /** Have every view draw its link again, whatever it names. */
+  redraw(): void {
+    for (const { views } of this.entries.values()) for (const view of [...views]) view()
   }
 
   /** Look `target` up now; true when it names something else than before. */

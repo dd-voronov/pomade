@@ -190,7 +190,7 @@ export function LiveEditor({
     const controller: EditorController = {
       kind: 'live',
       comments: comments.surface(view),
-      assets: cmAssetSurface(view),
+      assets: cmAssetSurface(view, true),
       getSelection: () => {
         const sel = view.state.selection.main
         return { text: view.state.sliceDoc(sel.from, sel.to), empty: sel.empty, from: sel.from, to: sel.to }

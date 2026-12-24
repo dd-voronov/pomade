@@ -2,16 +2,16 @@
 // The engines write it (`live-blocks.ts`, `rendered-blocks.ts`); nothing becomes a block unless asked.
 
 import { encodeLinkPath, linkPathFrom } from '@shared/assets'
+import { normalizeHref, pathOfTarget } from '@shared/href'
 
 import {
-  normalizeHref,
   regionFromTarget,
   resolveRegionOutcome,
   type LinkContext,
   type LinkRegionKind
 } from '../editor-links'
 import { nameOf } from './asset-link'
-import { pathOfTarget, probeLink, type AssetDisk } from './asset-store'
+import { probeLink, type AssetDisk } from './asset-store'
 
 /** The image for a link: its target as markdown source, and the file's name, for a link without a text. */
 export interface BlockLink {

@@ -11,7 +11,7 @@ import type { DocTab } from '@shared/types'
 import { basename } from './doc-kind'
 import { contentHash } from '@shared/recovery'
 import { isOutsidePath, probeDisk, readPath, reconstruct, statPath, writePath } from './doc-io'
-import { findDocChannelsFor } from './doc-buffers'
+import { docsFree, findDocChannelsFor } from './doc-buffers'
 import type { DocFile } from './useDocFile'
 import { cleanIpcError } from '../../lib/ipc-errors'
 
@@ -229,6 +229,7 @@ export function useSavePipeline(params: {
     return true
   }
   const handleSave = async (): Promise<boolean> => {
+    await docsFree()
     if (versionTab) return replaceDocument()
     const p = pathRef.current
     if (!p) {
@@ -268,6 +269,7 @@ export function useSavePipeline(params: {
   // app never silently discards unsaved work, nor writes outside the workspace / over an on-disk
   // conflict without consent.
   const saveForQuit = async (): Promise<'ok' | 'blocked'> => {
+    await docsFree()
     const p = pathRef.current
     if (!p) return 'blocked' // untitled — a name (Save-As) is required first
     // T-226 — replacing a document with a version always asks first.

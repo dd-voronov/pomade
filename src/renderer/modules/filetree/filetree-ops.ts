@@ -5,13 +5,15 @@
 // escape-guarded in-workspace op otherwise. `useTreeOps` owns the clipboard/rename/prompt/collision/
 // open-many/delete-confirm state and the move/paste/trash/bulk flows built on these helpers.
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
+import type { OwnAsset } from '@shared/asset-moves'
 import type { FileNode } from '@shared/types'
 import type { Scope } from '@shared/paths'
 import { useTabsStore } from '../../stores/tabs-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { basename, parentOf as parentOfPath, splitPath } from '../../lib/path-display'
+import { docsContext, relocate, relocateOne } from '../editor/assets/relocate'
 import { entryNameError } from './entry-name'
 
 type Toast = (message: string, kind?: 'info' | 'error') => void
@@ -64,6 +66,12 @@ export interface PromptState {
 export interface ClipState {
   paths: string[]
   op: 'cut' | 'copy'
+}
+
+/** A delete that asks first: `assets` are those only the deleted documents use. */
+export interface DeleteRequest {
+  items: SelItem[]
+  assets: OwnAsset[]
 }
 
 export interface CollisionState {
@@ -198,18 +206,6 @@ export function createFileD(path: string): Promise<void> {
 export function createDirD(path: string): Promise<void> {
   return isOutside(path) ? window.pomade.fs.createDirOutside(path) : window.pomade.fs.createDir(path)
 }
-export function moveD(
-  src: string,
-  dest: string,
-  opts?: { onCollision?: 'rename' | 'overwrite' }
-): Promise<string> {
-  return isOutside(src)
-    ? window.pomade.fs.moveOutside(src, dest, opts)
-    : window.pomade.fs.move(src, dest, opts)
-}
-export function copyD(src: string, dest: string): Promise<string> {
-  return isOutside(src) ? window.pomade.fs.copyOutside(src, dest) : window.pomade.fs.copy(src, dest)
-}
 export function trashD(path: string): Promise<void> {
   return isOutside(path) ? window.pomade.fs.trashOutside(path) : window.pomade.fs.trash(path)
 }
@@ -235,7 +231,6 @@ export interface TreeOpsDeps {
   setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>
   clearSelIfAffected: (path: string) => void
   toast: Toast
-  retargetPaths: (oldPrefix: string, newPrefix: string) => void
 }
 
 export interface TreeOps {
@@ -249,8 +244,10 @@ export interface TreeOps {
   setCollision: React.Dispatch<React.SetStateAction<CollisionState | null>>
   openMany: SelItem[] | null
   setOpenMany: React.Dispatch<React.SetStateAction<SelItem[] | null>>
-  deleteConfirm: SelItem[] | null
-  setDeleteConfirm: React.Dispatch<React.SetStateAction<SelItem[] | null>>
+  deleteConfirm: DeleteRequest | null
+  cancelDelete: () => void
+  /** The dialog's Move to Trash; `assets` are the ticked ones, by path. */
+  confirmDelete: (items: SelItem[], assets: string[]) => Promise<void>
   openDoc: (
     node: { name: string; path: string; symlink?: boolean },
     opts?: { real?: boolean; view?: 'raw' | 'rich' }
@@ -262,14 +259,13 @@ export interface TreeOps {
   submitRename: (newName: string) => Promise<string | null>
   /** Ends the rename session of `path`; a no-op when another row's session is open. */
   cancelRename: (path: string) => void
-  requestDelete: (items: SelItem[]) => void
+  requestDelete: (items: SelItem[]) => Promise<void>
   performMove: (src: string, dest: string, onCollision?: 'rename' | 'overwrite') => Promise<void>
   pasteInto: (dir: string) => Promise<void>
   moveTo: (src: string, destDir: string) => Promise<void>
   filesOf: (items: SelItem[]) => SelItem[]
   openInEditor: (items: SelItem[]) => void
   requestOpenInEditor: (items: SelItem[]) => void
-  bulkTrash: (items: SelItem[]) => Promise<void>
   bulkReveal: (items: SelItem[]) => void
   copySelectionPath: (items: SelItem[], absolute: boolean) => void
   pasteBlocked: (target: FileNode | null) => boolean
@@ -285,8 +281,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     loadDir,
     setExpanded,
     clearSelIfAffected,
-    toast,
-    retargetPaths
+    toast
   } = deps
 
   // E-018 — the clipboard holds a LIST of paths (a single Cut/Copy is a one-element list), so
@@ -301,8 +296,10 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
   // E-018 — "Open in editor" on a large multi-selection asks first (locked at >10 files).
   const [openMany, setOpenMany] = useState<SelItem[] | null>(null)
   // T-133 — deleting an OUTSIDE node (single or bulk) always confirms first (it lives outside the
-  // workspace → Trash). In-workspace deletes are unchanged (straight to Trash, no confirm).
-  const [deleteConfirm, setDeleteConfirm] = useState<SelItem[] | null>(null)
+  // workspace → Trash). E-060 — so does a delete that would leave assets nothing else uses. Any other goes
+  // straight to the Trash.
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteRequest | null>(null)
+  const askingRef = useRef(false)
 
   // `opts.real` (E-018) opens a REAL tab even while preview-tab mode is on — bulk "Open in
   // Editor" must leave every file open, not chain them through the one preview slot.
@@ -422,11 +419,8 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
         return null
       }
       try {
-        // Outside nodes rename via the T-133 door (a sibling `newName`, collision-refusing); in-
-        // workspace nodes keep the E-004 move-based rename. `dest` equals the door's returned path
-        // either way (parent dir + new name), so the tab retarget below is uniform.
-        if (isOutside(rename.path)) await window.pomade.fs.renameOutside(rename.path, trimmed)
-        else await window.pomade.fs.move(rename.path, dest)
+        // E-016 — open doc tabs of the renamed file (or, for a folder, its descendants) follow.
+        await relocateOne('move', rename.path, dest, toast)
       } catch (err) {
         return cleanIpcError(err)
       }
@@ -436,9 +430,6 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
           : c
       )
       clearSelIfAffected(rename.path)
-      // E-016 — open doc tabs pointing at the renamed file (or, for a folder, its descendants)
-      // follow to the new path.
-      retargetPaths(rename.path, dest)
       // Closed once the folder shows the new name, so the row never flashes the old one.
       try {
         await loadDir(dir)
@@ -447,7 +438,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
       }
       return null
     },
-    [rename, clearSelIfAffected, retargetPaths, loadDir]
+    [rename, clearSelIfAffected, loadDir, toast]
   )
 
   const cancelRename = useCallback((path: string): void => {
@@ -455,65 +446,91 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
   }, [])
 
   const doDelete = useCallback(
-    async (node: FileNode): Promise<void> => {
+    async ({ path }: SelItem): Promise<string[]> => {
       try {
-        await trashD(node.path)
-        dropFromClip(node.path)
-        clearSelIfAffected(node.path)
-        await loadDir(parentOf(node.path))
+        await trashD(path)
       } catch (err) {
         toast(cleanIpcError(err), 'error')
+        return []
       }
+      dropFromClip(path)
+      clearSelIfAffected(path)
+      await loadDir(parentOf(path)).catch((err: unknown) => toast(cleanIpcError(err), 'error'))
+      return [path]
     },
     [dropFromClip, clearSelIfAffected, loadDir, toast]
   )
 
   const bulkTrash = useCallback(
-    async (items: SelItem[]): Promise<void> => {
+    async (items: SelItem[]): Promise<string[]> => {
+      const deleted: string[] = []
       const dirs = new Set(items.map((i) => parentOf(i.path)))
       const { done, failed } = await runBulk(items, async (item) => {
         await trashD(item.path)
+        deleted.push(item.path)
         dropFromClip(item.path)
         clearSelIfAffected(item.path)
       })
       await reloadDirs([...dirs])
       summaryToast('moved to Trash', done, failed)
+      return deleted
     },
     [runBulk, dropFromClip, clearSelIfAffected, reloadDirs, summaryToast]
   )
 
-  // T-133 — a delete request from a single row or a bulk selection. An OUTSIDE target always
-  // routes through a confirm dialog first (it lives outside the workspace); an in-workspace target
-  // goes straight to Trash (unchanged). `items` is already the trash payload.
-  const requestDelete = useCallback(
-    (items: SelItem[]): void => {
-      if (items.length === 0) return
-      if (items.some((i) => isOutside(i.path))) setDeleteConfirm(items)
-      else if (items.length === 1)
-        void doDelete({ name: nameOf(items[0].path), path: items[0].path, kind: items[0].kind })
-      else void bulkTrash(items)
-    },
+  const deleteNow = useCallback(
+    (items: SelItem[]): Promise<string[]> =>
+      items.length === 1 && !isOutside(items[0].path) ? doDelete(items[0]) : bulkTrash(items),
     [doDelete, bulkTrash]
   )
 
-  // E-016 — perform a move (drag-and-drop or Cut→Paste), retarget any open doc tabs to the final
-  // path, and refresh the source + destination directories. `onCollision` is forwarded to fs.move
+  // A delete request from a single row or a bulk selection; `items` is already the trash payload. The
+  // document's deletion never waits for a failed look for its assets: it then goes as one without any.
+  const requestDelete = useCallback(
+    async (items: SelItem[]): Promise<void> => {
+      if (items.length === 0 || askingRef.current) return
+      askingRef.current = true
+      const assets = await window.pomade.fs.ownAssets(items.map((i) => i.path), docsContext()).catch(() => [])
+      askingRef.current = false
+      if (assets.length > 0 || items.some((i) => isOutside(i.path))) setDeleteConfirm({ items, assets })
+      else await deleteNow(items)
+    },
+    [deleteNow]
+  )
+
+  const cancelDelete = useCallback((): void => setDeleteConfirm(null), [])
+
+  const confirmDelete = useCallback(
+    async (items: SelItem[], assets: string[]): Promise<void> => {
+      setDeleteConfirm(null)
+      const deleted = await deleteNow(items)
+      if (deleted.length === 0 || assets.length === 0) return
+      try {
+        const kept = await window.pomade.fs.trashAssets(assets, deleted, docsContext())
+        if (kept.length > 0) toast(`Not all assets were deleted:\n${kept.join('\n')}`, 'error')
+      } catch (err) {
+        toast(`The assets were not deleted: ${cleanIpcError(err)}`, 'error')
+      }
+    },
+    [deleteNow, toast]
+  )
+
+  // E-016 — perform a move (drag-and-drop or Cut→Paste), and refresh the source + destination directories. `onCollision` is forwarded to the move
   // for the collision-dialog resolutions ('rename' / 'overwrite'); undefined only reaches here
   // once the caller has already confirmed there is no collision.
   const performMove = useCallback(
     async (src: string, dest: string, onCollision?: 'rename' | 'overwrite'): Promise<void> => {
       try {
-        const finalRel = await moveD(src, dest, onCollision ? { onCollision } : undefined)
+        const finalRel = await relocateOne('move', src, dest, toast, onCollision)
         dropFromClip(src)
         clearSelIfAffected(src)
-        retargetPaths(src, finalRel)
         setExpanded((prev) => new Set(prev).add(parentOf(finalRel)))
         await reloadDirs([parentOf(src), parentOf(finalRel)])
       } catch (err) {
         toast(cleanIpcError(err), 'error')
       }
     },
-    [dropFromClip, clearSelIfAffected, retargetPaths, setExpanded, reloadDirs, toast]
+    [dropFromClip, clearSelIfAffected, setExpanded, reloadDirs, toast]
   )
 
   // E-016 — a move landed on an existing name: open the collision dialog. Stat both sides to
@@ -548,7 +565,7 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
         }
         // Copy → duplicate on paste (copy is already collision-safe, no dialog needed).
         try {
-          await copyD(src, dest)
+          await relocateOne('copy', src, dest, toast)
           setExpanded((prev) => new Set(prev).add(dir))
           await loadDir(dir)
         } catch (err) {
@@ -560,25 +577,16 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
       // collision, move REFUSES one (counted as a failure; no per-item dialog, which would turn a
       // bulk paste into an interrogation). Failures never stop the run; one summary toast at the end.
       const op = clip.op
-      const dirs = new Set<string>([dir])
-      const { done, failed } = await runBulk(
-        paths.map((p) => ({ path: p, kind: 'file' as const })),
-        async (item) => {
-          const dest = joinRel(dir, nameOf(item.path))
-          if (op === 'copy') {
-            await copyD(item.path, dest)
-            return
-          }
-          const finalRel = await moveD(item.path, dest)
-          retargetPaths(item.path, finalRel)
-          clearSelIfAffected(item.path)
-          dirs.add(parentOf(item.path))
-        }
-      )
+      const { done, failed } = await relocate(
+        op === 'cut' ? 'move' : 'copy',
+        paths.map((from) => ({ from, to: joinRel(dir, nameOf(from)) })),
+        toast
+      ).catch((err: unknown) => ({ done: [], failed: paths.map((from) => ({ from, message: cleanIpcError(err) })) }))
+      if (op === 'cut') for (const { from } of done) clearSelIfAffected(from)
       if (op === 'cut') setClip(null)
       setExpanded((prev) => new Set(prev).add(dir))
-      await reloadDirs([...dirs])
-      summaryToast(op === 'cut' ? 'moved' : 'copied', done, failed)
+      await reloadDirs([dir, ...(op === 'cut' ? done.map(({ from }) => parentOf(from)) : [])])
+      summaryToast(op === 'cut' ? 'moved' : 'copied', done.length, failed.length)
     },
     [
       clip,
@@ -587,8 +595,6 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
       setExpanded,
       loadDir,
       toast,
-      runBulk,
-      retargetPaths,
       clearSelIfAffected,
       reloadDirs,
       summaryToast
@@ -691,7 +697,8 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     openMany,
     setOpenMany,
     deleteConfirm,
-    setDeleteConfirm,
+    cancelDelete,
+    confirmDelete,
     openDoc,
     targetDirFor,
     copyToClipboard,
@@ -706,7 +713,6 @@ export function useTreeOps(deps: TreeOpsDeps): TreeOps {
     filesOf,
     openInEditor,
     requestOpenInEditor,
-    bulkTrash,
     bulkReveal,
     copySelectionPath,
     pasteBlocked,

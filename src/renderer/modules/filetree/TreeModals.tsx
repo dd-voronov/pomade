@@ -2,9 +2,13 @@
 // Each is a thin presentational wrapper over the shared Modal; all decision logic and state live in
 // FileTree/useTreeOps. Every data-testid is preserved verbatim.
 
+import { useState } from 'react'
+
+import { ASSET_KINDS, type AssetKind } from '@shared/asset-moves'
+
 import { Modal } from '../../components/Modal'
 import { Button } from '../../components/fields'
-import { nameOf, type CollisionState, type SelItem } from './filetree-ops'
+import { isOutside, nameOf, type CollisionState, type DeleteRequest, type SelItem } from './filetree-ops'
 import styles from './FileTree.module.css'
 
 // E-018 — "Open in editor" above 10 files asks first: N real tabs is a big, slow, hard-to-undo
@@ -40,21 +44,26 @@ export function OpenManyModal({
   )
 }
 
-// T-133 — deleting an OUTSIDE node always confirms first: it lives outside the workspace, so the
-// delete is not something the user reasons about as "just my vault". Confirming trashes it
-// (recoverable); cancelling leaves it. In-workspace deletes never reach this dialog.
+// A delete that asks first. T-133 — one OUTSIDE the workspace always does: it is not something the user
+// reasons about as "just my vault". E-060 — so does one that would leave assets nothing else uses; they go
+// along unless their kind is unticked. Confirming trashes (recoverable); cancelling leaves everything.
 export function DeleteConfirmModal({
-  items,
+  request: { items, assets },
   onCancel,
   onConfirm
 }: {
-  items: SelItem[]
+  request: DeleteRequest
   onCancel: () => void
-  onConfirm: (items: SelItem[]) => void
+  /** `assets`: the paths of the ticked kinds. */
+  onConfirm: (items: SelItem[], assets: string[]) => void
 }): React.JSX.Element {
+  const [kept, setKept] = useState<readonly AssetKind[]>([])
+  const one = items.length === 1
+  const outside = items.some((i) => isOutside(i.path))
+  const kinds = ASSET_KINDS.map(({ kind, label }) => ({ kind, label, count: assets.filter((a) => a.kind === kind).length }))
   return (
     <Modal
-      title={items.length === 1 ? `Delete “${nameOf(items[0].path)}”?` : `Delete ${items.length} items?`}
+      title={one ? `Delete “${nameOf(items[0].path)}”?` : `Delete ${items.length} items?`}
       testId="tree-delete-confirm"
       width={400}
       onClose={onCancel}
@@ -63,17 +72,44 @@ export function DeleteConfirmModal({
           <Button data-testid="delete-confirm-cancel" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="danger" data-testid="delete-confirm-ok" onClick={() => onConfirm(items)}>
+          <Button
+            variant="danger"
+            data-testid="delete-confirm-ok"
+            onClick={() => onConfirm(items, assets.filter((a) => !kept.includes(a.kind)).map((a) => a.path))}
+          >
             Move to Trash
           </Button>
         </>
       }
     >
       <p className={styles.collisionText}>
-        {items.length === 1
-          ? `“${nameOf(items[0].path)}” is outside your workspace and will be moved to the Trash.`
-          : `These ${items.length} items are outside your workspace and will be moved to the Trash.`}
+        {outside
+          ? one
+            ? `“${nameOf(items[0].path)}” is outside your workspace and will be moved to the Trash.`
+            : `These ${items.length} items are outside your workspace and will be moved to the Trash.`
+          : one
+            ? 'It goes to the Trash.'
+            : 'They go to the Trash.'}
       </p>
+      {assets.length > 0 && (
+        <fieldset className={styles.deleteAssets} data-testid="delete-assets">
+          <legend>{one ? 'Also delete its assets' : 'Also delete their assets'}</legend>
+          {kinds.map(
+            ({ kind, label, count }) =>
+              count > 0 && (
+                <label key={kind} className={styles.mountScopeLabel}>
+                  <input
+                    type="checkbox"
+                    data-testid={`delete-assets-${kind}`}
+                    checked={!kept.includes(kind)}
+                    onChange={(e) => setKept(e.target.checked ? kept.filter((k) => k !== kind) : [...kept, kind])}
+                  />
+                  {`${label}: ${count}`}
+                </label>
+              )
+          )}
+        </fieldset>
+      )}
     </Modal>
   )
 }

@@ -5,7 +5,7 @@ import { toMarkdown } from 'mdast-util-to-markdown'
 import { describe, expect, it } from 'vitest'
 
 import { assetMarkdown, assetsMarkdown, encodeLinkPath } from '@shared/assets'
-import { normalizeHref } from './editor-links'
+import { normalizeHref } from '@shared/href'
 
 const STAMP = '2026-12-24-131042'
 

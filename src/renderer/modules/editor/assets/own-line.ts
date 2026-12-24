@@ -15,9 +15,9 @@ export function ownLineBreaks(before: string, after: string): { before: boolean;
 }
 
 /** Where a backslash keeps `line`, the part of a paragraph that now starts a line, from being read as a list, a
- *  heading, a quote or a rule; -1 when it needs none. */
+ *  heading, a quote, a fence or a rule; -1 when it needs none. */
 export function lineStartEscape(line: string): number {
-  if (/^(?:[-+*](?:\s|$)|#{1,6}(?:\s|$)|>|(?:=+|-+|\*{3,}|_{3,})\s*$)/.test(line)) return 0
+  if (/^(?:[-+*](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|(?:=+|-+|\*{3,}|_{3,})\s*$)/.test(line)) return 0
   const number = /^\d{1,9}(?=[.)](?:\s|$))/.exec(line)
   return number ? number[0].length : -1
 }
