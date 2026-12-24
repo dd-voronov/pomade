@@ -19,9 +19,12 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 const SHOTS = shotsDir(__filename)
 const DIR = 'Projects/alpha/docs'
 const MODES = ['live', 'rendered'] as const
+/** Live is made anew for a new path, without its undo steps: only what is typed after the move is taken back. */
+const AFTER_MOVE = { live: { typed: '!', undone: 'Title typed' }, rendered: { typed: '', undone: 'Title' } }
 const PIC = png(300, 150, (x) => (x % 40 < 20 ? [36, 87, 63, 255] : [217, 130, 43, 255]))
-/** Names in the Trash of the machine that runs this must not meet those of another run. */
-const RUN = String(Date.now() % 1_000_000).padStart(6, '0')
+/** Names in the Trash of the machine that runs this must not meet those of another run. A real time of a day:
+ *  Pomade takes no other name for one of its own. */
+const RUN = new Date((Date.now() % 86_400) * 1000).toISOString().slice(11, 19).replaceAll(':', '')
 
 let fixture: Fixture
 let app: ElectronApplication
@@ -85,6 +88,7 @@ const expectNoNotices = async (): Promise<void> => {
 test.beforeAll(async () => {
   fixture = await createFixtureWorkspace()
   alpha = fixture.projects.alpha
+  await fs.mkdir(abs(''), { recursive: true })
   ;({ app, page } = await launchAppPage(fixture))
   await expect(page.getByTestId('app-shell')).toBeVisible()
   await page.getByTestId(`project-${alpha}`).click()
@@ -174,12 +178,17 @@ for (const mode of MODES) {
       await save()
       expect(await read(`${b}/note.md`)).toBe(moved.replace('Title', 'Title typed'))
     }).toPass()
-    // Undo takes back the typing, not the links Pomade wrote.
+    // Undo never takes back the links Pomade wrote.
+    await typeAtEnd('Title typed', AFTER_MOVE[mode].typed)
+    const undone = moved.replace('Title', AFTER_MOVE[mode].undone)
     await expect(async () => {
       await page.keyboard.press('Meta+z')
       await save()
-      expect(await read(`${b}/note.md`)).toBe(moved)
+      expect(await read(`${b}/note.md`)).toBe(undone)
     }).toPass()
+    await page.keyboard.press('Meta+z')
+    await expect(vis('asset-picture')).toHaveCount(2)
+    await expect(vis('asset-note')).toHaveCount(0)
     expect(there(`${a}/note.md`)).toBe(false)
   })
 }

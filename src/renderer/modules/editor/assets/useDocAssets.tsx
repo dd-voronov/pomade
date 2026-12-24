@@ -98,6 +98,9 @@ export function useDocAssets(opts: {
         toast(cleanIpcError(err), 'error')
       }
       store.checkAll()
+      // The button that had the focus goes with the note; Cmd+S and typing go on in the document.
+      const focused = document.activeElement
+      if (!focused || focused === document.body || focused.closest('[data-testid="asset"]')) latest.current.focusEditor()
     }
     const store = new AssetStore(() => latest.current.linkNav.getContext(), disk)
     return {

@@ -62,6 +62,12 @@ const caretAfter = async (text: string): Promise<void> => {
   await page.keyboard.press('Meta+ArrowRight')
 }
 
+/** The menu has Paste only on selected text. */
+const menuOnSelected = async (word: string): Promise<void> => {
+  await editable().getByText(word).first().dblclick({ position: { x: 16, y: 10 } })
+  await editable().getByText(word).first().click({ button: 'right', position: { x: 16, y: 10 } })
+}
+
 /** Give the focused editor a paste event, or drop at a point. */
 const bring = async (what: Bring, dropAt?: { x: number; y: number }): Promise<void> => {
   await page.evaluate(() => {
@@ -204,7 +210,8 @@ test('a file dragged over the document shows where its link would go', async () 
   )
   await expect(vis('asset-drop-caret')).toBeVisible()
   const caret = await vis('asset-drop-caret').boundingBox()
-  expect(Math.abs((caret?.x ?? 0) - box.x)).toBeLessThan(4)
+  // The line's box starts with its 6 px of padding.
+  expect(Math.abs((caret?.x ?? 0) - box.x)).toBeLessThan(8)
   await saveShot(SHOTS, page, 'drop-caret')
   await page.evaluate(() => {
     document.querySelector('[data-testid="live-editor"]')?.dispatchEvent(new DragEvent('dragleave', { bubbles: true }))
@@ -270,9 +277,9 @@ for (const mode of MODES) {
 }
 
 test('the menu’s Paste adds a file copied in the file tree; a copied folder is refused; Cut adds nothing', async () => {
-  await openDoc('tree-menu.md', 'Alpha\n', 'live')
+  await openDoc('tree-menu.md', 'Alpha\n\nOmega\n', 'live')
   await copyInTree('notes.txt')
-  await editable().getByText('Alpha').click({ button: 'right' })
+  await menuOnSelected('Alpha')
   await page.getByTestId('menu-paste').click()
   await expect(async () => {
     await save()
@@ -282,8 +289,7 @@ test('the menu’s Paste adds a file copied in the file tree; a copied folder is
 
   await fs.mkdir(abs('a folder'), { recursive: true })
   await copyInTree('a folder')
-  await editable().click()
-  await waitCaretRegistered(page)
+  await caretAfter('Omega')
   await bring({ text: await clipboardText() })
   await expect(page.getByTestId('toast').filter({ hasText: 'a folder is a folder. Only files can be added' })).toBeVisible()
 
@@ -348,7 +354,8 @@ test('Settings: an assets folder next to the document; one folder, picked, and i
 })
 
 const bringIntoPlaces = async (): Promise<void> => {
-  await editable().click()
+  // On the text: a click on a picture opens it.
+  await editable().getByText('Alpha').first().click({ position: { x: 12, y: 8 } })
   await waitCaretRegistered(page)
   await bring({ picture: true })
 }
@@ -360,7 +367,7 @@ test('the menu’s Paste sends a paste event when the clipboard holds a picture,
     globalThis.__pomadeNativePastes = 0
   })
   try {
-    await editable().getByText('Alpha').click({ button: 'right' })
+    await menuOnSelected('Alpha')
     await page.getByTestId('menu-paste').click()
     await expect.poll(() => app.evaluate(() => globalThis.__pomadeNativePastes)).toBe(1)
     await bring({ picture: true })

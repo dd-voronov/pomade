@@ -2,6 +2,8 @@
 // documents goes to main (`main/doc-moves.ts`), and the open tabs follow what main did. Every move and rename
 // of a file that a person makes in Pomade goes through here.
 
+import { flushSync } from 'react-dom'
+
 import { movedPath, type AssetFix, type DocsContext, type Move, type RelinkedDoc, type RelocateResult } from '@shared/asset-moves'
 
 import { useMountsStore } from '../../../stores/mounts-store'
@@ -38,10 +40,14 @@ async function keepingTabs<T>(act: () => Promise<T>, did: (result: T) => { moves
     const result = await act()
     const { moves, docs } = did(result)
     const open = docChannels().map((channel) => ({ channel, path: movedPath(channel.path(), moves) }))
-    for (const { from, to } of moves) if (from !== to) useTabsStore.getState().retargetPaths(from, to)
-    for (const doc of docs) {
-      for (const { channel, path } of open) if (path === doc.path) channel.relinked(doc)
-    }
+    // One render for both: an editor is rebuilt for a new path, and new links that came to it a render later
+    // would be an undo step, which leads back to the broken ones.
+    flushSync(() => {
+      for (const { from, to } of moves) if (from !== to) useTabsStore.getState().retargetPaths(from, to)
+      for (const doc of docs) {
+        for (const { channel, path } of open) if (path === doc.path) channel.relinked(doc)
+      }
+    })
     return result
   } finally {
     // The panes take their new paths with the next render.
