@@ -53,6 +53,8 @@ interface AppSettingsState extends AppSettings {
   setLocalHistoryCapMb: (value: number) => Promise<void>
   setLocalHistoryPicturesCapMb: (value: number) => Promise<void>
   setWebLinksOpenIn: (value: AppSettings['webLinksOpenIn']) => Promise<void>
+  // E-060 — where files added to markdown documents are saved.
+  setAssets: (patch: Partial<Pick<AppSettings, 'assetsPlace' | 'assetsFolder'>>) => Promise<void>
   // T-153 — per-surface font selections (font ids; see font-catalog.ts).
   setTerminalFont: (value: string) => Promise<void>
   setEditorRawFont: (value: string) => Promise<void>
@@ -132,6 +134,8 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     setLocalHistoryPicturesCapMb: (value) => persistSetting({ localHistoryPicturesCapMb: value }),
     // E-054 — where web links open.
     setWebLinksOpenIn: (value) => persistSetting({ webLinksOpenIn: value }),
+    // E-060 — where files added to markdown documents are saved.
+    setAssets: (patch) => persistSetting(patch),
     // T-153 — per-surface font selections (font ids; see font-catalog.ts).
     setTerminalFont: (value) => persistSetting({ terminalFont: value }),
     setEditorRawFont: (value) => persistSetting({ editorRawFont: value }),

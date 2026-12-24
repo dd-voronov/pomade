@@ -8,7 +8,7 @@
 
 import { homedir } from 'node:os'
 
-import { contextBridge, ipcRenderer, webFrame } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
@@ -236,7 +236,10 @@ const api: PomadeApi = {
     watchDocs: invoke(CH.fs.watchDocs),
     onDocChanged: makeEvent<[path: string]>(EV.fsDocChanged),
     // T-304 (E-026) — resolve a symlink target under an outside mount (absolute path).
-    linkTargetOutside: invoke(CH.fs.linkTargetOutside)
+    linkTargetOutside: invoke(CH.fs.linkTargetOutside),
+    // E-060 — the assets of markdown documents.
+    saveAssets: invoke(CH.fs.saveAssets),
+    pickAssetsFolder: invoke(CH.fs.pickAssetsFolder)
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts.
   recovery: {
@@ -297,6 +300,10 @@ const api: PomadeApi = {
     // E-001 (T-011) — clipboard via Electron main.
     clipboardRead: invoke(CH.app.clipboardRead),
     clipboardWrite: invoke(CH.app.clipboardWrite),
+    // E-060 — pasting files and pictures.
+    clipboardMayHoldAssets: invoke(CH.app.clipboardMayHoldAssets),
+    nativePaste: invoke(CH.app.nativePaste),
+    pathForFile: (file) => webUtils.getPathForFile(file),
     // E-001 (T-012) — Cmd+F app-menu accelerator (open in-document find).
     onEditorFind: makeEvent(EV.editorFind),
     // T-081 — sleep-resume / screen-unlock from powerMonitor.

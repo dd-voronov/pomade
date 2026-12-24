@@ -44,6 +44,7 @@ import type {
   BrowserOpenRequest,
   BrowserPageKey
 } from './types'
+import type { AssetLink, AssetSource } from './assets'
 import type { ZoomStep } from './browser'
 import type { EditorText, PageChanged } from './local-pages'
 import type {
@@ -202,7 +203,10 @@ export const CH = {
     // EV.fsDocChanged(docPath). Independent of the per-root tree watchers above.
     watchDocs: 'fs.watchDocs',
     // T-304 (E-026) — `linkTarget` for a symlink under an outside mount (ABSOLUTE path, requireAbs).
-    linkTargetOutside: 'fs.linkTargetOutside'
+    linkTargetOutside: 'fs.linkTargetOutside',
+    // E-060 — the files pasted or dropped into a markdown document, and the picker of their folder.
+    saveAssets: 'fs.saveAssets',
+    pickAssetsFolder: 'fs.pickAssetsFolder'
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts, stored only in user data.
   recovery: {
@@ -345,6 +349,9 @@ export const CH = {
     // permission prompts; deterministic for e2e). Cut/Copy/Paste in the editor route here.
     clipboardRead: 'app.clipboardRead',
     clipboardWrite: 'app.clipboardWrite',
+    // E-060 — the editor menu's Paste when the clipboard may hold files or a picture.
+    clipboardMayHoldAssets: 'app.clipboardMayHoldAssets',
+    nativePaste: 'app.nativePaste',
     // T-083 — native spellchecker actions. Chromium owns the misspelling markers, so the
     // replacement must go through webContents.replaceMisspelling (the word under the last
     // right-click), and the personal dictionary through the session.
@@ -862,6 +869,14 @@ export interface PomadeApi {
      *  under an outside mount). Same result as `linkTarget`: `targetRel` is workspace-relative
      *  when the target is inside the workspace, else null. */
     linkTargetOutside(absPath: string): Promise<LinkTarget>
+    /** E-060 — save `sources` for the document `doc` (workspace-relative, or absolute for one outside the
+     *  workspace) where the settings say (`assetsPlace`, `assetsFolder`), and answer the links to them, in
+     *  order. `docName` names a pasted picture. A file already in the workspace is linked where it is. Never
+     *  overwrites; saves all the files or, rejecting with the reason for the user, none. */
+    saveAssets(doc: string, docName: string, sources: AssetSource[]): Promise<AssetLink[]>
+    /** E-060 — pick the folder of `assetsFolder`, inside the workspace or outside it: the path as the setting
+     *  holds it, or null when cancelled. */
+    pickAssetsFolder(): Promise<string | null>
   }
   app: {
     version(): Promise<string>
@@ -895,6 +910,12 @@ export interface PomadeApi {
     clipboardRead(): Promise<string>
     /** E-001 (T-011) — write text to the system clipboard (via Electron main). */
     clipboardWrite(text: string): Promise<void>
+    /** E-060 — the clipboard has a file or a picture on it, with or without text. */
+    clipboardMayHoldAssets(): Promise<boolean>
+    /** E-060 — paste as Cmd+V does: the focused element gets a paste event, with the clipboard's files. */
+    nativePaste(): Promise<void>
+    /** E-060 — where a pasted or dropped `file` is on disk; '' when it is on none. */
+    pathForFile(file: File): string
     /** E-001 (T-012) — subscribe to the Cmd+F app-menu accelerator (open in-document find in
      *  the focused editor). Returns unsubscribe. */
     onEditorFind(cb: () => void): () => void

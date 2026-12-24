@@ -366,6 +366,8 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   not yet reported — rendered reports through a 200 ms debounce; every save path, draft keeping and
   buffer read flush first), `openFind` / `closeFind`, `gotoLine(n)`, `find`, caret and viewport
   anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`), `comments` (`CommentSurface`: the marks of
-  comments; an engine without it takes none).
+  comments; an engine without it takes none), `assets` (`AssetSurface`, `asset-slots.ts`: the caret or drop
+  point where the links to added files go, held through the edits made while the files are saved and written as
+  one undo step of their own; `useAssetInsert.ts` drives it).
 
 Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387, T-390.

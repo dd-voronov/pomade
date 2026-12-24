@@ -10,6 +10,7 @@ import type { EditorLinkNav } from './editor-links'
 import type { OpenImage } from './image-chip'
 import type { Refusal } from './doc-io'
 import type { EditorFind } from './useEditorFind'
+import type { AssetInsert } from './useAssetInsert'
 import { PropertiesPanel } from './PropertiesPanel'
 import { RawEditor } from './RawEditor'
 import { LiveEditor } from './LiveEditor'
@@ -22,6 +23,8 @@ import dialogStyles from '../../components/dialog.module.css'
 export function EditorBody(props: {
   onContextMenu: (e: React.MouseEvent) => void
   onMouseDownCapture: () => void
+  /** E-060 — files pasted and dropped into the document. */
+  assets: AssetInsert
   /** The on-disk notices (DocNotices). */
   notices: React.ReactNode
   csvMalformed: boolean
@@ -57,6 +60,7 @@ export function EditorBody(props: {
   const {
     onContextMenu,
     onMouseDownCapture,
+    assets,
     notices,
     csvMalformed,
     refusal,
@@ -101,7 +105,13 @@ export function EditorBody(props: {
           mode button showing "Raw" is the sole indicator, and clicking it toggles to rendered
           IMMEDIATELY (T-042 removed the confirm dialog). (CSV's own unparseable/read-only notices
           are a separate mechanism and stay.) */}
-      <div className={styles.bodyWrap} onContextMenu={onContextMenu} onMouseDownCapture={onMouseDownCapture}>
+      <div
+        className={styles.bodyWrap}
+        onContextMenu={onContextMenu}
+        onMouseDownCapture={onMouseDownCapture}
+        {...assets.body}
+      >
+        {assets.dropCaret && <div className={styles.dropCaret} data-testid="asset-drop-caret" style={assets.dropCaret} />}
         {renderedShown && find.findOpen && (
           <FindPanel
             placeholder="Find in document"

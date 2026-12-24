@@ -30,6 +30,7 @@ import type {
   Surface,
   Theme
 } from 'pomade-kit/protocol'
+import type { AssetsPlace } from './assets'
 import type { CompareSource } from './compare'
 import type { SessionChoice } from './doc-comments'
 import type { DocVersion } from './doc-version'
@@ -783,6 +784,11 @@ export interface AppSettings {
   // E-054 — where a web link opens on Cmd+click, and on a plain click where one opens links;
   // Cmd+Shift+click opens it in the other place (shared/browser.ts `webLinkPlace`). A preference.
   webLinksOpenIn: 'pomade' | 'default-browser'
+  // E-060 — where a file pasted or dropped into a markdown document is saved (shared/assets.ts), and the
+  // folder of the place `folder`: workspace-relative (`.` = the workspace itself), absolute outside the
+  // workspace, '' while none is chosen. Preferences.
+  assetsPlace: AssetsPlace
+  assetsFolder: string
 }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
@@ -814,7 +820,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorRawFont: 'sf-mono',
   localHistoryCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
   localHistoryPicturesCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
-  webLinksOpenIn: 'pomade'
+  webLinksOpenIn: 'pomade',
+  assetsPlace: 'document',
+  assetsFolder: ''
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now

@@ -56,6 +56,7 @@ import {
 } from './EditorDialogs'
 import { SymlinkPopover } from '../filetree/SymlinkPopover'
 import { useEditorContextMenu } from './useEditorContextMenu'
+import { useAssetInsert } from './useAssetInsert'
 import { useDocActions } from './useDocActions'
 import { useEditorMode } from './useEditorMode'
 import { useEditorController } from './useEditorController'
@@ -700,6 +701,15 @@ export function EditorPane({
   // A version tab is "Saved" once its text replaced the document and it has no edits since.
   const saved = versionTab ? replaced && !dirty && !refusal : !dirty && !changedOutside && !refusal
 
+  // E-060 — files pasted or dropped into a markdown document.
+  const assets = useAssetInsert({
+    enabled: richKind === 'markdown' && loaded && !refusal && !behindPage,
+    path,
+    contentRef: docFile.contentRef,
+    controllerRef,
+    toast
+  })
+
   // Document/context-menu action handlers (duplicate, copy-to, clipboard, agent chat) + the agent
   // roster for the context menu + the Copy-to picker's open state.
   const {
@@ -725,6 +735,7 @@ export function EditorPane({
     menu,
     controllerRef,
     openFind: find.openFind,
+    pasteAssets: assets.pasteFromMenu,
     toast
   })
 
@@ -897,6 +908,7 @@ export function EditorPane({
                   onBodyMouseDownCapture()
                   comments.onBodyMouseDown()
                 }}
+                assets={assets}
                 notices={notices}
                 csvMalformed={csvMalformed}
                 refusal={refusal}

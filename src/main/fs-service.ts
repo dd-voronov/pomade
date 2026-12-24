@@ -20,8 +20,9 @@ import { configStore } from './config-store'
 import { defineHandler } from './ipc'
 import { keepOpened, noteMoved, noteSaved } from './local-history'
 import { notePomadeWrite } from './page-files'
+import { saveAssets } from './asset-files'
 import { abs, requireAbs, requireRoot, toRel } from './fs-shared'
-import { showDialog } from './windows'
+import { showDialog, testPickAnswer } from './windows'
 import { buildTree, treeOutside } from './fs-tree'
 import {
   copyEntry,
@@ -295,6 +296,38 @@ export function registerFsService(ipc: typeof ipcMain): void {
     await fs.mkdir(dirname(destAbs), { recursive: true })
     await fs.copyFile(picked, destAbs)
     return destRel
+  })
+
+  // ── E-060: the files pasted or dropped into a markdown document ──────────────
+  const absOf = (path: string): string => (isAbsolute(path) ? requireAbs(path) : abs(path))
+  defineHandler(ipc, CH.fs.saveAssets, async (_e, doc, docName, sources) => {
+    const { assetsPlace, assetsFolder } = await configStore.getAppSettings()
+    return saveAssets({
+      root: requireRoot(),
+      doc: absOf(doc),
+      docName,
+      place: assetsPlace,
+      folder: assetsFolder === '' ? null : absOf(assetsFolder),
+      sources: sources.map((s) => ('path' in s ? { path: requireAbs(s.path) } : s)),
+      at: new Date()
+    })
+  })
+  defineHandler(ipc, CH.fs.pickAssetsFolder, async () => {
+    const root = requireRoot()
+    const { assetsFolder } = await configStore.getAppSettings()
+    const req = {
+      defaultPath: assetsFolder === '' ? root : absOf(assetsFolder),
+      message: 'Choose the folder for the files added to documents'
+    }
+    let picked: string | null
+    if (process.env.NODE_ENV === 'test') picked = testPickAnswer(req)
+    else {
+      const r = await showDialog({ ...req, properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Choose' })
+      picked = r.canceled ? null : (r.filePaths[0] ?? null)
+    }
+    if (picked === null) return null
+    const rel = toRel(root, picked)
+    return rel === '..' || rel.startsWith('../') || isAbsolute(rel) ? picked : rel || '.'
   })
 
   // ── Wave 2a: read a file as a data: URL (image preview) ──────────────────────

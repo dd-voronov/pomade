@@ -238,6 +238,29 @@ pickImage(): Promise<string | null>
 the workspace returns its path; one outside is copied to `.pomade/assets/<16 hex>.<ext>` and the
 copy's path returned. `POMADE_PICK_PATH` stubs the dialog ([test-hooks](./test-hooks.md)).
 
+## `fs` — the assets of markdown documents (E-060)
+
+```ts
+saveAssets(doc: string, docName: string, sources: AssetSource[]): Promise<AssetLink[]>
+pickAssetsFolder(): Promise<string | null>
+```
+
+`saveAssets` (`main/asset-files.ts`) saves the files pasted or dropped into the document `doc`
+(workspace-relative, or absolute for one outside the workspace) where the settings `assetsPlace` and
+`assetsFolder` say, and answers their links in order: `{ name, path }`, the path relative to the document's
+folder, or absolute when the two share nothing but `/` (another volume).
+
+- A source is `{ path }`, a file on disk (absolute), or `{ bytes, name, pasted }`, one that is on none.
+- **Names** (`shared/assets.ts`): `<own>-<YYYY-MM-DD-HHMMSS>[-<n>]<.ext>`; `<own>` is `docName` for a pasted
+  picture, else the file's own name, made safe for a file system and a link. `parseAssetName` recognises one.
+  An existing file is never written to: a taken name gets the next `n`.
+- A file inside the workspace, the document's folder or the one folder is linked where it is, not copied.
+- All or nothing: a folder among the sources, a source that is gone, a missing or closed target folder reject
+  with a message for the user, and what the call had saved is removed. Only the `assets` folder is created.
+
+`pickAssetsFolder` picks the one folder, inside the workspace or outside it, and answers it as `assetsFolder`
+holds it; `null` when cancelled. Under test it takes its answer from `__pomadePick` ([test-hooks](./test-hooks.md)).
+
 ## `fs` — indexes
 
 ```ts

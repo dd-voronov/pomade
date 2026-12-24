@@ -47,6 +47,7 @@ import {
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { anchorKey, bestMatch, clampOffset, type CaretAnchor } from './caret-anchor'
 import { scrollElementIntoContainer, scrollParent, type InitialView } from './initial-view'
+import { pmAssetSlots, pmAssetSurface } from './asset-slots'
 import { pmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
@@ -308,6 +309,7 @@ function MilkdownInner({
           const controller: EditorController = {
             kind: 'rendered',
             comments: marks.surface(view),
+            assets: pmAssetSurface(view),
             getSelection: () => {
               const { from, to, empty } = view.state.selection
               return { text: view.state.doc.textBetween(from, to, '\n'), empty, from, to }
@@ -486,6 +488,7 @@ function MilkdownInner({
       )
       .use($prose(() => findPlugin()))
       .use($prose(() => marks.plugin))
+      .use($prose(() => pmAssetSlots()))
       .use($prose(() => focusSelectionSyncPlugin()))
       .use($prose(() => wikilinkProsePlugin()))
       // T-184 — Cmd+click link detection (rendered counterpart of cm-editor-links).

@@ -66,6 +66,9 @@ getSettings(): Promise<AppSettings>
 setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
 clipboardRead(): Promise<string>
 clipboardWrite(text: string): Promise<void>
+clipboardMayHoldAssets(): Promise<boolean>
+nativePaste(): Promise<void>
+pathForFile(file: File): string        // in the preload, no IPC
 replaceMisspelling(suggestion: string): Promise<void>
 addToDictionary(word: string): Promise<void>
 confirmQuit(): Promise<void>
@@ -90,6 +93,12 @@ flushAck(): void                       // send on 'app.flushed'
 - `clipboardRead` / `clipboardWrite` — Electron's main-process clipboard (no renderer permission
   prompt). `clipboardWrite` resolves after the OS write lands. Under `NODE_ENV=test` the clipboard is
   a per-process in-memory string.
+- `clipboardMayHoldAssets` / `nativePaste` — the editor menu's Paste into a markdown document (E-060). When
+  the clipboard has a file or a picture on it, the menu has main send a real paste (`webContents.paste`), and
+  the paste event decides between files and text, as for Cmd+V. Under `NODE_ENV=test` the first says whether
+  `__pomadeCopiedPicture` is set, the second only counts ([test-hooks](./test-hooks.md)).
+- `pathForFile(file)` — where a pasted or dropped file is on disk (`webUtils.getPathForFile`); `''` for one
+  that is on none, such as a screenshot.
 - `replaceMisspelling(suggestion)` — `webContents.replaceMisspelling`: replaces the word under the
   last right-click (Chromium keeps undo and marker bookkeeping). `addToDictionary(word)` —
   `session.addWordToSpellCheckerDictionary`.

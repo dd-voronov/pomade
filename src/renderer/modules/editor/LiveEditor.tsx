@@ -49,6 +49,7 @@ import {
   scrollParent,
   type InitialView
 } from './initial-view'
+import { cmAssetSlots, cmAssetSurface } from './asset-slots'
 import { cmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
@@ -154,6 +155,7 @@ export function LiveEditor({
       // attrs + Chromium-44 loaded-text caveat as the raw editor; see cm-spellcheck.ts).
       proseSpellcheckAttrs,
       comments.extension,
+      cmAssetSlots,
       EditorView.updateListener.of((u) => {
         if (editedHere(u)) onChangeRef.current(u.state.doc.toString())
       })
@@ -189,6 +191,7 @@ export function LiveEditor({
     const controller: EditorController = {
       kind: 'live',
       comments: comments.surface(view),
+      assets: cmAssetSurface(view),
       getSelection: () => {
         const sel = view.state.selection.main
         return { text: view.state.sliceDoc(sel.from, sel.to), empty: sel.empty, from: sel.from, to: sel.to }
