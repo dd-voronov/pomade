@@ -215,11 +215,11 @@ for (const mode of ['live', 'rendered'] as const) {
       '🖼chart-old.png',
       '🖼logo.svg',
       '🖼two words.png',
-      '🖼two%20words.png',
-      '🖼chart.png',
-      '🖼logo.svg'
+      '🖼two%20words.png'
     ])
-    // In a list line too, the icon is inside its chip.
+    // Those that end their line are shown in place.
+    await expect(vis('asset-picture')).toHaveCount(2)
+    // The icon is inside its chip.
     const inside = await vis('image-chip').evaluateAll((chips) =>
       chips.map((c) => c.firstElementChild!.getBoundingClientRect().left >= c.getBoundingClientRect().left && getComputedStyle(c).textIndent === '0px')
     )
@@ -227,6 +227,12 @@ for (const mode of ['live', 'rendered'] as const) {
     await saveShot(SHOTS, page, `04-chips-${mode}`)
     for (const [i, size] of ['1600 × 900', '1600 × 900', '320 × 320', '8 × 6', '8 × 6'].entries()) {
       await vis('image-chip').nth(i).click()
+      await expect(inPopup('picture-facts')).toContainText(size)
+      await page.keyboard.press('Escape')
+      await expect(popup()).toHaveCount(0)
+    }
+    for (const [i, size] of ['1600 × 900', '320 × 320'].entries()) {
+      await vis('asset-picture').nth(i).click()
       await expect(inPopup('picture-facts')).toContainText(size)
       await page.keyboard.press('Escape')
       await expect(popup()).toHaveCount(0)
@@ -243,17 +249,21 @@ for (const mode of ['live', 'rendered'] as const) {
     await expect.poll(() => fs.readFile(abs(file), 'utf8')).toBe(text.replace('The end.', 'The end. Again.'))
   })
 
-  test(`${mode}: a missing file says so, a web address opens where web links do, another file in a tab`, async () => {
+  test(`${mode}: a missing file says so, a web address opens where web links do, a file no view shows says so`, async () => {
     await openDoc('chips.md', mode)
+    await expect(vis('asset-note')).toHaveText('Not found')
     await chip('not-there.png').click()
-    await expect(page.getByTestId('editor-link-missing')).toHaveText('No file at shots/not-there.png')
+    await expect(page.getByTestId('link-popover-url')).toHaveValue('shots/not-there.png')
     await saveShot(SHOTS, page, `05-missing-${mode}`)
     expect(await tabsOf(page, alpha)).toHaveLength(1)
 
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('link-popover')).toHaveCount(0)
     await chip('photo.heic').click()
-    await expect(vis('editor-pane')).toHaveAttribute('data-doc-path', `${DIR}/shots/photo.heic`)
+    await expect(page.getByTestId('asset-file-note')).toContainText('Pomade can’t show HEIC files yet.')
     await expect(popup()).toHaveCount(0)
-    await page.evaluate(({ p, id }) => window.__pomadeStores.useTabsStore.getState().closeTab(p, id), { p: alpha, id: (await active()).id })
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('asset-file-note')).toHaveCount(0)
 
     await chip('icon.png').click()
     await expect.poll(async () => (await active()).url).toBe(web.url('/icon.png'))

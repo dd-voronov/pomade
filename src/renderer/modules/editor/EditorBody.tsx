@@ -7,7 +7,7 @@
 import type { EditorController, EditorKind } from './editor-controller'
 import type { InitialView } from './initial-view'
 import type { EditorLinkNav } from './editor-links'
-import type { OpenImage } from './image-chip'
+import type { DocAssets } from './assets/asset-view'
 import type { Refusal } from './doc-io'
 import type { EditorFind } from './useEditorFind'
 import type { AssetInsert } from './useAssetInsert'
@@ -24,7 +24,7 @@ export function EditorBody(props: {
   onContextMenu: (e: React.MouseEvent) => void
   onMouseDownCapture: () => void
   /** E-060 — files pasted and dropped into the document. */
-  assets: AssetInsert
+  assetInsert: AssetInsert
   /** The on-disk notices (DocNotices). */
   notices: React.ReactNode
   csvMalformed: boolean
@@ -50,7 +50,7 @@ export function EditorBody(props: {
   onContentChange: (next: string) => void
   onSave: () => void
   onController: (c: EditorController | null) => void
-  onOpenImage: OpenImage
+  assets: DocAssets
   linkNav: EditorLinkNav
   onRevealInFinder: () => void
   // T-185 — first-paint reading-position wiring, threaded to whichever editor mounts.
@@ -60,7 +60,7 @@ export function EditorBody(props: {
   const {
     onContextMenu,
     onMouseDownCapture,
-    assets,
+    assetInsert,
     notices,
     csvMalformed,
     refusal,
@@ -84,7 +84,7 @@ export function EditorBody(props: {
     onContentChange,
     onSave,
     onController,
-    onOpenImage,
+    assets,
     linkNav,
     onRevealInFinder,
     visible,
@@ -109,9 +109,9 @@ export function EditorBody(props: {
         className={styles.bodyWrap}
         onContextMenu={onContextMenu}
         onMouseDownCapture={onMouseDownCapture}
-        {...assets.body}
+        {...assetInsert.body}
       >
-        {assets.dropCaret && <div className={styles.dropCaret} data-testid="asset-drop-caret" style={assets.dropCaret} />}
+        {assetInsert.dropCaret && <div className={styles.dropCaret} data-testid="asset-drop-caret" style={assetInsert.dropCaret} />}
         {renderedShown && find.findOpen && (
           <FindPanel
             placeholder="Find in document"
@@ -181,7 +181,7 @@ export function EditorBody(props: {
               onChange={onRenderedChange}
               onSave={onSave}
               onController={onController}
-              onOpenImage={onOpenImage}
+              assets={assets}
               linkNav={linkNav}
               visible={visible}
               getInitialView={getInitialView}
@@ -204,7 +204,7 @@ export function EditorBody(props: {
               initial={mdBody}
               onChange={onRenderedChange}
               onController={onController}
-              onOpenImage={onOpenImage}
+              assets={assets}
               linkNav={linkNav}
               visible={visible}
               getInitialView={getInitialView}

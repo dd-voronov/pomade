@@ -118,10 +118,30 @@ another module silently.
   (`picture/PicturePopup.tsx`, one host in `App.tsx`). A picture is `{ path }`, a path as a doc tab has it; the popup
   knows nothing of the opener. One picture has no arrows. It holds the keyboard while open, over a `<webview>` too;
   on closing the keyboard goes to `returnFocus()`, else to the element that had it, else to the active tab.
-  It is opened by the image chip and by an app's `pictures.show` ([host-api-frames](./host-api-frames.md)).
-- `modules/editor/image-chip.ts` has the chip of an image in Live and Rendered (`imageChip`, testid `image-chip`)
-  and `openImage`, which finds the file as a link is found: a picture opens in the popup, with Cmd in a tab;
-  anything else does what a link does.
+  It is opened by an image of a markdown document and by an app's `pictures.show` ([host-api-frames](./host-api-frames.md)).
+
+## Assets of a markdown document
+
+The files `![alt](target)` names, in Live and Rendered (`modules/editor/assets/`). Raw shows the text.
+
+- `asset-store.ts#AssetStore` — one per editor pane; what each target names, `AssetState`: `picture` (with the address
+  it is drawn from), `file`, `moved` (one file of that name is elsewhere), `several`, `missing`, or `other` (a web
+  address, a folder: the chip only). A link works when its path is there from the document's folder, the project's
+  root or the workspace's. `watch(target, onChange)` looks it up once and keeps it up to date, `peek` reads it,
+  `filesChanged(changes)` takes a batch of `fs.onChanged`, `checkAll()` looks at every link again (the pane is shown,
+  the window gets the focus, the document moved).
+- `useDocAssets.tsx` makes a pane's `DocAssets` (the store and what a click opens), the same object for the pane's
+  life; `EditorBody` hands it to `LiveEditor` and `RenderedMarkdown` as `assets`.
+- `asset-view.ts#AssetView` draws one image for both views; `live-assets.ts` wraps it in a CodeMirror widget,
+  `rendered-assets.ts` in a ProseMirror node view. `noteParts` has the parts of a broken link's note, in order.
+- An image that ends its line in a paragraph or a list item is shown in place (`liveImages`, `imagesInPlace`: one rule);
+  any other is a chip.
+- `EditorLinkPopoverState.fix` makes the link popover the box that corrects a broken target: it takes the keyboard and
+  offers Save (`link-popover-save`) in place of Open.
+- `image-chip.ts` has the chip (`imageChip`, testid `image-chip`) and `openImage`, which finds the file as a link is
+  found: a picture opens in the popup, with Cmd in a tab; anything else does what a link does.
+- Test ids: `asset` (with `data-state`), `asset-picture`, `asset-file`, `asset-facts`, `asset-note`, `asset-open`,
+  `asset-file-note`, `asset-reveal`.
 
 ## Web links
 

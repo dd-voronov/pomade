@@ -375,6 +375,9 @@ export interface EditorLinkPopoverState {
   target: string
   /** Write an edited target back into the doc. Absent ⇒ the popover shows the target read-only. */
   apply?: (next: string) => void
+  /** The target of an image's broken link, to correct by hand: the box takes the keyboard and offers Save
+   *  in place of Open. */
+  fix?: boolean
   /** Hand focus back to the editor when the popover closes from its own controls. */
   focusEditor: () => void
 }

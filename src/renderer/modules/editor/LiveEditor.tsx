@@ -17,14 +17,15 @@ import {
   SearchQuery
 } from '@codemirror/search'
 
-import { livePreview, liveMarkdownLanguage, openImageTarget } from './cm-live'
+import { livePreview, liveMarkdownLanguage } from './cm-live'
 import { buildLiveTheme } from './cm-live-theme'
 import { wikilinkHighlighter } from './cm-theme'
 import { editorSearch } from './cm-search'
 import { editorSearchKeymap } from './cm-search-keys'
 import { editorLinks } from './cm-editor-links'
 import { type EditorLinkNav } from './editor-links'
-import type { OpenImage } from './image-chip'
+import { liveAssets } from './assets/live-assets'
+import type { DocAssets } from './assets/asset-view'
 import { useStableLinkNav } from './useEditorLinkNav'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { checkboxCompletion } from './cm-checkbox'
@@ -62,8 +63,8 @@ interface LiveEditorProps {
   onChange: (next: string) => void
   onSave: () => void
   onController?: (controller: EditorController | null) => void
-  /** An image's chip was clicked. */
-  onOpenImage?: OpenImage
+  /** The files the document's images name, shown in their place; the same object for the pane's life. */
+  assets: DocAssets
   /** T-184 — link navigation: doc resolution bases, the ambiguity picker, the link popover a plain
    *  click opens, and the missing-target note. */
   linkNav?: EditorLinkNav
@@ -80,7 +81,7 @@ export function LiveEditor({
   onChange,
   onSave,
   onController,
-  onOpenImage,
+  assets,
   linkNav,
   getInitialView,
   visible
@@ -97,11 +98,9 @@ export function LiveEditor({
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const onControllerRef = useRef(onController)
-  const onOpenImageRef = useRef(onOpenImage)
   onChangeRef.current = onChange
   onSaveRef.current = onSave
   onControllerRef.current = onController
-  onOpenImageRef.current = onOpenImage
   // T-152 — em-dash toggle read live inside the CM input handler (stable ref, editor built once).
   const emDashEnabled = useAppSettingsStore((s) => s.emDashReplace)
   const emDashEnabledRef = useRef(emDashEnabled)
@@ -137,7 +136,7 @@ export function LiveEditor({
       emDashReplace({ isEnabled: () => emDashEnabledRef.current }),
       // The decoration layer FIRST (its Backspace/Delete keymap is Prec.highest anyway).
       livePreview(),
-      openImageTarget.of((...click) => onOpenImageRef.current?.(...click)),
+      liveAssets(assets),
       // `[[wikilink]]` runs read as links (visual-only MatchDecorator — T-054 parity with
       // both other views).
       wikilinkHighlighter,

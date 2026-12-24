@@ -1,6 +1,5 @@
-// Pomade — E-055: the chip a markdown document shows in place of an image, one for Live (a CodeMirror
-// widget) and Rendered (a ProseMirror node view), and what a click on it opens. It is drawn over the
-// document's own `![alt](target)`: a click changes neither the text nor the caret.
+// Pomade — E-055: the chip a markdown document shows for an image it does not show in place
+// (`assets/asset-view.ts`), and what a click on an image opens.
 
 import type { LinkGesture } from '@shared/browser'
 import { isPicturePath } from '@shared/pictures'
@@ -17,33 +16,22 @@ import {
 import { showPictures } from './picture/picture-popup-store'
 import styles from './EditorPane.module.css'
 
-/** The image with this destination, as written, was clicked. */
-export type OpenImage = (target: string, gesture: LinkGesture, at: LinkPoint) => void
-
 /** The file's name in an image's destination, else its alt text. */
 function imageLabel(target: string, alt: string): string {
   const clean = target.replace(/^<(.*)>$/, '$1').split(/[?#]/)[0]
   return clean.slice(clean.lastIndexOf('/') + 1) || alt || target
 }
 
-export function imageChip(target: string, alt: string, onOpen: OpenImage): HTMLElement {
+export function imageChip(target: string, alt: string, glyph: string): HTMLElement {
   const chip = document.createElement('span')
   chip.className = styles.imageChip
   chip.setAttribute('data-testid', 'image-chip')
-  chip.title = target
   const icon = document.createElement('span')
-  icon.textContent = '🖼'
+  icon.textContent = glyph
   const name = document.createElement('span')
   name.className = styles.imageChipName
   name.textContent = imageLabel(target, alt)
   chip.append(icon, name)
-  // The caret and the focus stay where they are.
-  chip.addEventListener('mousedown', (e) => e.preventDefault())
-  chip.addEventListener('click', (e) => {
-    e.preventDefault()
-    const { top, bottom } = chip.getBoundingClientRect()
-    onOpen(target, e, { x: e.clientX, y: e.clientY, top, bottom })
-  })
   return chip
 }
 

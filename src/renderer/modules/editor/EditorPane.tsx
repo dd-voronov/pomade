@@ -20,7 +20,7 @@ import { useCloseGuard } from '../../hooks/useCloseGuard'
 import { EditorLinkPicker } from './EditorLinkPicker'
 import { EditorLinkNote, EditorLinkPopover } from './EditorLinkPopover'
 import { useEditorLinkNav } from './useEditorLinkNav'
-import { openImage } from './image-chip'
+import { useDocAssets } from './assets/useDocAssets'
 import { basename, richKindFor } from './doc-kind'
 import { anchorForLine, type CaretAnchor } from './caret-anchor'
 import type { InitialView } from './initial-view'
@@ -262,6 +262,14 @@ export function EditorPane({
   // picker, and the deterministic e2e resolve probe; handed to whichever editor is mounted.
   const { linkNav, linkPicker, setLinkPicker, linkPopover, setLinkPopover, linkNote, setLinkNote } =
     useEditorLinkNav(pathRef, wsRoot, rootPath, tabId, projectId)
+  const { assets, assetNote } = useDocAssets({
+    linkNav,
+    visible,
+    path,
+    rootPath,
+    wsRoot,
+    focusEditor: () => controllerRef.current?.focus()
+  })
 
   // Rendered (Milkdown) AND live (E-024) edits carry only the body; re-attach the hidden
   // frontmatter so it survives on save byte-verbatim. Everything the rendered view can't
@@ -702,7 +710,7 @@ export function EditorPane({
   const saved = versionTab ? replaced && !dirty && !refusal : !dirty && !changedOutside && !refusal
 
   // E-060 — files pasted or dropped into a markdown document.
-  const assets = useAssetInsert({
+  const assetInsert = useAssetInsert({
     enabled: richKind === 'markdown' && loaded && !refusal && !behindPage,
     path,
     contentRef: docFile.contentRef,
@@ -735,7 +743,7 @@ export function EditorPane({
     menu,
     controllerRef,
     openFind: find.openFind,
-    pasteAssets: assets.pasteFromMenu,
+    pasteAssets: assetInsert.pasteFromMenu,
     toast
   })
 
@@ -908,7 +916,7 @@ export function EditorPane({
                   onBodyMouseDownCapture()
                   comments.onBodyMouseDown()
                 }}
-                assets={assets}
+                assetInsert={assetInsert}
                 notices={notices}
                 csvMalformed={csvMalformed}
                 refusal={refusal}
@@ -935,9 +943,7 @@ export function EditorPane({
                   setController(c)
                   comments.onController(c)
                 }}
-                onOpenImage={(target, gesture, at) =>
-                  void openImage(target, gesture, at, linkNav, () => controllerRef.current?.focus())
-                }
+                assets={assets}
                 linkNav={linkNav}
                 onRevealInFinder={revealInFinder}
                 visible={visible}
@@ -976,6 +982,7 @@ export function EditorPane({
           onClose={() => setLinkPopover(null)}
         />
       )}
+      {assetNote}
       {linkNote && <EditorLinkNote state={linkNote} onClose={() => setLinkNote(null)} />}
 
       {saveAs.open && (

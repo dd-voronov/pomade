@@ -5,13 +5,15 @@
 // and Open. In Live the target is editable (Enter writes it back as ONE isolated history step);
 // in Rendered it is read-only. It never takes focus — the click placed the caret, so typing goes on
 // in the document and closes the popover; clicking elsewhere, scrolling or Esc closes it too.
+// For an image whose broken link is to be corrected (`fix`) it takes the keyboard, and Save, like Enter,
+// writes the target back in both views.
 // Open resolves the target through the one link resolver: a file opens, a folder reveals in Files,
 // a missing local target shows the note.
 //
 // The note ("No file at <path>") sits under the clicked line at the click, in the shared tooltip
 // bubble, and goes away on the next click, key or scroll.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LinkGesture } from '@shared/browser'
 import { useClampedPosition } from '../../hooks/use-clamped-position'
@@ -43,6 +45,16 @@ export function EditorLinkPopover({
     state.focusEditor()
   }
   useDismissOnInput(onClose, ref, closeToEditor)
+  const save = (): void => {
+    state.apply?.(target)
+    closeToEditor()
+  }
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  useEffect(() => {
+    if (!state.fix) return
+    inputRef.current?.focus({ preventScroll: true })
+    inputRef.current?.select()
+  }, [state.fix])
   const open = (gesture?: LinkGesture): void => {
     state.apply?.(target)
     onClose()
@@ -56,11 +68,12 @@ export function EditorLinkPopover({
       className={styles.linkPopover}
       style={{ left, top }}
       role="dialog"
-      aria-label="Link"
+      aria-label={state.fix ? 'Correct the link' : 'Link'}
       data-testid="link-popover"
       data-kind={state.kind}
     >
       <input
+        ref={inputRef}
         className={styles.linkPopoverInput}
         data-testid="link-popover-url"
         value={target}
@@ -77,15 +90,22 @@ export function EditorLinkPopover({
             open()
             return
           }
-          state.apply?.(target)
-          closeToEditor()
+          save()
         }}
       />
-      <Tooltip lines={['Open link']}>
-        <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-open" onClick={(e) => open(e)}>
-          Open
-        </button>
-      </Tooltip>
+      {state.fix ? (
+        <Tooltip lines={['Save the corrected link']}>
+          <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-save" onClick={save}>
+            Save
+          </button>
+        </Tooltip>
+      ) : (
+        <Tooltip lines={['Open link']}>
+          <button type="button" className={styles.linkPopoverBtn} data-testid="link-popover-open" onClick={(e) => open(e)}>
+            Open
+          </button>
+        </Tooltip>
+      )}
     </div>
   )
 }
