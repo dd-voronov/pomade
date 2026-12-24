@@ -118,7 +118,7 @@ them. The strip scrolls when there are many icons.
   the panel". The side panel expands if it was collapsed and shows that app's panel, sometimes at a
   particular view; no tab opens, and the keyboard stays where it was (an open overlay stays open).
 - **A number on an icon** is a count the app reports — jobs that need you, due tasks. It is red when the app
-  marks it urgent, and reads `99+` past 99. It clears when the app clears it, and resets when the app
+  marks it urgent, amber with a hollow middle when something waits for you but nothing is held up by it, and reads `99+` past 99. It clears when the app clears it, and resets when the app
   reloads.
 - **An amber dot** on an icon's corner means the app's background service is stopped or crashed (below).
 

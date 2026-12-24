@@ -44,7 +44,8 @@ file, and your selected text is typed into its input for you to edit and send.
   them. Idle terminals alone close without asking.
 - **Exit all agents** — types `/exit` into every running agent and closes its tab when it ends. If
   an agent is in the middle of a turn or waiting for your answer, one dialog asks first (**Close
-  working agent?** / **Close working agents?**); agents idle at their prompt do not trigger it.
+  working agent?** / **Close working agents?**); an agent whose input box holds text you have not sent makes it ask too (**Close agent?** /
+  **Close agents?**), because that text would be lost. Agents idle at an empty prompt do not trigger it.
   **Cancel** exits none.
 - **Close all docs**, **Close saved docs**
 

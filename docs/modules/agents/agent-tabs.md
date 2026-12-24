@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/agents/agent-tabs.md
 audience: engineers, product
-holds: agent tabs as apps see and steer them — the list, bindings, live state, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, interrupting a turn, closing a tab the app opened, a group's session, events, tab environment variables; how it is built
+holds: agent tabs as apps see and steer them — the list, bindings, live state, whether a turn's end was seen, titles and the unnamed mark, focus/launch/resume, background starts, sending text to a running agent, interrupting a turn, closing a tab the app opened, a group's session, events, tab environment variables; how it is built
 kind: reference
 ---
 
@@ -10,7 +10,8 @@ kind: reference
 **Module:** `agents` · **UI:** the unnamed mark on an agent tab (italic default title + hollow dot,
 `tab-unnamed-<tabId>`, tooltip "Unnamed session") · **Code:** `src/renderer/modules/agents/`
 (`agent-tab-info.ts`, `agent-tabs.ts`, `agent-tab-calls.ts`, `session-cause.ts`, `agent-tab-send.ts`, `agent-tab-close.ts`, `agent-tab-interrupt.ts`,
-`background-start.ts`, `background-prompt.ts`, `first-message.ts`), `src/renderer/stores/agent-live-store.ts`,
+`background-start.ts`, `background-prompt.ts`, `first-message.ts`, `turn-seen.ts`), `src/renderer/stores/agent-live-store.ts`,
+`src/main/window-focused.ts` (whether the window has the focus),
 `src/main/pty-manager.ts` (live state, `agentTab.exited`, `POMADE_TAB_ID`, `submitMessage`, `inputState`),
 `src/main/agent-submit.ts` (one try at handing an agent text), `src/main/agent-interrupt.ts` (ending a turn),
 `src/shared/message-text.ts`, `src/shared/group-sessions.ts` (a group's session),
@@ -19,7 +20,7 @@ and send) · **Contract:**
 [HOST-API](../../HOST-API.md) §4 `agentTabs`, `agentTab.changed`, `agentTab.exited` · **e2e:**
 `app-agent-tabs.spec.ts`, `app-agent-tabs-absent.spec.ts`, `app-agent-tab-exited.spec.ts`,
 `app-agent-send-text.spec.ts`, `app-agent-tabs-background.spec.ts`, `app-agent-close.spec.ts`, `app-agent-interrupt.spec.ts`,
-`app-agent-offered.spec.ts`, `app-agent-group-session.spec.ts`, `agent-first-message.spec.ts`
+`app-agent-offered.spec.ts`, `app-agent-group-session.spec.ts`, `agent-turn-seen.spec.ts`, `agent-first-message.spec.ts`
 
 ## What it does
 
@@ -40,14 +41,17 @@ the Host API:
   tab held just before (or `null`); `cause` is `first` (an agent launched in the tab, no resume),
   `clear`, `fork`, `resume` (a resume launch, or an in-session `/resume`) or `unknown`. The cause
   comes from evidence Pomade saw, never a guess ([How the cause is derived](#how-the-cause-is-derived)).
-- **Live state** — `working`, `needs-you` (a permission or folder-trust prompt is on screen),
+- **Live state** — `working`, `needs-you` (a permission, folder-trust or question prompt is on screen, or a screen Pomade does not recognise),
   `idle`, `exited` — is read in main from the agent's output by the kit's `AgentStateScanner`, which
   replays the output into a headless terminal and reads the window title (Claude: a spinner glyph
   means working, `✳` idle; Codex: a braille spinner means working, an "Action Required" title means
   waiting) and the last rows (the permission and trust dialogs). It starts when the agent starts
   (idle) and ends with it; a tab whose agent is not running (dead, or restored and not revived yet)
   is `exited`. Idle is reported only after it has held briefly, so a title flash before a dialog
-  never reads as idle.
+  never reads as idle. A turn that ends while the user's unsent text stands in the input box is over too: `idle`, so `idle` does not
+  promise an empty box. Send text and Close look at the box themselves.
+- **Seen.** `seen: false` says that a turn ended while the user was not looking at the tab, and they have not looked since
+  ([Whether a turn's end was seen](#whether-a-turns-end-was-seen)).
 - **Titles both ways.** An app names a tab (a session's name), or marks its session **unnamed**: the
   tab then shows the agent's name in italics with a hollow dot — the reminder to name it, e.g. right
   after `/clear`. The user renaming the tab ends the mark and the app hears it (`titleSource:
@@ -88,7 +92,7 @@ the Host API:
   the agent and its tab stay; an idle agent answers that there was nothing to interrupt
   ([Interrupt](#interrupt)).
 - **Events.** Every change is one `agentTab.changed` naming what changed (`opened`, `closed`,
-  `session`, `title`, `state`, `project`), from the moment the workspace's tabs are restored; a
+  `session`, `title`, `state`, `project`, `seen` — that one always in an event of its own), from the moment the workspace's tabs are restored; a
   workspace load takes a fresh baseline, so the tabs it brings are not "opened". A change in launch
   folder or launch time alone (a relaunch) is not an event. Every end of an agent process in a tab
   also publishes `agentTab.exited` from main: the tab, its project, the agent, the session bound at
@@ -111,6 +115,23 @@ other platform events; `agentTab.exited` is published by main when the PTY manag
 (`pty.setTab` tells main which tab and project each PTY runs in). `agentTabs.sendText` is served in
 the renderer too (`agent-tab-send.ts`), which asks main for each try at typing (`pty.submitMessage`):
 main alone sees the terminal's process group and screen.
+
+## Whether a turn's end was seen
+
+`turn-seen.ts` keeps the mark `turnUnseen` on the agent tab; apps read it as `seen`. It is saved with the tab, so a restart does not hide it.
+
+- **Set** when a turn ends and the user is not looking at its tab. Main tells of the end with the state (`turnEnded` of
+  `pty:agent-state`); a permission prompt on the way does not end the turn. The mark is on the tab before the state is told, so the event that says the turn ended already carries
+  `seen: false`.
+- **Looking at a tab** means that it is the active tab of the active project, no app's screen lies over it, and Pomade's window has the
+  focus.
+- **Cleared** when the user comes to look at the tab, when they type into its agent wherever its terminal shows (`clearTabAttention`), and
+  when the agent hands the shell back. An agent at work on a next turn does not clear it.
+- **Not the red dot.** The dot also stands for a prompt, a bell or **Mark unread**, does not ask for the window's focus, and stays on a tab
+  that came in front with its project ([panes and lifecycle](../terminal/panes-and-lifecycle.md) "Attention").
+- **A group's session** is never a tab in front, so its `seen` is absent: not known.
+
+Tests: `agent-tab-info.unit.test.ts`, `window-focused.unit.test.ts`, `agent-turn-seen.spec.ts`.
 
 ## Pomade's own callers
 
@@ -401,11 +422,11 @@ folder holds it (`agentsReaching`: a project's agent can change the repos nested
 `terminalPids` and, for a session an app runs itself, `pids` ([HOST-API](../../HOST-API.md) §3 "Socket", `agents.liveIn`). A session that changes no folder is no entry:
 `agents.liveIn` tells only its root processes (`noFolderPids`). The state of a terminal's agent is
 the scanner's last reading (`pty-manager.ts#liveAgents`, `git-branches.ts#readAgentState`): `idle`
-only when the scanner has seen the agent's empty prompt, and nothing before its first reading — the
+only when the scanner has seen the agent's own prompt, empty or with the user's unsent text in it, and nothing before its first reading — the
 tab's own dot starts idle, this reading does not, and an unknown state counts as working. Where the
 app and the terminals describe the same agent and folder (`joinLiveAgents`), the busier state wins:
 working, not known, needs-you, idle; a tab the app gives no state for takes the terminals' reading,
 and a Runner run is never idle. `pomade-git` skips a repo for any entry that is not idle; the Git
 panel counts every entry.
 
-Tickets: E-033, E-031, E-043, T-323, T-327, T-354, T-382, T-385.
+Tickets: E-033, E-031, E-043, T-323, T-327, T-354, T-382, T-385, pomade-agents:T-068, pomade-agents:T-076.
