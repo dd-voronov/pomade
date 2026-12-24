@@ -207,8 +207,11 @@ export function registerFsService(ipc: typeof ipcMain): void {
     resolveLinkTarget(requireRoot(), requireAbs(absPath))
   )
 
-  // ── E-014: workspace frontmatter index (cached per app run, keyed by root) ────
+  // ── E-014: workspace frontmatter index (cached, keyed by root) ────────────────
   defineHandler(ipc, CH.fs.frontmatterIndex, () => fmIndex.get(requireRoot()))
+  defineHandler(ipc, CH.fs.frontmatterValues, (_e, path, key) =>
+    fmIndex.valuesFor(requireRoot(), path, key)
+  )
 
   // ── E-020 (T-086): terminal file links ──────────────────────────────────────
   defineHandler(ipc, CH.fs.probePath, (_e, input, baseAbs) =>

@@ -826,7 +826,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 // workspace .md files, built by a bounded main-process scan (fs.frontmatterIndex). Powers the
 // properties-panel autocomplete: suggest keys by frequency when adding a property, and suggest
 // existing values when editing a list key (tags/aliases/…). A stale index is acceptable — it's
-// only suggestions — so main caches it per app run (rebuilt on a workspace switch).
+// only suggestions — so main caches it (rebuilt on a workspace switch, and once it is old).
 export interface FrontmatterIndex {
   keys: Record<string, number> // key name → number of files that use it
   values: Record<string, Record<string, number>> // key → (value → occurrence count)

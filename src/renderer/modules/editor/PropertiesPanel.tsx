@@ -14,7 +14,7 @@
 // move); and inline raw-YAML editing of complex values (js-yaml validated). Plus a chip edit
 // input that auto-grows to the value's length (E-013 round-4).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   parseFrontmatter,
   setScalarValue,
@@ -35,6 +35,8 @@ import { Tooltip } from '../../components/Tooltip'
 import styles from './PropertiesPanel.module.css'
 
 interface PropertiesPanelProps {
+  /** The document's path: workspace-relative, or absolute outside the workspace. */
+  path: string
   block: string
   expanded: boolean
   onToggleExpanded: () => void
@@ -80,8 +82,41 @@ function typeLabel(row: PropRow): string {
   }
 }
 
-// E-014 — a small keyboard-navigable suggestion dropdown (↑↓ + Enter + Esc handled by the host
-// input; a mousedown here picks without blurring the input first).
+const chipEditId = (key: string, index: number): string => `${key}\n${index}`
+
+/** The nearest ancestor that scrolls vertically: it clips a dropdown. */
+function scrollParent(el: Element): Element | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p
+  }
+  return null
+}
+
+/** The keys of an open suggestion list, for its host input: ↑↓ move, Enter picks the highlighted
+ *  item, Esc closes the list. False = not a key of the list; the input handles it. */
+function handleSuggestKey(
+  e: React.KeyboardEvent,
+  list: {
+    items: string[]
+    active: number
+    setActive: (next: (i: number) => number) => void
+    pick: (value: string) => void
+    close: () => void
+  }
+): boolean {
+  if (!list.items.length) return false
+  if (e.key === 'ArrowDown') list.setActive((i) => Math.min(i + 1, list.items.length - 1))
+  else if (e.key === 'ArrowUp') list.setActive((i) => Math.max(i - 1, 0))
+  else if (e.key === 'Enter' && list.active >= 0) list.pick(list.items[list.active])
+  else if (e.key === 'Escape') list.close()
+  else return false
+  e.preventDefault()
+  return true
+}
+
+// E-014 — a small keyboard-navigable suggestion dropdown (its keys: `handleSuggestKey`, called by
+// the host input; a mousedown here picks without blurring the input first). It opens under the
+// input, or above it when the pane has no room below and more above.
 function SuggestBox({
   items,
   active,
@@ -93,9 +128,30 @@ function SuggestBox({
   onPick: (value: string) => void
   testid: string
 }): React.JSX.Element | null {
-  if (!items.length) return null
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const [above, setAbove] = useState(false)
+  const count = items.length
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const anchor = box?.offsetParent?.getBoundingClientRect()
+    const pane = box && scrollParent(box)?.getBoundingClientRect()
+    if (!box || !anchor || !pane) return
+    const below = pane.bottom - anchor.bottom
+    setAbove(below < box.offsetHeight + 4 && anchor.top - pane.top > below)
+  }, [count])
+  useEffect(() => {
+    if (active >= 0) boxRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+  if (!count) return null
   return (
-    <div className={styles.suggest} data-testid={testid} role="listbox">
+    <div
+      ref={boxRef}
+      className={above ? `${styles.suggest} ${styles.suggestAbove}` : styles.suggest}
+      data-testid={testid}
+      role="listbox"
+      // The list's own scrollbar and padding must not take the focus: the input's blur closes it.
+      onMouseDown={(e) => e.preventDefault()}
+    >
       {items.map((it, i) => (
         <button
           key={it}
@@ -122,6 +178,7 @@ function SuggestBox({
 }
 
 export function PropertiesPanel({
+  path,
   block,
   expanded,
   onToggleExpanded,
@@ -138,6 +195,14 @@ export function PropertiesPanel({
   // T-053 round-3 (3c) — which chip (list key + index) is being edited in place, and its draft.
   const [editChip, setEditChip] = useState<{ key: string; index: number } | null>(null)
   const [editChipVal, setEditChipVal] = useState('')
+  // The value or chip whose input is open. A pick closes the input, and the blur that follows
+  // would commit the typed text over it: only the first commit or cancel of an edit counts.
+  const openEdit = useRef<string | null>(null)
+  const closeEdit = (): void => {
+    openEdit.current = null
+    setEditKey(null)
+    setEditChip(null)
+  }
   const [adding, setAdding] = useState(startAdding)
   const [addKey, setAddKey] = useState('')
   const [addVal, setAddVal] = useState('')
@@ -238,7 +303,8 @@ export function PropertiesPanel({
   }
 
   const commitScalar = (key: string, value: string): void => {
-    setEditKey(null)
+    if (openEdit.current !== key) return
+    closeEdit()
     const original = parsed.rows.find((r) => r.key === key)?.scalar ?? ''
     if (value === original) return
     onChange(setScalarValue(block, key, value))
@@ -262,7 +328,8 @@ export function PropertiesPanel({
   // remove (marks the doc dirty; Cmd+S owns the save). Empty result removes the chip; an unchanged
   // non-empty value is a no-op (no spurious dirty).
   const commitChip = (key: string, list: string[], index: number, value: string): void => {
-    setEditChip(null)
+    if (openEdit.current !== chipEditId(key, index)) return
+    closeEdit()
     const v = value.trim()
     if (v === list[index]) return
     const next = v === '' ? list.filter((_, i) => i !== index) : list.map((it, i) => (i === index ? v : it))
@@ -358,16 +425,18 @@ export function PropertiesPanel({
           {parsed.rows.map((row) => (
             <Row
               key={row.key}
+              path={path}
               row={row}
               editing={editKey === row.key}
               editVal={editVal}
               onStartEdit={() => {
+                openEdit.current = row.key
                 setEditKey(row.key)
                 setEditVal(row.scalar)
               }}
               onEditValChange={setEditVal}
               onCommitScalar={(v) => commitScalar(row.key, v)}
-              onCancelEdit={() => setEditKey(null)}
+              onCancelEdit={closeEdit}
               onToggleBool={(next) => toggleBool(row.key, next)}
               onAddChip={(chip) => addChip(row.key, row.list, chip)}
               onRemoveChip={(idx) => removeChip(row.key, row.list, idx)}
@@ -376,12 +445,13 @@ export function PropertiesPanel({
               editChipIndex={editChip?.key === row.key ? editChip.index : null}
               editChipVal={editChipVal}
               onStartChipEdit={(idx) => {
+                openEdit.current = chipEditId(row.key, idx)
                 setEditChip({ key: row.key, index: idx })
                 setEditChipVal(row.list[idx] ?? '')
               }}
               onChipValChange={setEditChipVal}
               onCommitChip={(idx, v) => commitChip(row.key, row.list, idx, v)}
-              onCancelChipEdit={() => setEditChip(null)}
+              onCancelChipEdit={closeEdit}
               // drag reorder
               dragging={dragKey === row.key}
               dropPos={dropTarget?.key === row.key ? dropTarget.pos : null}
@@ -424,27 +494,17 @@ export function PropertiesPanel({
                     setKeyActive(-1)
                   }}
                   onKeyDown={(e) => {
-                    if (keySugOpen && keySuggestions.length) {
-                      if (e.key === 'ArrowDown') {
-                        e.preventDefault()
-                        setKeyActive((i) => Math.min(i + 1, keySuggestions.length - 1))
-                        return
-                      }
-                      if (e.key === 'ArrowUp') {
-                        e.preventDefault()
-                        setKeyActive((i) => Math.max(i - 1, 0))
-                        return
-                      }
-                      if (e.key === 'Enter' && keyActive >= 0) {
-                        e.preventDefault()
-                        pickKeySuggestion(keySuggestions[keyActive])
-                        return
-                      }
-                      if (e.key === 'Escape') {
-                        e.preventDefault()
-                        setKeySugOpen(false)
-                        return
-                      }
+                    if (
+                      keySugOpen &&
+                      handleSuggestKey(e, {
+                        items: keySuggestions,
+                        active: keyActive,
+                        setActive: setKeyActive,
+                        pick: pickKeySuggestion,
+                        close: () => setKeySugOpen(false)
+                      })
+                    ) {
+                      return
                     }
                     if (e.key === 'Escape') cancelAdd()
                   }}
@@ -498,6 +558,7 @@ export function PropertiesPanel({
 }
 
 interface RowProps {
+  path: string
   row: PropRow
   editing: boolean
   editVal: string
@@ -767,19 +828,30 @@ function RowValue(props: RowProps): React.JSX.Element {
     )
   }
 
-  // Scalar (string / number / date).
+  if (editing && row.type !== 'date') {
+    return (
+      <TextValueInput
+        path={props.path}
+        propKey={row.key}
+        value={editVal}
+        onChange={props.onEditValChange}
+        onCommit={props.onCommitScalar}
+        onCancel={props.onCancelEdit}
+      />
+    )
+  }
+
   if (editing) {
-    const isDate = row.type === 'date'
-    const invalidDate = isDate && editVal.trim() !== '' && !DATE_RE.test(editVal.trim())
-    const pickerVal = isDate && DATE_RE.test(editVal.trim()) ? editVal.trim().slice(0, 10) : ''
+    const invalidDate = editVal.trim() !== '' && !DATE_RE.test(editVal.trim())
+    const pickerVal = DATE_RE.test(editVal.trim()) ? editVal.trim().slice(0, 10) : ''
     return (
       <span className={styles.editWrap}>
         {/* T-065 — ONE box: text input + calendar icon embedded at the right edge (like the
             go-to-path paste icon, T-058). No separate visible date control; the date is shown once. */}
-        <span className={isDate ? `${styles.inputBox} ${styles.inputBoxDate}` : styles.inputBox}>
+        <span className={`${styles.inputBox} ${styles.inputBoxDate}`}>
           <input
             autoFocus
-            className={isDate ? `${styles.scalarInput} ${styles.scalarInputDate}` : styles.scalarInput}
+            className={styles.scalarInput}
             data-testid={`prop-input-${row.key}`}
             value={editVal}
             onChange={(e) => props.onEditValChange(e.target.value)}
@@ -795,42 +867,38 @@ function RowValue(props: RowProps): React.JSX.Element {
               }
             }}
           />
-          {isDate && (
-            <>
-              {/* The embedded calendar icon opens the native picker. Keeps the prop-date-<key>
-                  testid on whatever opens the picker. */}
-              <Tooltip lines={['Pick a date']}>
-                <button
-                  type="button"
-                  className={styles.dateIconBtn}
-                  data-testid={`prop-date-${row.key}`}
-                  aria-label="Open date picker"
-                  // Don't commit-on-blur the text input before the picker opens.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => dateRef.current?.showPicker?.()}
-                >
-                  <CalendarIcon />
-                </button>
-              </Tooltip>
-              {/* Hidden native date input — the picker trigger + the value the OS picker writes.
-                  Picking a date fills the visible text input (and commits surgically). */}
-              <input
-                ref={dateRef}
-                type="date"
-                className={styles.dateNative}
-                data-testid={`prop-date-native-${row.key}`}
-                tabIndex={-1}
-                aria-hidden="true"
-                value={pickerVal}
-                onMouseDown={(e) => e.preventDefault()}
-                onChange={(e) => {
-                  const v = e.target.value
-                  props.onEditValChange(v)
-                  props.onCommitScalar(v)
-                }}
-              />
-            </>
-          )}
+          {/* The embedded calendar icon opens the native picker. Keeps the prop-date-<key>
+              testid on whatever opens the picker. */}
+          <Tooltip lines={['Pick a date']}>
+            <button
+              type="button"
+              className={styles.dateIconBtn}
+              data-testid={`prop-date-${row.key}`}
+              aria-label="Open date picker"
+              // Don't commit-on-blur the text input before the picker opens.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => dateRef.current?.showPicker?.()}
+            >
+              <CalendarIcon />
+            </button>
+          </Tooltip>
+          {/* Hidden native date input — the picker trigger + the value the OS picker writes.
+              Picking a date fills the visible text input (and commits surgically). */}
+          <input
+            ref={dateRef}
+            type="date"
+            className={styles.dateNative}
+            data-testid={`prop-date-native-${row.key}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            value={pickerVal}
+            onMouseDown={(e) => e.preventDefault()}
+            onChange={(e) => {
+              const v = e.target.value
+              props.onEditValChange(v)
+              props.onCommitScalar(v)
+            }}
+          />
         </span>
         {invalidDate && (
           <span className={styles.dateHint} data-testid={`prop-date-hint-${row.key}`}>
@@ -856,6 +924,90 @@ function RowValue(props: RowProps): React.JSX.Element {
       }}
     >
       {row.scalar || 'empty — type a value…'}
+    </span>
+  )
+}
+
+/** The input of a text or number value, with the values other documents have for the property. */
+function TextValueInput({
+  path,
+  propKey,
+  value,
+  onChange,
+  onCommit,
+  onCancel
+}: {
+  path: string
+  propKey: string
+  value: string
+  onChange: (v: string) => void
+  onCommit: (v: string) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const [values, setValues] = useState<string[]>([])
+  const [open, setOpen] = useState(true)
+  const [active, setActive] = useState(-1)
+  // The input starts with the current value: until something is typed, the list shows every value.
+  const [typed, setTyped] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void window.pomade.fs
+      .frontmatterValues(path, propKey)
+      .then((found) => {
+        if (!cancelled) setValues(found)
+      })
+      .catch(() => {}) // suggestions only: the value is typed as usual
+    return () => {
+      cancelled = true
+    }
+  }, [path, propKey])
+
+  const q = typed ? value.trim().toLowerCase() : ''
+  const items = open ? values.filter((v) => v.toLowerCase().includes(q)) : []
+
+  return (
+    <span className={styles.suggestWrap}>
+      <input
+        autoFocus
+        className={styles.scalarInput}
+        data-testid={`prop-input-${propKey}`}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value)
+          setTyped(true)
+          setOpen(true)
+          setActive(-1)
+        }}
+        onBlur={() => onCommit(value)}
+        onKeyDown={(e) => {
+          if (
+            handleSuggestKey(e, {
+              items,
+              active,
+              setActive,
+              pick: onCommit,
+              close: () => setOpen(false)
+            })
+          ) {
+            return
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            onCommit(value)
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onCancel()
+          }
+        }}
+      />
+      <SuggestBox
+        items={items}
+        active={active}
+        onPick={onCommit}
+        testid={`prop-val-suggest-${propKey}`}
+      />
     </span>
   )
 }
@@ -907,27 +1059,17 @@ function ChipAddInput({
           setActive(-1)
         }}
         onKeyDown={(e) => {
-          if (open && filtered.length) {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setActive((i) => Math.min(i + 1, filtered.length - 1))
-              return
-            }
-            if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setActive((i) => Math.max(i - 1, 0))
-              return
-            }
-            if (e.key === 'Enter' && active >= 0) {
-              e.preventDefault()
-              pick(filtered[active])
-              return
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              setOpen(false)
-              return
-            }
+          if (
+            open &&
+            handleSuggestKey(e, {
+              items: filtered,
+              active,
+              setActive,
+              pick,
+              close: () => setOpen(false)
+            })
+          ) {
+            return
           }
           if (e.key === 'Enter') {
             e.preventDefault()

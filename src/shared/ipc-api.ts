@@ -148,9 +148,11 @@ export const CH = {
     // E-012 (final) — resolve the target of a symbolic link at a workspace-relative path.
     // Returns { targetAbs, targetRel, exists } (see LinkTarget). Backs the symlink popover.
     linkTarget: 'fs.linkTarget',
-    // E-014 — build (cached per app run) a frequency index of frontmatter keys/values across
+    // E-014 — build (cached) a frequency index of frontmatter keys/values across
     // all workspace .md files, for the properties-panel autocomplete. See FrontmatterIndex.
     frontmatterIndex: 'fs.frontmatterIndex',
+    // The values to pick from for one text property of one document.
+    frontmatterValues: 'fs.frontmatterValues',
     // E-020 (T-086) — terminal file links. `probePath` resolves ONE path token (absolute,
     // `~/…`, or relative against a caller-supplied base) and stats it; `findByName` looks a
     // BARE filename up in a cached workspace basename index. Both back the Cmd+click link
@@ -749,9 +751,15 @@ export interface PomadeApi {
      *  the target is inside the workspace, else null. */
     linkTarget(rel: string): Promise<LinkTarget>
     /** E-014 — a frequency index of frontmatter keys and (per list-typed key) values across all
-     *  workspace .md files, for the properties-panel autocomplete. Cached per app run (rebuilt on
-     *  a workspace switch); a stale result is acceptable — it only drives suggestions. */
+     *  workspace .md files, for the properties-panel autocomplete. Cached (rebuilt on a workspace
+     *  switch, and behind the answer once it is 10 minutes old); a stale result is acceptable — it only drives suggestions. */
     frontmatterIndex(): Promise<FrontmatterIndex>
+    /** The values to offer for the text or number property `key` of the document `path`
+     *  (workspace-relative, or absolute for a document outside the workspace), at most 100: those of
+     *  the other documents in its folder, read from disk on each call, then those of the rest of the
+     *  workspace from the cached index; the most used first in each part. Empty when the property's
+     *  values rarely repeat. */
+    frontmatterValues(path: string, key: string): Promise<string[]>
     /** E-020 (T-086) — resolve + stat ONE path token for the terminal link provider.
      *  `input` may be absolute, `~/…`, or relative; a relative input is resolved against
      *  `baseAbs` (the terminal's cwd / project root / workspace root, tried in that order by

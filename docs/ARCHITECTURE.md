@@ -122,7 +122,7 @@ src/
 │   ├── fs-shared.ts · fs-tree.ts · fs-ops.ts · fs-watch.ts · watch-scope.ts
 │   │                        # path guards + bounded walk; tree walk; copy/move/trash + outside doors; watchers; a watch's scope reading
 │   ├── doc-watch.ts · file-watch.ts   # the open-doc watcher (rule 8); watching single files by their folders
-│   ├── name-index.ts · path-probe.ts · fm-index.ts
+│   ├── name-index.ts · path-probe.ts · fm-index.ts · fm-values.ts
 │   │                        # basename/stem index and its ranking; path probe; frontmatter index
 │   ├── recovery-store.ts · discarded-copies.ts   # recovery copies and discarded drafts; byte copies of discarded files (user data)
 │   ├── comments-store.ts    # the comments on documents (user data)

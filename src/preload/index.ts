@@ -207,6 +207,7 @@ const api: PomadeApi = {
     linkTarget: invoke(CH.fs.linkTarget),
     // E-014 — workspace frontmatter index for the properties-panel autocomplete.
     frontmatterIndex: invoke(CH.fs.frontmatterIndex),
+    frontmatterValues: invoke(CH.fs.frontmatterValues),
     // E-020 (T-086) — terminal file-link resolution.
     probePath: invoke(CH.fs.probePath),
     findByName: invoke(CH.fs.findByName),

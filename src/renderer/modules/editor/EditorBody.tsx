@@ -157,6 +157,7 @@ export function EditorBody(props: {
           <div className={styles.mdScroll} data-testid="live-scroll">
             {showPropertiesPanel && (
               <PropertiesPanel
+                path={path}
                 block={mdFrontmatter}
                 expanded={propertiesPanelExpanded}
                 onToggleExpanded={onTogglePropertiesPanel}
@@ -180,6 +181,7 @@ export function EditorBody(props: {
           <div className={styles.mdScroll} data-testid="md-scroll">
             {showPropertiesPanel && (
               <PropertiesPanel
+                path={path}
                 block={mdFrontmatter}
                 expanded={propertiesPanelExpanded}
                 onToggleExpanded={onTogglePropertiesPanel}

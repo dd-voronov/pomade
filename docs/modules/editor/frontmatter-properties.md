@@ -10,7 +10,7 @@ kind: reference
 **Module:** `editor` · **UI:** the "Properties" header above the Rendered/Live markdown body
 (testid `properties-panel`) · **Code:** `src/renderer/modules/editor/PropertiesPanel.tsx`
 (rows/UX), `pomade-kit/frontmatter` (`block.ts`, the surgical writeback core), `src/main/fm-index.ts`
-(autocomplete index) · **e2e:** `editor-properties.spec.ts`, `editor-frontmatter.spec.ts`
+(autocomplete index), `src/main/fm-values.ts` (which values a text property offers) · **e2e:** `editor-properties.spec.ts`, `editor-frontmatter.spec.ts`
 
 ## What it does
 
@@ -41,7 +41,8 @@ tracks proper field types). YAML niceties apply: `yes`/`no` are text, not checkb
 toggling a `True` checkbox rewrites it lowercase.
 
 **Editing.** Click a value → input; **Enter or blur commits, Esc cancels**; an unchanged
-commit writes nothing. Dates get an embedded calendar icon (`Pick a date`) opening the native
+commit writes nothing. A text or number value that behaves like a choice, such as a ticket's `status`,
+shows a list to pick from ("Value list" below). Dates get an embedded calendar icon (`Pick a date`) opening the native
 date picker — picking commits immediately; typing stays free-form with an advisory
 `Use YYYY-MM-DD` hint that never blocks. List chips edit on click, delete via a hover `×` or
 by committing an empty chip; the add input also deletes the last chip on Backspace-when-empty.
@@ -57,8 +58,29 @@ There is no key-rename affordance; rename = remove + re-add (which moves the key
 **Autocomplete.** The add-row key input suggests keys used across the workspace's
 `.md` files, ranked by frequency (max 8, keys already on the doc excluded); list-value inputs
 suggest existing values for that key. Backed by `fs.frontmatterIndex()` — a main-process scan
-of every workspace `.md` leading `---` block, cached **per app run** (new keys elsewhere show
-up after a relaunch or workspace switch). ↑/↓ navigate, Enter picks, Esc closes.
+of every workspace `.md` leading `---` block, cached; a request that finds the cache older than 10 minutes
+is answered from it and starts a rebuild, so new keys elsewhere show up later. ↑/↓ navigate, Enter picks,
+Esc closes. A list with no room below its input opens above it.
+
+**Value list.** A click on a text or number value opens the same list under the input, with the values other
+documents have for that property. `fs.frontmatterValues(path, key)` answers it, one property at a time:
+
+- **Order:** the documents in the same folder (sub-folders excluded), read from disk on each click; then the
+  rest of the workspace, from the cached scan. In each part the most used value comes first. At most 100.
+- **Which properties:** those whose values repeat — at least half of the documents share their value with
+  another one. `status` and `priority` qualify; `title`, `id` and free text do not. A folder with 8 or more
+  documents that have the property decides alone; a smaller one can also rely on the rest of the workspace.
+  The rest adds its values only when they repeat there. Copies of a document (same folder name, file name
+  and value, as in git worktrees) count once in the rest.
+- **Which values:** the text the panel would show, without quotes and comment. Values of another row type
+  (dates, true/false, lists, maps), values over several lines and values longer than 40 characters are not
+  offered. Neither is a value that only this document has.
+- **Keys:** the list shows every value until something is typed, then those that contain the typed text.
+  Enter with nothing highlighted keeps what was typed. The first Esc closes the list, the second cancels the
+  edit. A click elsewhere commits what was typed.
+
+Date, checkbox, list and complex rows have no value list. A document outside the workspace gets the
+workspace's values only.
 
 **Complex values.** A nested map, list of objects, or multi-line block scalar renders as a
 read-only monospace YAML snippet with an **`edit in Raw`** button that expands an inline
@@ -88,4 +110,4 @@ backlog.)
 - Frontmatter never forces Raw: the parse-health gate checks the **body** only, and body edits in either
   rich view leave the frontmatter block byte-identical.
 
-Tickets: E-013, E-014, T-013, T-065, E-024.
+Tickets: E-013, E-014, T-013, T-065, T-066, E-024.

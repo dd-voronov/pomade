@@ -242,6 +242,7 @@ copy's path returned. `POMADE_PICK_PATH` stubs the dialog ([test-hooks](./test-h
 
 ```ts
 frontmatterIndex(): Promise<FrontmatterIndex>
+frontmatterValues(path: string, key: string): Promise<string[]>
 probePath(input: string, baseAbs?: string): Promise<PathProbe | null>
 findByName(name: string, scope?: NameScope): Promise<string[]>
 findByStem(word: string, scope?: NameScope): Promise<string[]>
@@ -251,8 +252,15 @@ findWords(words: string[], scope: NameScope, within?: string[]): Promise<WordMat
 ```
 
 - `frontmatterIndex` — key frequencies, and per key value frequencies, over every workspace `.md`
-  file's leading `---` block; bounded walk over `INDEX_IGNORE_NAMES`; cached per run and workspace
-  root. A stale answer is acceptable (suggestions only).
+  file's leading `---` block; bounded walk over `INDEX_IGNORE_NAMES`; cached per workspace
+  root; a request that finds the cache older than 10 minutes is answered from it and starts a rebuild.
+  A stale answer is acceptable (suggestions only).
+- `frontmatterValues` — the values to offer for the text or number property `key` of the document `path`
+  (workspace-relative; absolute = a document outside the workspace, which gets the workspace's values
+  only), at most 100: first those of the other documents in its folder, read from disk on each call, then
+  those of the rest of the workspace, from the same cache as `frontmatterIndex`; the most used first in each
+  part. Empty when the property's values rarely repeat. The rule:
+  [frontmatter-properties](../modules/editor/frontmatter-properties.md) "Value list". Rejects for a relative path that leaves the workspace.
 - `probePath` — resolves one token (absolute, `~/…`, or relative to `baseAbs`) and stats it; accepts
   targets **outside** the workspace (read-only). `null` = nothing there. `abs` is the realpath,
   `isSymbolicLink` is one `lstat` of the raw path.
