@@ -85,7 +85,9 @@ test('the UI shows the settings both files hold; a settings key in app.json is i
   expect(await storeSetting(page, 'layout')).toEqual(VIEW_STATE.layout)
   expect(await storeSetting(page, 'compareChangesOnly')).toBe(true)
   await page.getByTestId('projects-panel-settings').click()
+  await page.getByTestId('settings-nav-editor').click()
   await expect(page.getByTestId('setting-md-default-mode')).toHaveValue('raw')
+  await page.getByTestId('settings-nav-terminal').click()
   await expect(page.getByTestId('setting-terminal-auto-copy')).not.toBeChecked()
   await expect(page.getByTestId('setting-terminal-font')).toHaveValue('jetbrains-mono')
   await page.getByTestId('modal-close').click()
@@ -102,6 +104,7 @@ test('a settings change lands in settings.json; a layout change lands in view.js
   const page = await start(fx)
 
   await page.getByTestId('projects-panel-settings').click()
+  await page.getByTestId('settings-nav-terminal').click()
   await page.getByTestId('setting-terminal-auto-copy').uncheck()
   await expect.poll(async () => (await readSettingsJson(fx.workspaceRoot)).terminalAutoCopy).toBe(false)
   await page.getByTestId('modal-close').click()

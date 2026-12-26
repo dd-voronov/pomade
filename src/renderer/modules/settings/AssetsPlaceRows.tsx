@@ -1,4 +1,4 @@
-// Pomade — E-060: Settings ▸ General ▸ Editor: where a file pasted or dropped into a markdown document is saved.
+// Pomade — E-060: Settings ▸ Editor: where a file pasted or dropped into a markdown document is saved.
 
 import { ASSETS_SUBFOLDER, type AssetsPlace } from '@shared/assets'
 import { useToast } from '../../hooks/useToast'

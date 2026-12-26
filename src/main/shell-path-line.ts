@@ -1,7 +1,7 @@
 // Pomade — E-028 the PATH line (docs/HOST-API.md §2 "Commands"): one marked line in the user's
 // login-shell rc file (`${ZDOTDIR:-$HOME}/.zprofile`, `owner-paths.ts#resolveShellRc`) that puts a Pomade's command folder on PATH
 // for shells Pomade did not start. Pomade never writes it on its own: it is added and removed only
-// by an explicit action — Settings ▸ General ▸ "Commands in other terminals", or
+// by an explicit action — Settings ▸ Terminal ▸ "Commands in other terminals", or
 // `pomade path install` / `remove`. Shared by the main process and `bin/pomade` (src/cli), which runs
 // this file under Node's type stripping: erasable TypeScript, node: built-ins only, no Electron, no
 // relative imports.

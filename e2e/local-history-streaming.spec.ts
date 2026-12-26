@@ -2,7 +2,7 @@
 // Pomade T-274 e2e — local history skips streaming files. A script rewriting files in many bursts:
 // an always-listed `.md` keeps every burst, a `.ts` open in the Editor keeps every burst, any other
 // `.ts` keeps the first 12 within the hour and none after, a never-listed `.log` keeps none. The two
-// extension lists live in Settings ▸ General ▸ Local history, apply at once and persist across a
+// extension lists live in Settings ▸ Local history, apply at once and persist across a
 // restart. Fixture: Projects/beta is no repo (nothing is git-ignored). The debounce is shrunk.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
@@ -43,8 +43,8 @@ async function shot(name: string): Promise<void> {
 
 async function openSettings(): Promise<void> {
   await page.getByTestId('projects-panel-settings').click()
-  await expect(page.getByTestId('settings-general')).toBeVisible()
-  await page.getByTestId('settings-local-history').scrollIntoViewIfNeeded()
+  await page.getByTestId('settings-nav-localhistory').click()
+  await expect(page.getByTestId('settings-local-history')).toBeVisible()
 }
 
 const entries = (prefix: string): Promise<string[]> =>
@@ -111,7 +111,7 @@ test('a script rewriting files in 15 bursts: .md and the open .ts keep all, anot
   await shot('T-274-history-gen-ts')
 })
 
-test('Settings ▸ General ▸ Local history: the two lists, edits apply at once and persist across a restart', async () => {
+test('Settings ▸ Local history: the two lists, edits apply at once and persist across a restart', async () => {
   await openSettings()
   expect(await entries('lh-always')).toEqual(['.md', '.txt'])
   expect(await entries('lh-never')).toEqual(['.log', '.jsonl', '.ndjson'])

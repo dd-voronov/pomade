@@ -1,7 +1,7 @@
 // modules: editor
 // Pomade E-024 slice 4 — wiring: the Keep/Adjust formatting setting, the two-state mode
 // button, the per-doc rich-view override, and per-tab persistence.
-//   • Settings ▸ General gains "Editing markdown: Keep formatting / Adjust formatting"
+//   • Settings ▸ Editor gains "Editing markdown: Keep formatting / Adjust formatting"
 //     (default Keep) — it selects WHICH rich view a fresh markdown open gets;
 //   • Keep (default) → a tree-opened .md lands in LIVE; Adjust → in RENDERED (Milkdown);
 //   • changing the setting NEVER re-renders an already-open doc;
@@ -71,12 +71,13 @@ test.afterAll(async () => {
   await fixture?.cleanup()
 })
 
-test('Settings ▸ General offers Keep/Adjust formatting, default Keep', async () => {
+test('Settings ▸ Editor offers Keep/Adjust formatting, default Keep', async () => {
   await page.getByTestId('projects-panel-settings').click()
+  await page.getByTestId('settings-nav-editor').click()
   const select = vis('[data-testid="setting-md-formatting"]')
   await expect(select).toBeVisible()
   await expect(select).toHaveValue('keep')
-  // Sits in the same Editor group as "New markdown opens as".
+  // Sits on the same tab as "New markdown opens as".
   await expect(vis('[data-testid="setting-md-default-mode"]')).toBeVisible()
   await page.getByTestId('modal-close').click()
 })

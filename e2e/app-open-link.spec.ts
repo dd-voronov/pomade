@@ -57,6 +57,7 @@ test.describe('T-394 tabs.openLink', () => {
     }, projectId)
   const setPlaceInSettings = async (place: 'pomade' | 'default-browser'): Promise<void> => {
     await page.getByTestId('projects-panel-settings').click()
+    await page.getByTestId('settings-nav-browser').click()
     const setting = page.getByTestId('setting-web-links-open-in')
     await setting.selectOption(place)
     await expect.poll(async () => (await readSettingsJson(fixture.workspaceRoot))['webLinksOpenIn']).toBe(place)

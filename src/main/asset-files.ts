@@ -52,12 +52,12 @@ async function under(folders: readonly string[], path: string): Promise<string |
 /** The folder new assets go to, there and writable. */
 async function readyFolder({ doc, place, folder }: SaveAssetsRequest): Promise<string> {
   const dir = place === 'folder' ? folder : dirname(doc)
-  if (dir === null) throw new Error('No folder for assets is chosen. Choose one in Settings ▸ General ▸ Editor.')
+  if (dir === null) throw new Error('No folder for assets is chosen. Choose one in Settings ▸ Editor.')
   const st = await fs.stat(dir).catch(() => null)
   if (!st?.isDirectory()) {
     throw new Error(
       place === 'folder'
-        ? `The folder for assets is missing: ${dir}. Choose another in Settings ▸ General ▸ Editor.`
+        ? `The folder for assets is missing: ${dir}. Choose another in Settings ▸ Editor.`
         : `The document's folder is missing: ${dir}`
     )
   }

@@ -1,4 +1,4 @@
-// Pomade T-234 — the limits rows of Settings ▸ General ▸ Local history: the size caps
+// Pomade T-234 — the limits rows of Settings ▸ Local history: the size caps
 // of texts and of pictures (lowering one previews what goes and asks first) and Delete versions now — one group, Local
 // versions or Discarded, kept longer than a chosen age, previewed live and confirmed. The preview's
 // own `before` goes to the purge, so exactly what it counted is deleted.

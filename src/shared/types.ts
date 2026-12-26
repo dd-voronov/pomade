@@ -774,13 +774,13 @@ export interface AppSettings {
   // lines kept around each change). One choice for every comparison tab, remembered across restarts.
   // View state.
   compareChangesOnly: boolean
-  // T-274 — local history's two extension lists (Settings ▸ General ▸ Local history). A file whose
+  // T-274 — local history's two extension lists (Settings ▸ Local history). A file whose
   // extension is in `localHistoryAlways` gets a version for every change; one in `localHistoryNever`
   // is a streaming file and gets none (shared/local-history.ts `versionRule`). Entries are
   // normalized extensions (`.md`). A preference; main applies an edit at once.
   localHistoryAlways: string[]
   localHistoryNever: string[]
-  // T-234 — the size cap of local history's texts in MB (Settings ▸ General ▸ Local history, one of
+  // T-234 — the size cap of local history's texts in MB (Settings ▸ Local history, one of
   // LOCAL_HISTORY_CAP_CHOICES_MB): above it the oldest local versions go first. A preference; main
   // applies it at once, and a lower cap prunes right away.
   localHistoryCapMb: number

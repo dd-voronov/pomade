@@ -13,6 +13,9 @@ interface ModalProps {
   testId?: string
   width?: number | string
   height?: string
+  /** The body takes all the height under the header and neither pads nor scrolls: the children lay it
+   *  out and scroll their own parts. */
+  fillBody?: boolean
   /** The children fill the dialog: no header (`title` still names it) and no padding of their own. */
   bare?: boolean
   /** Take keyboard focus while open: over a page in the browser, which would get Escape itself. The
@@ -23,7 +26,7 @@ interface ModalProps {
 /** The open modals, the newest last: Esc closes only the topmost one (a confirm over Settings). */
 const openModals: symbol[] = []
 
-export function Modal({ title, onClose, children, footer, testId, width, height, bare = false, takesFocus = false }: ModalProps): React.JSX.Element {
+export function Modal({ title, onClose, children, footer, testId, width, height, fillBody = false, bare = false, takesFocus = false }: ModalProps): React.JSX.Element {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -71,7 +74,11 @@ export function Modal({ title, onClose, children, footer, testId, width, height,
             </button>
           </div>
         )}
-        {bare ? children : <div className={styles.body}>{children}</div>}
+        {bare ? (
+          children
+        ) : (
+          <div className={fillBody ? styles.bodyFill : styles.body}>{children}</div>
+        )}
         {footer && <div className={styles.footer}>{footer}</div>}
       </div>
     </div>

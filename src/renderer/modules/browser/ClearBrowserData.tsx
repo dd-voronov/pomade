@@ -1,5 +1,5 @@
 // Pomade — E-054: the one confirmation of "Clear browser data…", in the browser bar's ⋯ menu and in
-// Settings > General > Browser.
+// Settings > Browser.
 
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useToast } from '../../hooks/useToast'

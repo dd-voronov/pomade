@@ -55,7 +55,7 @@ export const MAX_FILE_BYTES: Record<VersionKind, number> = {
 
 const MB = 1024 * 1024
 
-/** The size caps the user can pick for each kind (Settings ▸ General ▸ Local history), in MB. The
+/** The size caps the user can pick for each kind (Settings ▸ Local history), in MB. The
  *  smallest holds two pictures of the largest size: the one a Restore replaces, and the restored one. */
 export const LOCAL_HISTORY_CAP_CHOICES_MB: readonly number[] = [64, 128, 256, 512, 1024, 2048]
 

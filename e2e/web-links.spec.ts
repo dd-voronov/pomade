@@ -278,6 +278,7 @@ test.describe('T-369 web links', () => {
 
   test('the setting is in Settings, kept in the workspace, and swaps the two gestures', async () => {
     await page.getByTestId('projects-panel-settings').click()
+    await page.getByTestId('settings-nav-browser').click()
     const setting = page.getByTestId('setting-web-links-open-in')
     await expect(setting).toHaveValue('pomade')
     await expect(setting.locator('option')).toHaveText(['Pomade', 'Default browser'])

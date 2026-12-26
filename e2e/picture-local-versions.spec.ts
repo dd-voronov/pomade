@@ -279,6 +279,7 @@ test('a picture that is not open is kept as a text is: not an ignored one, not i
 
 test('pictures and texts have a space each: lowering one removes only that kind', async () => {
   await page.getByTestId('projects-panel-settings').click()
+  await page.getByTestId('settings-nav-localhistory').click()
   await page.getByTestId('lh-purge').scrollIntoViewIfNeeded()
   const texts = page.getByTestId('setting-lh-cap')
   const pictures = page.getByTestId('setting-lh-pictures-cap')

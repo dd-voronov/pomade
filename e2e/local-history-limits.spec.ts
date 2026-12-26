@@ -1,5 +1,5 @@
 // modules: git, core
-// Pomade T-234 e2e — local history's limits in Settings ▸ General ▸ Local history. Acceptance: a lower
+// Pomade T-234 e2e — local history's limits in Settings ▸ Local history. Acceptance: a lower
 // space cap prunes the oldest local versions first (after a confirm that previews them; cancel keeps
 // everything); Delete versions now removes exactly one group's versions older than the chosen age and
 // leaves the other group; the preview's count is what goes. The workspace's store and the drafts are
@@ -85,7 +85,7 @@ async function start(): Promise<void> {
   ;({ app, page } = await launchAppPage(fx))
   await expect(page.getByTestId('app-shell')).toBeVisible()
   await page.getByTestId('projects-panel-settings').click()
-  await expect(page.getByTestId('settings-general')).toBeVisible()
+  await page.getByTestId('settings-nav-localhistory').click()
   await page.getByTestId('lh-purge').scrollIntoViewIfNeeded()
 }
 

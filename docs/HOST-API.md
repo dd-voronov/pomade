@@ -461,8 +461,8 @@ In it:
   that is not in Pomade's terminals (an app's backend) runs it as `<home>/bin/pomade`. Other shells get it from one line in `${ZDOTDIR:-$HOME}/.zprofile` (login
   shells), marked `# Pomade: its commands on PATH — delete this line to remove them`; the line steps
   aside where `POMADE_HOME` is already set (Pomade's terminals). **Pomade never writes the file on
-  its own:** the line is added or removed only by an explicit action — Settings ▸ General ▸ Commands
-  (Add line / Remove line), or `pomade path install` / `remove` / `status` (`--stable` for
+  its own:** the line is added or removed only by an explicit action — Settings ▸ Terminal ▸ Commands
+  in other terminals (Add line / Remove line), or `pomade path install` / `remove` / `status` (`--stable` for
   `~/.pomade`; the default is the dev home, and `POMADE_HOME` — set in Pomade's terminals — wins
   unless it is the other Pomade's home).
   There is at most one Pomade line: adding from another Pomade repoints it.

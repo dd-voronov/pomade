@@ -6,11 +6,23 @@
 
 import type { ComponentType } from 'react'
 
-import { GeneralSection } from './GeneralSection'
 import { AgentPagesSection } from '../agent-pages/AgentPagesSection'
+import { BrowserSection } from './BrowserSection'
+import { EditorSection } from './EditorSection'
 import { FileTreeSection } from './FileTreeSection'
+import { GeneralSection } from './GeneralSection'
+import { LocalHistorySection } from './LocalHistorySection'
+import { TerminalSection } from './TerminalSection'
 
-export type SettingsSectionId = 'general' | 'apps' | 'filetree' | 'agentpages'
+export type SettingsSectionId =
+  | 'general'
+  | 'apps'
+  | 'editor'
+  | 'terminal'
+  | 'browser'
+  | 'filetree'
+  | 'localhistory'
+  | 'agentpages'
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -20,6 +32,10 @@ export interface SettingsSection {
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: 'General', Component: GeneralSection },
+  { id: 'editor', label: 'Editor', Component: EditorSection },
+  { id: 'terminal', label: 'Terminal', Component: TerminalSection },
+  { id: 'browser', label: 'Browser', Component: BrowserSection },
   { id: 'filetree', label: 'File tree', Component: FileTreeSection },
+  { id: 'localhistory', label: 'Local history', Component: LocalHistorySection },
   { id: 'agentpages', label: 'Agents’ pages', Component: AgentPagesSection }
 ]

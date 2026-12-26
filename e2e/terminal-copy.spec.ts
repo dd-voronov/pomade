@@ -271,7 +271,7 @@ test.describe('terminal copy-out (T-084)', () => {
   test('Cmd+C copies the selection even with auto-copy off, and the setting gates auto-copy', async () => {
     // Turn the setting OFF through the real Settings UI, and check it lands in settings.json.
     await page.getByTestId('projects-panel-settings').click()
-    await expect(page.getByTestId('settings-general')).toBeVisible()
+    await page.getByTestId('settings-nav-terminal').click()
     const toggle = page.getByTestId('setting-terminal-auto-copy')
     await expect(toggle).toBeChecked() // default ON (locked decision)
     await toggle.uncheck()
@@ -297,6 +297,7 @@ test.describe('terminal copy-out (T-084)', () => {
 
     // Restore the default so later specs in this file see the shipped behavior.
     await page.getByTestId('projects-panel-settings').click()
+    await page.getByTestId('settings-nav-terminal').click()
     await page.getByTestId('setting-terminal-auto-copy').check()
     await page.getByTestId('modal-close').click()
     await expect.poll(() => savedPreferences().then((s) => s.terminalAutoCopy), { timeout: 5_000 }).toBe(true)

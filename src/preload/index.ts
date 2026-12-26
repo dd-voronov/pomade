@@ -524,7 +524,7 @@ const api: PomadeApi = {
     attach: invoke(CH.notices.attach),
     onQueued: makeEvent<[items: DrainedQueueItem[]]>(EV.noticesQueued)
   },
-  // E-028 — the PATH line (Settings ▸ General).
+  // E-028 — the PATH line (Settings ▸ Terminal).
   commands: {
     pathLine: invoke(CH.commands.pathLine),
     setPathLine: invoke(CH.commands.setPathLine)

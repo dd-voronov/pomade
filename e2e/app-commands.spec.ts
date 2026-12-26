@@ -2,7 +2,7 @@
 // E-028 e2e — app commands on PATH (docs/HOST-API.md §2 "Commands"). Everything lands in temp
 // folders: this Pomade's home (`POMADE_MAIN_HOME`: bin/, workspace, host.json) and a fake user HOME whose
 // `.zprofile` (`POMADE_MAIN_SHELL_RC`) Pomade never writes on its own — the PATH line goes in and out only
-// through Settings ▸ General. A fresh login zsh with that HOME runs the test app's command, which asks
+// through Settings ▸ Terminal. A fresh login zsh with that HOME runs the test app's command, which asks
 // the app's API — its backend — through Pomade's socket and the broker. With Pomade closed the command
 // says so and still finds the workspace from the pointer, its state folder, and `pomade projects` lists
 // the projects with their ids.
@@ -87,9 +87,10 @@ test.describe('E-028 commands on PATH', () => {
     await fs.rm(tmp, { recursive: true, force: true })
   })
 
-  async function settingsGeneral(): Promise<void> {
+  async function settingsTerminal(): Promise<void> {
     await page.getByTestId('projects-panel-settings').click()
-    await expect(page.getByTestId('settings-general')).toBeVisible()
+    await page.getByTestId('settings-nav-terminal').click()
+    await expect(page.getByTestId('settings-terminal')).toBeVisible()
   }
 
   async function closeSettings(): Promise<void> {
@@ -135,7 +136,7 @@ test.describe('E-028 commands on PATH', () => {
   })
 
   test('Settings adds the PATH line on request: one marked line, the rest of the file kept', async () => {
-    await settingsGeneral()
+    await settingsTerminal()
     const status = page.getByTestId('setting-path-line-status')
     const toggle = page.getByTestId('setting-path-line-toggle')
     await expect(status).toHaveText(`Off — ${rc} has no Pomade line.`)
@@ -212,7 +213,7 @@ test.describe('E-028 commands on PATH', () => {
     const before = await fs.readFile(rc, 'utf8')
     await launch()
     await expect(page.getByTestId('app-shell')).toBeVisible()
-    await settingsGeneral()
+    await settingsTerminal()
     await expect(page.getByTestId('setting-path-line-status')).toHaveText(`On — ${rc} puts ${join(pomadeHome, 'bin')} on PATH.`)
     expect(await fs.readFile(rc, 'utf8')).toBe(before)
     await page.getByTestId('setting-path-line-toggle').click()

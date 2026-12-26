@@ -244,6 +244,7 @@ test('several kept copies of one file: a menu names them', async () => {
 
 test('Delete versions now counts the copies under Discarded, and deletes them', async () => {
   await page.getByTestId('projects-panel-settings').click()
+  await page.getByTestId('settings-nav-localhistory').click()
   await page.getByTestId('lh-purge').scrollIntoViewIfNeeded()
   await page.getByTestId('lh-purge-group').selectOption('discarded')
   // The photo, the log twice, the menu and the idea.

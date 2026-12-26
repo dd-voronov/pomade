@@ -1,10 +1,11 @@
 /* Pomade E-006 (T-026) — unified Settings surface styling. Shared by the modal shell and
    every section component (one stylesheet keeps the surface visually consistent). */
 
+/* The menu and the content scroll apart; the header above them stays. */
 .layout {
   display: flex;
-  gap: var(--space-4);
-  min-height: 340px;
+  flex: 1;
+  min-width: 0;
 }
 
 /* ── Left nav rail ── */
@@ -12,10 +13,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 160px;
-  min-width: 160px;
-  padding-right: var(--space-3);
+  width: 184px;
+  min-width: 184px;
+  padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4);
   border-right: 1px solid var(--border);
+  overflow-y: auto;
 }
 
 .navItem {
@@ -49,6 +51,10 @@
 .content {
   flex: 1;
   min-width: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  /* The same width on every section, whether it scrolls or not. */
+  scrollbar-gutter: stable;
 }
 
 /* ── Section primitives ── */

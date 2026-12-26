@@ -11,7 +11,7 @@
 // entry with Pomade's runtime (`ELECTRON_RUN_AS_NODE=1`). Only files carrying the shim marker are
 // ever replaced or removed. Pomade's own terminals get the folder on PATH through their environment
 // (`commandTerminalEnv`). Other shells get it from one marked line in `~/.zprofile`
-// (`shell-path-line.ts`), which Pomade writes or removes only when asked: Settings ▸ General
+// (`shell-path-line.ts`), which Pomade writes or removes only when asked: Settings ▸ Terminal
 // (`commands.pathLine` / `commands.setPathLine`) or `pomade path install` / `remove`.
 
 import { promises as fs, existsSync } from 'node:fs'

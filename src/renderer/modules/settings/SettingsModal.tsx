@@ -1,7 +1,9 @@
 // Pomade E-006 (T-026) — the ONE unified Settings surface. A sectioned dialog: a left nav
 // rail (one button per registered section) and the active section's component on the right.
-// Mounted once in App; visibility + active section come from settings-store. Reuses the
-// shared Modal shell (scrim, Esc-to-close, × button).
+// The dialog has one size for every section; only the content scrolls, and each section opens
+// at its top (the content element is the section's own). Mounted once in App; visibility +
+// active section come from settings-store. Reuses the shared Modal shell (scrim,
+// Esc-to-close, × button).
 
 import { Modal } from '../../components/Modal'
 import { SETTINGS_SECTIONS } from './sections'
@@ -20,7 +22,14 @@ export function SettingsModal(): React.JSX.Element | null {
   const Section = active.Component
 
   return (
-    <Modal title="Settings" onClose={closeSettings} testId="settings-modal" width={720}>
+    <Modal
+      title="Settings"
+      onClose={closeSettings}
+      testId="settings-modal"
+      width={880}
+      height="640px"
+      fillBody
+    >
       <div className={styles.layout}>
         <nav className={styles.nav} aria-label="Settings sections">
           {SETTINGS_SECTIONS.map((section) => (
@@ -36,7 +45,7 @@ export function SettingsModal(): React.JSX.Element | null {
             </button>
           ))}
         </nav>
-        <div className={styles.content} data-testid={`settings-content-${active.id}`}>
+        <div key={active.id} className={styles.content} data-testid={`settings-content-${active.id}`}>
           <Section />
         </div>
       </div>

@@ -318,7 +318,7 @@ test('an unsaved document takes no files and says so', async () => {
 
 test('Settings: an assets folder next to the document; one folder, picked, and its trouble', async () => {
   await page.getByTestId('projects-panel-settings').click()
-  await page.getByTestId('settings-nav-general').click()
+  await page.getByTestId('settings-nav-editor').click()
   const place = page.getByTestId('setting-assets-place')
   await expect(place).toHaveValue('document')
   await place.selectOption('subfolder')
@@ -332,7 +332,7 @@ test('Settings: an assets folder next to the document; one folder, picked, and i
 
   // A cancelled picker keeps the setting.
   await page.getByTestId('projects-panel-settings').click()
-  await page.getByTestId('settings-nav-general').click()
+  await page.getByTestId('settings-nav-editor').click()
   await place.selectOption('folder')
   await expect(place).toHaveValue('subfolder')
   await app.evaluate((_electron, folder) => {

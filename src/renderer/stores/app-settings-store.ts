@@ -47,7 +47,7 @@ interface AppSettingsState extends AppSettings {
   setDocHistoryGroupFolded: (group: string, folded: boolean) => Promise<void>
   // T-267 — the comparison tab's Changes only switch (every comparison tab's).
   setCompareChangesOnly: (value: boolean) => Promise<void>
-  // T-274 — local history's two extension lists (Settings ▸ General ▸ Local history).
+  // T-274 — local history's two extension lists (Settings ▸ Local history).
   setLocalHistoryAlways: (value: string[]) => Promise<void>
   setLocalHistoryNever: (value: string[]) => Promise<void>
   setLocalHistoryCapMb: (value: number) => Promise<void>

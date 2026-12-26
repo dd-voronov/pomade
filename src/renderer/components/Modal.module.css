@@ -63,6 +63,12 @@
   overflow-y: auto;
 }
 
+.bodyFill {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .footer {
   display: flex;
   align-items: center;
