@@ -1,0 +1,238 @@
+/* Pomade — Settings ▸ Quick actions: what its lines have besides those of Settings ▸ Apps
+   (AppsSection.module.css), whose frame, rows, chips and picker they share. */
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-bottom: var(--space-3);
+}
+
+/* One line of it is level with the button beside it. */
+.intro {
+  margin: 0;
+  padding-top: 3px;
+}
+
+.list {
+  position: relative;
+}
+
+/* ── A line ── */
+.handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 28px;
+  padding: 0 0 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.handle:hover {
+  color: var(--text-muted);
+}
+
+.handle:focus-visible {
+  outline-offset: -2px;
+}
+
+.fold {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.list > [data-dragged='true'] {
+  opacity: 0.4;
+}
+
+.icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* An emoji fills its box where a glyph keeps a margin. */
+.icon > span {
+  font-size: 15px;
+}
+
+.icon [data-app-icon] {
+  width: 18px;
+  height: 18px;
+}
+
+/* The library's lines as thin as on the icon strip (SidePanel.module.css `.actionIcon`). */
+:is(.icon, .iconBox, .offer) svg * {
+  stroke-width: 1.73;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.name,
+.does {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A long command gives way before the name does. */
+.name {
+  flex: 0 1 auto;
+  font-weight: var(--fw-medium);
+}
+
+.does {
+  flex: 0 100 auto;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.problem {
+  flex: none;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.shown {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.list > [data-disabled='true'] .shown {
+  color: var(--text-faint);
+}
+
+.dropLine {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* ── Its settings ── */
+
+/* Under the name: the handle, chevron, icon and their gaps. */
+.body {
+  padding-left: calc(28px + 12px + var(--space-2) + 20px + var(--space-2));
+}
+
+/* A wrapper that takes no part in the body's layout: what is in it stands among the body's rows. */
+.contents {
+  display: contents;
+}
+
+.input {
+  width: 220px;
+  height: var(--hit-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.mono {
+  width: 320px;
+  font-family: var(--font-mono);
+}
+
+.refused {
+  margin: 0 0 var(--space-1);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+.iconControls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.iconBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-target);
+  height: var(--hit-target);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.iconBox > span {
+  font-size: 14px;
+}
+
+.iconBox [data-app-icon] {
+  width: 16px;
+  height: 16px;
+}
+
+.end {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-1);
+}
+
+.remove {
+  color: var(--danger);
+}
+
+.remove:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+/* ── The icon popover ── */
+.iconPopover {
+  width: 336px;
+  height: 432px;
+  max-height: calc(100vh - 16px);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+/* ── The Add menu ── */
+.offer {
+  padding-right: var(--space-5);
+}
+
+.offer svg {
+  color: var(--text-muted);
+  font-size: 16px;
+}

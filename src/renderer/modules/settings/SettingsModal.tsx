@@ -13,6 +13,7 @@ import styles from './SettingsModal.module.css'
 export function SettingsModal(): React.JSX.Element | null {
   const open = useSettingsStore((s) => s.open)
   const sectionId = useSettingsStore((s) => s.sectionId)
+  const itemId = useSettingsStore((s) => s.itemId)
   const setSection = useSettingsStore((s) => s.setSection)
   const closeSettings = useSettingsStore((s) => s.closeSettings)
 
@@ -46,7 +47,7 @@ export function SettingsModal(): React.JSX.Element | null {
           ))}
         </nav>
         <div key={active.id} className={styles.content} data-testid={`settings-content-${active.id}`}>
-          <Section />
+          <Section itemId={itemId} />
         </div>
       </div>
     </Modal>

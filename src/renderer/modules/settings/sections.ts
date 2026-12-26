@@ -13,6 +13,7 @@ import { EditorSection } from './EditorSection'
 import { FileTreeSection } from './FileTreeSection'
 import { GeneralSection } from './GeneralSection'
 import { LocalHistorySection } from './LocalHistorySection'
+import { QuickActionsSection } from './QuickActionsSection'
 import { TerminalSection } from './TerminalSection'
 
 export type SettingsSectionId =
@@ -26,15 +27,21 @@ export type SettingsSectionId =
   | 'localhistory'
   | 'agentpages'
 
+export interface SettingsSectionProps {
+  /** What the section opens unfolded (`openSettings`'s second argument). */
+  itemId: string | null
+}
+
 export interface SettingsSection {
   id: SettingsSectionId
   label: string
-  Component: ComponentType
+  Component: ComponentType<SettingsSectionProps>
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: 'General', Component: GeneralSection },
   { id: 'apps', label: 'Apps', Component: AppsSection },
+  { id: 'quickactions', label: 'Quick actions', Component: QuickActionsSection },
   { id: 'editor', label: 'Editor', Component: EditorSection },
   { id: 'terminal', label: 'Terminal', Component: TerminalSection },
   { id: 'browser', label: 'Browser', Component: BrowserSection },

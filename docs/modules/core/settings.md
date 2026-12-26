@@ -9,13 +9,14 @@ kind: reference
 
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
 `src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`; one component per section — `GeneralSection`,
-`AppsSection`, `EditorSection`, `TerminalSection`, `BrowserSection`, `FileTreeSection`, `LocalHistorySection`;
-`MovingAroundRows`, `SidePanelRow`, `AfterClosingTabRow`; `AppRows`, `ExceptionChips`, `PlacePicker`,
-`placement-edits.ts`; `AssetsPlaceRows`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`,
+`AppsSection`, `QuickActionsSection`, `EditorSection`, `TerminalSection`, `BrowserSection`, `FileTreeSection`, `LocalHistorySection`;
+`MovingAroundRows`, `SidePanelRow`, `AfterClosingTabRow`; `AppRows`, `PlaceChips`, `PlacePicker`,
+`placement-edits.ts`; `QuickActionLine`, `QuickActionDetails`, `QuickActionIconRow`, `TypedField`,
+`quick-action-glyphs`, `quick-action-edits.ts`; `AssetsPlaceRows`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`,
 `StartupWorkspacePrompt`), `src/renderer/components/{Modal,Switch}.tsx`,
 `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **unit:** `placement-edits.unit.test.ts`, `app-settings-store.unit.test.ts`,
-`app-settings-files.unit.test.ts` · **e2e:** `settings.spec.ts`, `settings-apps.spec.ts`, `app-placement.spec.ts`,
+`src/renderer/font-catalog.ts` · **unit:** `placement-edits.unit.test.ts`, `quick-action-edits.unit.test.ts`, `app-settings-store.unit.test.ts`,
+`app-settings-files.unit.test.ts` · **e2e:** `settings.spec.ts`, `settings-apps.spec.ts`, `settings-quick-actions.spec.ts`, `app-placement.spec.ts`,
 `close-tab-origin.spec.ts`, `web-links.spec.ts` (Web links open in), `agent-pages-view.spec.ts` (Agents’ pages),
 `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts`
 (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`,
@@ -25,7 +26,7 @@ kind: reference
 
 All settings live in **one sectioned modal** titled "Settings": a menu on the left with one button per
 section, the active section's controls on the right. `Esc` or × closes it. Entry points open the same
-surface (`useSettingsStore.openSettings(sectionId?)`):
+surface (`useSettingsStore.openSettings(sectionId?, itemId?)`):
 
 - the Projects panel footer **Settings** button (gear + label; gear-only on the collapsed rail);
 - **Cmd+,** — the File ▸ `Settings…` menu item;
@@ -38,11 +39,11 @@ room for. The header and the menu stay in place; only the section's content scro
 opens at its top (`Modal` `fillBody`; the content element is keyed by section).
 
 Sections come from a registry (`SETTINGS_SECTIONS` in `sections.ts`), in menu order: **General** (the
-default), **Apps**, **Editor**, **Terminal**, **Browser**, **File tree**, **Local history** and **Agents’
+default), **Apps**, **Quick actions**, **Editor**, **Terminal**, **Browser**, **File tree**, **Local history** and **Agents’
 pages** ([the view](../browser/agent-pages-view.md) "Settings ▸ Agents' pages"). A new section is one registry
 entry plus its component; the modal shell needs no change. Changes apply at once; there is no Save button.
 
-General, Editor, Terminal, Browser, Local history and the placement of apps are **app-level**: persisted in
+General, Editor, Terminal, Browser, Local history, the placement of apps and the quick actions are **app-level**: persisted in
 the active workspace's `.pomade/settings.json` (preferences) and `.pomade/state/view.json` (view state), shared
 by every Pomade opened on that workspace ([workspaces and persistence](./workspaces-and-persistence.md)).
 The exceptions are named at their rows.
@@ -126,6 +127,50 @@ already, or lies inside an excepted group, is ticked and cannot be picked. Keys:
 longer exist (they are not shown either); choosing the other default keeps only the exceptions that differ from
 it, so exceptions made here are all dropped; an app left at its defaults has no entry. The entry of an app that
 is no longer installed stays.
+
+## Quick actions
+
+The user's own buttons of the icon strip, `quickActions` in the order the strip shows them
+(`QuickActionsSection`; the type: [types](../../contracts/types.md)). A hint says what they are, beside **Add quick
+action…**; without an action that is the whole page.
+
+**The menu** lists what can be added, in groups; the group **Pomade** (`POMADE_OFFERS`) has `New terminal`, `Run a
+command`, `Start an agent`, `Open a file`, `Open a web page` and `Open an app page`. A pick adds the action at the end,
+unfolded, with the focus on its first detail.
+
+**The line** — a handle, chevron, icon, name, what it does ("Open an app page · Board"), in red what keeps it from
+working, and where it shows (`Everywhere`, `Everywhere but 2 places`, `3 places`, `No place chosen`). What it does is
+left out while the name says the same. A click unfolds the line; several can be unfolded. Opened with an `itemId`, the
+page scrolls to that action and unfolds it.
+
+**The order** changes by dragging a handle (a line shows where the drop goes; none when it would change nothing) or
+with ↑ ↓ on a focused handle, which keeps the focus.
+
+**Unfolded:**
+
+- **Name** — follows the details until the user changes it: the command, the agent, the file's name, the site, the page
+  or, for an app's unnamed default view, the app. Whether it was changed is not stored: a name equal to the suggested
+  one follows (`withDoes`). An emptied name goes back to the suggested one.
+- **Icon** — **Change…** opens the icon picker of groups and projects without images, in a popover; a pick closes it.
+  `Clear icon` gives back the icon of what the action does (`quick-action-glyphs`), stored as no `icon`.
+- **The details**, by kind: **Command**; **Agent** — the whole roster, as **+** offers it in the Workspace project;
+  **File in the project**; **Address**; **App** and **Page** — the apps that can run, and the app's `tabViews` with its
+  default view (stored as `main`; `Main tab` unless the app names it). An app with one page needs no choice. A view
+  other than the default whose id is `main` cannot be told from it and is not offered.
+- **Shown** — `Everywhere` with **Except in**, or `Only in chosen places` with **Shown in**: the chips and the picker of
+  Settings ▸ Apps, with its editing rules.
+- **Remove quick action** — at once, without a question; the focus goes to the next line.
+
+**Text fields** (`TypedField`) save when left or on Enter; Esc puts the saved text back and does not close Settings.
+Refused text stays in the field with the reason under it, and nothing is saved. An address is read as the browser's
+address field reads it, but never searched for: `example.com` gets `https://`, a local server (`localhost:3000`) or
+any `host:port` gets `http://`; what is not `http` / `https` is refused. A path is relative to the project's folder: an absolute one, one from the
+home folder, one that leaves the project and one that names a folder are refused (`typedPath`).
+
+**What is missing or wrong** (`actionWords`): `Write a command`, `Choose an agent`, `Name a file`, `Write an address`,
+`Choose an app`, `Choose a page` (also when the app no longer has the page), `<App> is disabled`, `<App> cannot run`,
+`<app id> is not installed`, `<agent id> is not among the agents`. The line of a disabled app is dimmed. Such an action
+stays editable and removable; the Page row is hidden while the app does not run, and the page chosen is kept.
 
 ## Editor
 
@@ -275,7 +320,8 @@ These live in the same settings files (view state in `state/view.json`) but are 
 
 ## How it is built
 
-- **UI state vs data.** `settings-store.ts` holds only `open` and `sectionId`; `openSettings` with an
+- **UI state vs data.** `settings-store.ts` holds only `open`, `sectionId` and `itemId`, which the shell passes to the
+  section (`SettingsSectionProps`) and a click in the menu clears; `openSettings` with an
   unknown or omitted id falls back to the first registered section. Setting values live in
   `app-settings-store.ts`, hydrated once at launch from `app.getSettings`.
 - **Persistence.** Every plain-value setter is `persistSetting(patch)`: optimistic `set`, then
@@ -301,7 +347,7 @@ These live in the same settings files (view state in `state/view.json`) but are 
   ignored and left out at the next write (`readAppSettings` in `app-settings-files.ts`; `app-settings-files.unit.test.ts`).
 - Standalone settings modals do not exist; new settings register in `SETTINGS_SECTIONS`.
 
-- `Esc` closes only the topmost modal: a confirm opened over Settings closes alone, Settings stays
-  (`Modal.tsx`, the open-modal stack).
+- `Esc` closes only the topmost modal or menu: a confirm or a menu opened over Settings closes alone, Settings stays
+  (`components/escape-stack.ts`).
 
-Tickets: E-055, E-066, T-267, T-274, T-313, T-315, T-234, T-311, T-380, T-428, T-429, T-430, T-432, T-433.
+Tickets: E-055, E-066, T-267, T-274, T-313, T-315, T-234, T-311, T-380, T-428, T-429, T-430, T-432, T-433, T-437.

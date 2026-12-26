@@ -21,6 +21,7 @@ const SHOTS = shotsDir(__filename)
 const SECTIONS: { id: string; holds: string[] }[] = [
   { id: 'general', holds: ['setting-preview-tab-mode', 'setting-confirm-workspace', 'setting-change-workspace'] },
   { id: 'apps', holds: ['settings-apps'] },
+  { id: 'quickactions', holds: ['settings-quick-actions'] },
   {
     id: 'editor',
     holds: [

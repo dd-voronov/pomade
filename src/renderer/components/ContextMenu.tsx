@@ -9,9 +9,10 @@
 // only while open. Deferred mount (T-083 r2, the editor spell menu) is unaffected — the owner still
 // decides WHEN to render this component; the clamp is driven by whichever mount happens.
 
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 
+import { useTopmostEscape } from './escape-stack'
 import { Tooltip } from './Tooltip'
 import { useClampedPosition, useClampedSubmenu } from '../hooks/use-clamped-position'
 import styles from './ContextMenu.module.css'
@@ -77,6 +78,8 @@ export interface ContextMenuProps {
   y: number | null | undefined
   /** Where its bottom goes when it opens upward (default: `y`): the top of a trigger button. */
   flipAt?: number
+  /** `x` is where its right edge goes: under a button at the right of its row. */
+  alignRight?: boolean
   items: MenuItem[]
   onClose: () => void
   /** data-testid on the menu container. */
@@ -91,8 +94,8 @@ export interface ContextMenuProps {
   /** Re-run the position clamp when this changes without the anchor moving (the editor spell
    *  section pops in a beat after open and grows the menu). */
   remeasureKey?: unknown
-  /** Take keyboard focus while open: over a page in the browser, which would get Escape itself. The
-   *  owner gives it back (`onClose`). */
+  /** Take keyboard focus while open: over a page in the browser, which would get Escape itself, or for
+   *  the keyboard — arrows, Home and End move among the items. The owner gives it back (`onClose`). */
   takesFocus?: boolean
   /** Register the Escape listener in the CAPTURE phase (terminal: xterm owns focus). */
   escapeCapture?: boolean
@@ -107,22 +110,26 @@ function itemKey(it: MenuItem, i: number): string {
 
 export function ContextMenu(props: ContextMenuProps): React.JSX.Element {
   const { x, y, items, onClose, testId, preserveFocus } = props
-  const { ref: menuRef, left, top } = useClampedPosition<HTMLDivElement>(x, y, props.remeasureKey, props.flipAt)
+  const { ref: menuRef, left, top } = useClampedPosition<HTMLDivElement>(x, y, props.remeasureKey, props.flipAt, props.alignRight)
   // One open submenu at a time, keyed by the submenu row's testId (or its index).
   const [openSub, setOpenSub] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey, props.escapeCapture ?? false)
-    return () => window.removeEventListener('keydown', onKey, props.escapeCapture ?? false)
-  }, [onClose, props.escapeCapture])
+  useTopmostEscape(onClose, props.escapeCapture)
 
   const takesFocus = props.takesFocus ?? false
   useLayoutEffect(() => {
     if (takesFocus) menuRef.current?.focus({ preventScroll: true })
   }, [takesFocus, menuRef])
+
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    const rows = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])]
+    const at = rows.indexOf(document.activeElement as HTMLElement)
+    const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? rows.length - 1 : at - 1, Home: 0, End: rows.length - 1 }[e.key]
+    if (to === undefined || rows.length === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    rows[(to + rows.length) % rows.length].focus()
+  }
 
   const select = (it: MenuItem): void => {
     if (it.disabled) return
@@ -150,6 +157,7 @@ export function ContextMenu(props: ContextMenuProps): React.JSX.Element {
         aria-label={props.ariaLabel}
         data-testid={testId}
         {...props.data}
+        onKeyDown={takesFocus ? onKeyDown : undefined}
         onMouseDown={preserveFocus ? (e) => e.preventDefault() : undefined}
       >
         {items.map((it, i) => (

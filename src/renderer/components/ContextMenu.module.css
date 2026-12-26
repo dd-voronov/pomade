@@ -45,6 +45,12 @@
   background: var(--accent-soft);
   color: var(--badge-fg);
 }
+/* An item the keyboard is on looks as one under the pointer. */
+.menuItem:focus-visible {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  outline: none;
+}
 .menuItem[aria-checked='true'] {
   font-weight: var(--fw-semibold);
 }

@@ -1,6 +1,7 @@
 // Copied from Infinitary (MIT, see ../../LICENSE):
 // src/core/browser/browserLimit.test.ts at commit 205dcebba.
-// Differs from the source: English only, and no stand-in size.
+// Differs from the source: English only, no stand-in size, and more time for the check of
+// every order: it takes half a second alone, over 5 s while the whole suite and other work share the Mac.
 // The docs/ paths and INF- numbers in the comments are Infinitary's.
 
 import { totalmem } from "node:os";
@@ -155,7 +156,7 @@ function* sequences(alphabet: Step[], length: number): Generator<Step[]> {
 // open or close, each left running while the next starts; the oldest
 // browser still starting finishing, or failing to start; or every step
 // running to its end. A bounded check rather than a spec check: every order
-// up to the bound runs on the real code well inside vitest's 5 s default, so no
+// up to the bound runs on the real code in about half a second, so no
 // written design stands between the rule and the code. One set of browsers
 // per limit takes every order, each under task names of its own, with every
 // browser closed between orders.
@@ -228,5 +229,5 @@ describe("a computer's open task browsers", () => {
       h.browsers.closeAll();
     }
     expect(bad).toEqual([]);
-  });
+  }, 60_000);
 });

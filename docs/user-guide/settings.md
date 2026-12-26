@@ -10,7 +10,7 @@ kind: reference
 ## Opening Settings
 
 Open **Settings** with **Cmd+,** (File ▸ `Settings…`) or the **Settings** button at the bottom of the
-Projects panel. The menu on the left lists the sections — **General**, **Apps**, **Editor**, **Terminal**,
+Projects panel. The menu on the left lists the sections — **General**, **Apps**, **Quick actions**, **Editor**, **Terminal**,
 **Browser**, **File tree**, **Local history** and **Agents’ pages**. The window keeps one size on all of them; the
 menu stays in place while a long section scrolls. Esc or **×** closes it. Changes apply at once; there is no
 Save button.
@@ -22,7 +22,7 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 
 | Section | Kept | Meaning |
 |---|---|---|
-| General, Editor, Terminal, Browser, Local history | in the workspace, in `.pomade/` | applies to all projects of this workspace |
+| General, Quick actions, Editor, Terminal, Browser, Local history | in the workspace, in `.pomade/` | applies to all projects of this workspace |
 | Apps | each app's settings in the workspace, in `.pomade/`; its **Enabled** switch on this Mac | the switch applies to every workspace on this Mac |
 | File tree | in the workspace, in `.pomade/workspace.json` | shared with the workspace (and git, if you commit `.pomade/`) |
 | Agents’ pages | on this Mac, outside the workspace | applies to every workspace on this Mac |
@@ -91,6 +91,35 @@ closes the list.
 
 Hiding an icon does not switch the app off, and the switch does: see [apps.md](./apps.md) "Choose where an app
 shows" and "Turn an app off".
+
+## Quick actions
+
+Your own buttons below the line in the icon strip. Each does one thing in the project you are in.
+
+**Add quick action…** lists what a button can do:
+
+| Action | What you set |
+|---|---|
+| **New terminal** | nothing |
+| **Run a command** | the command |
+| **Start an agent** | the agent |
+| **Open a file** | the file, from the project's folder: `docs/plan.md` |
+| **Open a web page** | the address; `https://` is added when you leave it out (`http://` for a local server such as `localhost:3000`) |
+| **Open an app page** | the app and one of its pages |
+
+Click an action to see its settings; click again to fold it.
+
+- **Name** follows what you set until you type your own. Empty the field to get the suggested name back.
+- **Icon** — **Change…** offers icons and emoji; **Clear icon** goes back to the action's own.
+- **Shown** — `Everywhere`, with **Except in** for places to leave out, or `Only in chosen places`, with **Shown in**.
+  Places are added and removed as the exceptions under [Apps](#apps). Switching between the two removes the places.
+- **Remove quick action** removes it at once.
+
+Drag an action by the dots at its left to change the order, or select the dots with the keyboard and press **↑** or
+**↓**. Text is saved when you press Enter or leave the field; Esc brings back what was saved.
+
+Red words in a line say why the action does not work: something is not set yet (`Choose a page`), or its app is
+disabled or no longer installed. It stays in the list, and you can still change or remove it.
 
 ## Editor
 

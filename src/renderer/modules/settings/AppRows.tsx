@@ -27,7 +27,7 @@ import {
   type Place,
   type PlaceTree
 } from './placement-edits'
-import { ExceptionChips } from './ExceptionChips'
+import { PlaceChips } from './PlaceChips'
 import settings from './SettingsModal.module.css'
 import styles from './AppsSection.module.css'
 
@@ -92,7 +92,7 @@ function IconRows({
             <option value="hidden">Hidden</option>
           </select>
         </label>
-        <ExceptionChips
+        <PlaceChips
           testId={`settings-app-except-${app.id}`}
           of={`${app.name}’s icon`}
           tree={tree}
@@ -162,7 +162,7 @@ function GroupRowRows({ appId, title, tree }: { appId: string; title: string; tr
         <span className={settings.rowLabel}>{title}</span>
         <span className={styles.fixedValue}>Shown in every top-level group</span>
       </div>
-      <ExceptionChips
+      <PlaceChips
         testId={`settings-app-row-except-${appId}`}
         of={title}
         tree={tree}

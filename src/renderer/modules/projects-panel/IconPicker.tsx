@@ -24,11 +24,12 @@ interface IconPickerProps {
   /** Current icon value — an emoji glyph OR a `lib:` library id (empty = none). */
   icon: string
   /** Current image path, workspace-relative (empty = none). */
-  image: string
+  image?: string
   onIconChange: (value: string) => void
-  onImageChange: (rel: string) => void
+  /** Absent = an icon that cannot be an image: the Image source is not offered. */
+  onImageChange?: (rel: string) => void
   /** Fallback glyph shown in the preview when nothing is set. */
-  defaultGlyph: string
+  defaultGlyph: React.ReactNode
   testIdPrefix: string
 }
 
@@ -41,7 +42,7 @@ function initialMode(icon: string, image: string): Mode {
 
 export function IconPicker({
   icon,
-  image,
+  image = '',
   onIconChange,
   onImageChange,
   defaultGlyph,
@@ -64,18 +65,18 @@ export function IconPicker({
   const preview = useDataUrl(image)
 
   const pickLibrary = (id: string): void => {
-    onImageChange('') // library/emoji/image are mutually exclusive
+    onImageChange?.('') // library/emoji/image are mutually exclusive
     onIconChange(id === icon ? '' : id)
   }
   const pickEmoji = (glyph: string): void => {
-    onImageChange('')
+    onImageChange?.('')
     onIconChange(glyph === icon ? '' : glyph)
   }
 
   const modes: { id: Mode; label: string }[] = [
     { id: 'icons', label: 'Icons' },
     { id: 'emoji', label: 'Emoji' },
-    { id: 'image', label: 'Image' }
+    ...(onImageChange ? [{ id: 'image' as const, label: 'Image' }] : [])
   ]
 
   const libId = (id: string): string => id.replace(/^lib:/, '')
@@ -131,7 +132,7 @@ export function IconPicker({
             data-testid={`${testIdPrefix}-icon-clear`}
             onClick={() => {
               onIconChange('')
-              onImageChange('')
+              onImageChange?.('')
             }}
           >
             Clear icon
@@ -220,7 +221,7 @@ export function IconPicker({
         </div>
       )}
 
-      {mode === 'image' && (
+      {mode === 'image' && onImageChange && (
         <div className={styles.pane} data-testid={`${testIdPrefix}-image-pane`}>
           <ImagePicker
             value={image}

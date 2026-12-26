@@ -1,9 +1,10 @@
-// Pomade — Settings ▸ Apps: the edits of one app's `AppPlacement` and what the page shows of it. Pure:
+// Pomade — Settings: the edits of where something of the icon strip shows (`StripVisibility`: an app's
+// icon, a quick action) and of one app's `AppPlacement`, and what the pages show of them. Pure:
 // the components pass the stored placement and write back what these return. Every edit drops the
 // exceptions of groups and projects that no longer exist, and a placement that says nothing more
 // than the defaults becomes undefined, so an app nobody changed leaves no key behind.
 
-import type { AppPlacement, Group, HostedApp, IconVisibility, Id, Project } from '@shared/types'
+import type { AppPlacement, Group, HostedApp, IconVisibility, Id, Project, StripVisibility } from '@shared/types'
 import { WORKSPACE_PROJECT_ID } from '@shared/types'
 import { childGroups, groupAncestry, topLevelTokens, UNGROUPED_ID } from '../projects-panel/reorder'
 
@@ -24,7 +25,9 @@ export interface PlaceTree {
 
 const opposite = (v: IconVisibility): IconVisibility => (v === 'shown' ? 'hidden' : 'shown')
 
-export const iconDefault = (p: AppPlacement | undefined): IconVisibility => p?.icon?.default ?? 'shown'
+export const visibilityDefault = (v: StripVisibility | undefined): IconVisibility => v?.default ?? 'shown'
+
+export const iconDefault = (p: AppPlacement | undefined): IconVisibility => visibilityDefault(p?.icon)
 
 /** `entries` of the ids in `known` that pass `keep`; undefined when none is left. */
 function kept(
@@ -39,15 +42,55 @@ function kept(
 const groupIds = (tree: PlaceTree): Set<Id> => new Set(tree.groups.map((g) => g.id))
 const projectIds = (tree: PlaceTree): Set<Id> => new Set([WORKSPACE_PROJECT_ID, ...tree.projects.map((p) => p.id)])
 
+/** `v` without its empty parts; undefined when it says nothing more than "shown everywhere". */
+function compactVisibility(v: StripVisibility): StripVisibility | undefined {
+  const out: StripVisibility = {
+    ...(v.default === 'hidden' ? { default: v.default } : {}),
+    ...(v.groups ? { groups: v.groups } : {}),
+    ...(v.projects ? { projects: v.projects } : {})
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/** Another default: the exceptions that still differ from it stay, the rest go. */
+export function withVisibilityDefault(
+  v: StripVisibility | undefined,
+  value: IconVisibility,
+  tree: PlaceTree
+): StripVisibility | undefined {
+  const differs = (x: IconVisibility): boolean => x !== value
+  return compactVisibility({
+    default: value,
+    groups: kept(v?.groups, groupIds(tree), differs),
+    projects: kept(v?.projects, projectIds(tree), differs)
+  })
+}
+
+/** `place` made an exception (the opposite of the default), or one no more. */
+export function withPlace(v: StripVisibility | undefined, place: Place, on: boolean, tree: PlaceTree): StripVisibility | undefined {
+  const edit = (kind: Place['kind'], entries: Record<Id, IconVisibility> | undefined): Record<Id, IconVisibility> => {
+    if (place.kind !== kind) return { ...entries }
+    const { [place.id]: _replaced, ...rest } = entries ?? {}
+    return on ? { ...rest, [place.id]: opposite(visibilityDefault(v)) } : rest
+  }
+  return compactVisibility({
+    default: visibilityDefault(v),
+    groups: kept(edit('group', v?.groups), groupIds(tree)),
+    projects: kept(edit('project', v?.projects), projectIds(tree))
+  })
+}
+
+/** The exceptions shown: every existing group and project whose entry differs from the default. */
+export function exceptionPlaces(v: StripVisibility | undefined, tree: PlaceTree): Place[] {
+  const differs = (x: IconVisibility | undefined): boolean => x !== undefined && x !== visibilityDefault(v)
+  return placesInOrder(tree).filter((x) => differs((x.kind === 'group' ? v?.groups : v?.projects)?.[x.id]))
+}
+
 /** `p` without its empty parts; undefined when nothing is left. */
 function compact(p: AppPlacement): AppPlacement | undefined {
-  const icon = {
-    ...(p.icon?.default === 'hidden' ? { default: p.icon.default } : {}),
-    ...(p.icon?.groups ? { groups: p.icon.groups } : {}),
-    ...(p.icon?.projects ? { projects: p.icon.projects } : {})
-  }
+  const icon = compactVisibility(p.icon ?? {})
   const out: AppPlacement = {
-    ...(Object.keys(icon).length > 0 ? { icon } : {}),
+    ...(icon ? { icon } : {}),
     ...(p.opens ? { opens: p.opens } : {}),
     ...(p.tabView !== undefined ? { tabView: p.tabView } : {}),
     ...(p.inPlusMenu === false ? { inPlusMenu: false } : {})
@@ -55,38 +98,16 @@ function compact(p: AppPlacement): AppPlacement | undefined {
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-function withIcon(p: AppPlacement | undefined, icon: NonNullable<AppPlacement['icon']>): AppPlacement | undefined {
-  return compact({ ...p, icon })
-}
-
-/** Another default: the exceptions that still differ from it stay, the rest go. */
 export function withIconDefault(p: AppPlacement | undefined, value: IconVisibility, tree: PlaceTree): AppPlacement | undefined {
-  const differs = (v: IconVisibility): boolean => v !== value
-  return withIcon(p, {
-    default: value,
-    groups: kept(p?.icon?.groups, groupIds(tree), differs),
-    projects: kept(p?.icon?.projects, projectIds(tree), differs)
-  })
+  return compact({ ...p, icon: withVisibilityDefault(p?.icon, value, tree) })
 }
 
-/** `place` made an exception (the opposite of the default), or one no more. */
 export function withException(p: AppPlacement | undefined, place: Place, on: boolean, tree: PlaceTree): AppPlacement | undefined {
-  const edit = (kind: Place['kind'], entries: Record<Id, IconVisibility> | undefined): Record<Id, IconVisibility> => {
-    if (place.kind !== kind) return { ...entries }
-    const { [place.id]: _replaced, ...rest } = entries ?? {}
-    return on ? { ...rest, [place.id]: opposite(iconDefault(p)) } : rest
-  }
-  return withIcon(p, {
-    default: iconDefault(p),
-    groups: kept(edit('group', p?.icon?.groups), groupIds(tree)),
-    projects: kept(edit('project', p?.icon?.projects), projectIds(tree))
-  })
+  return compact({ ...p, icon: withPlace(p?.icon, place, on, tree) })
 }
 
-/** The exceptions shown: every existing group and project whose entry differs from the default. */
 export function iconExceptions(p: AppPlacement | undefined, tree: PlaceTree): Place[] {
-  const differs = (v: IconVisibility | undefined): boolean => v !== undefined && v !== iconDefault(p)
-  return placesInOrder(tree).filter((x) => differs((x.kind === 'group' ? p?.icon?.groups : p?.icon?.projects)?.[x.id]))
+  return exceptionPlaces(p?.icon, tree)
 }
 
 export function withInPlusMenu(p: AppPlacement | undefined, value: boolean): AppPlacement | undefined {

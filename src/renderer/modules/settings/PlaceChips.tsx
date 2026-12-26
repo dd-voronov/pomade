@@ -1,6 +1,6 @@
-// Pomade — Settings ▸ Apps: a line of exceptions — "Except in", a chip per group or project with its ×,
-// and Add exception…, which opens the PlacePicker. Both the icon's exceptions and a group row's hidden
-// groups are this line.
+// Pomade — Settings: a line of places — a chip per group or project with its ×, and a button that opens
+// the PlacePicker. They are exceptions ("Except in": an app icon's, a group row's hidden groups, a quick
+// action's) or the only places something shows ("Shown in").
 
 import { useRef, useState } from 'react'
 
@@ -13,10 +13,12 @@ import { PlaceIcon } from './PlaceIcon'
 import { PlacePicker } from './PlacePicker'
 import styles from './AppsSection.module.css'
 
-interface ExceptionChipsProps {
+interface PlaceChipsProps {
   /** Every test id of the line is `<testId>…`. */
   testId: string
-  /** What the exceptions are of, for the accessible names: "Planner’s icon". */
+  /** What the places are. */
+  as?: 'exceptions' | 'only'
+  /** What the places are of, for the accessible names: "Planner’s icon". */
   of: string
   tree: PlaceTree
   places: readonly Place[]
@@ -25,7 +27,25 @@ interface ExceptionChipsProps {
   onRemove: (place: Place) => void
 }
 
-export function ExceptionChips({ testId, of, tree, places, topLevelOnly, onAdd, onRemove }: ExceptionChipsProps): React.JSX.Element {
+const WORDS = {
+  exceptions: {
+    label: 'Except in',
+    add: 'Add exception…',
+    addFor: (of: string) => `Add an exception for ${of}`,
+    remove: (name: string) => `Remove the exception for ${name}`,
+    picker: (of: string) => `Exception for ${of}`
+  },
+  only: {
+    label: 'Shown in',
+    add: 'Add place…',
+    addFor: (of: string) => `Add a place for ${of}`,
+    remove: (name: string) => `Remove ${name} from the places`,
+    picker: (of: string) => `Place for ${of}`
+  }
+}
+
+export function PlaceChips({ testId, as = 'exceptions', of, tree, places, topLevelOnly, onAdd, onRemove }: PlaceChipsProps): React.JSX.Element {
+  const words = WORDS[as]
   const identity = useWorkspaceStore((s) => s.identity)
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const addRef = useRef<HTMLButtonElement | null>(null)
@@ -64,7 +84,7 @@ export function ExceptionChips({ testId, of, tree, places, topLevelOnly, onAdd, 
 
   return (
     <div className={styles.exceptions} data-testid={testId}>
-      <span className={styles.exceptLabel}>Except in</span>
+      <span className={styles.exceptLabel}>{words.label}</span>
       <div className={styles.chips}>
         {places.map((x) => {
           const d = describe(x)
@@ -80,7 +100,7 @@ export function ExceptionChips({ testId, of, tree, places, topLevelOnly, onAdd, 
               <button
                 type="button"
                 className={styles.chipRemove}
-                aria-label={`Remove the exception for ${d.name}`}
+                aria-label={words.remove(d.name)}
                 data-testid={`${testId}-remove-${x.id}`}
                 onClick={() => {
                   onRemove(x)
@@ -98,11 +118,11 @@ export function ExceptionChips({ testId, of, tree, places, topLevelOnly, onAdd, 
           className={styles.addException}
           aria-haspopup="dialog"
           aria-expanded={anchor !== null}
-          aria-label={`Add an exception for ${of}`}
+          aria-label={words.addFor(of)}
           data-testid={`${testId}-add`}
           onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
         >
-          Add exception…
+          {words.add}
         </button>
       </div>
       {anchor && (
@@ -111,7 +131,7 @@ export function ExceptionChips({ testId, of, tree, places, topLevelOnly, onAdd, 
           tree={tree}
           taken={places}
           topLevelOnly={topLevelOnly}
-          label={`Exception for ${of}`}
+          label={words.picker(of)}
           workspaceIcon={identity}
           onPick={(place) => {
             onAdd(place)

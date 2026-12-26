@@ -178,10 +178,11 @@ targets (drop = `moveTabToProject`).
 ## Overlays
 
 - `components/ContextMenu.tsx` is the one renderer-built menu (no native menus): items, submenus,
-  keyboard navigation, clamping. An item's `ariaLabel` is its accessible name when its label alone does not say
+  clamping. With `takesFocus` the menu has the keyboard: arrows, Home and End move among its items. `alignRight` makes
+  `x` its right edge, under a button at the right of its row. An item's `ariaLabel` is its accessible name when its label alone does not say
   it (a count in `trailing`). Over a page it needs `takesFocus`, or the page gets Escape. `components/Popover.tsx` is the one anchored popover;
-  `components/Modal.tsx` is the window-level dialog (Esc closes only the topmost open one, so a
-  confirm over Settings closes alone; `bare` = the children fill it, with no header), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
+  `components/Modal.tsx` is the window-level dialog (Esc closes only the topmost open modal or menu, `components/escape-stack.ts`, so a
+  confirm or a menu over Settings closes alone; `bare` = the children fill it, with no header), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
 - Every pointer-positioned overlay clamps through `hooks/use-clamped-position.ts`
   (`useClampedPosition` for menus and pickers, `useClampedSubmenu` for flyouts, `useClampedTooltip`)
   — 8 px viewport margin, measured parked at the origin inside a layout effect; a submenu is
@@ -192,11 +193,16 @@ targets (drop = `moveTabToProject`).
 
 - `components/Switch.tsx` is the one on/off switch (`role="switch"`), for something switched as a whole: an app in
   Settings ▸ Apps. A setting among others is a checkbox.
-- `modules/settings/placement-edits.ts` (pure) is every edit Settings ▸ Apps makes to an app's `appPlacement`.
+- `modules/settings/placement-edits.ts` (pure) is every edit Settings makes to a `StripVisibility` — where an app's
+  icon or a quick action shows — and to an app's `appPlacement`.
   An exception is the opposite of the default; each edit drops the exceptions of deleted groups and projects;
   a new default keeps only the exceptions that differ from it; an app left at its defaults has no key. A
   chosen `opens` is stored even when it equals the manifest's action, except a panel app's `panel`: `tabView`
   holds only beside an explicit `opens`.
+- `modules/settings/quick-action-edits.ts` (pure) is every edit Settings ▸ Quick actions makes to `quickActions`, and
+  what its lines say. A name equal to the one suggested for the details follows them. Each edit is made over the list
+  in the store at that moment and saved whole (`setQuickActions`).
+- `modules/projects-panel/IconPicker.tsx` offers images only with `onImageChange`; a quick action's icon has none.
 - Settings ▸ Apps and a group's menu both hide an app's group row through `Group.hiddenAppRows`
   (`workspace-store.updateGroup`).
 

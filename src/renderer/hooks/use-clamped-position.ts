@@ -93,12 +93,15 @@ function measureNatural(el: HTMLElement): DOMRect {
  *
  * `flipAt` is where the overlay's bottom goes when it opens upward (default: `y`): under a button `y` is the
  * button's bottom and `flipAt` its top, so the overlay never covers the button.
+ *
+ * `alignRight` makes `x` the overlay's right edge.
  */
 export function useClampedPosition<T extends HTMLElement = HTMLDivElement>(
   x: number | null | undefined,
   y: number | null | undefined,
   remeasureKey?: unknown,
-  flipAt?: number
+  flipAt?: number,
+  alignRight = false
 ): ClampedPosition<T> {
   const ref = useRef<T | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -112,10 +115,10 @@ export function useClampedPosition<T extends HTMLElement = HTMLDivElement>(
     if (!el) return
     const rect = measureNatural(el)
     setPos({
-      left: clamp(x, rect.width, window.innerWidth, OVERLAY_MARGIN),
+      left: clamp(alignRight ? x - rect.width : x, rect.width, window.innerWidth, OVERLAY_MARGIN),
       top: flipVertical(y, rect.height, window.innerHeight, OVERLAY_MARGIN, flipAt ?? y)
     })
-  }, [x, y, remeasureKey, flipAt])
+  }, [x, y, remeasureKey, flipAt, alignRight])
 
   return { ref, left: pos?.left ?? x ?? 0, top: pos?.top ?? y ?? 0 }
 }

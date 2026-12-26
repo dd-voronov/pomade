@@ -1,8 +1,9 @@
 // Pomade — modal shell (Wave 2a). A centered dialog over a scrim, used by the
 // project/group config modals, delete confirmations, and the file-tree name prompt.
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
+import { useTopmostEscape } from './escape-stack'
 import styles from './Modal.module.css'
 
 interface ModalProps {
@@ -23,24 +24,8 @@ interface ModalProps {
   takesFocus?: boolean
 }
 
-/** The open modals, the newest last: Esc closes only the topmost one (a confirm over Settings). */
-const openModals: symbol[] = []
-
 export function Modal({ title, onClose, children, footer, testId, width, height, fillBody = false, bare = false, takesFocus = false }: ModalProps): React.JSX.Element {
-  const close = useRef(onClose)
-  close.current = onClose
-  useEffect(() => {
-    const me = Symbol('modal')
-    openModals.push(me)
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && openModals[openModals.length - 1] === me) close.current()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      openModals.splice(openModals.indexOf(me), 1)
-    }
-  }, [])
+  useTopmostEscape(onClose)
 
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {

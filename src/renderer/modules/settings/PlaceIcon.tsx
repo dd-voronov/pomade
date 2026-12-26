@@ -1,4 +1,4 @@
-// Pomade — a group's or a project's icon in a 16px box, as Settings ▸ Apps lists them: emoji, library
+// Pomade — a group's or a project's icon in a 16px box, as Settings lists them: emoji, library
 // icon or image, else the Projects panel's default glyph. Unlike the panel's own icons it is one
 // size at every depth of the group tree.
 

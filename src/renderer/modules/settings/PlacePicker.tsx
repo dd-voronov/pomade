@@ -1,7 +1,8 @@
-// Pomade — Settings ▸ Apps: the popover that picks an exception. First step: Workspace, the groups as
-// the tree they are, and "No group"; a pick there is done (Workspace) or opens the second step, the
-// whole group or one of its projects. With `topLevelOnly` (a group row's exceptions) there is one step,
-// the top-level groups. What is an exception already is ticked and cannot be picked again.
+// Pomade — Settings: the popover that picks a place — an exception, or where a quick action shows. First
+// step: Workspace, the groups as the tree they are, and "No group"; a pick there is done (Workspace) or
+// opens the second step, the whole group or one of its projects. With `topLevelOnly` (a group row's
+// exceptions) there is one step, the top-level groups. What is chosen already is ticked and cannot be
+// picked again.
 // Keys: arrows, Home and End move; → opens a group, ← goes back; Escape closes the popover alone.
 
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -20,7 +21,7 @@ interface PlacePickerProps {
   /** The button it opens under. */
   anchor: DOMRect
   tree: PlaceTree
-  /** The exceptions there are. */
+  /** The places chosen already. */
   taken: readonly Place[]
   topLevelOnly?: boolean
   label: string
@@ -199,7 +200,7 @@ function Row({
 
 function Tick(): React.JSX.Element {
   return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" role="img" aria-label="Already an exception">
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" role="img" aria-label="Already chosen">
       <path d="M1.8 5.4l2.1 2.1 4.3-4.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )

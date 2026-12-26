@@ -37,7 +37,7 @@ Inside the workspace, `<workspace>/.pomade/`:
   view-state keys — markdown default mode and formatting, preview tabs, terminal font and copy-on-select,
   em-dash replacement, fonts, confirm-workspace-on-startup, git status marks, muted notice sources, the
   local-history lists and size cap, what closing a tab shows, whether projects share one side panel, each app's
-  placement (`appPlacement`) ([settings](./settings.md)). Not gitignored: it travels with the
+  placement (`appPlacement`), the quick actions ([settings](./settings.md)). Not gitignored: it travels with the
   workspace. Unknown keys are dropped on read; a missing or partial file reads as the defaults for what
   it lacks.
 - **`agents.json`** — roster overrides: `commands` (per agent id) and `hidden` (a list). They apply to Pomade's own
