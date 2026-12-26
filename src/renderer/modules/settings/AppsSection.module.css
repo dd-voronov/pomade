@@ -1,0 +1,345 @@
+/* Pomade — Settings ▸ Apps (AppsSection.tsx and the files beside it). One frame around the apps, a rule
+   between them. Every row is 40px (an app's line) or 32px (a setting); an unfolded app's settings start
+   under its name, and their controls end under the switch. */
+
+.intro {
+  margin: 0 0 var(--space-3);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  list-style: none;
+}
+
+.app + .app {
+  border-top: 1px solid var(--border);
+}
+
+/* ── An app's line ── */
+.line {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-3);
+}
+
+.fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+button.fold {
+  cursor: pointer;
+}
+
+.line:has(button.fold:hover) {
+  background: var(--hover-bg);
+}
+
+.fold:focus-visible {
+  outline-offset: -2px;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.chevron[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+.appIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+}
+
+.appIcon [data-app-icon] {
+  width: 18px;
+  height: 18px;
+}
+
+.appText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.appName {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: var(--fw-medium);
+}
+
+.version {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-normal);
+}
+
+.reason {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.app[data-disabled='true'] .fold,
+.app[data-disabled='true'] .switch {
+  color: var(--text-faint);
+}
+
+.app[data-disabled='true'] .appIcon {
+  opacity: 0.5;
+}
+
+/* ── Its settings ── */
+
+/* Left: the line's padding, chevron, icon and their gaps — the settings start under the name. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 12px + var(--space-2) + 20px + var(--space-2));
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 32px;
+}
+
+.setting input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent-active);
+}
+
+.fixedValue {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* ── Exceptions ── */
+.exceptions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+}
+
+.exceptLabel {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 24px;
+}
+
+.chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+}
+
+.chipName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-left: var(--space-1);
+}
+
+.chipRemove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: var(--fs-base);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chipRemove:hover {
+  background: var(--hover-bg);
+  color: var(--danger);
+}
+
+.addException {
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.addException:hover,
+.addException[aria-expanded='true'] {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.placeIcon img {
+  width: 16px;
+  height: 16px;
+  object-fit: cover;
+}
+
+/* ── The picker ── */
+.picker {
+  width: 280px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.pickerStep {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  max-height: 296px;
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.pickerRow,
+.pickerBack {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerRow {
+  border-radius: var(--radius-sm);
+}
+
+.pickerRow:focus {
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  outline: none;
+}
+
+.pickerRow:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* The list's rows are 4px inside the panel; the back row lines its arrow up with their icons. */
+.pickerBack {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-weight: var(--fw-semibold);
+}
+
+.pickerBack:hover {
+  background: var(--hover-bg);
+}
+
+.pickerBack:focus-visible {
+  outline-offset: -2px;
+}
+
+.pickerNote {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.pickerEnd {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--text-faint);
+}

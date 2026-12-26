@@ -187,6 +187,18 @@ targets (drop = `moveTabToProject`).
   `position: fixed` and flips left when the right side has no room. A new overlay uses the hook
   (through `ContextMenu` when it is a menu), never a raw `left` / `top`.
 
+## Controls
+
+- `components/Switch.tsx` is the one on/off switch (`role="switch"`), for something switched as a whole: an app in
+  Settings ▸ Apps. A setting among others is a checkbox.
+- `modules/settings/placement-edits.ts` (pure) is every edit Settings ▸ Apps makes to an app's `appPlacement`.
+  An exception is the opposite of the default; each edit drops the exceptions of deleted groups and projects;
+  a new default keeps only the exceptions that differ from it; an app left at its defaults has no key. A
+  chosen `opens` is stored even when it equals the manifest's action, except a panel app's `panel`: `tabView`
+  holds only beside an explicit `opens`.
+- Settings ▸ Apps and a group's menu both hide an app's group row through `Group.hiddenAppRows`
+  (`workspace-store.updateGroup`).
+
 ## Editor invariants
 
 - **Context menu in an editable.** The editor's `contextmenu` handler must not `preventDefault()`

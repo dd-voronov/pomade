@@ -7,6 +7,7 @@
 import type { ComponentType } from 'react'
 
 import { AgentPagesSection } from '../agent-pages/AgentPagesSection'
+import { AppsSection } from './AppsSection'
 import { BrowserSection } from './BrowserSection'
 import { EditorSection } from './EditorSection'
 import { FileTreeSection } from './FileTreeSection'
@@ -32,6 +33,7 @@ export interface SettingsSection {
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'general', label: 'General', Component: GeneralSection },
+  { id: 'apps', label: 'Apps', Component: AppsSection },
   { id: 'editor', label: 'Editor', Component: EditorSection },
   { id: 'terminal', label: 'Terminal', Component: TerminalSection },
   { id: 'browser', label: 'Browser', Component: BrowserSection },

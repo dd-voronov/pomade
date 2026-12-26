@@ -20,6 +20,7 @@ const SHOTS = shotsDir(__filename)
 /** Every section in menu order, with the test ids that show it holds its own settings. */
 const SECTIONS: { id: string; holds: string[] }[] = [
   { id: 'general', holds: ['setting-preview-tab-mode', 'setting-confirm-workspace', 'setting-change-workspace'] },
+  { id: 'apps', holds: ['settings-apps'] },
   {
     id: 'editor',
     holds: [
