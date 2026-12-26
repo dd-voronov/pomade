@@ -400,6 +400,16 @@ test.describe('T-432 a disabled app is in no place of Pomade', () => {
     await plusMenu(page, 'tab-add-app-hello', 'tab-add-app-packed')
   })
 
+  test('a click on a notice it posted says that it is disabled', async () => {
+    const frame = await connectedFrame(page.getByTestId('app-frame-hello'))
+    await callIn(frame, 'notices.post', { title: 'Card failed', action: { kind: 'openApp', route: 'cards/1' } })
+    await setDisabled(page, 'hello', true)
+    await page.getByTestId('strip-notices').click()
+    await page.getByTestId('notice-row').filter({ hasText: 'Card failed' }).click()
+    await expect(page.getByText('Hello is disabled. Enable it in Settings ▸ Apps.')).toBeVisible()
+    await setDisabled(page, 'hello', false)
+  })
+
   test('an unknown app cannot be disabled', async () => {
     await expect(setDisabled(page, 'nobody', true)).rejects.toThrow('The app "nobody" is not installed or linked')
   })

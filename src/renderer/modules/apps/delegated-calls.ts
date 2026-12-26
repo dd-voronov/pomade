@@ -151,6 +151,12 @@ function notFound(message: string): AppCallOutcome {
   return { ok: false, error: { code: 'not-found', message } }
 }
 
+/** The app cannot open. The user reads this when a notice or a link of the app is clicked. */
+function appAway(appId: string): AppCallOutcome {
+  const app = useAppsStore.getState().apps.find((a) => a.id === appId)
+  return notFound(app?.disabled ? `${app.name} is disabled. Enable it in Settings ▸ Apps.` : `App "${appId}" is not available`)
+}
+
 /** The frame a delegated call came from. */
 export interface CallerFrame {
   /** Whether it is shown now: an active tab, the shown panel. */
@@ -271,7 +277,7 @@ async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, 
  *  against the app's manifest now, and always brought in front. */
 export async function openAppPage(appId: string, page: AppPage, home: ProjectRef): Promise<AppCallOutcome> {
   const app = useAppsStore.getState().apps.find((a) => a.id === appId && !a.unavailable)
-  if (!app) return notFound(`App "${appId}" is not available`)
+  if (!app) return appAway(appId)
   const checked = checkAppPageOf(page, app)
   return checked.ok ? openPage(app, checked.value, home, 'front') : { ok: false, error: checked.error }
 }
@@ -456,7 +462,7 @@ export async function serveDelegated(
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
-      if (!app) return notFound(`App "${call.appId}" is not available`)
+      if (!app) return appAway(call.appId)
       await openTabPage(app, call.params, projectId, call.params.background ? 'background' : stayPut ? 'in-project' : 'front')
       return { ok: true, value: {} }
     }
