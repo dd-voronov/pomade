@@ -399,7 +399,8 @@ test.describe('T-388 the session picker', () => {
   test('T-423 a session an app runs is not offered, and one picked before is not resumed; in a tab it takes comments', async () => {
     await transcript('claude-test', MATE, 'Fix the valve labels', '2026-10-05T08:00:00Z')
     await openHelloFromMenu(page, 'pomade-agents')
-    const frame = page.getByTestId('app-frame-pomade-agents').first()
+    // The tab opened now, not the one the restart brought back: the app's API is served by the last one to connect.
+    const frame = page.locator('[data-testid="app-frame-pomade-agents"]:visible')
     await expect
       .poll(async () => {
         agentsApp = (await (await frame.elementHandle())?.contentFrame()) ?? agentsApp
@@ -411,6 +412,7 @@ test.describe('T-388 the session picker', () => {
       agentsApp.evaluate((l) => Object.assign(window.__agents, { list: l }), [{ ...mate, reported }])
     const report = { app: 'harbor-app', page: { tab: { route: 'cards/QUIZ-3' } } }
     await answer(null)
+    await expect.poll(() => page.evaluate(async (id) => (await window.pomade.agents.projectSessions(id))?.map((s) => s.title), alpha)).toEqual(['Valve labels'])
     await openPlan(NOTES)
     await comment(page, editor(), 'before the season starts', 'Which week?')
     await session().click()
