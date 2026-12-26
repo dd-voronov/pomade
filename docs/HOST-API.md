@@ -40,11 +40,12 @@ Every app ships `manifest.json` at the root of its build folder.
     { "id": "board", "title": "Board", "icon": "board.svg", "action": "both",
       "route": "board", "panelRoute": "needs-you" }
   ],
-  "tabViews": [                    // optional; views a strip icon's tab may open
-    { "id": "board", "title": "Board", "route": "board" }
+  "tabViews": [                    // optional; views a strip icon's tab or a quick action may open
+    { "id": "board", "title": "Board", "route": "board", "tab": { "key": "board", "kind": "page" } }
   ],
   "tabKinds": {                    // optional; kinds of keyed tabs the app opens (§4 "Own tab")
-    "output": { "title": "Output", "icon": "output.svg" }
+    "output": { "title": "Output", "icon": "output.svg" },
+    "page": { "title": "Board" }
   },
   "screens": {                     // optional; views that take the whole area beside the Projects panel (§4 `screen`)
     "first-mate": { "title": "First mate" }
@@ -55,13 +56,18 @@ Every app ships `manifest.json` at the root of its build folder.
   "shortcuts": [                   // optional; Pomade-wide shortcuts
     { "id": "today", "title": "Open Today", "key": "Cmd+Shift+Y", "action": "tab", "route": "today" }
   ],
+  "quickActions": [                // optional; buttons the user may add to the icon strip
+    { "id": "note", "title": "Create a quick note", "action": "overlay", "route": "note", "height": 228 },
+    { "id": "clear-done", "title": "Clear done tasks", "action": "run", "method": "tasks.clearDone",
+      "detail": { "title": "List", "choices": "lists" } }
+  ],
   "skills": ["skills/pomade-planner-tasks"],  // optional; agent skills the app ships (§2)
   "events": {                      // optional; the event bus (§4 events)
     "publish": ["summary.posted"],                       // the app's own events
     "subscribe": ["pomade.ready", "project.renamed", "pomade-runner:run.finished"]
   },
   "backend": { "entry": "backend/main.js", "mode": "with-pomade" },  // optional; §2 "Backends"
-  "api": ["today"],                // optional; methods it offers other apps (§4 `apps`)
+  "api": ["today", "lists", "tasks.clearDone"],  // optional; methods it offers other apps and Pomade (§4 `apps`)
   "calls": ["pomade-agents"],      // optional; apps whose APIs it calls (§4 `apps`)
   "commands": [{ "name": "pomade-planner", "entry": "cli/main.js", "title": "Today as JSON" }],  // optional; §2 "Commands"
   "outsideWorkspace": ["~/.claude/", "~/.zshrc"]  // optional; paths outside the workspace it uses
@@ -79,7 +85,7 @@ Every app ships `manifest.json` at the root of its build folder.
 | `route` | string, optional, default `""` | what the opened surface(s) render; `""` = the app's default view |
 | `panelRoute` | string, optional, `both` only | the panel's route when it differs from the tab's |
 
-**Icon images** (the app's `icon`, each strip icon's and each tab kind's): an SVG drawn in `currentColor` on a
+**Icon images** (the app's `icon`, each strip icon's, each tab kind's and each quick action's): an SVG drawn in `currentColor` on a
 transparent background, 18×18 viewBox, 1.3px strokes — the language of Pomade's own icons.
 Pomade draws such an icon in its own colours, as it draws Files and Git: muted idle, darker on
 hover and when selected, the tab strip's text colour in a tab. An SVG in one fixed colour is
@@ -88,7 +94,7 @@ colours, a gradient or an embedded image — is shown as it is and does not foll
 
 `action` is the default: per workspace, the user may choose another for the app's icons (never a panel for an
 icon that has none), and may hide the icons in some projects. An icon the user set to open a tab goes to one of the
-app's main tabs (§4 "Own tab"), at a view the user picked; a hidden icon changes nothing else for the app.
+app's main tabs (§4 "Own tab"), at a view the user picked, or to that view's own tab when it has one; a hidden icon changes nothing else for the app.
 
 A tab opened from an icon is one per icon per project: a second click focuses it. Its title is
 the icon's `title` (the app's `name` for a tab from the new-tab menu) and follows the manifest:
@@ -97,7 +103,8 @@ titled it (`tabs.setTitle`). An invalid
 icon makes the manifest invalid (the error names it, e.g. `"strip[1].action"`); keys inside an
 icon beyond these are ignored.
 
-**Tab views** (`tabViews`, an array of views): what the tab of the app's strip icon may show. The
+**Tab views** (`tabViews`, an array of views): what the tab of the app's strip icon, or a quick action that
+opens a page of the app, may show. The
 default view (route `""`) is always offered: an app declares it only to give it its name, else Pomade
 calls it "Main tab". Pomade lists the views in this order.
 
@@ -106,9 +113,16 @@ calls it "Main tab". Pomade lists the views in this order.
 | `id` | `^[a-z][a-z0-9-]{0,31}$` | unique within the app; names the view |
 | `title` | non-empty string | the view's name in Pomade |
 | `route` | string | what the tab renders |
+| `tab` | `{ key, kind? }`, optional | the view has a tab of its own: the app's keyed tab `key` (§4 "Own tab"), of the tab kind `kind` when given. Default: it opens in one of the app's main tabs |
 
-An invalid view makes the manifest invalid, the error naming it (`"tabViews[1].route"`); keys inside
-a view beyond these are ignored. The install summary lists them (`Tab views:     Board`).
+With `tab`, whatever opens the view — a click, a notice, a shortcut, `tabs.openApp` without a `key` — goes to a
+tab that shows it, else to that keyed tab, and never moves a main tab away from its page. `key` follows
+`tabs.openApp`'s rule and belongs to one view; `kind` is one of the manifest's `tabKinds`, whose title and icon the tab takes
+(without one, the app's name and icon).
+
+An invalid view makes the manifest invalid, the error naming it (`"tabViews[1].route"`,
+`"tabViews[1].tab.key"`); keys inside a view beyond these are ignored. The install summary lists them, saying
+which have a tab of their own (`Tab views:     Week, Board (own tab)`).
 
 **App tab kinds** (`tabKinds`, an object of kinds by id): the kinds of keyed tabs the app opens
 (`tabs.openApp` `kind`, §4 "Own tab") — Runner's run output.
@@ -179,6 +193,47 @@ shortcuts, its editors — Cmd+W, Cmd+S, Cmd+B, …) is a conflict: Pomade wins,
 nothing, and the install summary lists it under "Shortcut conflicts". Between two apps declaring
 the same chord, the app whose id sorts first wins; the other's shortcut does nothing.
 
+**Quick actions** (`quickActions`, each an object): the buttons the app offers for the user's own part of
+the icon strip, below its line. None is there until the user adds it in Settings ▸ Quick actions, where they also
+name it and say in which projects it shows. A click acts in the project in front and never asks for anything.
+
+| Key | Type | |
+|---|---|---|
+| `id` | `^[a-z][a-z0-9-]{0,31}$` | unique among the app's quick actions; the user's button is kept by it, so a renamed `id` is another action |
+| `title` | non-empty string | what it does, for people; the button's name until the user gives another |
+| `icon` | path of an `.svg` inside the build folder, optional | falls back to the app's `icon`; see "Icon images" |
+| `action` | `"overlay"` \| `"run"` | `overlay`: open the app's overlay, a small form, at `route` (§5). `run`: Pomade calls `method` at once |
+| `route` | string, `overlay` only | the route the overlay renders; `""` = the app's default view |
+| `height` | number, optional, default 220, `overlay` only | the overlay's height when it opens, with a shortcut's rules |
+| `method` | one of the manifest's `api`, `run` only | what Pomade calls |
+| `detail` | `{ title, choices }`, optional | the one thing the user sets for the action in Settings: `title` (non-empty string) names it ("Job"), `choices` is one of the manifest's `api`, the method that answers what there is to choose |
+
+Pomade calls both methods through the broker (§4 `apps`) as `from: "pomade"`, `client: "pomade"`:
+
+```ts
+// `detail.choices` — asked when Settings needs the list.
+{}                                       // params
+{ value: string; label: string }[]       // the answer, in the order Settings shows it
+
+// `method` of a `run` action — a click.
+{ projectId: string; detail?: string }   // params: the project in front ("__workspace__" for the Workspace project); the chosen `value`
+{ message?: string }                     // the answer; `null` is one too
+```
+
+- **`run`**: while the method runs the button shows it; then a short message confirms, `message` or the button's
+  name + " — done". An error's message is shown as given and stays until dismissed, so throw one a person can read. There is
+  no confirmation step.
+- **`overlay`**: the frame learns its project as any overlay does. A chosen detail reaches it in the route, as the
+  query parameter `detail` (`note` → `note?detail=inbox`, percent-encoded).
+- **`choices`**: each `value` is a non-empty string, unique in the list; each `label` a non-empty string. Pomade keeps the
+  label beside the chosen value. An action whose detail is not chosen is not in the strip.
+- A malformed answer is an error in words. The rules are in `pomade-kit/protocol`
+  (`checkQuickActionChoices`, `checkQuickActionRun`).
+
+An invalid action makes the manifest invalid, the error naming the field (`"quickActions[1].method"`): a method missing
+from `api`, `method` on `overlay`, and `route` or `height` on `run` are errors too; other keys are ignored. The
+install summary lists them (`Quick actions: Create a quick note, Clear done tasks`).
+
 **Skills** (`skills`, an array of folder paths inside the build): agent skills the app ships.
 Each folder holds a `SKILL.md`; its last segment is the skill's name (`^[a-z0-9][a-z0-9._-]{0,63}$`,
 unique within the app). A skill's master copy lives in the app's repo, versioned with the format
@@ -224,7 +279,7 @@ An invalid key makes the manifest invalid (`"backend.mode"`); keys beyond these 
 install summary says which mode it runs in.
 
 **API and calls** (`api`, `calls`; §4 `apps`): `api` lists the method names the app
-serves to other apps — each matching `^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$`, at most 64
+serves to other apps and to Pomade (a quick action's methods) — each matching `^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$`, at most 64
 characters, unique (`"api[1]"`). `calls` lists the ids of the apps whose APIs it calls — never the
 app itself (an app always reaches its own API), unique (`"calls[0]"`). They are declarations of
 dependency ([[PLATFORM]] rule 4): the install summary lists both, and install warns about a call
@@ -1609,26 +1664,28 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - **Which tab a route goes to** (a call without `key`), among the app's tabs in the target project:
   1. a tab whose recorded route is `route` — a main, an icon's or a keyed one — comes in front as it is;
      of several, the one the user had in front last;
-  2. a route that a strip icon's own tab renders (an icon with action `tab` or `both` whose `route` equals it,
+  2. the route of a view with a tab of its own (`tabViews[].tab`, §1) is that keyed tab, opened or navigated back
+     exactly as `tabs.openApp({ key, kind, route })` does; of several such views at the route, the first;
+  3. a route that a strip icon's own tab renders (an icon with action `tab` or `both` whose `route` equals it,
      while the user has not set the app's icon to open a tab) is that icon's tab, one per icon per project:
      navigated back to it, or opened;
-  3. else a main tab is navigated to `route`: the calling frame's own tab when it is one, else the main
+  4. else a main tab is navigated to `route`: the calling frame's own tab when it is one, else the main
      tab the user had in front last;
-  4. with no main tab open, a new one opens at `route`, right of the active tab.
+  5. with no main tab open, a new one opens at `route`, right of the active tab.
 - Navigating an open tab to a route that differs from the one Pomade records for it sends its
   frame `route.changed`; the frame stays loaded. The recorded route is the one Pomade last sent,
   or the one the app last reported (`tabs.setRoute`). `host.info` answers the current route, a reload opens at it, and the tab
   keeps it across Pomade restarts. `welcome.route` is always the route the frame was opened at.
 - The same target — app, route, optional project — is what a notice's click action names
   and an app shortcut with action `tab` opens: Pomade
-  opens it the same way. Neither carries `key`, `title` or `kind`: they never open a keyed tab (a notice's
-  `openPage` does), and reach an open one only when it is at that route.
+  opens it the same way. Neither carries `key`, `title` or `kind`: they reach a keyed tab only when it is at that route or is
+  the own tab of the view there (a notice's `openPage` names any). A quick action that opens a page of the app goes the same way.
 - **Keyed tabs.** With `key` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`), the call opens a **keyed tab**:
   one per (app, key, project), whatever its route — an app opens as many as it needs ("Scraper ·
   output" and "Deploy · output" beside its main tabs). Not open → a new tab at `route`, right of the
   active tab, focused, its project made active. Open → focused; navigated to `route` when it differs
   (`route.changed` to its frame, as for a main tab); retitled when `title` is given. A route
-  never makes a keyed tab an icon's tab, and a call without `key` never navigates a keyed tab.
+  never makes a keyed tab an icon's tab, and a call without `key` navigates a keyed tab only when it is the own tab of the view at `route`.
 - `title` (trimmed, non-empty) is the tab's title exactly as given — Pomade adds nothing. Default:
   the kind's `title`, else the app's `name`. A title the app gave — even one equal to what the tab shows — stays until the app gives
   another; a tab the user renamed keeps the user's name. `kind` names one of the manifest's `tabKinds` (§1):
@@ -1682,7 +1739,9 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 | `overlay.close` | — | `{}` — then the overlay closes and focus returns where it was (to the editor `tabs.openFile` opened meanwhile, §4 `tabs.open`) |
 
 - `overlay.open` opens the calling app's overlay frame exactly as its overlay shortcut does (§5):
-  same card, scrim, focus and closing rules, at `route` — the app needs no overlay shortcut. Only
+  same card, scrim, focus and closing rules, at `route` — the app needs no overlay shortcut. A quick action
+  with `action: "overlay"` (§1) opens it too, at its `route` and `height`, with the chosen detail as the
+  route's query parameter `detail`. The call works only
   from the app's tab or panel frame while it is shown (the active tab of the active project, the
   panel shown in an expanded column): a hidden frame's call, and an overlay frame's, are
   `invalid-params`; over the socket it is `capability-denied` (frame-only). One overlay at a time:
@@ -2529,11 +2588,11 @@ behavior.
   project (`project.changed`); there is one panel frame per icon, not one per project. A click on
   the icon, or the app's own `panel.show` (§4 `panel`), brings it forward; `panel.show` may also
   move it to a route.
-- **Overlay** (a shortcut with action `overlay`, or the app's own `overlay.open`, §4): a small frame of the app, 420 wide and as high as the
-  shortcut's `height` (§1) or `overlay.open`'s asks — 220 when neither names one — until the app asks for another height (§4 `overlay`),
+- **Overlay** (a shortcut or a quick action with action `overlay`, §1, or the app's own `overlay.open`, §4): a small frame of the app, 420 wide and as high as the
+  shortcut's or the quick action's `height` (§1) or `overlay.open`'s asks — 220 when neither names one — until the app asks for another height (§4 `overlay`),
   clamped alike, under a drag handle, centred over
   the active tab's area (or placed by `anchor`) under a dimming scrim, on `surface: "overlay"` at the shortcut's `route`
-  (no icon; `overlay.open`'s route) — whatever the active tab is, and whether or not the app was ever opened. It takes
+  (no icon; the quick action's or `overlay.open`'s route) — whatever the active tab is, and whether or not the app was ever opened. It takes
   keyboard focus. It closes on a plain Escape (the app forwards an unhandled one, §3 "Keys"; Pomade
   closes on it, and on Escape pressed in Pomade's own UI), a click on the scrim, or `overlay.close`;
   focus then returns exactly where it was — a terminal, an editor caret, another app's frame — or,
