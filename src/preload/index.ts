@@ -465,6 +465,7 @@ const api: PomadeApi = {
   apps: {
     list: invoke(CH.apps.list),
     refresh: invoke(CH.apps.refresh),
+    setDisabled: invoke(CH.apps.setDisabled),
     openFrame: invoke(CH.apps.openFrame),
     closeFrame: invoke(CH.apps.closeFrame),
     call: invoke(CH.apps.call),

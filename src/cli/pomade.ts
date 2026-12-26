@@ -33,7 +33,19 @@ import { HOME_FILES } from 'pomade-kit/protocol'
 import { missingSkills, skillLines } from './app-skills.ts'
 import { projectLines, projectsWorkspace, readProjects } from './projects.ts'
 import { ensureAppKey, removeAppKey } from '../main/app-keys.ts'
-import { clearRemoval, collectRetiredBuilds, heldBuild, installBuild, installedIds, openPaths, readOrAbsent, recordRemoval, removeInstalled } from '../main/app-install-core.ts'
+import {
+  clearRemoval,
+  collectRetiredBuilds,
+  heldBuild,
+  installBuild,
+  installedIds,
+  markDisabled,
+  openPaths,
+  readDisabledApps,
+  readOrAbsent,
+  recordRemoval,
+  removeInstalled
+} from '../main/app-install-core.ts'
 import { refusedUnderTest, resolveShellRc } from '../main/owner-paths.ts'
 import {
   readLoginItemsRecord,
@@ -59,7 +71,8 @@ Apps:
   link <build-folder | http://localhost:PORT>  register a dev link (wins over an install)
   unlink <id>                              remove a dev link and, unless an installed copy remains,
                                            stop its background job, its keeper and the keeper's sessions
-  list                                     installed apps and dev links, with versions
+  list                                     installed apps and dev links, with versions; an app disabled in
+                                           Settings says so (an install, an update or a link leaves it disabled)
 
 Path (your apps' commands in terminals Pomade did not start):
   install                                  add one marked line to \${ZDOTDIR:-~}/.zprofile that puts
@@ -160,6 +173,30 @@ async function writeLinks(ud: string, links: AppLink[]): Promise<void> {
 
 type Print = (line: string) => void
 
+/** The apps the user disabled in Settings; none, said so, when that cannot be read. */
+async function disabledApps(ud: string, print: Print): Promise<Set<string>> {
+  try {
+    return await readDisabledApps(ud)
+  } catch (err) {
+    print(`${(err as Error).message}. Pomade starts no app until it can.`)
+    return new Set()
+  }
+}
+
+async function noteDisabled(ud: string, id: string, print: Print): Promise<void> {
+  if ((await disabledApps(ud, print)).has(id)) print(`${id} stays disabled: enable it in Pomade's Settings.`)
+}
+
+/** The app's last copy is gone, and its disabled mark with it: installed again, it is enabled. After the
+ *  copy, never before: a running Pomade would start the app in between. */
+async function forgetDisabled(ud: string, id: string, print: Print): Promise<void> {
+  try {
+    await markDisabled(ud, id, false)
+  } catch (err) {
+    print((err as Error).message)
+  }
+}
+
 async function install(ud: string, folderArg: string, print: Print): Promise<void> {
   const folder = resolve(folderArg)
   if (!(await isDir(folder))) throw new CliError(`not a folder: ${folder}`)
@@ -187,6 +224,7 @@ async function install(ud: string, folderArg: string, print: Print): Promise<voi
   // E-028 — the app's key for its backend and commands on the Host API socket (kept on update).
   await ensureAppKey(ud, manifest.id)
   print(`${replaced ? 'Updated' : 'Installed'} into ${dest}`)
+  await noteDisabled(ud, manifest.id, print)
   if (held) {
     const running = await readFolderManifest(held)
     print(`${manifest.version} starts with Pomade's next start: the running Pomade stays on ${running.ok ? running.manifest.version : 'the version it runs'}.`)
@@ -257,17 +295,18 @@ async function stopLeftovers(ud: string, id: string, print: Print): Promise<void
 /**
  * After removing one copy of `id`: stop what it left running when `otherCopy` confirms no copy is
  * left. When that cannot be read, leave everything running and say why — an unreadable source is
- * not an absent one.
+ * not an absent one. Resolves whether no copy is left.
  */
-async function stopLeftoversIfLast(ud: string, id: string, otherCopy: () => Promise<boolean>, what: string, print: Print): Promise<void> {
+async function stopLeftoversIfLast(ud: string, id: string, otherCopy: () => Promise<boolean>, what: string, print: Print): Promise<boolean> {
   let remains: boolean
   try {
     remains = await otherCopy()
   } catch (err) {
     print(`Left ${id}'s background job and keeper running: cannot read ${what} to tell whether another copy remains (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`)
-    return
+    return false
   }
   if (!remains) await stopLeftovers(ud, id, print)
+  return !remains
 }
 
 async function remove(ud: string, id: string, print: Print): Promise<void> {
@@ -277,7 +316,7 @@ async function remove(ud: string, id: string, print: Print): Promise<void> {
   }
   const r = await readFolderManifest(dest)
   // A dev link of the app stays: it still runs, and owns what runs.
-  await stopLeftoversIfLast(ud, id, async () => (await readLinks(ud)).some((l) => l.id === id), join(ud, APP_LINKS_FILE), print)
+  const last = await stopLeftoversIfLast(ud, id, async () => (await readLinks(ud)).some((l) => l.id === id), join(ud, APP_LINKS_FILE), print)
   // A bundled app removed by the user is not put back by the Pomade release carrying this build.
   // Recorded before the folder goes: a running Pomade sweeps the app's scope folders on the
   // registry change the removal causes, and reads this record then.
@@ -288,6 +327,7 @@ async function remove(ud: string, id: string, print: Print): Promise<void> {
     if (r.ok) await clearRemoval(ud, id)
     throw err
   }
+  if (last) await forgetDisabled(ud, id, print)
   await removeAppKey(ud, id)
   await collectRetiredBuilds(ud)
   print(`Removed ${id}`)
@@ -320,6 +360,7 @@ async function link(ud: string, targetArg: string, print: Print): Promise<void> 
   await writeLinks(ud, links)
   await ensureAppKey(ud, manifest.id)
   print(`Linked ${manifest.id} → ${stored}`)
+  await noteDisabled(ud, manifest.id, print)
   await reportCycles(ud, manifest, print)
   if (target.kind === 'folder') for (const line of skillLines(manifest, target.path)) print(line)
 }
@@ -328,8 +369,9 @@ async function unlink(ud: string, id: string, print: Print): Promise<void> {
   const links = await readLinks(ud)
   if (!links.some((l) => l.id === id)) throw new CliError(`no dev link for "${id}"`)
   // An installed copy stays: it takes over, and owns what runs.
-  await stopLeftoversIfLast(ud, id, async () => (await installedIds(ud)).includes(id), join(ud, APPS_DIR), print)
+  const last = await stopLeftoversIfLast(ud, id, async () => (await installedIds(ud)).includes(id), join(ud, APPS_DIR), print)
   await writeLinks(ud, links.filter((l) => l.id !== id))
+  if (last) await forgetDisabled(ud, id, print)
   print(`Unlinked ${id}`)
 }
 
@@ -337,17 +379,18 @@ async function list(ud: string, print: Print): Promise<void> {
   const apps = join(ud, APPS_DIR)
   const names = await installedIds(ud)
   const links = await readLinks(ud)
+  const disabled = await disabledApps(ud, print)
   print(`User data: ${ud}`)
   print('Installed:')
   if (names.length === 0) print('  (none)')
   for (const name of names) {
     const r = await readFolderManifest(join(apps, name))
-    const linked = links.some((l) => l.id === name) ? '  [overridden by a dev link]' : ''
+    const linked = `${links.some((l) => l.id === name) ? '  [overridden by a dev link]' : ''}${disabled.has(name) ? '  [disabled]' : ''}`
     print(r.ok ? `  ${name}  ${r.manifest.version}  ${r.manifest.name}${linked}` : `  ${name}  (invalid manifest)${linked}`)
   }
   print('Dev links:')
   if (links.length === 0) print('  (none)')
-  for (const l of links) print(`  ${l.id}  → ${l.target}`)
+  for (const l of links) print(`  ${l.id}  → ${l.target}${disabled.has(l.id) ? '  [disabled]' : ''}`)
 }
 
 /** The target Pomade's home (`pomade-homes.ts#commandHome`): `~/.pomade` (stable) /

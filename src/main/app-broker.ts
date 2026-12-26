@@ -22,7 +22,7 @@ import {
 } from 'pomade-kit/protocol'
 
 import type { AppCallOutcome } from '@shared/types'
-import { appManifest, backendManifest } from './app-registry'
+import { appManifest, backendManifest, findApp, isDisabled } from './app-registry'
 
 /** Who made a call. */
 export interface Caller {
@@ -105,6 +105,9 @@ function route(caller: Caller, rawParams: unknown): Promise<AppCallOutcome> {
   if (from !== PLATFORM_CLIENT_ID && from !== app && !(backendManifest(from)?.calls ?? []).includes(app)) {
     return Promise.resolve(fail(brokerErrors.notDeclared(from, app)))
   }
+  // Refused from the moment it is disabled, also while its backend settles its work.
+  const state = isDisabled(app) ? findApp(app) : null
+  if (state && 'unavailable' in state) return Promise.resolve(fail(brokerErrors.unavailable(app, state.unavailable)))
   const target = backendManifest(app)
   if (!target) return Promise.resolve(fail(brokerErrors.notInstalled(app)))
   if (!target.api.includes(method)) return Promise.resolve(fail(brokerErrors.unknownMethod(app, method)))

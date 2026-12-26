@@ -139,7 +139,8 @@ src/
 │   ├── git-ops.ts · git-run.ts · git-discard.ts · git-operator.ts · git-branches.ts · git-runs.ts
 │   │                        # the operation entry; rails; staging/sync/rebase/conflicts; the panel's branch reads (operations in git-core); pomade-git runs
 │   ├── app-registry.ts · app-icon-tint.ts      # hostable apps, pomade-app:// scheme; icon tint check
-│   ├── app-install-core.ts · bundled-apps.ts · bundled-apps-core.ts   # build folders, retired builds, removals; bundled installs
+│   ├── app-install-core.ts · bundled-apps.ts · bundled-apps-core.ts   # build folders, retired builds, removals, disabled apps; bundled installs
+│   ├── app-disable.ts                  # disabling and enabling an app
 │   ├── host-api.ts · host-api-core.ts · host-api-data.ts · host-api-data-core.ts · host-api-fs.ts
 │   │                        # Host API sessions, gate, methods; pure decisions; data methods; fs error mapping
 │   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told
@@ -331,6 +332,7 @@ unpackaged Pomade uses `pomade-dev`, so dev and stable never share it):
 ├── apps/<id>             # installed app → its current build in apps/.builds/
 ├── apps/.builds/         # build folders; an earlier one stays while a process runs from it
 ├── app-links.json        # dev links
+├── app-disabled.json     # apps the user disabled on this Mac
 ├── app-removals.json     # apps the user removed (a bundled app is not put back)
 ├── app-state/<id>/       # each app's own state (its keeper's records too)
 ├── app-keys/<id>         # per-app socket key

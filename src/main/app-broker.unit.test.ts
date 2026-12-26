@@ -6,11 +6,17 @@ import type { AppManifest } from '@shared/app-manifest'
 
 const manifests: Record<string, Partial<AppManifest>> = {
   notes: { api: ['add'], calls: [] },
-  reader: { api: [], calls: ['notes'] }
+  reader: { api: [], calls: ['notes', 'asleep'] },
+  asleep: { api: ['ping'], calls: [] }
 }
 vi.mock('./app-registry', () => {
   const manifest = (id: string): Partial<AppManifest> | null => manifests[id] ?? null
-  return { appManifest: manifest, backendManifest: manifest }
+  return {
+    appManifest: manifest,
+    backendManifest: manifest,
+    isDisabled: (id: string) => id === 'asleep',
+    findApp: () => ({ unavailable: 'The app is disabled in Settings' })
+  }
 })
 
 const { callAppApi, callFromApp, callFromPlatform, respond, serveApi } = await import('./app-broker')
@@ -21,6 +27,17 @@ beforeEach(() => {
   serveApi('s1', 'notes', true, (id, caller, method, params) => {
     seen.push({ ...caller, method, params })
     respond('s1', id, { ok: true, value: {} })
+  })
+})
+
+describe('a disabled app', () => {
+  it('is refused as an app that is not there, with the reason, though its backend still serves', async () => {
+    serveApi('s2', 'asleep', true, () => seen.push('served'))
+    const refusal = { ok: false, error: { code: 'app-absent', message: 'The app "asleep" is not available: The app is disabled in Settings' } }
+    expect(await callFromApp('reader', 'backend', { app: 'asleep', method: 'ping' })).toEqual(refusal)
+    expect(await callFromPlatform({ app: 'asleep', method: 'ping' })).toEqual(refusal)
+    expect(await callAppApi('asleep', 'ping')).toBeNull()
+    expect(seen).toEqual([])
   })
 })
 

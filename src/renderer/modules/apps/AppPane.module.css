@@ -57,6 +57,12 @@
   height: 18px;
 }
 
+/* A disabled app is nothing to worry about: no warning colour. */
+.glyphQuiet {
+  background: var(--hover-bg);
+  color: var(--text-muted);
+}
+
 .title {
   font-size: var(--fs-lg);
   font-weight: var(--fw-semibold);

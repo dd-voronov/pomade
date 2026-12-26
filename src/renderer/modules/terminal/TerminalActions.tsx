@@ -52,7 +52,9 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   }, [refreshRoster])
 
   const agents = visibleAgentsFor(project, roster)
-  const apps = useAppsStore((s) => s.apps)
+  const hosted = useAppsStore((s) => s.apps)
+  // A disabled app is in Settings only.
+  const apps = hosted.filter((a) => !a.disabled)
   const agentsApp = apps.find((a) => a.id === ROSTER_APP_ID && !a.unavailable)
 
   const openSessionHistory = (): void => {
@@ -230,7 +232,7 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
                 ) : undefined,
                 onSelect: () => launchAgent(agent)
               })),
-              // E-027 — installed and dev-linked apps. An unavailable one stays listed, disabled,
+              // E-027 — installed and dev-linked apps, but the disabled ones. A broken one stays listed, disabled,
               // with its reason on hover.
               ...(apps.length > 0 ? [{ separator: true } satisfies MenuItem] : []),
               ...apps.map<MenuItem>((app) => ({

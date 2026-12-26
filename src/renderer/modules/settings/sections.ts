@@ -10,7 +10,7 @@ import { GeneralSection } from './GeneralSection'
 import { AgentPagesSection } from '../agent-pages/AgentPagesSection'
 import { FileTreeSection } from './FileTreeSection'
 
-export type SettingsSectionId = 'general' | 'filetree' | 'agentpages'
+export type SettingsSectionId = 'general' | 'apps' | 'filetree' | 'agentpages'
 
 export interface SettingsSection {
   id: SettingsSectionId

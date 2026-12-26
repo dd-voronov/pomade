@@ -63,4 +63,19 @@ describe('the login items record and keeper leftovers', () => {
     expect(await keeperAppIds(dir)).toEqual([])
     await expect(stat(join(dir, 'app-state', 'plain'))).resolves.toBeTruthy()
   })
+
+  it('keepState deletes the socket and leaves the records of the ended sessions', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'e052-'))
+    const socket = join(dir, 'run', 'keepers', 'quizlab.sock')
+    const record = join(dir, 'app-state', 'quizlab', 'keeper', 'sessions.json')
+    await mkdir(join(socket, '..'), { recursive: true })
+    await mkdir(join(record, '..'), { recursive: true })
+    await writeFile(socket, '')
+    await writeFile(record, '{}')
+    expect(await stopKeeper(dir, 'quizlab', { keepState: true })).toEqual({ pid: null, sessions: 0 })
+    await expect(stat(socket)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(record, 'utf8')).toBe('{}')
+    // Nothing left to stop.
+    expect(await stopKeeper(dir, 'quizlab', { keepState: true })).toBeNull()
+  })
 })

@@ -327,10 +327,10 @@ onEvent(tabId, cb: (e: AttachedEvent) => void): () => void                 // EV
   restarts. Every keeper message is broadcast as `attached:event`. Live output and deltas run
   through an `AttentionScanner`; a live exit with reason `exited`, `crashed`, `time-limit` or
   `lost-in-keeper-crash` is attention too, never the exit of a session that ended before the attach.
-- `AttachedState` is the kit's `FollowState` plus `{ kind: 'app-removed' }`: main sends it (as a
-  `state` event) for a tab whose app the registry does not know — at `open` (after the first scan)
-  and on every registry change — and stops following that tab's session; when the app is back (installed
-  or linked again) the tab follows its session again.
+- `AttachedState` is the kit's `FollowState` plus `{ kind: 'app-removed' }` and `{ kind: 'app-disabled' }`: main sends one (as a
+  `state` event) for a tab whose app the registry does not know, or the user disabled — at `open` (after the first scan)
+  and on every registry change — and stops following that tab's session; when the app is back (installed,
+  linked or enabled again) the tab follows its session again.
 - The header's status chip is `attachedStatus(state, info, owner, everAttached)`
   (`attached-status.ts`): the connection's state, else the exit label, else the owner's
   `SessionInfo.status` while the session runs (set and cleared through the keeper's `spawn` /

@@ -210,3 +210,134 @@ describe('a new version at the next start', () => {
     expect(running()).toEqual(['1.1.0', second])
   })
 })
+
+// T-432 — an app the user disabled is known and runs nothing.
+describe('a disabled app', () => {
+  const file = (): string => join(h.userData, 'app-disabled.json')
+  const disable = (...ids: string[]): Promise<void> => fs.writeFile(file(), JSON.stringify({ disabled: ids }))
+  const hosted = (id: string) => reg.listApps().find((a) => a.id === id)!
+  const notices = (): Promise<string[]> => fs.readdir(join(h.userData, 'notices', 'queue')).catch(() => [])
+  const full = (id: string): string =>
+    JSON.stringify({
+      ...(JSON.parse(MANIFEST(id)) as object),
+      name: 'QuizLab',
+      icon: 'icon.svg',
+      calls: ['notes'],
+      commands: [{ name: id, entry: 'cli.mjs', title: 'Nothing' }],
+      shortcuts: [{ id: 'go', title: 'Go', key: 'Cmd+Shift+Y', action: 'tab' }],
+      backend: { entry: 'main.mjs', mode: 'always-on' }
+    })
+
+  beforeEach(async () => {
+    const dir = join(h.userData, 'apps', 'quizlab')
+    await fs.writeFile(join(dir, 'manifest.json'), full('quizlab'))
+    await fs.writeFile(join(dir, 'index.html'), '')
+    await fs.writeFile(join(tmp, 'notes', 'index.html'), '')
+  })
+
+  it('is listed with its name, version, icon and calls, and is unavailable to all that runs or shows it', async () => {
+    await reg.refreshApps()
+    const revision = reg.appRevision('quizlab')
+    expect(hosted('quizlab')).toMatchObject({ disabled: false, unavailable: null, calls: ['notes'] })
+    await disable('quizlab')
+    await reg.refreshApps()
+    expect(changes).toBe(2)
+    expect(hosted('quizlab')).toMatchObject({
+      disabled: true,
+      unavailable: 'The app is disabled in Settings',
+      name: 'QuizLab',
+      version: '0.1.0',
+      iconUrl: 'pomade-app://quizlab/icon.svg',
+      calls: ['notes'],
+      entryUrl: null,
+      strip: [],
+      shortcuts: [],
+      backend: null
+    })
+    expect([reg.appManifest('quizlab'), reg.appFolder('quizlab'), reg.appStablePath('quizlab')]).toEqual([null, null, null])
+    expect(reg.findApp('quizlab')).toEqual({ unavailable: 'The app is disabled in Settings' })
+    // Known, so nothing it stored is swept; not enabled, so what it runs is.
+    expect(reg.knownAppIds().sort()).toEqual(['notes', 'quizlab'])
+    expect(reg.enabledAppIds()).toEqual(['notes'])
+
+    await disable()
+    await reg.refreshApps()
+    expect(changes).toBe(3)
+    expect(reg.enabledAppIds().sort()).toEqual(['notes', 'quizlab'])
+    expect(hosted('quizlab')).toMatchObject({ disabled: false, unavailable: null })
+    // Its frames load anew.
+    expect(reg.appRevision('quizlab')).toBeGreaterThan(revision)
+  })
+
+  it('stays disabled through an update, and a dev link of it is disabled too', async () => {
+    await disable('quizlab')
+    await reg.refreshApps()
+    const dev = await app(join(tmp, 'dev'), 'quizlab')
+    await fs.writeFile(join(dev, 'index.html'), '')
+    await fs.writeFile(join(h.userData, 'app-links.json'), JSON.stringify({ links: [{ id: 'quizlab', target: dev }] }))
+    await reg.refreshApps()
+    expect(hosted('quizlab')).toMatchObject({ source: 'dev-link', disabled: true })
+    expect(reg.enabledAppIds()).toEqual([])
+  })
+
+  it('an app that is only broken for a moment is enabled: what it runs stays', async () => {
+    await reg.refreshApps()
+    await fs.rm(join(h.userData, 'apps', 'quizlab', 'index.html'))
+    await reg.refreshApps()
+    expect(reg.appManifest('quizlab')).toBeNull()
+    expect(reg.enabledAppIds()).toContain('quizlab')
+  })
+
+  it('lets go of the build it was held on: enabled, the one installed last runs', async () => {
+    const core = await import('./app-install-core')
+    const install = async (version: string): Promise<string> => {
+      const dir = join(tmp, `held-${version}`)
+      await fs.mkdir(dir)
+      await fs.writeFile(join(dir, 'index.html'), version)
+      const backend = { entry: 'main.mjs', mode: 'with-pomade', update: 'next-start' }
+      await fs.writeFile(join(dir, 'manifest.json'), JSON.stringify({ ...(JSON.parse(MANIFEST('crew')) as object), version, backend }))
+      await core.installBuild(h.userData, 'crew', dir)
+      return (await core.linkedBuild(h.userData, 'crew'))!
+    }
+    const first = await install('1.0.0')
+    await reg.refreshApps()
+    await install('1.1.0')
+    await reg.refreshApps()
+    expect(reg.appManifest('crew')?.version).toBe('1.0.0')
+    await disable('crew')
+    await reg.refreshApps()
+    expect(await core.heldBuild(h.userData, 'crew', await core.openPaths())).not.toBe(first)
+    expect(hosted('crew')).toMatchObject({ version: '1.1.0', disabled: true })
+    await disable()
+    await reg.refreshApps()
+    expect(reg.appManifest('crew')?.version).toBe('1.1.0')
+    // Without its apps the registry holds nothing: no descriptor outlives the test.
+    await fs.rm(join(h.userData, 'apps', 'crew'))
+    await reg.refreshApps()
+  })
+
+  it.each(['{', '{"disabled":"quizlab"}'])('a file that reads %j is no answer: every app stays as it was, and the user is told once', async (text) => {
+    await disable('quizlab')
+    await reg.refreshApps()
+    await fs.writeFile(file(), text)
+    await reg.refreshApps()
+    await reg.refreshApps()
+    expect(changes).toBe(1)
+    expect(reg.enabledAppIds()).toEqual(['notes'])
+    await vi.waitFor(async () => expect(await notices()).toHaveLength(1))
+  })
+
+  it('unreadable from the start: no app runs, and nothing is taken for gone', async () => {
+    await fs.writeFile(file(), 'nonsense')
+    await reg.refreshApps()
+    expect(reg.knownAppIds()).toEqual([])
+    expect(changes).toBe(0)
+    expect(await scanned()).toBe(false)
+    await vi.waitFor(async () => expect(await notices()).toHaveLength(1))
+    // Deleted: nothing is disabled, by the user's own hand.
+    await fs.rm(file())
+    await reg.refreshApps()
+    expect(await scanned()).toBe(true)
+    expect(reg.enabledAppIds().sort()).toEqual(['notes', 'quizlab'])
+  })
+})

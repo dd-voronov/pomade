@@ -5,7 +5,8 @@
 // lets the pointer through. Hiding never takes anything out of layout: the columns' panes, the
 // screens' frames and their scroll positions stay exactly as they were, so going between a project
 // and a screen moves nothing and reloads nothing. A screen frame is welcomed on the `screen`
-// surface; an app that became unavailable shows the "App unavailable" card in its place. The
+// surface; an app that became unavailable shows the "App unavailable" card in its place, and a disabled
+// app's screens close: the project comes back. The
 // overlay over a screen dims the screen (its scrim lives here, as the panes' lives in PaneHost).
 
 import { useEffect, useRef } from 'react'
@@ -62,6 +63,13 @@ export function ScreenHost(): React.JSX.Element {
   const frames = useScreenStore((s) => s.frames)
   const shown = useScreenStore((s) => s.shown)
   const ref = useRef<HTMLDivElement | null>(null)
+
+  const apps = useAppsStore((s) => s.apps)
+
+  useEffect(() => {
+    const disabled = new Set(apps.filter((a) => a.disabled).map((a) => a.id))
+    for (const f of frames) if (disabled.has(f.appId)) useScreenStore.getState().close(f.id)
+  }, [apps, frames])
 
   // The screen brought in front takes the keyboard, like a tab brought in front.
   useEffect(() => {

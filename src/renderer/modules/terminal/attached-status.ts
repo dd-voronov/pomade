@@ -63,6 +63,12 @@ export function attachedStatus(state: AttachedState, info: SessionInfo | null, o
         tone: 'muted',
         detail: `${owner} is no longer in Pomade, and its sessions ended with it. This tab attaches again if the app comes back.`
       }
+    case 'app-disabled':
+      return {
+        label: `${owner} is disabled`,
+        tone: 'muted',
+        detail: 'It was switched off in Settings, and its sessions ended with it. This tab attaches again when you enable the app.'
+      }
     case 'attached': {
       const current = info ?? state.info
       if (current.exit) {

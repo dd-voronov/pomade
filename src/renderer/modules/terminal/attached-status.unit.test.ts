@@ -33,6 +33,11 @@ describe('attachedStatus', () => {
     expect(attachedStatus({ kind: 'app-removed' }, info(), 'Runner', true).label).toBe('App removed')
   })
 
+  it('a disabled app wins over the session it had, by its name', () => {
+    expect(attachedStatus({ kind: 'app-disabled' }, null, 'Runner', false)).toMatchObject({ label: 'Runner is disabled', tone: 'muted' })
+    expect(attachedStatus({ kind: 'app-disabled' }, info(), 'Runner', true).label).toBe('Runner is disabled')
+  })
+
   it('a running session, and the latest info over the attach-time one', () => {
     expect(attachedStatus({ kind: 'attached', info: info() }, null, 'Runner', true)).toMatchObject({ label: 'Running', tone: 'live' })
     const ended = info({ state: 'exited', pid: null, exit: { code: 130, signal: 'SIGINT', reason: 'stopped-by-you', at: 1 } })

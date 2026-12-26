@@ -18,6 +18,9 @@
 // Removals: `pomade apps remove` records the removed version in `<userData>/app-removals.json`, so
 // a bundled app the user removed is not put back by the Pomade release that carries the same build
 // (`bundled-apps-core.ts`). Installing the app again by hand clears the record.
+//
+// Disabled apps: `<userData>/app-disabled.json` names them. The mark belongs to the app's id, not to a
+// build, so an update leaves it; it goes when the app is enabled or its last copy is removed.
 
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -34,6 +37,8 @@ const STAGING_GRACE_MS = 10 * 60 * 1000
 const HOLD_FILE = 'manifest.json'
 /** Removed apps and the version each had: `{ "<id>": "<version>" }`. */
 export const APP_REMOVALS_FILE = 'app-removals.json'
+/** The apps the user disabled: `{ "disabled": ["<id>", …] }`. */
+export const APP_DISABLED_FILE = 'app-disabled.json'
 
 function appsDir(userData: string): string {
   return join(userData, APPS)
@@ -253,4 +258,37 @@ export async function clearRemoval(userData: string, id: string): Promise<void> 
   if (!(id in removals)) return
   delete removals[id]
   await writeRemovals(userData, removals)
+}
+
+// ─── Disabled apps ───────────────────────────────────────────────────────────
+
+/** `app-disabled.json` is there and does not tell which apps are disabled. */
+export class DisabledAppsUnreadable extends Error {}
+
+/** The apps the user disabled; none when there is no file. Rejects with `DisabledAppsUnreadable` when
+ *  the file cannot be read or holds anything else: "nothing is disabled" would start what the user stopped. */
+export async function readDisabledApps(userData: string): Promise<Set<string>> {
+  const file = join(userData, APP_DISABLED_FILE)
+  let why = 'it does not hold { "disabled": [app ids] }'
+  try {
+    const text = await readOrAbsent(file)
+    if (text === null) return new Set()
+    const ids = (JSON.parse(text) as { disabled?: unknown } | null)?.disabled
+    if (Array.isArray(ids) && ids.every((id): id is string => typeof id === 'string')) return new Set(ids)
+  } catch (err) {
+    why = (err as Error).message
+  }
+  throw new DisabledAppsUnreadable(`Cannot tell which apps are disabled from ${file}: ${why}`)
+}
+
+/** Mark app `id` disabled, or take the mark away. Rejects, changing nothing, when the file is unreadable. */
+export async function markDisabled(userData: string, id: string, disabled: boolean): Promise<void> {
+  const ids = await readDisabledApps(userData)
+  if (ids.has(id) === disabled) return
+  if (disabled) ids.add(id)
+  else ids.delete(id)
+  const file = join(userData, APP_DISABLED_FILE)
+  const tmp = `${file}.${process.pid}.tmp`
+  await fs.writeFile(tmp, `${JSON.stringify({ disabled: [...ids].sort() }, null, 2)}\n`, 'utf8')
+  await fs.rename(tmp, file)
 }

@@ -22,6 +22,7 @@ import { basename, join, resolve } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
 import { firstAppWindow } from './fixtures/app'
+import { portableBuild, type PortableBuild } from './fixtures/portable-build'
 import { clientAs } from './fixtures/socket-client'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
@@ -88,18 +89,7 @@ test.describe('E-028 always-on backends', () => {
     }
   }
 
-  /** Pomade outside ~/Documents: cloned Electron.app, built `out/`, package.json, node-pty. */
-  async function portableBuild(): Promise<{ executablePath: string; main: string }> {
-    const root = resolve(__dirname, '..')
-    const build = join(tmp, 'build')
-    await fs.mkdir(join(build, 'node_modules'), { recursive: true })
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'node_modules/electron/dist/Electron.app'), join(build, 'Electron.app')])
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'out'), join(build, 'out')])
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'node_modules/node-pty'), join(build, 'node_modules/node-pty')])
-    await fs.copyFile(join(root, 'package.json'), join(build, 'package.json'))
-    return { executablePath: join(build, 'Electron.app/Contents/MacOS/Electron'), main: join(build, 'out/main/index.js') }
-  }
-  let portable: { executablePath: string; main: string }
+  let portable: PortableBuild
 
   async function launch(): Promise<void> {
     app = await electron.launch({
@@ -138,7 +128,7 @@ test.describe('E-028 always-on backends', () => {
     pomade('install', appDir)
     eventLog = join(tmp, 'events.jsonl')
     env = { POMADE_TEST_EVENT_LOG: eventLog, POMADE_MAIN_HOME: pomadeHome, POMADE_MAIN_LAUNCH_AGENTS: agentsDir, POMADE_MAIN_LAUNCHD_PREFIX: PREFIX }
-    portable = await portableBuild()
+    portable = await portableBuild(tmp)
     await launch()
   })
 

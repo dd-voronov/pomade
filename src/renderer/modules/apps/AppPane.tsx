@@ -4,14 +4,15 @@
 // unmounted (PaneHost), so the app's JS state survives tab and project switches and events still
 // reach it while hidden. The frame element itself is replaced only when the app changes on disk
 // (a new revision: install / update / relink — the "open frames reload" of §2 — or the user's Reload). A
-// missing, removed or invalid app renders the in-tab "App unavailable" state instead; Pomade is
-// unaffected either way.
+// missing, removed or invalid app renders the in-tab "App unavailable" state instead, a disabled one
+// "<App> is disabled" with the way to Settings; Pomade is unaffected either way.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type AppFrameRequest, type HostedApp, type Id } from '@shared/types'
 import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useSettingsStore } from '../settings/settings-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
@@ -19,7 +20,7 @@ import { focusAppFrame, frameLoaded, pageVisibleChanged } from './page-keyboard'
 import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
 import { activeProjectRef } from './project-ref'
-import { AppGlyph } from './AppIcon'
+import { AppGlyph, AppIcon } from './AppIcon'
 import styles from './AppPane.module.css'
 
 /** The project whose tab strip holds `tabId` now. */
@@ -138,6 +139,27 @@ export function AppFrame({
   )
 }
 
+/** T-432 — a tab of an app the user disabled: enabling the app brings the tab back as it was. */
+function AppDisabled({ app, testId }: { app: HostedApp; testId: string }): React.JSX.Element {
+  const openSettings = useSettingsStore((s) => s.openSettings)
+  return (
+    <div className={styles.unavailable} data-testid={testId} data-disabled="" role="status">
+      <div className={styles.card}>
+        <span className={`${styles.glyph} ${styles.glyphQuiet}`} aria-hidden="true">
+          <AppIcon appId={app.id} />
+        </span>
+        <div className={styles.title} data-testid={`${testId}-title`}>
+          {app.name} is disabled
+        </div>
+        <p className={styles.reason}>Nothing of it runs, and everything it stored is kept. This tab comes back when you enable the app.</p>
+        <button type="button" className={styles.retry} data-testid={`${testId}-settings`} onClick={() => openSettings('apps')}>
+          Open Settings
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function AppUnavailable({
   appId,
   app,
@@ -151,6 +173,7 @@ export function AppUnavailable({
 }): React.JSX.Element {
   const refresh = useAppsStore((s) => s.refresh)
   const [busy, setBusy] = useState(false)
+  if (app?.disabled) return <AppDisabled app={app} testId={testId} />
   const reason = app?.unavailable ?? 'This app is not installed or linked — it may have been removed.'
   return (
     <div className={styles.unavailable} data-testid={testId} role="status">

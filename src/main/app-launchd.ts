@@ -6,7 +6,7 @@
 // after a crash, and keeps running when Pomade quits. Pomade writes and loads it when the app
 // appears; when the app is updated the running backend is left alone unless the manifest says
 // `restartOnUpdate`; a job whose plist changed (its environment, its program) is restarted with the
-// new one; when the app goes away the job is booted out and its plist removed. Pomade
+// new one; when the app goes away or is disabled the job is booted out and its plist removed. Pomade
 // manages only plists whose label carries its own prefix.
 //
 // T-411 — launchd runs the process, so `app.backend` (started, stopped) comes from the pid launchd
@@ -26,7 +26,7 @@ import type { AppBackendStatus } from '@shared/types'
 import { clientEnv } from './app-backends'
 import { ensureAppKey } from './app-keys'
 import { plistText, resolveLaunchd, type LaunchdConfig } from './app-launchd-core'
-import { appFolder, appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
+import { appFolder, appManifest, appsScanned, broadcastApps, enabledAppIds, onAppsChanged } from './app-registry'
 import { bootout, isLoaded, jobPid, launchctl, launchdDomain, loadedLabels, orphanLabels, removeLoginItem, writeLoginItemsRecord } from './app-teardown-core'
 import { publishPlatformEvent } from './event-bus'
 import { onBackendSession, socketSessionsOf } from './host-socket'
@@ -152,26 +152,26 @@ async function uninstall(label: string): Promise<void> {
       })
   }
   await fs.rm(stampFile(appId), { force: true })
-  if (removed.loaded || removed.plist) console.log(`[always-on] removed the login item ${label} (its app is gone)`)
+  if (removed.loaded || removed.plist) console.log(`[always-on] removed the login item ${label} (its app is gone or disabled)`)
 }
 
 async function reconcile(): Promise<void> {
   if (!config) return
   const wanted = new Set<string>()
-  for (const id of knownAppIds()) {
+  for (const id of enabledAppIds()) {
     const m = appManifest(id)
     const folder = appFolder(id)
     if (m?.backend?.mode !== 'always-on' || !folder) continue
     wanted.add(id)
     await install(id, folder, m.backend.entry, m.version, m.backend.restartOnUpdate)
   }
-  // Login items of apps that went away — also while Pomade was closed, or loaded with no plist left:
+  // Login items of apps that went away or were disabled — also while Pomade was closed, or loaded with no plist left:
   // every job under this Pomade's prefix, by plist and by launchd's own list. An app that is still
   // known but unavailable for a moment (a broken update) keeps its item.
   const plists = (await fs.readdir(config.agentsDir).catch(() => [] as string[]))
     .filter((name) => name.endsWith('.plist'))
     .map((name) => name.slice(0, -'.plist'.length))
-  const known = new Set([...wanted, ...knownAppIds()])
+  const known = new Set([...wanted, ...enabledAppIds()])
   for (const label of orphanLabels([...plists, ...(await loadedLabels(config.labelPrefix))], config.labelPrefix, known)) {
     await uninstall(label)
   }

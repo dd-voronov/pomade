@@ -1104,7 +1104,7 @@ export interface HostedApp {
   iconTint: boolean
   /** Bumped whenever the app's files or manifest change — open frames reload on a bump. */
   revision: number
-  /** Why the app cannot open (invalid manifest, missing entry, dev server down); null = available. */
+  /** Why the app cannot open (disabled, invalid manifest, missing entry, dev server down); null = available. */
   unavailable: string | null
   /** E-029 — the app's left-strip icons in manifest order; `[]` when unavailable. */
   strip: HostedStripIcon[]
@@ -1125,6 +1125,12 @@ export interface HostedApp {
   shortcutConflicts: string[]
   /** E-028 — the app's backend and how it is doing; null when it has none (or is unavailable). */
   backend: AppBackendStatus | null
+  /** T-432 — the user disabled the app on this Mac: it runs nothing and shows nowhere but in Settings and
+   *  in its open tabs. A disabled app is `unavailable` too, with that reason; its name, version, icon and
+   *  `calls` are still told. */
+  disabled: boolean
+  /** T-432 — the apps it calls (the manifest's `calls`); `[]` when none or the manifest is unreadable. */
+  calls: string[]
 }
 
 /** E-028 — an app backend's state, as the strip icon's tooltip shows it. `connected` = it is on the
@@ -1380,6 +1386,8 @@ export type AttachedState =
   | { kind: 'rejected'; message: string }
   /** E-052 — the owning app is gone from Pomade: its sessions ended with it; not retried. */
   | { kind: 'app-removed' }
+  /** T-432 — the owning app is disabled: its sessions ended with it; not retried until it is enabled. */
+  | { kind: 'app-disabled' }
 
 /** EV.attachedEvent — what main hears from the keeper for one attached tab. `snapshot`: draw into
  *  an emptied terminal · `delta`: output missed during a reconnect, written on top · `attention`:

@@ -9,7 +9,7 @@ import { app } from 'electron'
 import type { AgentPage, AgentPageRef } from '@shared/agent-pages'
 import { EV } from '@shared/ipc-api'
 import { readRemovals } from '../app-install-core'
-import { appManifest, appsScanned, backendManifest, knownAppIds, onAppsChanged } from '../app-registry'
+import { appManifest, appsScanned, backendManifest, enabledAppIds, knownAppIds, onAppsChanged } from '../app-registry'
 import { removedApps } from '../app-scope-folders-core'
 import { configStore, onWorkspaceTeardown, pomadeStartId } from '../config-store'
 import { publishPlatformEventTo } from '../event-bus'
@@ -49,10 +49,10 @@ export function agentPages(): Promise<AgentPages> {
   return loading
 }
 
-/** Whether the app has no pages any more: it is gone, or its manifest does not ask for them. One that is
+/** Whether the app has no pages any more: it is gone or disabled, or its manifest does not ask for them. One that is
  *  only broken for a moment, as in an update, keeps them for as long as its backend may stay away. */
 function mayHaveNone(appId: string): boolean {
-  if (!knownAppIds().includes(appId)) return true
+  if (!enabledAppIds().includes(appId)) return true
   const manifest = appManifest(appId)
   return manifest !== null && manifest.browsers === null
 }

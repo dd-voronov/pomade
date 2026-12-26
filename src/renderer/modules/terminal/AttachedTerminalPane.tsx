@@ -15,6 +15,7 @@ import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-stor
 import { nameScopeOf } from '../../stores/name-scope'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
+import { useSettingsStore } from '../settings/settings-store'
 import { fontStackFor, areBundledFontsReady, bundledFontsReady } from '../../font-catalog'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
@@ -38,6 +39,7 @@ interface TermMenuState {
 export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
   const t = tab as AttachedTab
   const owner = useOwnerName(t.session.app)
+  const openSettings = useSettingsStore((s) => s.openSettings)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -199,7 +201,7 @@ export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
   const running = state.kind === 'attached' && info?.state === 'running'
   const actions = state.kind === 'attached' ? (info?.actions ?? []) : []
   const showNotice =
-    !everAttached && (state.kind === 'unreachable' || state.kind === 'gone' || state.kind === 'rejected' || state.kind === 'app-removed')
+    !everAttached && (state.kind === 'unreachable' || state.kind === 'gone' || state.kind === 'rejected' || state.kind === 'app-removed' || state.kind === 'app-disabled')
 
   const paste = (): void => {
     void (async () => {
@@ -238,6 +240,11 @@ export function AttachedTerminalPane({ tab }: PaneProps): React.JSX.Element {
               {a.title}
             </button>
           ))}
+          {state.kind === 'app-disabled' && (
+            <button type="button" className={styles.btn} data-testid={`attached-settings-${t.id}`} onClick={() => openSettings('apps')}>
+              Open Settings
+            </button>
+          )}
           {running && (
             <Tooltip lines={['Stop the session (it ends as “stopped by you”)']}>
               <button

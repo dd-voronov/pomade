@@ -6,8 +6,11 @@
 //   2. `<userData>/app-links.json` — dev links written by `pomade apps link`
 //   3. `<userData>/apps/<id>/` — installed copies written by `pomade apps install` and by the bundled
 //      install at start (each a link to its current build folder, app-install-core.ts)
-// `<userData>/apps/` and `app-links.json` are watched, so install / update / remove / (un)link
-// take effect without a restart: EV.appsChanged carries the new list, and an app whose files or
+// `<userData>/app-disabled.json` names the apps the user disabled (T-432): such an app is known, and
+// unavailable to everything that runs or shows it — what an app that is gone leaves running is stopped
+// for it too (`enabledAppIds`) — while nothing it stored is deleted.
+// `<userData>/apps/`, `app-links.json` and `app-disabled.json` are watched, so install / update / remove /
+// (un)link / disable take effect without a restart: EV.appsChanged carries the new list, and an app whose files or
 // manifest changed gets a new `revision` (its open frames reload). The exception (T-410): an
 // installed app whose running version declares `backend.update: "next-start"` stays on the build it
 // runs — manifest, frames, commands and backend — until Pomade starts again; that build is held
@@ -18,6 +21,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { app, net, protocol, type CustomScheme } from 'electron'
+import { queueNotice } from 'pomade-kit/node'
 
 import {
   APP_LINKS_FILE,
@@ -32,7 +36,17 @@ import {
 } from '@shared/app-manifest'
 import { EV } from '@shared/ipc-api'
 import { isTintableIcon } from './app-icon-tint'
-import { holdBuild, installedIds, isAbsent, linkedBuild, readOrAbsent } from './app-install-core'
+import {
+  APP_DISABLED_FILE,
+  DisabledAppsUnreadable,
+  holdBuild,
+  installedIds,
+  isAbsent,
+  linkedBuild,
+  readDisabledApps,
+  readOrAbsent
+} from './app-install-core'
+import { POMADE_NOTICE_SOURCE } from './bundled-apps'
 import { MIME } from './mime'
 import type { AppBackendStatus, HostedApp } from '@shared/types'
 import { safeBroadcast } from './windows'
@@ -54,6 +68,8 @@ interface AppRecord {
   tints: Record<string, boolean>
   /** T-410 — the build folder the app stays on while Pomade runs; null = it follows `origin`. */
   held: string | null
+  /** T-432 — the user disabled the app. */
+  disabled: boolean
   /** Change detector for `revision`: the manifest text, origin, error, icon tints and held build. */
   signature: string
 }
@@ -182,6 +198,7 @@ function record(id: string, source: HostedApp['source'], origin: DevTarget, load
     error: loaded.error,
     tints: loaded.tints,
     held,
+    disabled: false,
     signature: JSON.stringify([source, origin, loaded.text, loaded.error, loaded.tints, held])
   }
 }
@@ -211,8 +228,9 @@ async function stillThere(r: AppRecord): Promise<boolean> {
   }
 }
 
-/** `linked`: the ids a dev link takes over — their installed copy does not run, so it is not held. */
-async function scanInstalled(linked: ReadonlySet<string>): Promise<AppRecord[]> {
+/** `idle`: the ids whose installed copy does not run — a dev link takes over, or the app is disabled —
+ *  so it is not held. */
+async function scanInstalled(idle: ReadonlySet<string>): Promise<AppRecord[]> {
   // Each install is a link to its current build folder; dot-entries (the build folders) are skipped.
   const names = await installedIds(userData())
   return Promise.all(
@@ -220,9 +238,9 @@ async function scanInstalled(linked: ReadonlySet<string>): Promise<AppRecord[]> 
       const dir = join(appsDir(), name)
       const origin: DevTarget = { kind: 'folder', path: dir }
       const prev = records.get(name)
-      if (prev?.held && !linked.has(name) && (await stillThere(prev))) return prev
+      if (prev?.held && !idle.has(name) && (await stillThere(prev))) return prev
       const loaded = await loadTarget(origin, name)
-      const held = loaded.manifest?.updatesAtNextStart && !linked.has(name) ? await holdLinked(name, origin) : null
+      const held = loaded.manifest?.updatesAtNextStart && !idle.has(name) ? await holdLinked(name, origin) : null
       return held ?? record(name, 'installed', origin, loaded)
     })
   )
@@ -311,16 +329,18 @@ function notifyChanged(): void {
 
 async function scan(): Promise<boolean> {
   const next = new Map<string, AppRecord>()
+  const disabled = await readDisabledApps(userData())
   // Lowest precedence first; a later source overwrites the same id.
   const links = [...(await scanLinksFile()), ...(await scanEnvLinks())]
-  for (const r of await scanInstalled(new Set(links.map((l) => l.id)))) next.set(r.id, r)
+  for (const r of await scanInstalled(new Set([...links.map((l) => l.id), ...disabled]))) next.set(r.id, r)
   for (const r of links) next.set(r.id, r)
+  for (const [id, r] of next) if (disabled.has(id)) next.set(id, { ...r, disabled: true })
 
   let changed = next.size !== records.size
   for (const [id, r] of next) {
     const prev = records.get(id)
     const contentTouched = r.source === 'installed' && r.held === null && touched.has(id)
-    if (!prev || prev.signature !== r.signature || contentTouched) {
+    if (!prev || prev.signature !== r.signature || prev.disabled !== r.disabled || contentTouched) {
       revisions.set(id, (revisions.get(id) ?? 0) + 1)
       changed = true
     }
@@ -338,12 +358,26 @@ async function scan(): Promise<boolean> {
   return changed
 }
 
+/** The notice about an unreadable `app-disabled.json` is posted once, until a scan reads the file again. */
+let toldUnreadable = false
+
+/** No app starts while Pomade cannot tell which ones are disabled: the user hears why, and what to do. */
+function tellUnreadable(): void {
+  if (toldUnreadable) return
+  toldUnreadable = true
+  const file = join(userData(), APP_DISABLED_FILE)
+  queueNotice(
+    { title: 'Cannot tell which apps are disabled', body: `Apps do not start or change until ${file} can be read. Repair it, or delete it to enable every app.` },
+    { source: POMADE_NOTICE_SOURCE, userData: userData() }
+  ).catch((err: unknown) => console.error('[apps] posting a notice failed', err))
+}
+
 /** How soon a failed scan is tried again. */
 const RETRY_MS = 2000
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Rescan now (serialized: a rescan requested mid-scan runs once more after it). A scan that cannot
- *  read a source (the apps folder, the links file — anything but "not there") fails as a whole: the
+ *  read a source (the apps folder, the links file, the disabled apps — anything but "not there") fails as a whole: the
  *  registry keeps what it knew, nothing hears of a change, and the scan is tried again — an
  *  unreadable source must never read as "every app is gone", which would stop what they run. */
 export async function refreshApps(): Promise<void> {
@@ -357,8 +391,10 @@ export async function refreshApps(): Promise<void> {
       let changed: boolean
       try {
         changed = await scan()
+        toldUnreadable = false
       } catch (err) {
         console.error(`[apps] scan failed — the app list stays as it was; retrying in ${RETRY_MS} ms`, err)
+        if (err instanceof DisabledAppsUnreadable) tellUnreadable()
         retryTimer ??= setTimeout(() => {
           retryTimer = null
           void refreshApps()
@@ -379,27 +415,38 @@ function frameBase(r: AppRecord): string {
 }
 
 const NO_MANIFEST = 'The app has no valid manifest'
+const DISABLED = 'The app is disabled in Settings'
+
+/** The app's manifest while the app may run: it is valid, and the user did not disable the app. */
+function runnable(r: AppRecord | undefined): AppManifest | null {
+  return r && !r.error && !r.disabled ? r.manifest : null
+}
+
+function whyUnavailable(r: AppRecord): string | null {
+  return r.disabled ? DISABLED : (r.error ?? (r.manifest ? null : NO_MANIFEST))
+}
 
 export function listApps(): HostedApp[] {
   const shortcuts = resolveAppShortcuts(
-    [...records.values()].filter((r) => r.manifest && !r.error).map((r) => ({ id: r.id, shortcuts: r.manifest!.shortcuts }))
+    [...records.values()].filter((r) => runnable(r)).map((r) => ({ id: r.id, shortcuts: r.manifest!.shortcuts }))
   )
   return [...records.values()]
     .map((r): HostedApp => {
-      const m = r.manifest
+      const m = r.disabled ? null : r.manifest
+      const own = r.manifest
       const base = frameBase(r)
       const keys = shortcuts.get(r.id)
       return {
         id: r.id,
-        name: m?.name ?? r.id,
-        version: m?.version ?? null,
+        name: own?.name ?? r.id,
+        version: own?.version ?? null,
         source: r.source,
         location: r.origin.kind === 'url' ? r.origin.url : r.origin.path,
         entryUrl: m && !r.error ? `${base}/${m.entry}` : null,
-        iconUrl: m?.icon && !r.error ? `${base}/${m.icon}` : null,
-        iconTint: m?.icon && !r.error ? r.tints[m.icon] === true : false,
+        iconUrl: own?.icon && !r.error ? `${base}/${own.icon}` : null,
+        iconTint: own?.icon && !r.error ? r.tints[own.icon] === true : false,
         revision: revisions.get(r.id) ?? 0,
-        unavailable: r.error ?? (m ? null : NO_MANIFEST),
+        unavailable: whyUnavailable(r),
         strip:
           m && !r.error
             ? m.strip.map((s) => {
@@ -428,7 +475,9 @@ export function listApps(): HostedApp[] {
         launchPanel: m && !r.error ? m.launchPanel : null,
         shortcuts: keys?.active ?? [],
         shortcutConflicts: keys?.conflicts ?? [],
-        backend: m && !r.error ? backendStatus(r.id) : null
+        backend: m && !r.error ? backendStatus(r.id) : null,
+        disabled: r.disabled,
+        calls: own?.calls ?? []
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -436,8 +485,7 @@ export function listApps(): HostedApp[] {
 
 /** The validated manifest of an available app, or null. */
 export function appManifest(id: string): AppManifest | null {
-  const r = records.get(id)
-  return r && !r.error ? r.manifest : null
+  return runnable(records.get(id))
 }
 
 /** T-411 — the manifests the running with-Pomade backends were started under. */
@@ -460,26 +508,37 @@ export function backendManifest(id: string): AppManifest | null {
 export function findApp(id: string): AppManifest | { unavailable: string } | null {
   const r = records.get(id)
   if (!r) return null
-  return r.manifest && r.error === null ? r.manifest : { unavailable: r.error ?? NO_MANIFEST }
+  return runnable(r) ?? { unavailable: whyUnavailable(r) ?? NO_MANIFEST }
 }
 
 /** E-028 — the folder an available app runs from (installed copy, the build it is held on, or folder
  *  dev link); null for an unavailable app or a dev-server link. */
 export function appFolder(id: string): string | null {
   const r = records.get(id)
-  return r && !r.error && r.manifest && r.origin.kind === 'folder' ? (r.held ?? r.origin.path) : null
+  return r && runnable(r) && r.origin.kind === 'folder' ? (r.held ?? r.origin.path) : null
 }
 
 /** The path under which an available app's files stay reachable across updates — for paths handed
  *  out to be kept: a held app's `appFolder` goes away with its build. Null as for `appFolder`. */
 export function appStablePath(id: string): string | null {
   const r = records.get(id)
-  return r && !r.error && r.manifest && r.origin.kind === 'folder' ? r.origin.path : null
+  return r && runnable(r) && r.origin.kind === 'folder' ? r.origin.path : null
 }
 
 /** E-028 — every id the registry knows (available or not). */
 export function knownAppIds(): string[] {
   return [...records.keys()]
+}
+
+/** T-432 — whether the user disabled the app. */
+export function isDisabled(id: string): boolean {
+  return records.get(id)?.disabled === true
+}
+
+/** T-432 — the ids of the apps that may have something running: every known one the user did not disable,
+ *  also one that is only broken for a moment. What any other id runs is stopped. */
+export function enabledAppIds(): string[] {
+  return [...records.values()].filter((r) => !r.disabled).map((r) => r.id)
 }
 
 /** E-028 — the app's revision (bumped on every update); 0 for an unknown app. */
@@ -525,6 +584,8 @@ async function serve(request: Request): Promise<Response> {
     return notFound()
   }
   if (rel === '' || rel === '/') rel = `/${r.manifest.entry}`
+  // A disabled app has no frames; its icon still marks its open tabs and its row in Settings.
+  if (r.disabled && rel !== `/${r.manifest.icon}`) return notFound()
   const target = resolve(dir, `.${rel}`)
   if (!target.startsWith(dir + sep)) return notFound()
   try {
@@ -571,9 +632,9 @@ function startWatching(): void {
     appsWatcher = null
   }
   try {
-    // Non-recursive: userData's direct entries, filtered to the links file.
+    // Non-recursive: userData's direct entries, filtered to the links and disabled-apps files.
     linksWatcher = fsWatch(userData(), { recursive: false, persistent: false }, (_e, filename) => {
-      if (filename === APP_LINKS_FILE) scheduleRescan()
+      if (filename === APP_LINKS_FILE || filename === APP_DISABLED_FILE) scheduleRescan()
     })
     linksWatcher.on('error', () => {
       linksWatcher?.close()

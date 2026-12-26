@@ -19,6 +19,7 @@ commands, the broker) is [host-api-socket](./host-api-socket.md); events and not
 ```ts
 list(): Promise<HostedApp[]>              // installed + dev-linked; unavailable ones with a reason
 refresh(): Promise<HostedApp[]>           // rescan now (re-fetches dev-server manifests)
+setDisabled(appId, disabled: boolean): Promise<void>   // T-432 — resolves once the app list says so
 openFrame(frameId, appId, appHostApi: unknown, request: AppFrameRequest): Promise<AppFrameOpen>
 closeFrame(frameId): Promise<void>        // end the session, drop its watches
 call(frameId, method: unknown, params: unknown, ctx: AppCallContext): Promise<AppCallResult>   // never rejects
@@ -91,6 +92,16 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   `heldBuild(userData, id, openPaths)` finds an app's held build from any process — `pomade apps
   install` prints the "next start" line by it. `<userData>/app-removals.json` records a
   removed app's version so a bundled install does not bring it back.
+- **Disabled apps** (T-432, `main/app-disable.ts`): `<userData>/app-disabled.json` is read by every scan
+  (`readDisabledApps`; it rejects with `DisabledAppsUnreadable` for an unreadable or malformed file, which
+  fails the scan and posts one notice) and changed by `markDisabled` (`app-install-core.ts`, atomic). A
+  disabled app stays in `knownAppIds()` — its stored data is not swept — and leaves `enabledAppIds()`, by
+  which login items and keepers are stopped; `appManifest`, `appFolder` and `appStablePath` are null,
+  `findApp` answers the reason, `pomade-app://` serves only its icon, and it holds no build. In
+  `HostedApp` it is `disabled` and `unavailable`, with its name, version, icon and `calls`. `setDisabled`
+  runs one change at a time, and enabling first waits until the app's keeper is gone (`keepersSettled`).
+  It rejects for an unknown app, an unreadable file, and when the scan after the change failed (the change
+  is kept and follows). Its screen frames close (`ScreenHost`).
 - **Bundled apps** (`bundled-apps.ts`, awaited before the registry's first scan): source
   `POMADE_BUNDLED_APPS`, else `<resourcesPath>/bundled-apps` when packaged. Per app: install,
   update, keep, or skip-removed (semver order); the notice is queued with source `pomade`.

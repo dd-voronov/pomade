@@ -269,7 +269,7 @@ with a workspace waits for the scheduled prune.
 
 | Type | Meaning |
 |---|---|
-| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabViews: { id, title, route }[]` (the manifest's `tabViews` in its order; `[]` when none or unavailable), `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null` |
+| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabViews: { id, title, route }[]` (the manifest's `tabViews` in its order; `[]` when none or unavailable), `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null`, `disabled` (T-432 — switched off by the user on this Mac; `unavailable` says so too), `calls: string[]` (the manifest's, also while disabled) |
 | `AppBackendStatus` | `{ mode, state: 'starting'\|'running'\|'restarting'\|'stopped', detail, pid, connected }` |
 | `HostedStripIcon` | kit `StripIcon` + `iconUrl`, `iconTint` |
 | `HostedGroupRow` | T-405 — kit `AppGroupRow` (`title`, `icon?`, `screen` resolved) + `iconUrl` (the row's image, else the app's icon), `iconTint` |
@@ -300,6 +300,7 @@ type AgentRest = 'rests' | 'draft' | 'background' | 'busy'  // pty.agentRest
 interface PtyTabRef { tabId: Id; projectId: Id }
 type AttachedState = { kind: 'connecting' } | { kind: 'attached'; info: SessionInfo }
   | { kind: 'unreachable'; reason: string } | { kind: 'gone' } | { kind: 'rejected'; message: string }
+  | { kind: 'app-removed' } | { kind: 'app-disabled' }
 type AttachedEvent = { type: 'state'; state } | { type: 'snapshot'; data; info; resync }
   | { type: 'delta'; data; info } | { type: 'output'; data } | { type: 'resized'; cols; rows }
   | { type: 'exit'; exit: SessionExit } | { type: 'info'; info } | { type: 'attention' }

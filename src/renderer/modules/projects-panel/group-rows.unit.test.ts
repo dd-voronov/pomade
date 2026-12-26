@@ -37,6 +37,8 @@ function app(id: string, extra: Partial<HostedApp> = {}): HostedApp {
     shortcuts: [],
     shortcutConflicts: [],
     backend: null,
+    disabled: false,
+    calls: [],
     ...extra
   }
 }

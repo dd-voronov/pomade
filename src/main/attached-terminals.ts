@@ -21,8 +21,8 @@ import { followSession, type Follower } from 'pomade-kit/node'
 import { AttentionScanner } from 'pomade-kit/scanners'
 
 import { CH, EV } from '@shared/ipc-api'
-import type { AttachedEvent, AttachedEventPayload } from '@shared/types'
-import { appsScanned, knownAppIds, onAppsChanged } from './app-registry'
+import type { AttachedEvent, AttachedEventPayload, AttachedState } from '@shared/types'
+import { appsScanned, isDisabled, knownAppIds, onAppsChanged } from './app-registry'
 import { publishPlatformEventTo } from './event-bus'
 import { defineHandler } from './ipc'
 import { safeBroadcast } from './windows'
@@ -66,15 +66,23 @@ function exitWantsAttention(reason: string): boolean {
   return reason !== 'stopped' && reason !== 'stopped-by-you'
 }
 
-/** Tabs that read "App removed", with what they would follow: the app coming back (installed or
- *  linked again) attaches them. */
-const removed = new Map<string, { ref: SessionRef; cols: number; rows: number }>()
+type Away = Extract<AttachedState['kind'], 'app-removed' | 'app-disabled'>
 
-/** A tab on a session of an app the registry does not know (it was removed — also while Pomade
- *  was closed) reads "App removed" and follows nothing: its keeper is gone with the app. */
-function appRemoved(tabId: string, ref: SessionRef, cols: number, rows: number): void {
-  removed.set(tabId, { ref, cols, rows })
-  emit(tabId, { type: 'state', state: { kind: 'app-removed' } })
+/** Why no keeper of the app runs: the registry does not know it (it was removed — also while Pomade was
+ *  closed), or the user disabled it. Null for any other app. */
+function awayReason(appId: string): Away | null {
+  if (!knownAppIds().includes(appId)) return 'app-removed'
+  return isDisabled(appId) ? 'app-disabled' : null
+}
+
+/** Tabs that say their app is removed or disabled, with what they would follow: the app coming back
+ *  (installed, linked or enabled again) attaches them. */
+const away = new Map<string, { ref: SessionRef; cols: number; rows: number; why: Away }>()
+
+/** The tab says so and follows nothing: the keeper ended with the app. */
+function appAway(tabId: string, why: Away, ref: SessionRef, cols: number, rows: number): void {
+  away.set(tabId, { ref, cols, rows, why })
+  emit(tabId, { type: 'state', state: { kind: why } })
 }
 
 /** Opens waiting for the registry's first scan, by tab: a close meanwhile cancels the open. */
@@ -86,10 +94,11 @@ async function open(tabId: string, ref: SessionRef, cols: number, rows: number):
   await appsScanned()
   if (pendingOpens.get(tabId) !== token) return
   pendingOpens.delete(tabId)
-  removed.delete(tabId)
-  if (!knownAppIds().includes(ref.app)) {
+  away.delete(tabId)
+  const why = awayReason(ref.app)
+  if (why) {
     close(tabId)
-    appRemoved(tabId, ref, cols, rows)
+    appAway(tabId, why, ref, cols, rows)
     return
   }
   const existing = attachments.get(tabId)
@@ -140,21 +149,25 @@ async function open(tabId: string, ref: SessionRef, cols: number, rows: number):
 
 function close(tabId: string): void {
   pendingOpens.delete(tabId)
-  removed.delete(tabId)
+  away.delete(tabId)
   attachments.get(tabId)?.follower.close()
   attachments.delete(tabId)
 }
 
-/** The registry changed: tabs on a removed app's sessions stop following them; tabs on an app
- *  that is back follow their session again. */
+/** The registry changed: tabs on a removed or disabled app's sessions stop following them; tabs on an
+ *  app that is back follow their session again. */
 function followRegistry(): void {
-  const known = new Set(knownAppIds())
   for (const [tabId, a] of [...attachments]) {
-    if (known.has(a.ref.app)) continue
+    const why = awayReason(a.ref.app)
+    if (!why) continue
     close(tabId)
-    appRemoved(tabId, a.ref, a.cols, a.rows)
+    appAway(tabId, why, a.ref, a.cols, a.rows)
   }
-  for (const [tabId, r] of [...removed]) if (known.has(r.ref.app)) void open(tabId, r.ref, r.cols, r.rows)
+  for (const [tabId, r] of [...away]) {
+    const why = awayReason(r.ref.app)
+    if (!why) void open(tabId, r.ref, r.cols, r.rows)
+    else if (why !== r.why) appAway(tabId, why, r.ref, r.cols, r.rows)
+  }
 }
 
 /** Stop following every session (the workspace closes or Pomade quits); the sessions run on. */

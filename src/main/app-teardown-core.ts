@@ -223,10 +223,11 @@ export interface KeeperStop {
 /**
  * Stop the app's keeper for good: a graceful stop of every running session (SIGTERM, SIGKILL after
  * the grace period — the keeper does it), then the keeper process, then its socket and its state
- * folder. Run it once nothing restarts the keeper any more (the app's backend is stopped). Null when
- * there was nothing to stop or delete.
+ * folder — `keepState` leaves that folder, with the records of the ended sessions (a disabled app). Run it
+ * once nothing restarts the keeper any more (the app's backend is stopped). Null when there was nothing to
+ * stop or delete.
  */
-export async function stopKeeper(userData: string, appId: string): Promise<KeeperStop | null> {
+export async function stopKeeper(userData: string, appId: string, { keepState = false } = {}): Promise<KeeperStop | null> {
   const socketPath = keeperSocketPath(userData, appId)
   const stateDir = keeperStateDir(userData, appId)
   const there = async (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false)
@@ -251,9 +252,9 @@ export async function stopKeeper(userData: string, appId: string): Promise<Keepe
   } else {
     pid = await recordedKeeper(stateDir)
   }
-  if (pid === null && !(await there(socketPath)) && !(await there(stateDir))) return null
+  if (pid === null && !(await there(socketPath)) && (keepState || !(await there(stateDir)))) return null
   if (pid !== null) await terminate(pid)
   await fs.rm(socketPath, { force: true })
-  await fs.rm(stateDir, { recursive: true, force: true })
+  if (!keepState) await fs.rm(stateDir, { recursive: true, force: true })
   return { pid, sessions }
 }

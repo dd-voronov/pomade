@@ -95,3 +95,42 @@ describe('removing the last copy', () => {
     expect(await plistThere()).toBe(false)
   })
 })
+
+describe('a disabled app', () => {
+  const file = (): string => join(ud, 'app-disabled.json')
+  const disabled = async (): Promise<unknown> => (JSON.parse(await fs.readFile(file(), 'utf8')) as { disabled: unknown }).disabled
+  beforeEach(() => fs.writeFile(file(), JSON.stringify({ disabled: [ID, 'other'] })))
+
+  it('is marked in the list, and an install over it leaves it disabled', async () => {
+    expect((await run('apps', 'list')).out).toMatch(/quizlab {2}0\.1\.0 {2}QuizLab {2}\[disabled\]/)
+    const r = await run('apps', 'install', join(tmp, 'build'))
+    expect(r.out).toContain("quizlab stays disabled: enable it in Pomade's Settings.")
+    expect(await disabled()).toEqual([ID, 'other'])
+  })
+
+  it('removed, it is forgotten: installed again, it is enabled', async () => {
+    await run('apps', 'remove', ID)
+    expect(await disabled()).toEqual(['other'])
+    expect((await run('apps', 'install', join(tmp, 'build'))).out).not.toContain('disabled')
+  })
+
+  it('keeps its mark while a copy of it is left', async () => {
+    expect((await run('apps', 'link', join(tmp, 'build'))).out).toContain('quizlab stays disabled')
+    expect((await run('apps', 'list')).out).toMatch(/quizlab {2}→ .*\[disabled\]/)
+    await run('apps', 'remove', ID)
+    expect(await disabled()).toEqual([ID, 'other'])
+    await run('apps', 'unlink', ID)
+    expect(await disabled()).toEqual(['other'])
+  })
+
+  it('a file that cannot be read is said, and left as it is', async () => {
+    await fs.writeFile(file(), '{')
+    const list = await run('apps', 'list')
+    expect(list.code).toBe(0)
+    expect(list.out).toContain('Cannot tell which apps are disabled')
+    const r = await run('apps', 'remove', ID)
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('Cannot tell which apps are disabled')
+    expect(await fs.readFile(file(), 'utf8')).toBe('{')
+  })
+})

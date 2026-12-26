@@ -70,6 +70,7 @@ const HEAVY_ZSH_NAMES = [
   'app-backends',
   'app-broker',
   'app-commands',
+  'app-disable',
   'app-socket',
   'app-next-start',
   'app-open-terminal',

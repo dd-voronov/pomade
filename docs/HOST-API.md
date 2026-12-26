@@ -294,7 +294,7 @@ Node needed; a source checkout also has `bin/pomade`, run by Node ≥ 22.18):
 | `pomade apps remove <id>` | remove `<userData>/apps/<id>` and record the removal; unless a dev link of the app remains, stop what it runs (below) |
 | `pomade apps link <build-folder \| http://localhost:PORT>` | register a dev link (the manifest is read from the folder, or fetched from `<url>/manifest.json`) |
 | `pomade apps unlink <id>` | remove a dev link; unless an installed copy remains, stop what the app runs (below) |
-| `pomade apps list` | installed apps and dev links, with versions |
+| `pomade apps list` | installed apps and dev links, with versions; a disabled one is marked `[disabled]` |
 | `pomade projects [--json]` | the open workspace's projects — stable id, name, folder — read from `<workspace>/.pomade/workspace.json`, with Pomade running or closed. The workspace is `POMADE_WORKSPACE`, else the home's `workspace` pointer, else the one recorded in `<userData>/app.json`. `--json`: `{ workspace, projects: [{ id, name, root, path }] }` (`root` workspace-relative, `""` = the workspace root; `path` absolute), by name |
 
 **Removing an app's last copy** stops what it runs, with Pomade open or closed: first the command
@@ -312,6 +312,23 @@ list it had and scans again. A running Pomade does the same when the app leaves 
 it left, and at start it boots out every job under its own label prefix whose app it does not know
 and stops every keeper in its user data whose app it does not know; attached tabs on the app's
 sessions read "App removed".
+
+**Disabling an app.** The user can switch an app off on this Mac and on again, with everything kept. A
+disabled app stops as a removed one does — its backend (with `stopGraceMs`), its login item, its keeper
+with every session — and nothing it stored is deleted: its build, key, state folder and the keeper's
+records of the ended sessions stay. It runs nothing: no frames, no launch panel, no commands on `PATH`,
+no shortcuts, and a hello with its key is refused (`unauthorized`). It has no strip icon, group row, menu
+entry or badge; its open tabs stay and say "<App> is disabled", with a button that opens Settings. A call
+to it, and `apps.open` of it, is `app-absent` with the reason ("… is not available: The app is disabled in
+Settings"), so a caller falls back as for an app that is not there. Its scope folders stay stored and do
+not apply. Enabled, it starts as an install does, with no restart of Pomade: always the version installed
+last. An update, a dev link and a bundled install leave a disabled app disabled (`pomade apps install` and
+`link` say so); removing its last copy forgets that, so installed again it is enabled.
+
+Disabled apps are named in `<userData>/app-disabled.json` (`{ "disabled": ["<id>"] }`). A missing file
+means none. A file that cannot be read or holds anything else never means none: Pomade keeps the apps as
+they were — at its start, it starts none — says so in a notice, stops nothing, and goes on once the
+file reads again or is deleted.
 
 **Which Pomade.** The `pomade` in a Pomade's command folder targets that Pomade. A source checkout's
 `bin/pomade` targets the **dev** Pomade's user data (`pomade-dev`) by default; `--stable` targets the
@@ -590,7 +607,7 @@ client installs this forwarder automatically.
 | `unreadable-frontmatter` | a field or body write meets a frontmatter block that is not a valid YAML mapping, or a first `---` line that never closes; nothing is written |
 | `unsupported-key` | a field write names a key whose lines cannot be rewritten safely (e.g. a key with a colon, or a value continued on lines the writer cannot follow — the written block would read differently); nothing is written |
 | `changed-on-disk` | a conditional write (`ifMtime`) found the file changed since the app read it; nothing is written |
-| `app-absent` | `apps.call`: the target app is not installed, or nothing serves its API now; `apps.open`: the app is not installed, or Pomade cannot host it now (the message says why) |
+| `app-absent` | `apps.call`: the target app is not installed or is disabled, or nothing serves its API now; `apps.open`: the app is not installed, or Pomade cannot host it now (the message says why) |
 | `app-not-responding` | `apps.call`: the target did not answer in time, or went away before answering |
 | `app-error` | `apps.call`: the target's handler failed (not with a protocol error), or answered with a value that is not plain JSON |
 
@@ -2490,7 +2507,7 @@ behavior.
   keyboard when it went out of view gets it again when it is back, unless something else has it. Its window gets
   the keyboard; the element focused inside it is the app's to focus again.
 - A missing, removed, or invalid app shows an in-tab "App unavailable" page with the reason.
-  Pomade itself is never affected by an app's failure.
+  A disabled app's says "<App> is disabled" (§2). Pomade itself is never affected by an app's failure.
 - A side panel is the same `<iframe>` on the `panel` surface, under a header with the icon's
   title. It is created the first time its icon is shown and then hidden, never unmounted —
   across panel switches, project switches and a collapsed column. Panels follow the active

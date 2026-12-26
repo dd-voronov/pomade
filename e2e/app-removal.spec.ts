@@ -27,6 +27,7 @@ import { keeperSocketPath } from 'pomade-kit/protocol'
 
 import { firstAppWindow } from './fixtures/app'
 import { alive, startTestKeeper, type TestKeeper } from './fixtures/keeper'
+import { portableBuild, type PortableBuild } from './fixtures/portable-build'
 import { clientAs, waitForSocket } from './fixtures/socket-client'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { tempDir } from './fixtures/temp'
@@ -79,7 +80,7 @@ test.describe('E-052 removing an app leaves nothing running', () => {
   let appDir: string
   let pomadeHome: string
   let agentsDir: string
-  let portable: { executablePath: string; main: string }
+  let portable: PortableBuild
   const pids = new Set<number>()
   const labels = new Set<string>([LABEL])
   const keepers: TestKeeper[] = []
@@ -119,18 +120,6 @@ test.describe('E-052 removing an app leaves nothing running', () => {
     // The socket and state go after the keeper process (`stopKeeper`).
     await expect.poll(() => exists(keeperSocketPath(fixture.userDataDir, APP_ID)), { timeout: 10000 }).toBe(false)
     await expect.poll(() => exists(join(fixture.userDataDir, 'app-state', APP_ID, 'keeper')), { timeout: 10000 }).toBe(false)
-  }
-
-  /** Pomade outside ~/Documents: cloned Electron.app, built `out/`, package.json, node-pty. */
-  async function portableBuild(): Promise<{ executablePath: string; main: string }> {
-    const root = resolve(__dirname, '..')
-    const build = join(tmp, 'build')
-    await fs.mkdir(join(build, 'node_modules'), { recursive: true })
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'node_modules/electron/dist/Electron.app'), join(build, 'Electron.app')])
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'out'), join(build, 'out')])
-    execFileSync('/bin/cp', ['-c', '-R', join(root, 'node_modules/node-pty'), join(build, 'node_modules/node-pty')])
-    await fs.copyFile(join(root, 'package.json'), join(build, 'package.json'))
-    return { executablePath: join(build, 'Electron.app/Contents/MacOS/Electron'), main: join(build, 'out/main/index.js') }
   }
 
   async function launch(): Promise<void> {
@@ -202,7 +191,7 @@ test.describe('E-052 removing an app leaves nothing running', () => {
     for (const pkg of PACKAGES) {
       await fs.cp(resolve(__dirname, '../node_modules', pkg), join(appDir, 'node_modules', pkg), { recursive: true, dereference: true })
     }
-    portable = await portableBuild()
+    portable = await portableBuild(tmp)
   })
 
   test.afterAll(async () => {

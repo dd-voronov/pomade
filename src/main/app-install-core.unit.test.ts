@@ -13,6 +13,10 @@ import {
   holdBuild,
   installBuild,
   installedIds,
+  markDisabled,
+  readDisabledApps,
+  DisabledAppsUnreadable,
+  APP_DISABLED_FILE,
   linkedBuild,
   openPaths,
   readOrAbsent,
@@ -202,3 +206,38 @@ describe('unreadable is not absent (E-052)', () => {
   })
 })
 
+
+describe('disabled apps', () => {
+  const file = (): string => join(ud, APP_DISABLED_FILE)
+
+  it('none without a file; marks are kept, and taken away one by one', async () => {
+    await fs.mkdir(ud, { recursive: true })
+    expect(await readDisabledApps(ud)).toEqual(new Set())
+    await markDisabled(ud, 'b', true)
+    await markDisabled(ud, 'a', true)
+    await markDisabled(ud, 'a', true)
+    expect(JSON.parse(await fs.readFile(file(), 'utf8'))).toEqual({ disabled: ['a', 'b'] })
+    await markDisabled(ud, 'b', false)
+    await markDisabled(ud, 'never', false)
+    expect(await readDisabledApps(ud)).toEqual(new Set(['a']))
+  })
+
+  it.each(['', '{', 'null', '[]', '{}', '{"disabled":"a"}', '{"disabled":["a",1]}'])('a file that holds %j tells nothing: it rejects, and no change overwrites it', async (text) => {
+    await fs.mkdir(ud, { recursive: true })
+    await fs.writeFile(file(), text)
+    await expect(readDisabledApps(ud)).rejects.toThrow(DisabledAppsUnreadable)
+    await expect(markDisabled(ud, 'b', true)).rejects.toThrow(DisabledAppsUnreadable)
+    expect(await fs.readFile(file(), 'utf8')).toBe(text)
+  })
+
+  it('a file that cannot be read rejects too', async () => {
+    await markDisabledFile()
+    await fs.chmod(file(), 0o000)
+    await expect(readDisabledApps(ud)).rejects.toThrow(/Cannot tell which apps are disabled .*EACCES/)
+  })
+
+  async function markDisabledFile(): Promise<void> {
+    await fs.mkdir(ud, { recursive: true })
+    await markDisabled(ud, 'a', true)
+  }
+})

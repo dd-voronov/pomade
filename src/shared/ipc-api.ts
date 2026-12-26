@@ -366,6 +366,7 @@ export const CH = {
   apps: {
     list: 'apps.list',
     refresh: 'apps.refresh',
+    setDisabled: 'apps.setDisabled',
     openFrame: 'apps.openFrame',
     closeFrame: 'apps.closeFrame',
     call: 'apps.call',
@@ -1158,6 +1159,10 @@ export interface PomadeApi {
     list(): Promise<HostedApp[]>
     /** Rescan installs and links now (re-fetches dev-server manifests); returns the new list. */
     refresh(): Promise<HostedApp[]>
+    /** T-432 — disable or enable an app on this Mac. Resolves once the app list says so (what a disabled
+     *  app ran is stopped meanwhile; enabling first waits for that). Rejects for an unknown app and when
+     *  the change could not be kept. */
+    setDisabled(appId: string, disabled: boolean): Promise<void>
     /** Open a Host API session for a frame the renderer created for `appId`, answering the
      *  frame's `hello` (its `hostApi`). `frameId` is renderer-minted, one per handshake. */
     openFrame(frameId: string, appId: string, appHostApi: unknown, request: AppFrameRequest): Promise<AppFrameOpen>

@@ -29,6 +29,8 @@ function app(
     shortcuts: [],
     shortcutConflicts: [],
     backend: null,
+    disabled: false,
+    calls: [],
     ...extra
   }
 }
