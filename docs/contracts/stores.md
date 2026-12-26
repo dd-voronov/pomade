@@ -249,6 +249,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |
 | `modules/browser/page-questions-store` | the questions pages wait on (`questions`, oldest first), as main raises and drops them |
 | `modules/side-panels/app-panel-routes` | `{ routes: Record<stripKey, string>, setRoute(key, route) }` — the route `panel.show` gave each app panel, runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
-| `modules/settings/settings-store` | `{ open, sectionId, openSettings(sectionId?), closeSettings, setSection }` |
+| `modules/settings/settings-store` | `{ open, sectionId, itemId, openSettings(sectionId?, itemId?), closeSettings, setSection }` — `itemId`: what the section opens unfolded, a quick action's id |
+| `modules/terminal/agent-launch` | `{ mapping: { project, agent } \| null }` — an agent picked in the + menu or by a quick action whose command is not found, waiting for the mapping dialog (`AgentMappingHost`, in App) |
 
 Tickets: E-004, E-011, E-016, E-022, E-026, E-029, T-097, T-103, T-107, T-117, T-118, T-149, T-151, T-156, T-157, T-170, T-189, T-224, pomade-agents:T-068.

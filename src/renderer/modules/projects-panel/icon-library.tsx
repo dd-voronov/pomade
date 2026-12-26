@@ -1,5 +1,6 @@
 // Pomade — E-017 predefined icon LIBRARY: a third icon source next to emoji + image upload.
-// Two sections: hand-made USE-CASE glyphs and BRAND marks. Brand marks come from the
+// Three sections: hand-made USE-CASE glyphs, hand-made ACTION glyphs (E-067: what a quick action does or
+// opens) and BRAND marks. Brand marks come from the
 // `simple-icons` package (MIT) via PER-ICON named imports (so only these ~13 icons are
 // bundled, never the whole set); the handful simple-icons has dropped under brand-policy
 // pressure (LinkedIn, Slack, Microsoft, Amazon, Minecraft) get a hand-made minimal glyph in
@@ -190,6 +191,124 @@ export const USE_CASE_ICONS: LibraryIcon[] = [
 ]
 
 // ════════════════════════════════════════════════════════════════════════════════
+// ACTION ICONS (hand-made, the same stroked line art) — also what a quick action without an icon of its
+// own shows (`side-panels/quick-action-view.ts`)
+// ════════════════════════════════════════════════════════════════════════════════
+export const ACTION_ICONS: LibraryIcon[] = [
+  {
+    id: 'lib:action-problem',
+    label: 'Problem',
+    keywords: ['problem', 'issue', 'bug', 'alert', 'warning', 'exclamation'],
+    render: () => (
+      <>
+        <circle cx="12" cy="12" r="9" {...STROKE} />
+        <path d="M12 7.5v5" {...STROKE} />
+        <circle cx="12" cy="16.2" r="1.2" fill="currentColor" />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-solution',
+    label: 'Solution',
+    keywords: ['solution', 'idea', 'light bulb', 'lamp', 'insight'],
+    render: () => (
+      <>
+        <path d="M9 17c0-1.4-.6-2.2-1.5-3.2a6 6 0 1 1 9 0c-.9 1-1.5 1.8-1.5 3.2z" {...STROKE} />
+        <path d="M10 21h4" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-terminal',
+    label: 'Terminal',
+    keywords: ['terminal', 'shell', 'command line', 'prompt', 'zsh'],
+    render: () => (
+      <>
+        <rect x="3" y="4.5" width="18" height="15" rx="2" {...STROKE} />
+        <path d="M7 9.5l3 2.5-3 2.5M12.5 15h4" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-play',
+    label: 'Play',
+    keywords: ['play', 'run', 'start', 'launch', 'command'],
+    render: () => <path d="M7 4.5v15l12-7.5z" {...STROKE} />
+  },
+  {
+    id: 'lib:action-note',
+    label: 'Note',
+    keywords: ['note', 'sticky', 'memo', 'capture'],
+    render: () => (
+      <>
+        <path d="M14 20H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5V14z" {...STROKE} />
+        <path d="M14 20v-4.5a1.5 1.5 0 0 1 1.5-1.5H20" {...STROKE} />
+        <path d="M8 8.5h8M8 12.5h3" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-file',
+    label: 'File',
+    keywords: ['file', 'document', 'doc', 'page'],
+    render: () => (
+      <>
+        <path d="M13.5 3h-7A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-11z" {...STROKE} />
+        <path d="M13.5 3v5.5H19" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-web',
+    label: 'Web page',
+    keywords: ['web page', 'website', 'browser', 'internet', 'globe', 'link', 'url'],
+    render: () => (
+      <>
+        <circle cx="12" cy="12" r="9" {...STROKE} />
+        <path d="M3 12h18" {...STROKE} />
+        <path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9s1.2-6.4 3.8-9z" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-agent',
+    label: 'Agent',
+    keywords: ['agent', 'robot', 'bot', 'ai', 'assistant'],
+    render: () => (
+      <>
+        <rect x="4.5" y="8.5" width="15" height="11" rx="2.5" {...STROKE} />
+        <path d="M12 8.5V5M1.5 13v2.5M22.5 13v2.5" {...STROKE} />
+        <circle cx="12" cy="4" r="1.5" fill="currentColor" />
+        <circle cx="9" cy="14" r="1.3" fill="currentColor" />
+        <circle cx="15" cy="14" r="1.3" fill="currentColor" />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-checklist',
+    label: 'Checklist',
+    keywords: ['checklist', 'tasks', 'todo', 'list', 'done'],
+    render: () => (
+      <>
+        <path d="M3 6.5L5 8.5l3.5-3.5M3 16L5 18l3.5-3.5" {...STROKE} />
+        <path d="M12.5 7H21M12.5 16.5H21" {...STROKE} />
+      </>
+    )
+  },
+  {
+    id: 'lib:action-calendar',
+    label: 'Calendar',
+    keywords: ['calendar', 'date', 'day', 'schedule', 'today', 'plan'],
+    render: () => (
+      <>
+        <rect x="3.5" y="5" width="17" height="15.5" rx="2" {...STROKE} />
+        <path d="M3.5 10.5h17M8 3v4M16 3v4" {...STROKE} />
+      </>
+    )
+  }
+]
+
+// ════════════════════════════════════════════════════════════════════════════════
 // BRAND ICONS — simple-icons where available, hand-made minimal glyphs where dropped.
 // ════════════════════════════════════════════════════════════════════════════════
 export const BRAND_ICONS: LibraryIcon[] = [
@@ -295,7 +414,7 @@ export const BRAND_ICONS: LibraryIcon[] = [
   }
 ]
 
-export const ALL_LIBRARY_ICONS: LibraryIcon[] = [...USE_CASE_ICONS, ...BRAND_ICONS]
+export const ALL_LIBRARY_ICONS: LibraryIcon[] = [...USE_CASE_ICONS, ...ACTION_ICONS, ...BRAND_ICONS]
 
 const LIBRARY_BY_ID = new Map<string, LibraryIcon>(ALL_LIBRARY_ICONS.map((i) => [i.id, i]))
 
@@ -306,14 +425,15 @@ export function getLibraryIcon(id: string | undefined | null): LibraryIcon | und
 
 export interface LibrarySearchResult {
   useCases: LibraryIcon[]
+  actions: LibraryIcon[]
   brands: LibraryIcon[]
 }
 
-/** Filter BOTH sections by a query (matched against label + keywords). Empty query = all. */
+/** Filter every section by a query (matched against label + keywords). Empty query = all. */
 export function searchLibrary(query: string): LibrarySearchResult {
   const q = query.trim().toLowerCase()
-  if (!q) return { useCases: USE_CASE_ICONS, brands: BRAND_ICONS }
+  if (!q) return { useCases: USE_CASE_ICONS, actions: ACTION_ICONS, brands: BRAND_ICONS }
   const match = (i: LibraryIcon): boolean =>
     i.label.toLowerCase().includes(q) || i.keywords.some((k) => k.includes(q))
-  return { useCases: USE_CASE_ICONS.filter(match), brands: BRAND_ICONS.filter(match) }
+  return { useCases: USE_CASE_ICONS.filter(match), actions: ACTION_ICONS.filter(match), brands: BRAND_ICONS.filter(match) }
 }

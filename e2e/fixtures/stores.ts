@@ -77,6 +77,8 @@ export interface PomadeStores {
   useAppsStore: StoreHandle<AppsState>
   useAgentLiveStore: StoreHandle<AgentLiveState>
   useNoticesStore: StoreHandle<NoticesState>
+  /** The Settings surface: which section it shows, and the item it opens at. */
+  useSettingsStore: StoreHandle<GenericState>
   showPictures: (pictures: { path: string }[], options?: { start?: number }) => void
   /** A tab of an earlier run that has not come back yet (terminals-store). */
   waitsToComeBack: (tabId: string) => boolean

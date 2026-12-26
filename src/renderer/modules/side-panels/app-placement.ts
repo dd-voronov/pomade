@@ -3,7 +3,7 @@
 // shows. Pure; a value Pomade does not know reads as absent.
 
 import type { StripAction } from 'pomade-kit/protocol'
-import { WORKSPACE_PROJECT_ID, type AppPlacement, type Group, type HostedApp, type IconVisibility, type Id, type Project } from '@shared/types'
+import { WORKSPACE_PROJECT_ID, type AppPlacement, type Group, type HostedApp, type IconVisibility, type Id, type Project, type StripVisibility } from '@shared/types'
 import { groupAncestry } from '../projects-panel/reorder'
 
 /** The groups a project is in, the nearest first; none for the Workspace project and an ungrouped one. */
@@ -14,17 +14,21 @@ export function groupsOf(projectId: Id, projects: readonly Project[], groups: Gr
 
 const visibility = (v: unknown): IconVisibility | undefined => (v === 'shown' || v === 'hidden' ? v : undefined)
 
-/** Whether the app's icons are on the strip in a project: the project's own entry, else the nearest group's
- *  (`groupIds` as `groupsOf` gives them), else the default. */
-export function iconShown(placement: AppPlacement | undefined, projectId: Id, groupIds: readonly Id[]): boolean {
-  const icon = placement?.icon
-  const own = visibility(icon?.projects?.[projectId])
+/** Whether something of the strip — an app's icons, a quick action — shows in a project: the project's own
+ *  entry, else the nearest group's (`groupIds` as `groupsOf` gives them), else the default. */
+export function shownIn(where: StripVisibility | undefined, projectId: Id, groupIds: readonly Id[]): boolean {
+  const own = visibility(where?.projects?.[projectId])
   if (own) return own === 'shown'
   for (const id of groupIds) {
-    const group = visibility(icon?.groups?.[id])
+    const group = visibility(where?.groups?.[id])
     if (group) return group === 'shown'
   }
-  return icon?.default !== 'hidden'
+  return where?.default !== 'hidden'
+}
+
+/** Whether the app's icons are on the strip in a project. */
+export function iconShown(placement: AppPlacement | undefined, projectId: Id, groupIds: readonly Id[]): boolean {
+  return shownIn(placement?.icon, projectId, groupIds)
 }
 
 /** What a click on an icon does: the user's `opens`, else the manifest's action. An icon whose manifest action

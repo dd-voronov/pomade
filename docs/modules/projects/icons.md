@@ -24,10 +24,12 @@ A mode switcher — **Icons | Emoji | Image** — with a live preview and a `Cle
 three sources are mutually exclusive (picking one clears the others); the picker opens on
 whatever mode the current icon uses.
 
-- **Icons** — a searchable predefined library, two sections:
+- **Icons** — a searchable predefined library, three sections:
   - *Use cases* — 10 hand-made monochrome glyphs (Music, Film-making, Software engineering,
     Money management, Games, Knowledge management, Writing, Translation, Gym / health, Personal
     life management);
+  - *Actions* — 10 hand-made in the same style, for what a quick action does or opens (Problem, Solution,
+    Terminal, Play, Note, File, Web page, Agent, Checklist, Calendar);
   - *Brands* — 19 marks: 13 from the `simple-icons` set (YouTube, Instagram, Telegram, Spotify,
     Obsidian, Notion, Apple, Android, Google Translate, X, Pinterest, Airbnb, McDonald's) plus
     6 hand-made in the same style for brands that set has dropped (LinkedIn, Slack, Microsoft,

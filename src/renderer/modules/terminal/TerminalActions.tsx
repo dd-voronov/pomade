@@ -25,7 +25,7 @@ import { useTerminalsStore } from '../../stores/terminals-store'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
 import { visibleAgentsFor } from './agent-chat'
-import { AgentMappingDialog } from './AgentMappingDialog'
+import { launchAgent as launch, useAgentLaunchStore } from './agent-launch'
 import { SessionHistory } from './SessionHistory'
 import styles from './TerminalActions.module.css'
 
@@ -39,7 +39,7 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   const [addAnchor, setAddAnchor] = useState<{ x: number; y: number } | null>(null)
   const [bulkAnchor, setBulkAnchor] = useState<{ x: number; y: number } | null>(null)
   const [sessionHistoryOpen, setSessionHistoryOpen] = useState(false)
-  const [mappingAgent, setMappingAgent] = useState<AgentInfo | null>(null)
+  const mapping = useAgentLaunchStore((s) => s.mapping)
 
   const refreshRoster = useCallback(async () => {
     try {
@@ -49,9 +49,10 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
     }
   }, [])
 
+  // On mount, and once the mapping dialog closes: the agent may be found now.
   useEffect(() => {
-    void refreshRoster()
-  }, [refreshRoster])
+    if (!mapping) void refreshRoster()
+  }, [mapping, refreshRoster])
 
   const agents = visibleAgentsFor(project, roster)
   const hosted = useAppsStore((s) => s.apps)
@@ -110,11 +111,7 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
 
   const launchAgent = (agent: AgentInfo): void => {
     setAddAnchor(null)
-    if (!agent.resolved) {
-      setMappingAgent(agent)
-      return
-    }
-    void useTerminalsStore.getState().startAgent(project, agent)
+    void launch(project, agent)
   }
 
   const stopTerminals = (): void => {
@@ -125,12 +122,6 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   const exitAgents = (): void => {
     void useTerminalsStore.getState().exitAllAgents(project.id)
     setBulkAnchor(null)
-  }
-
-  const onMappingSaved = (updated: AgentInfo): void => {
-    setMappingAgent(null)
-    void refreshRoster()
-    if (updated.resolved) void useTerminalsStore.getState().startAgent(project, updated)
   }
 
   return (
@@ -268,13 +259,6 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
         )}
       </div>
 
-      {mappingAgent && (
-        <AgentMappingDialog
-          agent={mappingAgent}
-          onClose={() => setMappingAgent(null)}
-          onSaved={onMappingSaved}
-        />
-      )}
       {sessionHistoryOpen && <SessionHistory project={project} onClose={() => setSessionHistoryOpen(false)} />}
     </div>
   )

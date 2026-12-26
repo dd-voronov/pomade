@@ -129,7 +129,8 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   at `same` the selection is `AppSettings.sharedSidePanel` instead ([stores](./stores.md) `side-panel-store`). App panels mount on first
   show (or at launch for `startOnLaunch`, `HostedApp.launchPanel`) and are then hidden, never
   unmounted.
-- **Placement** (`modules/side-panels/app-placement.ts`, pure; `AppSettings.appPlacement`). `iconShown`: the
+- **Placement** (`modules/side-panels/app-placement.ts`, pure; `AppSettings.appPlacement`). `iconShown` (`shownIn`,
+  shared with the quick actions): the
   project's own entry, else the nearest group's up the group tree (`groupsOf`; none for the Workspace project
   and ungrouped ones), else the default. `buildStrip` lists hidden icons too, so a shown panel of a hidden
   icon stays; `visibleIcons` is what the strip draws. `iconAction`: `opens` over the manifest's action, `panel` and `both`

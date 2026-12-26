@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/side-panels.md
 audience: engineers, product
-holds: the icon strip and the side panel — icons, where an app's icon shows and what it opens, panels (per project or one for all), badges, collapse and width; how it is built
+holds: the icon strip and the side panel — icons, where an app's icon shows and what it opens, the user's quick actions, panels (per project or one for all), badges, collapse and width; how it is built
 kind: reference
 ---
 
@@ -9,11 +9,11 @@ kind: reference
 
 **Module:** `core` · **UI:** the icon strip and the side panel, between the Projects panel and the main area · **Code:**
 `src/renderer/modules/side-panels/` (`IconStrip.tsx`, `SidePanel.tsx`, `shown-panel.ts`, `strip-model.ts`,
-`builtin-panels.tsx`, `app-panel-routes.ts`, `app-placement.ts`), `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
+`builtin-panels.tsx`, `app-panel-routes.ts`, `app-placement.ts`, `QuickActions.tsx`, `quick-action-view.ts`, `run-quick-action.ts`), `src/shared/quick-actions.ts`, `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
 `src/main/app-icon-tint.ts`, `src/renderer/stores/side-panel-store.ts`, badges in
-`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`, `app-placement.unit.test.ts`,
+`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`, `app-placement.unit.test.ts`, `quick-action-view.unit.test.ts`,
 `backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`,
-`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward), `app-placement.spec.ts` (hidden icons, one panel for all projects, what an icon opens, the + menu), `app-disable.spec.ts` ·
+`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward), `app-placement.spec.ts` (hidden icons, one panel for all projects, what an icon opens, the + menu), `app-disable.spec.ts`, `quick-actions.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §3 `welcome`, §4 `strip`, §4 `panel`
 
 ## What it does
@@ -21,7 +21,8 @@ kind: reference
 Left of the main area sit the **icon strip** (`IconStrip`, aria `Icon strip`) and the **side panel**
 (`SidePanel`). The strip is always visible — with the side panel expanded or collapsed — and holds Pomade's own panels first
 (Files, Git, Notices), then every available app's icons in manifest order (apps by name), less those the
-user hid in the active project. An unavailable or disabled app contributes none. One icon's panel fills the side
+user hid in the active project. An unavailable or disabled app contributes none. Below a line stand the user's
+quick actions. One icon's panel fills the side
 panel; which one is remembered per project, or is one for all projects. Panels never add tabs: the main-area tab strip changes
 only when an icon's action opens a tab.
 
@@ -66,8 +67,8 @@ for good. A reinstall or relink that
 renames an icon, or the app, retitles its open tabs in every project, restored ones included
 (`startAppTabTitles`); an icon the manifest no longer declares leaves its tab's title as it was.
 
-**Many icons:** the icon list scrolls inside the strip (no visible bar); the strip's width never
-changes.
+**Many icons:** the icons and the quick actions scroll as one list inside the strip (no visible bar); the
+strip's width never changes.
 
 ## Where an icon shows and what it opens
 
@@ -104,6 +105,42 @@ thing, counts only at the view's own route. With no `tabView`, one the manifest 
 
 A **disabled** app ([app hosting](./app-hosting.md) "Disabling an app") has no icons and no menu entry; a panel
 that showed it gives way to Files, and returns when the app is enabled.
+
+## Quick actions
+
+Below the app icons, under a line, stand the user's own buttons: `AppSettings.quickActions` (`QuickAction`,
+[types](../../contracts/types.md)). A click does one thing in the project in front and leaves the side
+panel, its width and its collapse as they are. With none to show there is no line.
+
+**Which show** (`stripActions`), in the stored order: the finished ones (`isFinished`) shown in the project.
+`shown` resolves as an app icon's visibility does (`shownIn`, above). An action of an app that is disabled or
+not installed is left out; one of an app that cannot run now stays, and its click says why. The kind
+`app-action` is not in the strip.
+
+**The button** (`QuickActions.tsx`). Its icon is the user's emoji or library icon, else its kind's library icon
+(`kindIcon`), for `app-page` the app's icon. The tooltip is the name, then the action in words, less what the
+name says already (`actionLines`): "Dev server" / "Run a command · npm run dev". The name is the accessible
+name. A right-click offers **Edit in Settings**, which opens Settings at that action
+(`openSettings('quickactions', id)`).
+
+**What a click does.** `runQuickAction(action, projectId)` is the one place that runs one:
+
+| Kind | Click |
+|---|---|
+| `terminal` | a new terminal, as **+** ▸ New terminal |
+| `command` | a new terminal tab in the project's folder that runs the command at once, titled with the action's name |
+| `agent` | the agent starts, as from **+**, whether or not it is among the project's visible agents; one whose command is not found gets the mapping dialog first (`terminal/agent-launch.tsx`, shared with **+**) |
+| `file` | the file, relative to the project's folder (`projectFilePath`), in a tab that stays |
+| `web` | a new browser tab in Pomade, whatever "Web links open in" says |
+| `app-page` | the app's view, where that page goes (`openAppView`; [app hosting](./app-hosting.md) "Which tab a page goes to"); a tab anywhere inside the view shows it. `main` is the default view |
+
+What cannot be done is told in a toast, and nothing opens: the project's folder is not there (`command`: a
+shell would start in the workspace folder instead), no such agent, no such file, a path out of the project's
+folder, no web address, an app that is away or has no such view. In the Workspace project the folder is the
+workspace.
+
+A command is typed into the shell shortly after its first output, so a shell still running its startup files
+takes it from its input once it is ready. A startup file that itself reads the keyboard takes it instead.
 
 ## Panels
 
@@ -177,15 +214,15 @@ or `app:<appId>/<iconId>`), or, shared by all projects, `sharedSidePanel` in `.p
 machine only: on another, `Same panel in all projects` starts with Files). Until a project's selection has loaded the side panel shows Files. A stored
 icon that is gone or tab-only shows Files without being rewritten, so a dev app that is briefly
 down gets its panel back when it returns. The side panel's width
-and collapse are layout settings in `.pomade/state/view.json`. The sharing choice and `appPlacement` are
-preferences in `.pomade/settings.json`.
+and collapse are layout settings in `.pomade/state/view.json`. The sharing choice, `appPlacement` and
+`quickActions` are preferences in `.pomade/settings.json`.
 
 ## Boundaries worth knowing
 
 - Panels are global per window (one frame per icon, following the active project), not one per
   project.
-- The strip has one list of icons; it has no user-defined order or second section.
+- The panels' and apps' icons have no user-defined order; the quick actions stand in the user's.
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, E-066, T-429, T-432, T-433, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.
+Tickets: E-045, E-066, E-067, T-436, T-429, T-432, T-433, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.

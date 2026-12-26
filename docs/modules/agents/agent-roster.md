@@ -10,7 +10,7 @@ kind: reference
 **Module:** `agents` · **UI:** the "+" launcher's agent entries, the `!` badge, the `Map "…"` dialog
 (`agent-mapping`), the project dialog's **Visible agents** field, the document context menu's
 **New agent chat** · **Code:** `src/main/agent-service.ts`, `src/main/agent-check-core.ts`,
-`src/renderer/modules/terminal/TerminalActions.tsx`, `AgentMappingDialog.tsx`,
+`src/renderer/modules/terminal/TerminalActions.tsx`, `AgentMappingDialog.tsx`, `agent-launch.tsx`,
 `agent-commands.ts`, `src/renderer/modules/projects-panel/ProjectModal.tsx` · **e2e:**
 `app-agent-tabs-absent.spec.ts`, `project-visible-agents.spec.ts`, `agent-check-slow-shell.spec.ts`
 · **unit:** `agent-check-core.unit.test.ts`, `agent-commands.unit.test.ts`

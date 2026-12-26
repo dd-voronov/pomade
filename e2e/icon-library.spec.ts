@@ -1,8 +1,8 @@
 // modules: core, projects
 // Pomade E-017 e2e — the predefined icon LIBRARY + three-mode change-icon window.
 // Runs against the FIXTURE workspace (projects alpha + beta). Covers: the three-mode switcher
-// (Icons | Emoji | Image) reveals the right pane; the single search field filters BOTH library
-// sections (Use cases + Brands); picking a library icon renders the monochrome SVG in the
+// (Icons | Emoji | Image) reveals the right pane; the single search field filters every library
+// section (Use cases, Actions, Brands); picking a library icon renders the monochrome SVG in the
 // Projects panel (expanded row + collapsed rail) and PERSISTS across an app restart. Specs chain
 // state WITHIN this file — append only.
 
@@ -68,8 +68,9 @@ test('the change-icon window offers three modes and shows only the active pane',
   await expect(page.getByTestId('project-image-pane')).toHaveCount(0)
   await expect(page.getByTestId('project-mode-icons')).toHaveAttribute('aria-selected', 'true')
 
-  // Both library sections are present and labeled.
+  // The library sections are present and labeled.
   await expect(page.getByTestId('project-lib-section-usecases')).toContainText('Use cases')
+  await expect(page.getByTestId('project-lib-section-actions')).toContainText('Actions')
   await expect(page.getByTestId('project-lib-section-brands')).toContainText('Brands')
 
   // Emoji mode → only the emoji pane.
@@ -104,6 +105,11 @@ test('the library search filters both the Use cases and Brands sections', async 
   await page.getByTestId('project-lib-search').fill('music')
   await expect(page.getByTestId('project-lib-usecase-music')).toBeVisible()
   await expect(page.getByTestId('project-lib-si-youtube')).toHaveCount(0)
+
+  // An action's glyph is found by its words.
+  await page.getByTestId('project-lib-search').fill('bulb')
+  await expect(page.getByTestId('project-lib-action-solution')).toBeVisible()
+  await expect(page.getByTestId('project-lib-section-usecases')).toContainText('match')
 
   // A shared keyword ("translate") hits BOTH a use-case and a brand.
   await page.getByTestId('project-lib-search').fill('translat')

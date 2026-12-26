@@ -92,7 +92,8 @@ Collapsed, the Projects panel becomes a narrow rail of project icons with **Expa
 A number on an icon is a count — unread notices, a failed git operation, whatever an app reports. Click an
 icon to show its panel. **Collapse side panel** («) hides the panel and leaves only the strip; **Expand
 side panel** (») brings it back. Each project remembers which panel it was showing, or all projects share one
-(**Settings ▸ General ▸ Side panel when switching projects**).
+(**Settings ▸ General ▸ Side panel when switching projects**). Your own buttons, the quick actions, stand below
+a line ([apps.md](./apps.md#quick-actions)).
 
 **Tab strip.** The open tabs of the active project, plus three buttons on the right:
 

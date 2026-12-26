@@ -85,20 +85,38 @@ export function openIconTab(projectId: Id, app: HostedApp, icon: string): Id {
   return own.id
 }
 
-/** T-429 — a click on a strip icon the user set to open a tab. With a view chosen (`AppPlacement.tabView`)
- *  it goes where that page goes; a tab anywhere inside the view shows it, a keyed one only at the view's own
- *  route (it stands for one thing, a session of the list the view shows). Without one, the main tab used
- *  last comes in front as it is. */
-export function openMainTab(projectId: Id, app: HostedApp): Id {
-  const placement = useAppSettingsStore.getState().appPlacement[app.id]
-  const route = tabViewRoute(app, placement, undefined)
-  if (route !== undefined) {
-    const shows = (tab: AppTab): boolean => {
-      const at = recordedRoute(app, tab)
-      return tab.key !== undefined ? at === route : tabViewRoute(app, placement, at) === undefined
-    }
-    return openPageTab(projectId, app, { route, shows }, 'front')
+/** The strip icon whose own tab a page of the app belongs to, unless the user chose that the app's icon
+ *  opens a tab (T-429): then every page is the main tabs'. */
+function iconOfPage(app: HostedApp, route: string): string | undefined {
+  return opensMainTab(useAppSettingsStore.getState().appPlacement[app.id]) ? undefined : iconForRoute(app, route)
+}
+
+/** Bring a tab for the app's view `tabView` in front, or open one: a tab anywhere inside the view shows it,
+ *  a keyed one only at the view's own route (it stands for one thing, a session of the list the view shows).
+ *  Null = no such view, or it is the default one (route `""`). */
+function openViewTab(projectId: Id, app: HostedApp, tabView: string | undefined): Id | null {
+  const view = { tabView }
+  const route = tabViewRoute(app, view, undefined)
+  if (route === undefined) return null
+  const shows = (tab: AppTab): boolean => {
+    const at = recordedRoute(app, tab)
+    return tab.key !== undefined ? at === route : tabViewRoute(app, view, at) === undefined
   }
+  return openPageTab(projectId, app, { route, shows, icon: iconOfPage(app, route) }, 'front')
+}
+
+/** E-067 — a quick action that opens a page: the app's view `view` (a `tabViews` id), or its default view for
+ *  `'main'`, where that page goes. */
+export function openAppView(projectId: Id, app: HostedApp, view: string): Id {
+  const opened = view === 'main' ? null : openViewTab(projectId, app, view)
+  return opened ?? openPageTab(projectId, app, { route: '', icon: iconOfPage(app, '') }, 'front')
+}
+
+/** T-429 — a click on a strip icon the user set to open a tab. With a view chosen (`AppPlacement.tabView`)
+ *  it goes where that page goes. Without one, the main tab used last comes in front as it is. */
+export function openMainTab(projectId: Id, app: HostedApp): Id {
+  const viewTab = openViewTab(projectId, app, useAppSettingsStore.getState().appPlacement[app.id]?.tabView)
+  if (viewTab !== null) return viewTab
   const last = lastMainTab(app.id, tabsInUse(projectId))
   if (!last) return addAppTab(projectId, app, {}, 'front')
   bringTab(projectId, last, 'front')
@@ -246,10 +264,8 @@ export function openAppRoute(
   bring: BringTab = 'front',
   callerTabId?: Id
 ): void {
-  const placement = useAppSettingsStore.getState().appPlacement[app.id]
-  const icon = opensMainTab(placement) ? undefined : iconForRoute(app, route)
   const tabId = keyed
     ? openKeyedAppTab(projectId, app, { ...keyed, route }, bring)
-    : openPageTab(projectId, app, { route, icon, callerTabId }, bring)
+    : openPageTab(projectId, app, { route, icon: iconOfPage(app, route), callerTabId }, bring)
   if (bring === 'front') moveForTab(projectId)(tabId)
 }

@@ -80,7 +80,7 @@ The **⋮** menu on a project or group also has:
   a soft tint (deeper when highlighted); the project that is open also gets a 2 px border.
 
 Icons: in **Edit**, the **Icon** field has three sources — **Icons** (a searchable library of use-case
-symbols and brand marks), **Emoji** (searchable, by category) and **Image** (any image file; Pomade keeps a
+and action symbols and brand marks), **Emoji** (searchable, by category) and **Image** (any image file; Pomade keeps a
 copy in the workspace, so it survives if you move the original). **Clear icon** goes back to the default.
 Groups scale their icon with depth: 40, 32, 24 and 16 pixels.
 

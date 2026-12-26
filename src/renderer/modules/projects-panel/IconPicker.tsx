@@ -1,6 +1,6 @@
 // Pomade — icon picker for the group/project/workspace change-icon window.
 // E-017 redesign: the window now offers THREE icon sources, chosen with a mode switcher —
-//   • Icons — a searchable predefined LIBRARY (use-case glyphs + brand marks; see icon-library).
+//   • Icons — a searchable predefined LIBRARY (use-case and action glyphs + brand marks; see icon-library).
 //   • Emoji — the curated in-app emoji grid (E-010/T-035; native glyphs, NO external picker).
 //   • Image — the existing ImagePicker (T-033 external copy-in via fs.pickImage).
 // The three sources are mutually exclusive: exactly one icon is stored at a time. A library
@@ -57,7 +57,7 @@ export function IconPicker({
     return EMOJI_CATEGORIES.find((c) => c.id === categoryId)?.emojis ?? []
   }, [query, categoryId])
 
-  // Icons-mode (library) state — one search field filters BOTH sections.
+  // Icons-mode (library) state — one search field filters every section.
   const [libQuery, setLibQuery] = useState('')
   const lib = useMemo(() => searchLibrary(libQuery), [libQuery])
 
@@ -166,6 +166,7 @@ export function IconPicker({
             onChange={(e) => setLibQuery(e.target.value)}
           />
           {renderSection('Use cases', lib.useCases, 'usecases')}
+          {renderSection('Actions', lib.actions, 'actions')}
           {renderSection('Brands', lib.brands, 'brands')}
         </div>
       )}

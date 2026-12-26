@@ -239,17 +239,33 @@ interface AppSettings {
   sidePanelAcrossProjects: 'per-project' | 'same'   // 'per-project' — each project shows its own panel, or all show sharedSidePanel
   sharedSidePanel?: string                  // absent = Files — the strip key every project shows while 'same'
   appPlacement: Record<string, AppPlacement>   // {} — by app id; an app without an entry has the defaults
+  quickActions: QuickAction[]               // [] — the icon strip's own buttons, in the order it shows them
 }
 interface AppPlacement {
-  icon?: {
-    default?: 'shown' | 'hidden'            // absent = 'shown'
-    groups?: Record<Id, 'shown' | 'hidden'>
-    projects?: Record<Id, 'shown' | 'hidden'>
-  }
+  icon?: StripVisibility
   opens?: 'panel' | 'tab' | 'both'          // absent = the manifest's strip action
   tabView?: string                          // a HostedApp.tabViews id; absent = a main tab as it is
   inPlusMenu?: boolean                      // absent = true
 }
+interface StripVisibility {                 // the project's own entry wins, then the nearest group's, then default
+  default?: 'shown' | 'hidden'              // absent = 'shown'
+  groups?: Record<Id, 'shown' | 'hidden'>
+  projects?: Record<Id, 'shown' | 'hidden'>
+}
+interface QuickAction {
+  id: Id; name: string
+  icon?: string                             // an emoji or a library icon (lib:…); absent = the icon of what it does
+  does: QuickActionDoes
+  shown?: StripVisibility                   // absent = everywhere
+}
+type QuickActionDoes =                      // a detail not chosen yet is '': unfinished, not in the strip (isFinished)
+  | { kind: 'terminal' }
+  | { kind: 'command'; command: string }
+  | { kind: 'agent'; agentId: string }
+  | { kind: 'file'; path: string }          // relative to the project's folder
+  | { kind: 'web'; url: string }
+  | { kind: 'app-page'; appId: string; view: string }   // a HostedApp.tabViews id; 'main' = the default view
+  | { kind: 'app-action'; appId: string; action: string; detail?: { value: string; label: string } }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }
 // DEFAULT_LAYOUT_SETTINGS = 240 / 240 / false / false
 // LAYOUT_LIMITS = { projectsPanelMin 160, projectsPanelMax 480, fileTreeMin 160, fileTreeMax 560, mainMin 320, railWidth 52, stripWidth 44 }
@@ -266,7 +282,9 @@ One object over IPC, kept in the active workspace in two files (`main/app-settin
 A missing file reads as the defaults; each file contributes only its own keys; unknown keys are
 dropped. `mergeAppSettings` spreads defaults ← stored ← patch and deep-merges `layout` alone, so a
 stored file picks up new defaults and a partial layout patch keeps sibling fields; a stored
-`appPlacement` that is not an object reads as `{}`. How `appPlacement` is resolved:
+`appPlacement` that is not an object reads as `{}`, and `quickActions` reads without the entries that are no
+quick action (`shared/quick-actions.ts#quickActionsFrom`). What a quick action does:
+[side panels](../modules/core/side-panels.md) "Quick actions". How `appPlacement` is resolved:
 [host-api-frames](./host-api-frames.md) "Strip, panels, badges, routes". The icon strip and
 an expanded side panel take `stripWidth + fileTreeWidth`.
 

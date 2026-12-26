@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/apps.md
 audience: users
-holds: how to use apps in Pomade — installing, linking and removing them (the pomade command), opening an app's tab, choosing where an app shows, turning an app off, side panels and the icon strip, the overlay, badges and notices, background services, app commands on the PATH, shortcuts
+holds: how to use apps in Pomade — installing, linking and removing them (the pomade command), opening an app's tab, choosing where an app shows, turning an app off, side panels and the icon strip, quick actions, the overlay, badges and notices, background services, app commands on the PATH, shortcuts
 kind: reference
 ---
 
@@ -155,7 +155,7 @@ restart and through updates.
 The strip is always visible. The panel beside it shows one icon's content at a time, and each project
 remembers which — or one panel serves all projects (**Settings ▸ General ▸ Side panel when switching
 projects**). Files, Git and Notices come first; an app's icons follow, in the order the app lists
-them. The strip scrolls when there are many icons.
+them. Your [quick actions](#quick-actions) stand below a line. The strip scrolls when there are many icons.
 
 - **Collapse side panel** (`«` in the panel header) or **Cmd+Shift+B** hides the panel and leaves only the
   strip; **Expand side panel** (`»` at the bottom of the strip) or the same shortcut brings it back.
@@ -170,6 +170,26 @@ them. The strip scrolls when there are many icons.
   marks it urgent, amber with a hollow middle when something waits for you but nothing is held up by it, and reads `99+` past 99. It clears when the app clears it, and resets when the app
   reloads.
 - **An amber dot** on an icon's corner means the app's background service is stopped or crashed (below).
+
+## Quick actions
+
+Below a line in the icon strip stand your own buttons. A click does one thing in the project you are in, and the
+side panel stays as it is. Hover a button to see its name and what it does.
+
+| Action | Click does |
+|---|---|
+| **New terminal** | opens a terminal, as the **+** menu does |
+| **Run a command** | opens a new terminal in the project's folder and runs your command there |
+| **Start an agent** | starts the agent, as the **+** menu does |
+| **Open a file** | opens that file of the project; the path counts from the project's folder |
+| **Open a web page** | opens the page in a browser tab |
+| **Open an app page** | brings forward the app's tab that shows the page, or opens one |
+
+When something is missing — the project has no such file, the agent or the page is gone — a message says so
+and nothing opens. A turned-off app's buttons leave the strip and are back when you turn it on. A project
+where no button shows has no line either.
+
+Right-click a button ▸ **Edit in Settings** to change it.
 
 ## The overlay
 

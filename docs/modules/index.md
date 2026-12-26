@@ -42,7 +42,7 @@ persists, how it scales to a large workspace, and everything that lets apps live
 - [scale-and-reliability](core/scale-and-reliability.md) — watchers and their settle, the name index, ignore lists, `smoke:scale`.
 - [app-hosting](core/app-hosting.md) — where apps come from (installed, bundled, dev-linked), app frames, routes, shortcuts, the overlay, disabling an app, the `pomade` command.
 - [app-backends](core/app-backends.md) — the Host API socket, backends with Pomade and always on, app commands on PATH, the broker.
-- [side-panels](core/side-panels.md) — the icon strip, panels, where an app's icon shows and what it opens, one panel for all projects, badges, collapse and width.
+- [side-panels](core/side-panels.md) — the icon strip, panels, where an app's icon shows and what it opens, the user's quick actions, one panel for all projects, badges, collapse and width.
 - [event-bus](core/event-bus.md) — platform and app events, subscriptions.
 - [workspace-data-api](core/workspace-data-api.md) — files, frontmatter, projects, git state, tabs and pickers for apps; the safety rails.
 

@@ -13,7 +13,7 @@ const { useTabsStore } = await import('../../stores/tabs-store')
 const { useWorkspaceStore } = await import('../../stores/workspace-store')
 const { useScreenStore } = await import('../../stores/screen-store')
 const { useAppSettingsStore } = await import('../../stores/app-settings-store')
-const { appTabRetitles, duplicateAppTab, openAppRoute, openIconTab, openMainTab, openNewAppTab } = await import('./open-app')
+const { appTabRetitles, duplicateAppTab, openAppRoute, openAppView, openIconTab, openMainTab, openNewAppTab } = await import('./open-app')
 
 const A = 'p-alpha'
 const B = 'p-beta'
@@ -51,6 +51,37 @@ describe('openNewAppTab', () => {
     expect(tabs().map((t) => t.id)).toEqual(['m1', first, second, 'm2'])
     expect(tabs()[1]).toEqual({ id: first, projectId: A, kind: 'app', appId: 'planner', title: 'Planner' })
     expect(active()).toBe(second)
+  })
+})
+
+describe('openAppView', () => {
+  it('takes the main tab used last to the view, unless a tab is inside it already', () => {
+    start([tab('m1', { route: 'list/3' }), tab('m2', { route: 'other' })], 'm2', ['m1', 'm2'])
+    expect(openAppView(A, app, 'list')).toBe('m1')
+    expect(routes()).toEqual({ m1: 'list/3', m2: 'other' })
+    expect(openAppView(A, app, 'main')).toBe('m1')
+    expect(routes()).toEqual({ m1: '', m2: 'other' })
+    start([])
+    openAppView(A, app, 'list')
+    expect(tabs().map((t) => t.route)).toEqual(['list'])
+  })
+
+  it('brings a tab at the default view in front for main, and for a view that names it', () => {
+    start([tab('m1'), tab('m2', { route: 'other' })], 'm2', ['m1', 'm2'])
+    expect(openAppView(A, app, 'main')).toBe('m1')
+    start([tab('m1'), tab('m2', { route: 'other' })], 'm2', ['m1', 'm2'])
+    expect(openAppView(A, app, 'home')).toBe('m1')
+  })
+
+  it("goes to the tab of the icon that opens the view's page, unless the app's icon opens the main tabs", () => {
+    const boards = { ...app, tabViews: [{ id: 'board', title: 'Board', route: 'board' }] }
+    start([tab('m1')], 'm1')
+    const own = openAppView(A, boards, 'board')
+    expect(tabs().find((t) => t.id === own)?.icon).toBe('board')
+    start([tab('m1')], 'm1')
+    place({ opens: 'tab' })
+    expect(openAppView(A, boards, 'board')).toBe('m1')
+    expect(routes()).toEqual({ m1: 'board' })
   })
 })
 

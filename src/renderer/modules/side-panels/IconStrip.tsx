@@ -1,7 +1,8 @@
 // Pomade — E-029: the icon strip, the always-visible column of strip icons between the Projects
 // panel and the side panel. It holds the built-in panels (Files, Git, Notices) and every
 // available app's manifest `strip` icons, less those the user hid in the active project (T-429). A click fills the side panel, opens (or focuses) a tab,
-// or both (`clickOutcome`); the main-area tab strip is never touched by an icon otherwise. While
+// or both (`clickOutcome`); the main-area tab strip is never touched by an icon otherwise. Below them, in the
+// same scrolling column, stand the user's quick actions (`QuickActions.tsx`). While
 // the side panel is collapsed the strip also carries its expand button.
 
 import type { AppBackendStatus } from '@shared/types'
@@ -11,6 +12,7 @@ import { AppIcon } from '../apps/AppIcon'
 import { backendLines, backendNeedsAttention } from '../apps/backend-status'
 import { openIconTab, openMainTab } from '../apps/open-app'
 import { BUILTIN_PANELS } from './builtin-panels'
+import { QuickActions } from './QuickActions'
 import { stripTestKey, useShownPanel } from './shown-panel'
 import { clickOutcome, type StripEntry } from './strip-model'
 import styles from './SidePanel.module.css'
@@ -98,6 +100,7 @@ export function IconStrip(): React.JSX.Element {
             onClick={() => onIcon(e)}
           />
         ))}
+        <QuickActions projectId={projectId} apps={apps} />
       </div>
       {collapsed && (
         <div className={styles.stripFoot}>

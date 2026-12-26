@@ -51,6 +51,7 @@ import { startPageKeyboard } from './modules/apps/page-keyboard'
 import { startWindowVisible } from './modules/apps/frame-visible'
 import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
+import { AgentMappingHost } from './modules/terminal/agent-launch'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
 import { noteTurnEnd, startTurnSeen } from './modules/agents/turn-seen'
 import { startNoticeQueue, useNoticesStore } from './stores/notices-store'
@@ -103,6 +104,7 @@ registerPane('agent-page', AgentPagePane)
   useAppsStore,
   useAgentLiveStore,
   useNoticesStore,
+  useSettingsStore,
   showPictures,
   waitsToComeBack
 }
@@ -395,6 +397,7 @@ export function App(): React.JSX.Element {
       <SettingsModal />
       <StartupWorkspacePrompt />
       <QuitConfirm />
+      <AgentMappingHost />
       <ToastHost />
     </div>
   )

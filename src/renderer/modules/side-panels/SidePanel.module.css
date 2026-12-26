@@ -89,6 +89,33 @@
   height: var(--strip-icon);
 }
 
+/* The line above the user's quick actions. */
+.line {
+  flex: none;
+  width: 24px;
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border-strong);
+}
+
+.actionIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--strip-icon);
+  height: var(--strip-icon);
+}
+
+/* The library draws at 2 on a 24 grid; here its lines are as thin as the built-in glyphs' (1.3 on 18). */
+.actionIcon svg * {
+  stroke-width: 1.73;
+}
+
+.emoji {
+  font-size: 16px;
+  line-height: 1;
+}
+
 /* Count badge on the icon's top-right corner; red when urgent, amber when waiting. Ringed in the strip's colour so
    it reads cleanly over the icon. */
 .badge {
