@@ -7,8 +7,8 @@ kind: reference
 
 # Per-surface fonts — raw editor prose vs. pinned code, bundled monos
 
-**Module:** `editor` (+ `terminal`, `core`) · **UI:** Settings ▸ General ▸ Editor ▸ *Editor font (raw)* and
-Settings ▸ General ▸ Terminal ▸ *Terminal font* · **Code:** `src/renderer/font-catalog.ts`,
+**Module:** `editor` (+ `terminal`, `core`) · **UI:** Settings ▸ Editor ▸ *Editor font (raw)* and
+Settings ▸ Terminal ▸ *Terminal font* · **Code:** `src/renderer/font-catalog.ts`,
 `src/renderer/modules/editor/cm-mono-pin.ts`, `cm-theme.ts`, `doc-kind.ts`, `RawEditor.tsx`,
 `src/renderer/modules/terminal/TerminalPane.tsx`, `src/renderer/assets/fonts/` · **e2e:**
 `font-settings.spec.ts`, `editor-spellcheck-stability.spec.ts`

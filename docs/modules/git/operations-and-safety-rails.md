@@ -154,7 +154,7 @@ A file whose staged version differs from both the last commit and the file keeps
 
 **Restore file** (`recovery.restoreDiscarded`) writes a copy's exact bytes back to the path it had, recreating its folder, with its permission bits; it checks the hash first and writes nothing for a damaged copy (*The kept copy is damaged. Nothing was written.*). It **never writes over a file**: the copy is linked into place, which fails where anything exists. When a file is there the row asks *photo.png is there now and stays as it is. Restore the discarded one beside it, as photo (discarded).png?* — **Restore** writes `photo (discarded).png` (then `photo (discarded 2).png`), **Cancel** changes nothing. A row with several kept copies opens a menu naming each by its time, `· staged version` and size. A restore to the file's own path hides the row once the file holds it, and a picture's open tab shows it as Pomade's own change.
 
-**Forget** deletes every kept draft and copy of the file, so its History loses the *Discarded change* rows too. The copies leave after 7 days (at launch and before another copy is kept) and by Settings ▸ General ▸ Local history ▸ **Delete versions now** ▸ **Discarded**, which counts and deletes drafts and copies together ([settings](../core/settings.md)).
+**Forget** deletes every kept draft and copy of the file, so its History loses the *Discarded change* rows too. The copies leave after 7 days (at launch and before another copy is kept) and by Settings ▸ Local history ▸ **Delete versions now** ▸ **Discarded**, which counts and deletes drafts and copies together ([settings](../core/settings.md)).
 
 ### Connect remote
 

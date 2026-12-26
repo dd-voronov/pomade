@@ -63,7 +63,7 @@ commits can still be shown) — the Git panel's section header. A click on the h
 the choice holds for every document and is remembered across restarts (`docHistoryFolded` in `.pomade/state/view.json`, machine-local; the id `changes` reads as `current`). A group with no row is not
 shown. Ticked rows stay ticked when their group folds, and two ticked rows in any groups compare.
 
-The **Discarded** and **Local versions** groups can be emptied early from Settings ▸ General ▸ **Local history** ▸ **Delete versions now**
+The **Discarded** and **Local versions** groups can be emptied early from Settings ▸ **Local history** ▸ **Delete versions now**
 (by group and age, previewed; [local-history](./local-history.md#space-and-delete-versions-now)); the lists refresh when versions go. A lowered
 **Space for local versions** also removes the oldest local versions.
 

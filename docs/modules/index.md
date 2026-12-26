@@ -18,7 +18,7 @@ feature: what it does and its product rules, how it is built, invariants, tests,
 | `core` | app shell and window, persistence (`.pomade/`), IPC, settings, notices, the performance log, and the platform's app side: app hosting, backends and commands, side panels, workspace data API, event bus | `src/main/{index,ipc,windows,config-store,app-*,host-*,event-bus,notice-queue*,perf-log*,theme}.ts`, `src/preload/`, `src/shared/`, `src/cli/`, `src/renderer/{layout,stores}/`, `src/renderer/modules/{apps,side-panels,notices,settings,perf}/` |
 | `projects` | groups and projects — the Projects panel, project and group config, create, delete, reorder, icons | `src/renderer/modules/projects-panel/`, `stores/workspace-store.ts` |
 | `filetree` | the file tree: roots and mounts, live refresh, file management, multi-select, symlinks | `src/renderer/modules/filetree/`, `src/main/fs-*.ts`, `stores/mounts-store.ts` |
-| `tabs` | tab strip, pane host, per-project tab state, preview tabs, closing, scope marks | `src/renderer/layout/{TabStrip,PaneHost,TabDetails}.tsx`, `stores/tabs-store.ts` |
+| `tabs` | tab strip, pane host, per-project tab state, preview tabs, closing, scope marks | `src/renderer/layout/{TabStrip,PaneHost,TabDetails}.tsx`, `stores/{tabs-store,show-tab,tab-origins}.ts` |
 | `editor` | the document pane: rendered, raw and live view, CSV, pictures, properties, save, recovery, comments sent to agents | `src/renderer/modules/{editor,comments}/`, `src/shared/doc-comments.ts`, `src/main/{recovery-store,doc-watch,fm-index,comments-store}.ts` |
 | `terminal` | PTY terminals: panes, lifecycle, links, copy and paste, rendering, attached terminals | `src/renderer/modules/terminal/`, `src/main/{pty-manager,attached-terminals,name-index,path-probe}.ts` |
 | `agents` | agent providers, roster, agent tabs, session history and attribution | `src/renderer/modules/agents/`, `src/shared/project-sessions.ts`, `src/main/{agent-*,agents-live,session-watcher,codex-rollout}.ts` |
@@ -36,13 +36,13 @@ persists, how it scales to a large workspace, and everything that lets apps live
 
 - [app-shell](core/app-shell.md) — layout columns, the application menu, quit protection, theme tokens.
 - [workspaces-and-persistence](core/workspaces-and-persistence.md) — the workspace folder, every state file, write discipline, the one-Pomade-per-workspace lock, startup, switching workspaces.
-- [settings](core/settings.md) — the Settings modal, every setting and where it is stored.
+- [settings](core/settings.md) — the Settings modal, every setting (the Apps page included) and where it is stored.
 - [notices](core/notices.md) — notices, the Notices panel, muting, the closed-Pomade queue, marks and badges.
 - [performance-log](core/performance-log.md) — the minute-by-minute log of typing delay, CPU and memory under `Apps/Pomade/perf/`, runs, pruning, why the folder is skipped by watchers and history, View ▸ Capture Performance Profile, the analysis script.
 - [scale-and-reliability](core/scale-and-reliability.md) — watchers and their settle, the name index, ignore lists, `smoke:scale`.
-- [app-hosting](core/app-hosting.md) — where apps come from (installed, bundled, dev-linked), app frames, routes, shortcuts, the overlay, the `pomade` command.
+- [app-hosting](core/app-hosting.md) — where apps come from (installed, bundled, dev-linked), app frames, routes, shortcuts, the overlay, disabling an app, the `pomade` command.
 - [app-backends](core/app-backends.md) — the Host API socket, backends with Pomade and always on, app commands on PATH, the broker.
-- [side-panels](core/side-panels.md) — the icon strip, panels, badges, collapse and width.
+- [side-panels](core/side-panels.md) — the icon strip, panels, where an app's icon shows and what it opens, one panel for all projects, badges, collapse and width.
 - [event-bus](core/event-bus.md) — platform and app events, subscriptions.
 - [workspace-data-api](core/workspace-data-api.md) — files, frontmatter, projects, git state, tabs and pickers for apps; the safety rails.
 
@@ -70,7 +70,7 @@ Every open thing is a tab; every project's tabs stay mounted and only the active
 - [pane-host](tabs/pane-host.md) — the hidden-never-unmounted invariant and what follows from it.
 - [tab-strip](tabs/tab-strip.md) — tab kinds, dots and marks, rename, colors, menus, cross-project moves, drag reorder.
 - [preview-tabs](tabs/preview-tabs.md) — the one-preview-tab rule.
-- [closing-tabs](tabs/closing-tabs.md) — close guards, batch closes, where focus lands, reopening.
+- [closing-tabs](tabs/closing-tabs.md) — close guards, batch closes, where focus lands, going back to where a tab took the user from, reopening.
 - [scope-marks](tabs/scope-marks.md) — the ⚠ on documents outside the project or the workspace.
 - [tab-details](tabs/tab-details.md) — a tab's persisted JSON, editable.
 - [per-project-tab-state](tabs/per-project-tab-state.md) — what persists per project, who owns which field, what restores.
@@ -101,7 +101,7 @@ PTYs in the main process, shown in tabs that survive project switches and restar
 - [rendering](terminal/rendering.md) — xterm configuration, widths, font, wake repaint.
 - [shell-integration](terminal/shell-integration.md) — the zsh shim, markers, cwd, the child environment.
 - [copy-paste-and-selection](terminal/copy-paste-and-selection.md), [file-and-url-links](terminal/file-and-url-links.md).
-- [attached-terminals](terminal/attached-terminals.md) — tabs on sessions an app's keeper holds.
+- [attached-terminals](terminal/attached-terminals.md) — tabs on sessions an app's keeper holds; what they show when the app is removed or disabled.
 
 ### agents
 

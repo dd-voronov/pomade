@@ -29,7 +29,7 @@ CSV edits in **Table** or Raw ([csv-editing.md](./csv-editing.md)). One header b
 the doc's RICH view; its label shows the **current** view (`Live`, `Rendered`, `Table` or `Raw`), not the
 click target. An SVG's rich view is its picture, labelled `Rendered`; an html file's is its page, whose button is on the browser bar. Files without a rich view (code, plain text, a raster picture) get no button.
 
-**Which rich view a markdown doc gets.** The app setting **"Editing markdown"** (Settings ▸ General ▸
+**Which rich view a markdown doc gets.** The app setting **"Editing markdown"** (Settings ▸
 Editor) — *Keep formatting* (default) → Live, *Adjust formatting* → Rendered — picks the rich view for
 fresh opens and for toggles the doc has no override for. The ⋯ menu's **"Rich view: Live"** /
 **"Rich view: Rendered"** line (label = the current rich view) overrides it per doc and is persisted as
@@ -67,7 +67,7 @@ markdown while "New markdown opens as" is Raw. A tab opened rendered that way is
 raw-default coercion below, once, on its first mount (`markExplicitRich` / `takeExplicitRich`; runtime
 only, a restored tab is coerced as before).
 
-- **"New markdown opens as"** (Settings ▸ General ▸ Editor, testid `setting-md-default-mode`; mirrored in
+- **"New markdown opens as"** (Settings ▸ Editor, testid `setting-md-default-mode`; mirrored in
   the editor ⋯ menu as the checkable item **"New md opens: Rich/Raw"**): `Rich` (default; stored as
   `markdownDefaultMode: 'rendered'`) or `Raw`. Under `Raw`, a markdown pane whose tab is in a rich mode is coerced to raw **once, when the
   pane mounts** (`useEditorMode.ts`, after load and settings hydration), restored tabs included. The

@@ -71,7 +71,7 @@ parity for free.
 ## Wiring
 
 - The rich view a fresh markdown open gets = the **"Editing markdown"** setting (Settings ▸
-  General ▸ Editor): *Keep formatting* → Live (default), *Adjust formatting* → Milkdown Rendered.
+  Editor): *Keep formatting* → Live (default), *Adjust formatting* → Milkdown Rendered.
   `open-mode.ts` is the one place composing it with "New markdown opens as"; every opener
   calls it. Setting changes never re-render open docs ([editing-modes.md](./editing-modes.md)).
 - The mode button stays two-state and names the CURRENT view; leaving a rich view persists
@@ -103,7 +103,7 @@ parity for free.
 
 The core contract is that the file is the document: no serializer runs, so only the user's typed
 bytes change the buffer. There is **one deliberate exception**, the em-dash auto-replacement. When
-the setting **"Replace -- with — while typing"** (Settings ▸ General ▸ Editor,
+the setting **"Replace -- with — while typing"** (Settings ▸ Editor,
 `AppSettings.emDashReplace`, default on) is on, typing `--` then a boundary (space / Tab / Enter) writes
 an em-dash `—` the user did not literally type. It is admissible because it is a byte-for-byte
 predictable transform of the user's OWN keystrokes (never a rewrite of untouched text), it is gated

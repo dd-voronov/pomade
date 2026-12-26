@@ -70,7 +70,7 @@ the app-wide Toggle Projects Panel, and you type or wrap the marks yourself (`*`
 
 Typing `--` immediately followed by a **boundary** — space, Tab, or Enter — replaces the `--`
 with an em-dash `—` (U+2014), the boundary kept (`-- ` → `— `). App-level toggle Settings ▸
-General ▸ Editor **"Replace -- with — while typing"** (`AppSettings.emDashReplace`, default on,
+Editor ▸ **"Replace -- with — while typing"** (`AppSettings.emDashReplace`, default on,
 `setting-em-dash-replace`),
 read live so flipping it takes effect in open docs at once. Markdown docs only; **prose contexts
 only** — never inside a fenced/indented code block, inline code, or (raw) YAML frontmatter, so

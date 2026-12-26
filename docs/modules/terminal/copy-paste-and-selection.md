@@ -8,7 +8,7 @@ kind: reference
 # Copy, paste & selection — getting text out of (and into) the terminal
 
 **Module:** `terminal` · **UI:** the terminal right-click menu (`terminal-menu`), the "Copied N chars"
-flash, Settings ▸ General ▸ Terminal ▸ **Copy on select** · **Code:**
+flash, Settings ▸ Terminal ▸ **Copy on select** · **Code:**
 `src/renderer/modules/terminal/useXtermSession.ts` (`attachCopyOnSelect`, `createTerminal` options),
 `TerminalPane.tsx` (menu, hint, paste action), `AttachedTerminalPane.tsx` (the same menu on an
 attached tab) · **e2e:** `terminal-copy.spec.ts`
@@ -25,7 +25,7 @@ column. Cmd+C and Cmd+V behave as you would expect, with the terminal-specific n
 - The copy commits when the mouse selection *ends* (mouseup, listened on the window because a drag
   routinely ends outside the pane) — one selection, one copy, one hint. Re-committing the same text,
   or a click that clears the selection, never re-copies.
-- Toggle: **Settings ▸ General ▸ Terminal ▸ "Copy on select"**, default **on**. Off, a selection is
+- Toggle: **Settings ▸ Terminal ▸ "Copy on select"**, default **on**. Off, a selection is
   just a selection — Cmd+C and the menu's Copy still work.
 
 ## The right-click menu

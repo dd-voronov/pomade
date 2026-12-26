@@ -8,7 +8,7 @@ kind: reference
 # Security and permissions — what a page may do and ask
 
 **Module:** `browser` · **UI:** the permission row under the bar (`page-permission`), page dialogs over the page (`page-dialog`), `Site permissions…`
-(`site-permissions`), `Clear browser data…` and its confirmation, the sign-in window, Settings ▸ General ▸ Browser · **Code:** `src/main/browser.ts` (the lock, keys),
+(`site-permissions`), `Clear browser data…` and its confirmation, the sign-in window, Settings ▸ Browser · **Code:** `src/main/browser.ts` (the lock, keys),
 `local-pages.ts` (the private scheme), `page-questions.ts`, `site-permissions.ts`, `file-grants.ts`, `page-script.ts`, `page-comments.ts`, `page-windows.ts`, `visited-pages.ts`,
 `browser-data.ts`; `src/shared/{page-questions,local-pages,visited-pages}.ts`; `src/renderer/modules/browser/` `PageQuestions.tsx`, `SitePermissionsDialog.tsx`,
 `ClearBrowserData.tsx`, `AddressField.tsx` · **e2e:** `browser-tab.spec.ts`, `browser-page-questions.spec.ts`, `browser-file-edits.spec.ts`, `browser-sign-in-window.spec.ts`,
@@ -96,7 +96,7 @@ on again is no visit. Writes are synchronous and atomic, a second after a change
 
 ## Clear browser data
 
-`Clear browser data…` (⋯ menu, and Settings ▸ General ▸ Browser ▸ `Browser data`) asks `Clear browser data?` — `You will be signed out of every website in Pomade’s browser, in all projects. Cookies, the data sites keep, visited pages and site permissions are
+`Clear browser data…` (⋯ menu, and Settings ▸ Browser ▸ `Browser data`) asks `Clear browser data?` — `You will be signed out of every website in Pomade’s browser, in all projects. Cookies, the data sites keep, visited pages and site permissions are
 deleted. Open tabs stay open. This can’t be undone.` — with `Clear data` (`ClearBrowserData.tsx`). It deletes the session's cookies, site storage (local storage, IndexedDB, WebSQL, file systems, service workers, background fetch), caches and HTTP sign-ins, the visited
 pages and the site permissions (`src/main/browser-data.ts`), and toasts `Browser data cleared`, or `Could not clear all browser data: …` when a part failed (the rest is deleted then). Not touched: open pages and their Back lists, saved tabs, downloads under way, and the zoom of sites. New browser data that lives
 outside the session joins `clearBrowserData`.

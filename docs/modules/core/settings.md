@@ -1,39 +1,133 @@
 ---
 doc: docs/modules/core/settings.md
 audience: engineers, product
-holds: the unified Settings modal — sections, every setting, where each is stored; settings without a row; how it is built
+holds: the unified Settings modal — its window and menu, every section and setting (Settings ▸ Apps included), where each is stored; settings without a row; how it is built
 kind: reference
 ---
 
 # Settings — the one unified settings surface
 
 **Module:** `core` · **UI:** the sectioned Settings modal (`settings-modal`) · **Code:**
-`src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`, `GeneralSection`,
-`FileTreeSection`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`, `StartupWorkspacePrompt`), `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
-`src/renderer/font-catalog.ts` · **e2e:** `settings.spec.ts`, `web-links.spec.ts` (Web links open in), `agent-pages-view.spec.ts` (Agents’ pages), `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts` (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`, `picture-local-versions.spec.ts` (the pictures' space), `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
+`src/renderer/modules/settings/` (`SettingsModal`, `sections.ts`; one component per section — `GeneralSection`,
+`AppsSection`, `EditorSection`, `TerminalSection`, `BrowserSection`, `FileTreeSection`, `LocalHistorySection`;
+`MovingAroundRows`, `SidePanelRow`, `AfterClosingTabRow`; `AppRows`, `ExceptionChips`, `PlacePicker`,
+`placement-edits.ts`; `AssetsPlaceRows`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`,
+`StartupWorkspacePrompt`), `src/renderer/components/{Modal,Switch}.tsx`,
+`src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
+`src/renderer/font-catalog.ts` · **unit:** `placement-edits.unit.test.ts`, `app-settings-store.unit.test.ts`,
+`app-settings-files.unit.test.ts` · **e2e:** `settings.spec.ts`, `settings-apps.spec.ts`, `app-placement.spec.ts`,
+`close-tab-origin.spec.ts`, `web-links.spec.ts` (Web links open in), `agent-pages-view.spec.ts` (Agents’ pages),
+`browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts`
+(the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`,
+`picture-local-versions.spec.ts` (the pictures' space), `projects-panel-reveal.spec.ts` (Settings has no Experimental section)
 
 ## What it does
 
-All settings live in **one sectioned modal** titled "Settings": a left nav rail with one button per
-section, the active section's controls on the right. `Esc` or × closes it. Three entry points open the
-same surface (`useSettingsStore.openSettings(sectionId?)`):
+All settings live in **one sectioned modal** titled "Settings": a menu on the left with one button per
+section, the active section's controls on the right. `Esc` or × closes it. Entry points open the same
+surface (`useSettingsStore.openSettings(sectionId?)`):
 
 - the Projects panel footer **Settings** button (gear + label; gear-only on the collapsed rail);
 - **Cmd+,** — the File ▸ `Settings…` menu item;
-- the file tree header's **File tree options** (⋯) menu ▸ `Ignored items…`, which deep-links straight to
-  the *File tree* section.
+- the file tree header's **File tree options** (⋯) menu ▸ `Ignored items…`, which deep-links to the
+  *File tree* section;
+- **Open Settings** in a tab of a disabled app, which deep-links to *Apps*.
 
-Sections come from an extensible registry (`SETTINGS_SECTIONS` in `sections.ts`): **General** (the
-default), **File tree** and **Agents’ pages** ([the view](../browser/agent-pages-view.md) "Settings ▸ Agents' pages"). A new section is one registry entry plus its component; the modal shell
-needs no change.
+The window is 880 px wide and 640 px high on every section, and no larger than the app window leaves
+room for. The header and the menu stay in place; only the section's content scrolls, and each section
+opens at its top (`Modal` `fillBody`; the content element is keyed by section).
+
+Sections come from a registry (`SETTINGS_SECTIONS` in `sections.ts`), in menu order: **General** (the
+default), **Apps**, **Editor**, **Terminal**, **Browser**, **File tree**, **Local history** and **Agents’
+pages** ([the view](../browser/agent-pages-view.md) "Settings ▸ Agents' pages"). A new section is one registry
+entry plus its component; the modal shell needs no change. Changes apply at once; there is no Save button.
+
+General, Editor, Terminal, Browser, Local history and the placement of apps are **app-level**: persisted in
+the active workspace's `.pomade/settings.json` (preferences) and `.pomade/state/view.json` (view state), shared
+by every Pomade opened on that workspace ([workspaces and persistence](./workspaces-and-persistence.md)).
+The exceptions are named at their rows.
 
 ## General
 
-Everything here is **app-level**: persisted in the active workspace's `.pomade/settings.json` (preferences) and
-`.pomade/state/view.json` (view state), shared by every Pomade opened on that workspace
-([workspaces and persistence](./workspaces-and-persistence.md)). Rows are grouped under small headings.
+Three groups under small headings.
 
-**Editor**
+**Moving around** (`MovingAroundRows`) — how opening, switching and closing take the user around Pomade.
+
+- **Side panel when switching projects** (`setting-side-panel-across-projects`) — `Each project keeps its
+  own` (default) / `Same panel in all projects`; `sidePanelAcrossProjects`: `per-project` / `same`. Turning
+  `same` on starts with the panel shown at that moment ([side panels](./side-panels.md) "One panel for all
+  projects").
+- **After closing a tab, show** (`setting-after-closing-tab`) — `Previous tab in the project` (default) /
+  `Where I was before it opened`; `afterClosingTab`: `previous` / `origin`. With `origin`, a tab that an app,
+  a link or a notice opened or focused — moving the user from another project or from an app's screen —
+  remembers that place, and closing it while it is in front returns there. Picking a project or a screen
+  oneself forgets it, and closing several tabs at once never moves the user. The places are kept for the run
+  only ([stores](../../contracts/stores.md), "Back to where a tab took the user from").
+- **Single click opens a preview tab** — on by default. A single click on a file in the tree, or on a row
+  in the Git panel / a commit tab / a branch tab, reuses one preview tab (title in italics), replaced
+  by the next single click until the tab is used (clicked into, edited, another tab selected). Off:
+  every click opens its own tab. (`previewTabMode`; [preview tabs](../tabs/preview-tabs.md))
+
+**Startup**
+
+- **Confirm workspace on startup** — off by default. On: a "Continue in this workspace?" modal at
+  launch, showing the root path with `Change workspace…` and `Continue`. The decision to show is latched
+  at the first launch-time hydration — flipping the setting mid-session never pops it.
+  (`confirmWorkspaceOnStartup`; `StartupWorkspacePrompt`)
+
+**Workspace**
+
+- **Current workspace** — the active root path (`(none)` before one is chosen) with the
+  `Change workspace…` button (`setting-change-workspace`).
+
+## Apps
+
+One line per installed or linked app, by name (`AppsSection`); `No apps are installed.` when there are none.
+A hint states where things are kept: an app's settings in this workspace, whether it is enabled on this Mac,
+for every workspace.
+
+**The line** — icon, name, version, the word `Enabled` / `Disabled` (`Enabling…` / `Disabling…` while it
+changes) and a switch named `<App> enabled`. The line of an app that runs unfolds on a click to its settings;
+every line starts folded. A disabled app is its line only, dimmed. An app that cannot run says why under its
+name and does not unfold.
+
+**The switch** is kept on this Mac (`apps.setDisabled`; [app hosting](./app-hosting.md) "Disabling an app").
+Turning it off asks `Disable <App>?` (`Disable` / `Cancel`): the app stops now, also in the background; what
+it runs itself ends — its jobs, its services and the agents in its own sessions; its data is kept; and, when
+enabled apps name it in their manifest `calls`, "`<names>` use `<App>` and may work less well without it."
+(`disableMessage`). Turning it on asks nothing. The switch takes no click until the app list says the change
+is made, and a failure is a toast.
+
+**Unfolded**, the rows edit the app's entry in `appPlacement` (`AppRows`; how the values act on the strip:
+[side panels](./side-panels.md) "Where an icon shows and what it opens"):
+
+- **Icon in the strip** (only for an app with strip icons; all its icons together) — `Shown` (default) /
+  `Hidden`, then **Except in**: a chip per excepted group or project, each with a ×, and **Add exception…**.
+  An exception is the opposite of the default. A chip's tooltip names the group or project with its path.
+  Chips stand in the Projects panel's order, the Workspace project first.
+- **Icon opens** — `Side panel` / `Tab` / `Side panel + tab`. An app none of whose icons has a panel shows
+  the word `Tab` and no menu. While the app's icons differ and the user has chosen nothing, the menu reads
+  `Set by the app`.
+- **Tab** — shown while the icon opens a tab and the app declares a tab view with a route other than `""`:
+  the app's `tabViews`, with `Main tab` for the default view unless the app names that view itself.
+- **Show in the + menu** — a checkbox, for the whole workspace (`inPlusMenu`).
+- **The group row** (only for an app with one), under the row's title (**First mate**): "Shown in every
+  top-level group", then **Except in** — the top-level groups that hide it. It edits `Group.hiddenAppRows` in
+  `workspace.json`, the field the group's own menu edits.
+
+**Add exception…** opens a picker (`PlacePicker`) in two steps: first **Workspace**, the group tree as the
+Projects panel orders it, and **No group** (only while some project is in none); then, inside a group or
+**No group**, **Whole group** ("and the groups in it" when it has sub-groups; not for No group) or one
+project. For the group row there is one step, the top-level groups. A group or project that is an exception
+already, or lies inside an excepted group, is ticked and cannot be picked. Keys: arrows, Home and End move,
+→ opens a group, ← goes back, Esc (or Tab) closes the picker alone.
+
+**Editing rules** (`placement-edits.ts`, pure): every edit drops the exceptions of groups and projects that no
+longer exist (they are not shown either); choosing the other default keeps only the exceptions that differ from
+it, so exceptions made here are all dropped; an app left at its defaults has no entry. The entry of an app that
+is no longer installed stays.
+
+## Editor
 
 - **New markdown opens as** — `Rich` (default) / `Raw`; the stored value is `rendered` / `raw`. Whether a
   freshly opened `.md` file starts in a rich view — the one "Editing markdown" picks — or raw; a file the
@@ -56,14 +150,24 @@ Everything here is **app-level**: persisted in the active workspace's `.pomade/s
   the document (default), in an `assets` folder there, or in one folder, picked with **Choose…**. A cancelled picker keeps
   the setting. (`assetsPlace`, `assetsFolder`; [assets](../editor/assets.md))
 
-**Tabs**
+## Terminal
 
-- **Single click opens a preview tab** — on by default. A single click on a file in the tree, or on a row
-  in the Git panel / a commit tab / a branch tab, reuses one preview tab (title in italics), replaced
-  by the next single click until the tab is used (clicked into, edited, another tab selected). Off:
-  every click opens its own tab. (`previewTabMode`; [preview tabs](../tabs/preview-tabs.md))
+- **Terminal font** — the xterm font for terminals **and** agent panes: the same curated monospace list
+  (monospace only — an xterm grid requires it). Bundled fonts render without being installed on the Mac.
+  Changing it restyles live sessions. (`terminalFont`; [rendering](../terminal/rendering.md))
+- **Copy on select** — on by default. Finishing a mouse selection in a terminal copies it and flashes a
+  confirmation; Cmd+C and the terminal's right-click Copy work either way. (`terminalAutoCopy`)
+- **Commands in other terminals** (`CommandsPathRow`; hidden when Pomade's commands are off, as in a test run
+  without the hooks) — shows the state of Pomade's one marked PATH line in `~/.zprofile`
+  and a button, `Add line` / `Remove line`. Status reads `On — ~/.zprofile puts <bin> on PATH.`,
+  `Off — ~/.zprofile has no Pomade line.`, "has a Pomade line that was edited; adding repairs it", or
+  "puts another Pomade's commands on PATH (…)". Pomade's own terminals always have the commands;
+  nothing writes the rc file except this row (or `pomade path install` / `remove`). Removing takes only
+  the marked line out. A failure shows an inline alert. (`commands.pathLine` / `commands.setPathLine`)
 
-**Browser** (`GeneralSection`; the web browser itself: [browser tabs](../browser/browser-tabs.md))
+## Browser
+
+The web browser itself: [browser tabs](../browser/browser-tabs.md).
 
 - **Web links open in** (`setting-web-links-open-in`) — `Pomade` (default) / `Default browser`; the stored
   value is `pomade` / `default-browser`. Where a web link (`http` / `https`) opens: a new browser tab of
@@ -79,28 +183,39 @@ Everything here is **app-level**: persisted in the active workspace's `.pomade/s
   opens): cookies, sign-ins, the data sites keep, visited pages and site permissions go, in every
   project; open tabs stay open; running downloads are not ended. Done toasts `Browser data cleared`;
   a failure toasts `Could not clear all browser data: …`. The data lives in the browser's one session
-  (`persist:browser`) and belongs to no workspace
+  (`persist:browser`) on this Mac and belongs to no workspace
   ([security and permissions](../browser/security-and-permissions.md)).
 
-**Terminal**
+## File tree
 
-- **Terminal font** — the xterm font for terminals **and** agent panes: the same curated monospace list
-  (monospace only — an xterm grid requires it). Bundled fonts render without being installed on the Mac.
-  Changing it restyles live sessions. (`terminalFont`; [rendering](../terminal/rendering.md))
-- **Copy on select** — on by default. Finishing a mouse selection in a terminal copies it and flashes a
-  confirmation; Cmd+C and the terminal's right-click Copy work either way. (`terminalAutoCopy`)
+Workspace-level, stored in `.pomade/workspace.json`, shared with the workspace. Two lists.
 
-**Commands** (`CommandsPathRow`; hidden when Pomade's commands are off, as in a test run without the
-hooks)
+**Ignored items** — the list — names the file tree hides (`.git`, `node_modules`,
+`.DS_Store` out of the box). Each entry has a × (`Stop ignoring <name>`); an input
+(`folder or file name`, Enter or `Add`) appends one; `Reset to default` (the same `NameListEditor` as the Local history lists) restores the three defaults;
+an empty list reads "Nothing is ignored — everything shows in the tree." The same ⋯ menu's `Show ignored items` / `Hide ignored items`
+shows the ignored items dimmed without editing this list. The list controls only what the *tree displays*;
+the watchers and the terminal name index keep their own broader hardcoded ignore sets
+([scale and reliability](./scale-and-reliability.md)). Stored as `fileTree.ignore`.
 
-- **Commands in other terminals** — shows the state of Pomade's one marked PATH line in `~/.zprofile`
-  and a button, `Add line` / `Remove line`. Status reads `On — ~/.zprofile puts <bin> on PATH.`,
-  `Off — ~/.zprofile has no Pomade line.`, "has a Pomade line that was edited; adding repairs it", or
-  "puts another Pomade's commands on PATH (…)". Pomade's own terminals always have the commands;
-  nothing writes the rc file except this row (or `pomade path install` / `remove`). Removing takes only
-  the marked line out. A failure shows an inline alert. (`commands.pathLine` / `commands.setPathLine`)
+**Unwatched folders** (`data-testid="unwatched-settings"`; a `NameListEditor` with a `Choose…` folder
+picker) — workspace-relative folders the watcher and indexes skip, stored as `fileTree.unwatched`. For a
+folder full of constantly changing files (logs, exports, caches). The tree still shows the folder and reads
+it again when it is expanded; changes inside it are not followed, and no git state, app watch or local
+history hears its writes. Each row has a × (`Watch <folder> again`); a typed or picked folder is
+normalized by `normalizeUnwatchedFolder` (`src/shared/skipped-paths.ts`: workspace-relative, `/`-separated;
+absolute paths, the workspace root and `..` are refused); an entry whose folder no longer exists is
+dimmed ("Not in the workspace any more"). An empty list reads "No folders — Pomade watches the whole
+workspace." The tree marks an unwatched folder with a "Not watched — changes inside show when you expand
+the folder again" mark. The list is live: `config-store` hands it to `skipped-paths.ts`
+(`setUnwatchedFolders`) on activation and every save; the watcher, the name index and the index walks
+test each path against it (`isSkippedRel`, by workspace-relative path, never by name), and the name index
+reconciles a folder entering or leaving the list. The stores of local history are skipped the same way.
 
-**Local history** (`data-testid="settings-local-history"`; two `NameListEditor`s, then `LocalHistoryLimits`)
+## Local history
+
+`LocalHistorySection` (`data-testid="settings-local-history"`): a hint, two `NameListEditor`s, then
+`LocalHistoryLimits`.
 
 A hint states the rule: a version for each change to a project text file or picture, for 7 days; open documents,
 the user's saves in Pomade and files in the first list keep every change; any other file that changes
@@ -144,44 +259,6 @@ Below the lists (`LocalHistoryLimits.tsx`):
   versions?") before deleting. Local versions are deleted by `purge` in both stores, discarded drafts and copies by
   `purgeDrafts` in `recovery-store.ts` (copies: `purgeCopies` in `discarded-copies.ts`). A failure toasts "Could not delete the versions: …".
 
-**Startup**
-
-- **Confirm workspace on startup** — off by default. On: a "Continue in this workspace?" modal at
-  launch, showing the root path with `Change workspace…` and `Continue`. The decision to show is latched
-  at the first launch-time hydration — flipping the setting mid-session never pops it.
-  (`confirmWorkspaceOnStartup`; `StartupWorkspacePrompt`)
-
-**Workspace**
-
-- **Current workspace** — the active root path (`(none)` before one is chosen) with the
-  `Change workspace…` button (`setting-change-workspace`).
-
-## File tree
-
-Workspace-level, stored in `.pomade/workspace.json`, shared with the workspace. Two lists.
-
-**Ignored items** — the list — names the file tree hides (`.git`, `node_modules`,
-`.DS_Store` out of the box). Each entry has a × (`Stop ignoring <name>`); an input
-(`folder or file name`, Enter or `Add`) appends one; `Reset to default` (the same `NameListEditor` as the Local history lists) restores the three defaults;
-an empty list reads "Nothing is ignored — everything shows in the tree." The same ⋯ menu's `Show ignored items` / `Hide ignored items`
-shows the ignored items dimmed without editing this list. The list controls only what the *tree displays*;
-the watchers and the terminal name index keep their own broader hardcoded ignore sets
-([scale and reliability](./scale-and-reliability.md)). Stored as `fileTree.ignore`.
-
-**Unwatched folders** (`data-testid="unwatched-settings"`; a `NameListEditor` with a `Choose…` folder
-picker) — workspace-relative folders the watcher and indexes skip, stored as `fileTree.unwatched`. For a
-folder full of constantly changing files (logs, exports, caches). The tree still shows the folder and reads
-it again when it is expanded; changes inside it are not followed, and no git state, app watch or local
-history hears its writes. Each row has a × (`Watch <folder> again`); a typed or picked folder is
-normalized by `normalizeUnwatchedFolder` (`src/shared/skipped-paths.ts`: workspace-relative, `/`-separated;
-absolute paths, the workspace root and `..` are refused); an entry whose folder no longer exists is
-dimmed ("Not in the workspace any more"). An empty list reads "No folders — Pomade watches the whole
-workspace." The tree marks an unwatched folder with a "Not watched — changes inside show when you expand
-the folder again" mark. The list is live: `config-store` hands it to `skipped-paths.ts`
-(`setUnwatchedFolders`) on activation and every save; the watcher, the name index and the index walks
-test each path against it (`isSkippedRel`, by workspace-relative path, never by name), and the name index
-reconciles a folder entering or leaving the list. The stores of local history are skipped the same way.
-
 ## Settings stored without a Settings row
 
 These live in the same settings files (view state in `state/view.json`) but are changed by direct manipulation:
@@ -189,6 +266,7 @@ These live in the same settings files (view state in `state/view.json`) but are 
 | Field | Changed by |
 |---|---|
 | `editorHeaderShowPath` | clicking the editor header's name field (one global for every doc and pane) |
+| `sharedSidePanel` | choosing a panel while every project shows the same one ([side panels](./side-panels.md)) |
 | `layout` (`projectsPanelWidth`, `fileTreeWidth`, `projectsPanelCollapsed`, `fileTreeCollapsed`) | dragging the dividers, Cmd+B, Cmd+Shift+B |
 | `showGitStatus` | the file tree's ⋯ menu (File tree options), `Show git status` / `Hide git status` |
 | `mutedNoticeSources` | the bell-slash on a notice toast, `Unmute` in the Notices panel ([notices](./notices.md)) |
@@ -210,17 +288,20 @@ These live in the same settings files (view state in `state/view.json`) but are 
 
 ## Boundaries worth knowing
 
-- **The storage split is the map:** General = app-level (`.pomade/settings.json` and `.pomade/state/view.json`);
-  File tree = workspace-level (`workspace.json`, shared). Per-project state (tabs, properties-panel state, side
-  panel, mounts) is not a setting and never appears here.
+- **The storage split is the map:** app-level settings are in `.pomade/settings.json` and `.pomade/state/view.json`;
+  File tree and the hidden group rows are workspace config (`workspace.json`, shared); whether an app is enabled
+  (`<userData>/app-disabled.json`), browser data and Agents' pages are this Mac's. Per-project state (tabs,
+  properties-panel state, the project's side panel, mounts) is not a setting and never appears here.
+- Apps are installed, linked and removed with the `pomade` command, not in Settings; apps have no settings pages
+  of their own inside Settings.
 - No dark-theme or language setting exists; Pomade has one light theme.
 - The toast that names a project switch Pomade makes for you has no setting and no section of its own: it is
   always on ([groups and projects](../projects/groups-and-projects.md) "Following the active project").
-  General has no "Experimental" section; a settings file that still carries a key for it loads, the key
+  Settings has no "Experimental" section; a settings file that still carries a key for it loads, the key
   ignored and left out at the next write (`readAppSettings` in `app-settings-files.ts`; `app-settings-files.unit.test.ts`).
 - Standalone settings modals do not exist; new settings register in `SETTINGS_SECTIONS`.
 
 - `Esc` closes only the topmost modal: a confirm opened over Settings closes alone, Settings stays
   (`Modal.tsx`, the open-modal stack).
 
-Tickets: E-055, T-267, T-274, T-313, T-315, T-234, T-311, T-380.
+Tickets: E-055, E-066, T-267, T-274, T-313, T-315, T-234, T-311, T-380, T-428, T-429, T-430, T-432, T-433.

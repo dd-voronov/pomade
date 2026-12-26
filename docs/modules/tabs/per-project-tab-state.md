@@ -5,7 +5,7 @@ holds: per-project state — what persists in .pomade/state/<projectId>.json, wh
 kind: reference
 ---
 
-# Per-project state — each project keeps its own tabs, mounts and panel
+# Per-project state — the tabs, mounts and panel of each project
 
 **Module:** `projects` · **UI:** implicit — switch projects and each one's tabs are exactly as you
 left them · **Code:** `src/renderer/stores/{tabs-store,mounts-store,side-panel-store,project-state-persistence}.ts`,
@@ -31,6 +31,11 @@ another:
 | `tabs-store` | `openTabs`, `activeTabId`, `reopenStack` (the undo-close stack, most recent last, capped at 10), `propertiesPanelExpanded` |
 | `mounts-store` | `mounts` (each with its optional `inScope` flag — in-scope folders decide the project's [scope marks](./scope-marks.md)), `collapsedRoots` ([mounts](../filetree/mounts.md)) |
 | `side-panel-store` | `sidePanel` — the strip icon whose panel the side panel shows (absent = Files) |
+
+With **Side panel when switching projects** (Settings ▸ General ▸ Moving around) at **Same panel in all
+projects**, one choice holds for every project: the workspace settings `sidePanelAcrossProjects: 'same'`
+and `sharedSidePanel`. The projects' `sidePanel` fields are kept as they are and apply again under **Each
+project keeps its own** ([side panels](../core/side-panels.md)).
 
 Per tab (every kind: doc, terminal, agent, app, commit, comparison, attached terminal, conflict,
 branch, browser): title, kind, color, the user-renamed flag, the red unread dot. For docs also the path,

@@ -137,7 +137,7 @@ right-click menu puts the dot back by hand.
 ## Copy, paste and selection
 
 - **Select with the mouse to copy.** Finishing a selection copies it and flashes `Copied N chars` in
-  the corner. Turn this off in **Settings ▸ General ▸ Terminal ▸ Copy on select**.
+  the corner. Turn this off in **Settings ▸ Terminal ▸ Copy on select**.
 - **Cmd+C** copies the selection. **Ctrl+C** always goes to the program and interrupts it, with text
   selected or not.
 - **Cmd+V** pastes into the shell or agent input.
@@ -157,8 +157,8 @@ A plain click never opens anything, so you can still select and copy a path.
 
 What opens where:
 
-- A web address (`http` / `https`) opens in a new browser tab in Pomade, or in your Mac's default browser — Settings ▸
-  General ▸ Browser ▸ **Web links open in** decides. **Cmd+Shift+click** opens it in the other one. See the
+- A web address (`http` / `https`) opens in a new browser tab in Pomade, or in your Mac's default browser — **Settings ▸
+  Browser ▸ Web links open in** decides. **Cmd+Shift+click** opens it in the other one. See the
   [browser guide](./browser.md).
 - A link a program marks itself (a command that prints text over a web address) opens the same way, with
   Cmd+click; a plain click on it does nothing.
@@ -231,7 +231,7 @@ also open it from a notification: clicking the notice opens that tab.
 - The header shows the session's name, the app that owns it and a status: **Running** (or a word from the
   app in its place, such as **Waiting for you**), **Exited**,
   **Crashed · code N**, **Stopped**, **Stopped by you**, **Lost · keeper crashed**, **Keeper not
-  running** (retrying), **Session not found**.
+  running** (retrying), **Session not found**, **App removed**, **<app> is disabled**.
 - The tab shows what the session printed before and live, takes typing and pasting, and works with the
   same copy and link features. An ended session's screen stays, read-only.
 - **Stop** (in the header, while it runs) ends the session; buttons such as **Restart** come from the
@@ -239,14 +239,18 @@ also open it from a notification: clicking the notice opens that tab.
 - **Closing the tab only disconnects** — nothing is stopped, and no confirmation is asked. Quit and
   reopen Pomade: the tab comes back with everything printed in the meantime.
 - A red dot appears if the program rings the bell or the session ends on its own.
+- Disabling the app (**Settings ▸ Apps**) ends its sessions; the tab stays, reads **<app> is disabled** and
+  offers **Open Settings**. Enable the app and the tab attaches again.
 
 ## Settings
 
-**Settings ▸ General ▸ Terminal**:
+**Settings ▸ Terminal** ([settings.md](./settings.md#terminal)):
 
 - **Terminal font** — SF Mono (default), PT Mono, Monaco, JetBrains Mono, IBM Plex Mono. Applies to
   open terminals immediately.
 - **Copy on select** — on by default.
+- **Commands in other terminals** — **Add line** puts your apps' commands on PATH in terminals Pomade did not
+  start, by one marked line in `~/.zprofile`; **Remove line** takes it out.
 
 ## Shortcuts
 

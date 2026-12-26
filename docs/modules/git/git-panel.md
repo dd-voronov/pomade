@@ -38,7 +38,8 @@ the folder (a workspace repo ignoring `Projects/`). That exception is the panel'
 scope (`gitReposInScope`) always includes the enclosing repo — it reports the state around the
 folder, while the panel lists what belongs to the project. From a list, a row opens the repo view; the back arrow
 returns. Which repo a project drilled into is kept for the session. The shown panel itself (Files
-or Git) is remembered per project like every side panel. Before the first snapshot the body reads *Looking for
+or Git) is remembered like every side panel: per project, or one for all projects
+([per-project state](../tabs/per-project-tab-state.md)). Before the first snapshot the body reads *Looking for
 repositories…*; with nothing in scope, *No git repositories in this workspace.* (the Workspace project) or *This project is not
 in a git repository.* The header carries **«** (*Collapse side panel (Cmd+Shift+B)*).
 
@@ -200,7 +201,7 @@ re-render once a minute while the panel is shown.
 ## Single click, right-click
 
 A single click on a change, a branch in progress or a commit (Not pushed or History) opens its tab through the project's
-[preview tab](../tabs/preview-tabs.md) (Settings ▸ General ▸ Tabs ▸ "Single click opens a preview
+[preview tab](../tabs/preview-tabs.md) (Settings ▸ General ▸ Moving around ▸ "Single click opens a preview
 tab", shared with the tree), so skimming History leaves one tab, its title in italics. Using the tab
 keeps it — a click into its pane, an edit, switching away. Right-click a row ▸ **Open in a new tab**,
 or Enter on a focused row, opens a tab that stays. A double click does nothing more than a click.

@@ -22,7 +22,7 @@ projects. This guide describes how to use it. How each feature is built is in
   moving and deleting, multi-select and drag and drop, go to path, reveal in Finder, symlinks, hidden
   folders.
 - **[Tabs](tabs.md)** — opening tabs, preview tabs that the next click replaces, reordering and moving
-  tabs to another project, renaming and coloring, closing and reopening, the dots and marks on a tab.
+  tabs to another project, renaming and coloring, closing, going back where you were, reopening, the dots and marks on a tab.
 - **[Editor](editor.md)** — editing documents in the Live, Rendered, Raw and Table views: markdown,
   CSV tables, the Properties panel, links, find, spellcheck, saving, files that change on disk,
   recovering unsaved edits,
@@ -36,6 +36,6 @@ projects. This guide describes how to use it. How each feature is built is in
 - **[Git](git.md)** — reviewing and landing work: marks in the tree, the Git panel, commit and push,
   history and comparisons, branches and worktrees, conflicts, the `pomade-git` command.
 - **[Apps](apps.md)** — apps that run inside Pomade: installing and linking them, app tabs, side panels,
-  the overlay, notices and badges, services that keep running, app commands on your PATH.
+  where each app shows and what its icon opens, disabling an app, the overlay, notices and badges, services that keep running, app commands on your PATH.
 - **[Settings](settings.md)** — every setting, what it does and where it is kept; notices and the bell.
 - **[Keyboard shortcuts](keyboard-shortcuts.md)** — every shortcut in one place.

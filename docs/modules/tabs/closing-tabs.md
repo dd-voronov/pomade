@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tabs/closing-tabs.md
 audience: engineers, product
-holds: closing tabs — the close guards and what they ask, batch closes and the bulk close confirm, where focus lands, reopening closed tabs, the reopen stack; how it is built
+holds: closing tabs — the close guards and what they ask, batch closes and the bulk close confirm, where focus lands, going back to where a tab took the user from, reopening closed tabs, the reopen stack; how it is built
 kind: reference
 ---
 
@@ -12,8 +12,9 @@ Bulk actions menu, the strip's empty-space menu · **Code:** `stores/tabs-store.
 close-guard registry, `requestClose*`, the reopen stack, the MRU activation stack),
 `hooks/useCloseGuard.ts` (the shared guard), `modules/editor/EditorPane.tsx` and
 `modules/terminal/TerminalPane.tsx` and `modules/browser/PageQuestions.tsx` (`useClosePage`) (the three guards), `modules/terminal/BulkCloseConfirm.tsx` (the bulk
-confirm), `stores/terminals-store.ts` (`stopAllTerminals`, `exitAllAgents`, `bulkClose`, `reopenClosedTab`) ·
-**e2e:** `tabs.spec.ts`, `tab-hotkeys.spec.ts`, `close-focus.spec.ts`, `reopen-closed-tab.spec.ts`,
+confirm), `stores/terminals-store.ts` (`stopAllTerminals`, `exitAllAgents`, `bulkClose`, `reopenClosedTab`),
+`stores/show-tab.ts` and `stores/tab-origins.ts` (going back) ·
+**e2e:** `close-tab-origin.spec.ts`, `tabs.spec.ts`, `tab-hotkeys.spec.ts`, `close-focus.spec.ts`, `reopen-closed-tab.spec.ts`,
 `reopen-nonclose-paths.spec.ts`, `bulk-close-confirm.spec.ts`, `browser-page-questions.spec.ts` (a page that asks before its tab closes)
 
 ## What it does
@@ -105,6 +106,9 @@ into the closed one's slot — falling back to the **left** neighbour when the a
 last one. The stack is session-local: it is not persisted and a workspace switch drops it.
 Closed and moved-away tabs are pruned from it.
 
+This is the strip of the closed tab's project; with `After closing a tab, show` set to go back, the user
+may be taken elsewhere ([below](#going-back-to-where-a-tab-took-you-from)).
+
 Closing a **non-active** tab leaves the active tab where it is — that also holds for a tab whose
 pane has a guard, since a silently-resolving guard does not focus it first. The rule holds across
 every close path — ×, Cmd+W, context-menu Close, `Close all docs`, `Stop all terminals`,
@@ -114,6 +118,41 @@ every close path — ×, Cmd+W, context-menu Close, `Close all docs`, `Stop all 
   those removed, focus goes to the first survivor at or right of its slot, else the last survivor.
 - **Move to another project** (menu or drag onto a Projects panel row): the source strip focuses the moved
   tab's right neighbour, falling back left.
+
+## Going back to where a tab took you from
+
+Settings ▸ General ▸ Moving around ▸ **After closing a tab, show** (`setting-after-closing-tab`,
+`AfterClosingTabRow.tsx`; the workspace setting `afterClosingTab`): **Previous tab in the project**
+(`previous`, the default) keeps to the rules above; **Where I was before it opened** (`origin`) also goes
+back. Example: a call from an app's screen opens a tab in the Workspace project; closing that tab puts the
+screen in front, as it was left.
+
+- **What a tab remembers.** When opening or focusing a tab itself brings its project in front, from another
+  project or from an app's screen, the tab remembers that place: the project with its active tab, or the
+  screen frame with the project behind it. This covers a tab that was open already. It covers an app's call
+  (a notice's action and a link included), a popup's Open, an agent tab brought forward (**Show tab** on a
+  toast, a comment's session), and **Cmd+T** / **Cmd+Shift+T** over a screen. A tab that opens with no move,
+  or in the background, records nothing. A later move by the same tab replaces the place.
+- **When it goes back.** The tab closes while it is in front (the active tab of the active project, no
+  screen over it) and the setting is `origin`. A project origin switches to it and makes its tab active
+  (the project alone when that tab is gone); a screen origin shows the screen over the project that was
+  behind it. The switch is quiet: no `Switched to …` toast, the toast of the way there goes, and the
+  Projects panel only scrolls to the row. An origin that is gone (project deleted, screen closed, app
+  unavailable) leaves the close as any other.
+- **Your own pick forgets every place.** A project chosen in the Projects panel or a symlink's popover, the
+  toast's **Back to …**, and a group's app row (an app's screen) clear all remembered places; a move made
+  while a tab is still opening records none. Clicking another tab of the same project is not such a pick.
+- **Never goes back:** Close others, Close to the right, Close all docs, Close saved docs, Stop all
+  terminals, Exit all agents (also when they close one tab), a project's deletion, and a close asked of a
+  tab that is not active, even when its question brings it forward. An unsaved document asks first;
+  **Cancel** moves nobody.
+- **Chains.** A tab opened from project A in B, whose own call opens a tab in C: closing the C tab returns
+  to B, closing the B tab to A.
+
+The places live for the run only (`tab-origins.ts`, a registry that knows no store). Every move by a tab
+goes through `moveForTab`, `showTab` or `openTabIn` (`show-tab.ts`); a project shown for anything else
+calls `setActiveProject`, the user's own pick `pickProject`. `closeTab` calls `leaveClosingTab` before the
+tab leaves, so its neighbour never shows on the way; `startTabReturns` (mounted in `App`) does the return.
 
 ## What closing a terminal tab does
 
@@ -169,4 +208,4 @@ active project).
 - A requested close (×, batch, quit, workspace switch) never raises the unread counter; only
   a *natural* terminal exit does.
 
-Tickets: T-044, T-107, T-118, T-149, T-189, T-299, pomade-agents:T-068, pomade-agents:T-076.
+Tickets: T-044, T-107, T-118, T-149, T-189, T-299, T-430, pomade-agents:T-068, pomade-agents:T-076.

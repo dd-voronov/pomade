@@ -7,7 +7,7 @@ kind: reference
 
 # Preview tabs — single clicks reuse one tab
 
-**Module:** `tabs` · **UI:** Settings ▸ General ▸ Tabs ▸ `Single click opens a preview tab` (testid
+**Module:** `tabs` · **UI:** Settings ▸ General ▸ Moving around ▸ `Single click opens a preview tab` (testid
 `setting-preview-tab-mode`, default **on**) · **Code:** `stores/tabs-store.ts` (`previewTabByProject`,
 `openAsPreview`, `openDocByPath` with `usePreviewMode`, `replacePreviewTab`, `commitPreview`),
 `modules/filetree/filetree-ops.ts` (`openDoc`),

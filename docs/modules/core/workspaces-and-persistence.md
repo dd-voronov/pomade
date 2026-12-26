@@ -36,7 +36,8 @@ Inside the workspace, `<workspace>/.pomade/`:
 - **`settings.json`** — the app's preferences (`AppPreferences`): every `AppSettings` field except the
   view-state keys — markdown default mode and formatting, preview tabs, terminal font and copy-on-select,
   em-dash replacement, fonts, confirm-workspace-on-startup, git status marks, muted notice sources, the
-  local-history lists and size cap ([settings](./settings.md)). Not gitignored: it travels with the
+  local-history lists and size cap, what closing a tab shows, whether projects share one side panel, each app's
+  placement (`appPlacement`) ([settings](./settings.md)). Not gitignored: it travels with the
   workspace. Unknown keys are dropped on read; a missing or partial file reads as the defaults for what
   it lacks.
 - **`agents.json`** — roster overrides: `commands` (per agent id) and `hidden` (a list). They apply to Pomade's own
@@ -46,7 +47,7 @@ Inside the workspace, `<workspace>/.pomade/`:
   as part of the project's scope) and `collapsedRoots`, and the side panel shown (`sidePanel`). Machine-local.
 - **`state/view.json`** — the app's view state (`AppViewState`, `APP_VIEW_STATE_KEYS`): the `layout` block
   (column widths, Projects panel and side panel collapse), `editorHeaderShowPath`, `docHistoryFolded`,
-  `compareChangesOnly`. Machine-local.
+  `compareChangesOnly`, `sharedSidePanel` (the panel all projects show while they share one). Machine-local.
 - **`state/workspace-ui.json`** — workspace-scoped Projects panel state: `lastActiveProjectId` (the project
   reopened at launch), `collapsedGroups`, and `overlayPositions` (where each app's overlay was left).
 - **`state/scrollback/<tabId>`** — each terminal's saved scrollback (raw bytes), replayed above the
@@ -81,7 +82,8 @@ installed app's files):
   key in the file is ignored.
 - Other user-data folders, each owned by its module: `recovery/` (unsaved-doc copies and discarded
   drafts), `notices/queue/` ([notices](./notices.md)), the Host API
-  socket, app state and commands, `zsh-integration/`.
+  socket, app state and commands, the installed apps and `app-disabled.json` — the apps disabled on this Mac,
+  for every workspace ([app hosting](./app-hosting.md) "Disabling an app") — and `zsh-integration/`.
 
 `workspace.json` is shared config; machine-local preferences never go there ([contracts/types](../../contracts/types.md) "Workspace config" and "Per-project state").
 

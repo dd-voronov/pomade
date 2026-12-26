@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/apps.md
 audience: users
-holds: how to use apps in Pomade — installing, linking and removing them (the pomade command), opening an app's tab, side panels and the icon strip, the overlay, badges and notices, background services, app commands on the PATH, shortcuts
+holds: how to use apps in Pomade — installing, linking and removing them (the pomade command), opening an app's tab, choosing where an app shows, turning an app off, side panels and the icon strip, the overlay, badges and notices, background services, app commands on the PATH, shortcuts
 kind: reference
 ---
 
@@ -15,10 +15,12 @@ Pomade comes with Planner, Board, Runner and Agents.
 
 ## What you have
 
-- The **+** menu at the right end of the tab strip lists every installed app, with its icon, below
-  your agents.
-- The **icon strip** has one or more icons per app, after Files, Git and Notices.
-- In a terminal, `pomade apps list` prints the installed apps and dev links with their versions.
+- **Settings ▸ Apps** lists every installed app with its version and its **Enabled** switch.
+- The **+** menu at the right end of the tab strip lists your apps, with their icons, below your agents —
+  all but those you turned off or took out of the menu.
+- The **icon strip** has one or more icons per app, after Files, Git and Notices, except where you hid them.
+- In a terminal, `pomade apps list` prints the installed apps and dev links with their versions, marking a
+  turned-off one `[disabled]`.
 
 An app that cannot start (a broken update, a missing file, a dev server that is not running) is still
 listed — greyed out in the **+** menu with the reason on hover — and wherever it should appear
@@ -52,6 +54,8 @@ pomade apps list
   server) is for building an app: Pomade serves it from where it is and a change shows when its frames
   reload. A link wins over an installed copy of the same app until you `unlink` it. A dev-server link
   has no background service, commands or skills.
+- An update or a link leaves a turned-off app off (the command says so). Removing its last copy forgets
+  that: installed again, it is on.
 - **Remove** deletes the installed app, its commands and its key. The data the app saved in its own
   state folder stays. A bundled app (Planner, Board, Runner, Agents) you remove is **not put back** by Pomade's
   updates until a release carries a newer version of it; installing it again by hand brings it back.
@@ -76,8 +80,10 @@ from the checkout to manage the packaged one.
   | its title and `Opens in a tab` | opens the app's tab in the current project, or focuses it if it is already open; the column stays as it is |
   | its title and `Opens a tab and the panel` | both: the tab on one view and the panel on another |
 
-- **From the + menu.** Pick the app's name: it opens the app's own tab (its default view) in the current
-  project, or focuses it if the project already has one.
+  The app sets what its icons do; you can choose otherwise ([below](#choose-where-an-app-shows)).
+
+- **From the + menu.** Pick the app's name: it opens the app's own tab, the **main tab** (its default view),
+  in the current project, or focuses it if the project already has one.
 
 An app tab belongs to the project it was opened in, like any tab. Its title is the icon's title (the app's
 name for a tab from the **+** menu) and follows the app when it updates; right-click the tab ▸
@@ -102,10 +108,51 @@ app asks for). The app can retitle such a tab and close it when what it showed i
 tab** name always wins over the app's title. These tabs come back after a restart; the **+** menu never
 creates them, and a notice or app shortcut opens the app's main tab, not one of these.
 
+## Choose where an app shows
+
+Open **Settings ▸ Apps** and click the app's line. These choices are saved in the workspace; see
+[settings.md](./settings.md) "Apps" for each control.
+
+- **Icon in the strip** — `Shown` or `Hidden`, and **Except in** for the groups and projects where it is the
+  other way. So you can hide Planner everywhere and show it in one project, or show it everywhere except one
+  group. A group's exception covers its sub-groups and the projects that join it later; there is no exception
+  inside an exception. The Workspace project and projects in no group are named one by one.
+- **Icon opens** — `Side panel`, `Tab` or `Side panel + tab`, as far as the app can. Until you choose here, the
+  icon does what the app set, and a tab it opens is the icon's own. Once you choose a tab (in **Icon opens** or
+  **Tab**), the icon opens the same main tab as the **+** menu; if the app offers several views, **Tab** picks
+  the one a click shows, and a tab already inside that view stays as it is. Shortcuts, links and notices of the
+  app then go to the main tab too.
+- **Show in the + menu** — untick it to leave the app out of the menu.
+
+**Hiding an icon does not switch the app off.** It keeps running: its shortcuts, links, notices and background
+work are as before. If the app's panel is open where the icon is hidden, it stays open, with no icon
+highlighted; once you pick another panel there, no icon brings it back in that project. (With **Same panel in
+all projects**, the panel also stays as you move into such a project.)
+
+## Turn an app off
+
+Switch off **Enabled** on the app's line in **Settings ▸ Apps**. Pomade asks `Disable <App>?`, naming the
+apps that use it and may work less well without it; **Disable** confirms, **Cancel** changes nothing. The
+switch applies on this Mac, to every workspace.
+
+- **What ends:** the app stops at once, also in the background — its background service and login item, its
+  scheduled jobs and services, and the programs and agents it runs in its own sessions. Agents in your ordinary
+  Pomade tabs go on.
+- **What goes from view:** its icons, its group rows, its **+** menu entry, its badges, shortcuts, commands and
+  overlay. Its open tabs stay and say `<App> is disabled` with **Open Settings**; a side panel that showed it
+  turns to Files; its screens and agents' pages close; a terminal tab on one of its sessions reads
+  `<App> is disabled`.
+- **What is kept:** everything it stored — its data, its files in your workspace, the records of its ended
+  sessions — and your choices about where it shows.
+
+Switch it on again to get it all back, without restarting Pomade; nothing is asked. It stays off through a
+restart and through updates.
+
 ## The icon strip and the side panel
 
 The strip is always visible. The panel beside it shows one icon's content at a time, and each project
-remembers which. Files, Git and Notices come first; an app's icons follow, in the order the app lists
+remembers which — or one panel serves all projects (**Settings ▸ General ▸ Side panel when switching
+projects**). Files, Git and Notices come first; an app's icons follow, in the order the app lists
 them. The strip scrolls when there are many icons.
 
 - **Collapse side panel** (`«` in the panel header) or **Cmd+Shift+B** hides the panel and leaves only the
@@ -147,7 +194,8 @@ dimmed backdrop (the backdrop dims the work area only), with a thin handle on to
 An app can declare shortcuts, always **Cmd** plus an optional Ctrl, Alt and Shift and one letter or
 digit. They work anywhere in the window — a terminal, an editor, Pomade's own screens, inside any app —
 and the keystroke goes to the app, never to the terminal or editor in front. A shortcut either opens the
-app's tab at a view or opens its overlay.
+app's tab at a view or opens its overlay. When you set the app's icon to open a tab, the tab is the app's main
+tab. A turned-off app has no shortcuts.
 
 Pomade's own shortcuts win. When an app asks for a chord Pomade uses (Cmd+W, Cmd+S, …), that shortcut does
 nothing; the install summary lists it under `Shortcut conflicts`. When two apps ask for the same chord,
@@ -190,17 +238,18 @@ An amber dot on the icon shows while it is stopped or restarting. The service's 
 installed Pomade, `pomade-dev/` beside it for a dev build), rotated at 2 MiB.
 
 An always-on service is a macOS login item (`~/Library/LaunchAgents/io.github.dd-voronov.pomade.app.<id>.plist`).
-Updating the app does not interrupt it, unless the app asks for that; removing the app removes the login item.
+Updating the app does not interrupt it, unless the app asks for that; removing the app, or turning it off,
+removes the login item.
 Quitting Pomade does not stop it.
 
 ## Commands apps provide
 
 An app can ship command-line commands named after itself — `pomade-planner today`, `pomade-agents set-name`.
-They appear the moment the app is installed or linked and disappear when it is removed.
+They appear the moment the app is installed or linked and disappear when it is removed or turned off.
 
 - **In Pomade's terminals** they are always on the PATH.
 - **In other terminals** (Terminal.app, iTerm) they are not, until you add Pomade's one line to your
-  `~/.zprofile`: **Settings ▸ General ▸ Commands ▸ Add line** (or `pomade path install`). **Remove line**
+  `~/.zprofile`: **Settings ▸ Terminal ▸ Commands in other terminals ▸ Add line** (or `pomade path install`). **Remove line**
   (or `pomade path remove`) takes it out and leaves the rest of the file as it was; `pomade path status`
   says whether it is there. Pomade never edits the file on its own. A new terminal picks the line up; an
   open one after `exec zsh -l`.
@@ -242,8 +291,8 @@ is overwritten without you.
 An app whose install summary says **Web pages: opens web pages for its agents** lets its agents work on
 websites in pages of their own, apart from your browser tabs and their sign-ins. An agent opens public
 websites over https and servers it started on this Mac; other addresses on your network stay closed to it.
-Its pictures and downloads go into the app's own folder. The pages stop when you quit Pomade, switch the workspace
-or remove the app.
+Its pictures and downloads go into the app's own folder. The pages stop when you quit Pomade, switch the workspace,
+or remove or turn off the app.
 
 Apps that read outside the workspace say so in the install summary and in a notice (above).
 This is for you to see what an app touches: Pomade shows the permissions, it does not fence the

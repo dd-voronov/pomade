@@ -1,17 +1,17 @@
 ---
 doc: docs/modules/core/app-backends.md
-audience: engineers, , , , product
+audience: engineers, product
 holds: the Host API socket — app backends (with Pomade, always on), app commands on PATH, the broker, app keys, the pomade command's runtime side; how it is built
 kind: reference
 ---
 
 # App backends and commands — the Host API socket
 
-**Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ General ▸ Commands · **Code:**
-`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts` (`launchSpec`, `rendererProblem`), `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
+**Module:** `core` · **UI:** the backend line and warning dot on an app's strip icons; Settings ▸ Terminal ▸ Commands in other terminals · **Code:**
+`src/main/host-socket.ts`, `src/main/app-keys.ts`, `src/main/app-backends.ts`, `src/main/app-broker.ts`, `src/main/app-commands.ts`, `src/main/app-commands-core.ts` (`launchSpec`, `rendererProblem`), `src/main/app-launchd.ts`, `src/main/app-launchd-core.ts`, `src/main/app-keepers.ts`, `src/main/app-teardown-core.ts`, `src/main/app-disable.ts`, `src/main/shell-path-line.ts`, `src/main/host-api.ts`
 (sessions), `src/cli/pomade.ts` (`pomade path`, `pomade projects`), `src/cli/projects.ts`, `src/renderer/modules/apps/socket-bridge.ts`, `src/renderer/modules/apps/backend-status.ts`, `src/renderer/modules/settings/CommandsPathRow.tsx` ·
 **unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/main/app-broker.unit.test.ts`, `src/main/app-stop-order.unit.test.ts`, `src/main/work-reports.unit.test.ts`, `src/main/power-holds.unit.test.ts`, `src/main/app-keys.unit.test.ts`, `src/main/app-commands-core.unit.test.ts`, `src/main/app-launchd-core.unit.test.ts`, `src/main/app-teardown-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/main/shell-path-line.unit.test.ts`, `src/renderer/modules/apps/backend-status.unit.test.ts`, `src/cli/projects.unit.test.ts` (`pomade projects`), `src/cli/pomade-path.unit.test.ts` ·
-**e2e:** `app-next-start.spec.ts`, `app-caller-kind.spec.ts`, `app-orderly-stop.spec.ts`, `app-power.spec.ts`, `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts` ·
+**e2e:** `app-next-start.spec.ts`, `app-caller-kind.spec.ts`, `app-orderly-stop.spec.ts`, `app-power.spec.ts`, `app-socket.spec.ts`, `host-launch.spec.ts` (the launch record, a Pomade without a renderer), `host-start-id.spec.ts` (the start id, `project.list` before ready), `app-backends.spec.ts`, `app-backend-tooltip.spec.ts`, `app-broker.spec.ts`, `app-commands.spec.ts`, `app-always-on.spec.ts`, `app-removal.spec.ts`, `app-disable.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §3 "Socket" · internal surface: [contracts/host-api-socket](../../contracts/host-api-socket.md)
 
 ## What it does
@@ -37,7 +37,7 @@ A frame is known by the frame itself; a socket client has to say who it is. Ever
 key — a random secret in `<userData>/app-keys/<id>`, readable only by the user — issued when the
 app is installed or linked, and removed with the app. The client sends its app id, the key and its
 role (`backend` or `command`) in `hello`; anything else is refused as `unauthorized`. A backend's identity is accepted only for an app that declares a backend, a command's only for an
-app that ships commands. A client that connects while Pomade is still starting is answered once
+app that ships commands; a disabled app's is refused too. A client that connects while Pomade is still starting is answered once
 Pomade knows its apps (the socket listens before the first scan); one that says no `hello` within 5 s
 is dropped. A welcomed client is a session like a frame's: its calls go through the same capability gate, its watches end
 with its connection. Pomade's own commands (`pomade-git`) connect the same way as the platform
@@ -71,8 +71,8 @@ a method the kit knows and this Pomade does not serve is `unknown-method`.
 An app can ship a backend: a Node program in its build, for work a page cannot do — reading stores
 outside the workspace, writing config files, keeping watch while no frame is open. A backend in
 `with-pomade` mode runs exactly while Pomade runs. Pomade starts it at launch and whenever the app
-appears, restarts it when the app is updated or the workspace is switched, and stops it when the
-app is removed and when Pomade quits. An app whose backend must not be cut off by an update declares
+appears (installed, linked or enabled), restarts it when the app is updated or the workspace is switched, and
+stops it when the app is removed or disabled and when Pomade quits. An app whose backend must not be cut off by an update declares
 `backend.update: "next-start"`: its running version, backend included, stays until Pomade starts again, and
 a new one takes over then ([app hosting](./app-hosting.md)). If it crashes, Pomade starts it again after a short pause that
 grows with each crash in a row (1 s, 2 s, 4 s … at most 30 s). A backend left behind by a Pomade
@@ -112,7 +112,9 @@ the methods it offers (`api`) and the apps it calls (`calls`). When its backend 
 frames — starts serving (`api.serve`), other apps can call those methods: the call goes to Pomade,
 Pomade passes it to the serving app, and the answer comes back the same way. A call is checked
 before it is routed: the caller's `calls` must name the app (an app always reaches its own API),
-and the method must be in the target's `api`. When the app has a backend and a frame both serving,
+and the method must be in the target's `api`. A disabled target is refused with the reason ("… is not
+available: The app is disabled in Settings") from the moment it is disabled, also while its backend is still
+settling its work. When the app has a backend and a frame both serving,
 the backend serves; among frames the latest to register does. A call that waits longer than its
 timeout, or whose server goes away meanwhile, fails. If the app is not
 installed, nothing serves it right now, or it does not answer in time, the caller gets an answer
@@ -132,7 +134,7 @@ after the app, so they never shadow a system command or another app's. Pomade ke
 folder in its home: `~/.pomade/bin` for the installed Pomade, `~/.pomade-dev/bin` for a dev one,
 so a dev build never hides the real one's commands. A command's name is the app's id or `<app id>-…`, never `pomade` or `pomade-git`. Every hosted
 app's commands appear there as small launchers (marked `# Pomade command shim`, rewritten whenever
-the apps change) the moment the app is installed or linked, and disappear when it is removed; a
+the apps change) the moment the app is installed or linked, and disappear when it is removed or disabled; a
 dev-server link has none. When two apps name one command, the app whose id sorts first has it. They
 run with Pomade's own runtime and know which app they belong to and the app's state folder (the
 same one its backend gets, so a command finds the backend's control socket and history there), so
@@ -158,7 +160,7 @@ project keeps the old one in its running shell. The `pomade` command ([app hosti
 Pomade has `pomade-git` only.
 
 Pomade's own terminals have the folder first on PATH, with `POMADE_HOME` and `POMADE_WORKSPACE`. Other terminals get it only when you ask: Settings ▸
-General ▸ Commands ▸ **Add line** (or `pomade path install`) puts one marked line in `~/.zprofile`,
+Terminal ▸ Commands in other terminals ▸ **Add line** (or `pomade path install`) puts one marked line in `~/.zprofile`,
 and **Remove line** (`pomade path remove`) takes it out, leaving the rest of the file as it was.
 Pomade never writes that file on its own. The setting says whether the line is there and which
 Pomade's folder it names — a dev Pomade adding its line repoints the one line rather than adding a
@@ -225,6 +227,20 @@ running session (it ends `stopped-by-you`: SIGTERM, SIGKILL after 3 s), then SIG
 its `keeper.json` names still runs with the recorded start time. Attached tabs on the app's sessions
 read "App removed" ([attached terminals](../terminal/attached-terminals.md)).
 
+## Disabling an app
+
+A disabled app ([app hosting](./app-hosting.md) "Disabling an app") stops as a removed one does: the
+with-Pomade backend (with its `stopGraceMs`), the always-on login item, then the keeper with every
+session in it. Its commands leave the command folder. Nothing it stored is deleted — the build, the key, the
+state folder, and the keeper's records of the ended sessions (`stopKeeper(…, { keepState: true })`), so tabs
+on those sessions find them again. Attached tabs on them read "<app> is disabled"
+([attached terminals](../terminal/attached-terminals.md)). The same holds for an app already disabled when
+Pomade starts.
+
+While `app-disabled.json` cannot be read, the registry keeps the apps as it knew them and stops nothing (at
+start it knows none, so starts none), and scans again every 2 s. Enabling starts the app as an install does,
+once its old keeper is gone (`keepersSettled`).
+
 ## Pomade's own commands
 
 The platform's own commands — `pomade-git` — are socket clients too, with a key of their own. The
@@ -250,4 +266,4 @@ frame; the badge goes to every window. Its session ends with its connection: its
 subscriptions go with it.
 
 
-Tickets: T-287, T-288, T-383.
+Tickets: E-066, T-287, T-288, T-383, T-432.

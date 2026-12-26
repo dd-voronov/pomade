@@ -124,7 +124,7 @@ work (no probe runs).
 
 | Target | Cmd+click does |
 |---|---|
-| web URL (`http(s)`) | where web links open: a browser tab of the active project or the default browser, by Settings ▸ General ▸ Browser ▸ **Web links open in**; Cmd+Shift+click opens it in the other one (see "Web links" below) |
+| web URL (`http(s)`) | where web links open: a browser tab of the active project or the default browser, by Settings ▸ Browser ▸ **Web links open in**; Cmd+Shift+click opens it in the other one (see "Web links" below) |
 | directory the tree shows — under the active project's root or under one of its visible mounts | reveal + focus in the file tree (a mount's folder in the mount's section) |
 | any other directory (incl. outside the workspace) | Reveal in Finder |
 | **in-workspace** binary container no tab shows (zip, pdf, …; `opensInTab`, by extension) | Reveal in Finder |

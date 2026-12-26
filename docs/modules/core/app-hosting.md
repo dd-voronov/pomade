@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/app-hosting.md
 audience: engineers, product
-holds: how Pomade hosts apps — where apps come from (installed, bundled, dev-linked), the pomade command, app frames, state, routes, shortcuts, the overlay, theme; how it is built
+holds: how Pomade hosts apps — where apps come from (installed, bundled, dev-linked), disabling an app, the pomade command, app frames, state, routes, shortcuts, the overlay, theme; how it is built
 kind: reference
 ---
 
@@ -9,15 +9,15 @@ kind: reference
 
 **Module:** `core` · **UI:** app tabs, app side panels, the app overlay, the "App unavailable" card · **Code:**
 `src/main/host-api.ts`, `src/main/host-api-core.ts`, `src/main/app-registry.ts`,
-`src/main/app-install-core.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
+`src/main/app-install-core.ts`, `src/main/app-disable.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
 `src/main/app-state.ts`, `src/main/theme.ts`, `src/main/app-icon-tint.ts`, `src/shared/app-manifest.ts`, `src/cli/`,
 `bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them), `src/renderer/stores/popups-store.ts` + `modules/apps/PopupLayer.tsx` + `modules/apps/popup-calls.ts` (popups over a screen), `src/renderer/stores/pane-lend-store.ts` ·
 **unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
-`src/main/app-icon-tint.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
+`src/main/app-icon-tint.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-next-start.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen) ·
+`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
@@ -52,8 +52,8 @@ in several takes the highest:
 3. **Installed apps** — `<userData>/apps/<id>`, written by `pomade apps install` and by the bundled
    install at start.
 
-`<userData>/apps/` (recursively) and `app-links.json` are watched; a burst of file events becomes
-one rescan 150 ms later. An install, update, removal or (un)link takes effect without a restart:
+`<userData>/apps/` (recursively), `app-links.json` and `app-disabled.json` are watched; a burst of file events
+becomes one rescan 150 ms later. An install, update, removal, (un)link or disabling takes effect without a restart:
 main pushes the new list to the window, and an app whose manifest text, origin, icon colours or
 files changed gets a new `revision`, which replaces its open frames, so they reload on the new
 build. The exception is an installed app whose running version declares `backend.update: "next-start"`: all
@@ -62,9 +62,9 @@ installed meanwhile takes over at Pomade's next start (HOST-API §2 "Backends").
 way: a per-frame reload count joins the frame's key (`frame-reloads.ts`). A dev link to a folder serves from that folder and shows a change at the next frame load
 (files are served `no-store`).
 
-An app is **available** when its `manifest.json` parses and validates, its `id` matches the install
-folder's name or the link's id, and its entry file exists (a dev-server link: its manifest is
-fetched within 2 s). Otherwise it is listed with the reason — "The manifest's id … does not match
+An app is **available** when it is not disabled, its `manifest.json` parses and validates, its `id` matches the
+install folder's name or the link's id, and its entry file exists (a dev-server link: its manifest is
+fetched within 2 s). Otherwise (a disabled app aside, below "Disabling an app") it is listed with the reason — "The manifest's id … does not match
 …", "The entry file … is missing", "The dev server at … is not reachable (…)", "Invalid manifest:
 …" — and every surface it had shows the **App unavailable** card: the reason, the app id, where it
 is installed or linked from, the hint "Pomade is unaffected. Reinstall with `pomade apps install`",
@@ -111,6 +111,31 @@ launch panel like for any install. Apps outside the bundle are left alone. One n
 Planner 0.1.0, Board 0.1.0"), and only when something was. A failure is logged and start goes on.
 A dev Pomade has no bundled apps (`POMADE_BUNDLED_APPS` names a folder for tests).
 
+## Disabling an app
+
+The switch in Settings ▸ Apps ([settings](./settings.md) "Apps") turns an app off on this Mac, for every
+workspace, and on again with everything kept (`window.pomade.apps.setDisabled`, `app-disable.ts`; contract:
+[HOST-API](../../HOST-API.md) §2 "Disabling an app").
+
+- **Where it is kept.** `<userData>/app-disabled.json` (`{ "disabled": ["<id>"] }`), by the app's id, so it
+  survives a restart, an update, a dev link and a bundled install (`pomade apps install` and `link` say the app
+  stays disabled). Removing its last copy forgets it: installed again, the app is enabled. An installed app
+  that updates at Pomade's next start is not held on its old build while disabled: enabled, it runs the version
+  installed last.
+- **What ends.** It runs nothing: no frames, no launch panel, no backend, login item or keeper session, no
+  commands, no shortcuts, and its key is refused on the socket ([app backends](./app-backends.md) "Disabling an
+  app"). Calls to it and `apps.open` of it are `app-absent`, so a caller falls back as for an app that is not
+  there; its agents' pages close; an open overlay or screen of it closes, and the project comes back.
+- **What is left in the window.** No strip icon, group row, + menu entry or badge. Only Settings lists it
+  (name, version, icon — the one file `pomade-app://` still serves). Its open tabs stay and read "<App> is
+  disabled" with **Open Settings**; a side panel that showed it gives way to Files. Enabling brings both back.
+  Its scope folders stay stored and do not apply.
+- **What is kept.** The build, the key, its state folder, its keeper's records of ended sessions, its
+  placement, the group rows hidden for it, and every file it wrote.
+- **An unreadable file** never means "nothing is disabled": the registry keeps the apps as they were (at start,
+  none), posts one notice from `pomade` with the file's path ("Cannot tell which apps are disabled" — repair
+  it, or delete it to enable every app), and goes on once it reads.
+
 ## The pomade command
 
 `bin/pomade` runs `src/cli/pomade.ts` under the Mac's Node (type stripping; no build, no running
@@ -123,12 +148,12 @@ its watchers; nothing in it talks to Pomade.
 | `pomade apps remove <id>` | removes the install, records the removal, revokes the key; "is not installed" otherwise |
 | `pomade apps link <folder \| http://localhost:PORT>` | validates the manifest (read from the folder, or fetched from `<url>/manifest.json`), prints the summary, writes the link, issues the key |
 | `pomade apps unlink <id>` | removes the dev link |
-| `pomade apps list` | the user-data folder, installed apps (id, version, name; `[overridden by a dev link]`) and dev links |
+| `pomade apps list` | the user-data folder, installed apps (id, version, name; `[overridden by a dev link]`, `[disabled]`) and dev links (`[disabled]`) |
 | `pomade path install \| remove \| status` | the `~/.zprofile` PATH line ([app backends](./app-backends.md) "Commands on PATH") |
 | `pomade projects [--json]` | the open workspace's projects, from `<workspace>/.pomade/workspace.json` ([app backends](./app-backends.md) "Commands on PATH") |
 
 The install summary names what the manifest declares: Host API, entry, icon, capabilities, strip
-icons with their action, tab kinds, symlink folders, the launch panel, shortcuts (and "Shortcut conflicts —
+icons with their action, tab views, tab kinds, symlink folders, the launch panel, shortcuts (and "Shortcut conflicts —
 Pomade wins, these do nothing"), skills, events, backend mode, API offered, apps called, commands,
 paths outside the workspace, and top-level keys this Pomade does not support yet.
 
@@ -168,8 +193,9 @@ and removing the app; each app sees only its own.
 An app can open its own tab: "Open in full tab" from its panel, a chooser that opens a
 project's board. It names a route and, optionally, a project; Pomade switches to that project
 and focuses the tab (a tab frame naming no project opens it in its own project, without a switch). If one of the app's strip icons opens a tab on exactly that route, that
-icon's tab is used — the same tab a click on the icon gives. Any other route goes to the app's
-one plain tab in the project (the tab the new-tab menu opens): it opens at the route, or, when
+icon's tab is used — the same tab a click on the icon gives. Any other route — and every route, when the user set
+the app's icon to open a tab ([side panels](./side-panels.md) "Where an icon shows and what it opens") — goes to
+the app's one plain tab in the project (the tab the new-tab menu opens): it opens at the route, or, when
 it is already open, it is navigated there in place — the app keeps running and is told the new
 route (`route.changed`). Choosing the app from the new-tab menu focuses that plain tab when the
 project has one, else opens it. A notice's click action (E-032) and an app shortcut with action
@@ -182,7 +208,11 @@ Pomade navigates the tab and when the app reports that it navigated by itself (`
 tab frames only): then Pomade records it, answers `host.info` with it and opens a reload there, and
 sends no `route.changed` back. A later open at any other route — the one Pomade last sent included —
 navigates the tab again. A click on an icon's strip icon, like the new-tab menu, names no route and
-only focuses the open tab, wherever the app moved it.
+only focuses the open tab, wherever the app moved it — unless the user picked a tab view for the icon,
+which takes the plain tab to that view.
+
+**Tab views.** A manifest may list views its icon's tab may open (`tabViews`: `id`, `title`, `route`;
+[HOST-API](../../HOST-API.md) §1); the user picks one in Settings ▸ Apps.
 
 **Keyed tabs.** `tabs.openApp` with a `key` opens a keyed tab: one per (app, key, project), whatever
 its route, so an app opens as many as it needs (a run's output beside its own tab). A new one opens
@@ -211,8 +241,9 @@ minus the tab: the active project's side-panel selection loads first (so it cann
 one), the panel of that icon is selected, and a collapsed side panel expands. `icon` names one of the
 app's strip icons with action `panel` or `both` (default the first such icon); main resolves it against
 the app's manifest (`panelShowIcon`) and answers `not-found` when there is none, so the window only
-gets a valid icon id. Keyboard focus is not moved: an open overlay keeps the keyboard and stays open,
-a call from a tab leaves focus in the tab.
+gets a valid icon id. The window refuses it, `not-found`, when the user set the app's icon to open a tab; an
+icon the user hid in the project still shows its panel. Keyboard focus is not moved: an open overlay keeps the
+keyboard and stays open, a call from a tab leaves focus in the tab.
 
 A `route` is the panel frame's route afterwards. It is recorded per strip key
 (`app:<appId>/<icon>`; one panel frame per icon, not per project) in `useAppPanelRoutes`, before the
@@ -280,7 +311,8 @@ An app with a screen per group declares a `groupRow` (`title`, `icon?`, `screen?
 screen; one without a screen makes the manifest invalid). Pomade draws it first in every top-level
 group of the Projects panel ([groups and projects](../projects/groups-and-projects.md) "Apps' group
 rows"); a click opens the app's screen keyed by the group's id (`screen-store.open`), and the row is
-active while that screen is in front. `groupRow.setCount { groupId, count }` — from any frame, shown or
+active while that screen is in front. The user hides the row per group, from the group's menu or in
+Settings ▸ Apps. `groupRow.setCount { groupId, count }` — from any frame, shown or
 hidden, or a backend or command — sets the row's number in one top-level group: main checks the
 manifest declares a row, the renderer checks the group (none → `not-found`, a sub-group →
 `invalid-params`) and sets a mark from `app:<appId>`, so the numbers clear when the app reloads, as its
@@ -436,9 +468,10 @@ people to see what an app touches; Pomade does not fence the app in.
 ## Boundaries worth knowing
 
 - Installing, linking and removing apps is a command-line act (`pomade apps …`); Pomade's window has
-  no screen for it. A packaged Pomade ships no `pomade` command, so there it runs only from a source
+  no screen for it. Settings ▸ Apps lists the apps, places them and disables them. A packaged Pomade ships no
+  `pomade` command, so there it runs only from a source
   checkout (aimed at that Pomade's user data with `--stable`). Tickets: T-254.
 - Which apps a packaged Pomade has is its bundle plus what was installed by hand; a bundled app the
   user removed stays removed until a release carries a newer build.
 
-Tickets: E-027, E-045, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358, T-409.
+Tickets: E-027, E-045, E-066, T-429, T-431, T-432, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358, T-409.

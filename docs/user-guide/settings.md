@@ -10,8 +10,10 @@ kind: reference
 ## Opening Settings
 
 Open **Settings** with **Cmd+,** (File ▸ `Settings…`) or the **Settings** button at the bottom of the
-Projects panel. The window has three sections in a list on the left — **General**, **File tree** and **Agents’ pages**. Esc or **×**
-closes it. Changes apply at once; there is no Save button.
+Projects panel. The menu on the left lists the sections — **General**, **Apps**, **Editor**, **Terminal**,
+**Browser**, **File tree**, **Local history** and **Agents’ pages**. The window keeps one size on all of them; the
+menu stays in place while a long section scrolls. Esc or **×** closes it. Changes apply at once; there is no
+Save button.
 
 To jump straight to the File tree section, open the file tree's **File tree options** (⋯) menu and choose
 `Ignored items…`.
@@ -20,13 +22,77 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 
 | Section | Kept | Meaning |
 |---|---|---|
-| General | in the workspace, in `.pomade/settings.json` | applies to all projects of this workspace |
+| General, Editor, Terminal, Browser, Local history | in the workspace, in `.pomade/` | applies to all projects of this workspace |
+| Apps | each app's settings in the workspace, in `.pomade/`; its **Enabled** switch on this Mac | the switch applies to every workspace on this Mac |
 | File tree | in the workspace, in `.pomade/workspace.json` | shared with the workspace (and git, if you commit `.pomade/`) |
 | Agents’ pages | on this Mac, outside the workspace | applies to every workspace on this Mac |
 
+Three things are not workspace settings: browser data stays on this Mac, **Commands in other terminals**
+edits your `~/.zprofile`, and which groups hide an app's **First mate** row is saved with your groups
+(`.pomade/workspace.json`).
+
 ## General
 
-### Editor
+### Moving around
+
+**Side panel when switching projects** — `Each project keeps its own` (default) or `Same panel in all projects`.
+
+- *Each project keeps its own*: a project shows the panel you last chose in it.
+- *Same panel in all projects*: the panel stays as you move between projects, and choosing another one anywhere
+  changes it everywhere. It starts with the panel you see when you turn it on. Each project's own choice is kept
+  and comes back when you turn this off. The shared panel is remembered on this Mac only.
+
+**After closing a tab, show** — `Previous tab in the project` (default) or `Where I was before it opened`.
+The second is for a tab that an app, a link or a notice opened while you were in another project or on an app's
+screen (such as Crew's first mate): closing it takes you back there. Once you pick a project or a screen
+yourself, it closes like any other tab. Closing several tabs at once (`Close others`, `Close all docs` and the
+like) and closing a tab that is not in front never move you. These places are forgotten when you quit.
+
+**Single click opens a preview tab** — on by default. A single click on a file in the file tree, or on a row
+in the Git panel, opens it in one shared **preview tab** (its title in *italics*). The next single click
+replaces it. The tab becomes a normal tab as soon as you use it — click into it, edit it, or switch to
+another tab. In the Git panel, right-click a row ▸ `Open in a new tab` to open one that stays. Off: every
+click opens its own tab.
+
+### Startup
+
+**Confirm workspace on startup** — off by default. On, every launch shows "Continue in this workspace?"
+with the workspace path and the buttons `Continue` and `Change workspace…`. Off, Pomade opens the last
+workspace silently.
+
+### Workspace
+
+**Current workspace** — the folder Pomade is working in, with the **Change workspace…** button. Changing
+the workspace closes every terminal and agent session; see [getting-started.md](./getting-started.md).
+
+## Apps
+
+One line for every installed app: icon, name, version and an **Enabled** switch. Click a line to see the app's
+settings; click again to fold it. An app that cannot run says why under its name and does not unfold; a
+disabled one is dimmed. Changes apply at once.
+
+| Setting | What it does |
+|---|---|
+| **Icon in the strip** | `Shown` (default) or `Hidden`, for all of the app's icons |
+| **Except in** | groups and projects where the icon is the opposite of that |
+| **Icon opens** | `Side panel`, `Tab` or `Side panel + tab` — only what the app can do is offered. `Set by the app` means its icons do different things and you have chosen nothing |
+| **Tab** | for an icon that opens a tab: `Main tab` or another view the app offers. Shown only when the app offers any |
+| **Show in the + menu** | whether the tab strip's **+** menu lists the app, in the whole workspace |
+| **First mate** (or the app's own name for its row) | **Except in**: the top-level groups that hide the app's row ([projects.md](./projects.md) "First mate rows") |
+
+**Exceptions.** **Add exception…** asks for a place in two steps: first **Workspace**, a group or **No group**;
+then **Whole group** or one of its projects. Places that are already covered are ticked. Each exception shows as
+a chip; **×** removes it. A group's exception covers every project in the group and in its sub-groups, including
+projects you add or move there later; there is no exception inside an exception. A project's exception covers
+that project alone. The Workspace project and projects in no group can only be named one by one. In any place
+with no exception of its own or of a group around it, **Shown** / **Hidden** applies. Switching between `Shown`
+and `Hidden` removes the exceptions. With the keyboard: arrows move, **→** opens a group, **←** goes back, **Esc**
+closes the list.
+
+Hiding an icon does not switch the app off, and the switch does: see [apps.md](./apps.md) "Choose where an app
+shows" and "Turn an app off".
+
+## Editor
 
 **New markdown opens as** — `Rich` (default) or `Raw`. How a markdown file looks when you first open
 it. In `Raw` you see and edit the markdown source; in `Rich` you edit the formatted text, in the view
@@ -58,15 +124,24 @@ frontmatter. Turn it off to keep `--` as typed.
 to the document (default), in an `assets` folder next to it, or in one folder you choose. See
 [Pictures and files in a document](./editor.md#pictures-and-files-in-a-document).
 
-### Tabs
+## Terminal
 
-**Single click opens a preview tab** — on by default. A single click on a file in the file tree, or on a row
-in the Git panel, opens it in one shared **preview tab** (its title in *italics*). The next single click
-replaces it. The tab becomes a normal tab as soon as you use it — click into it, edit it, or switch to
-another tab. In the Git panel, right-click a row ▸ `Open in a new tab` to open one that stays. Off: every
-click opens its own tab.
+**Terminal font** — the font of terminals and agent panes, chosen from the monospaced fonts above
+(a terminal needs a monospaced font). Running terminals change at once.
 
-### Browser
+**Copy on select** — on by default. When you finish selecting text in a terminal with the mouse, it is
+copied to the clipboard and a short confirmation flashes. Cmd+C and the terminal's right-click `Copy`
+work either way.
+
+**Commands in other terminals** — Pomade's own terminals can always run the commands your apps provide
+(for example `pomade-git`). To use them in terminals Pomade did not start (Terminal.app, iTerm), Pomade
+adds one marked line to your `~/.zprofile`. The row shows whether it is on —
+`On — ~/.zprofile puts … on PATH.` or `Off — ~/.zprofile has no Pomade line.` — and the button reads
+`Add line` or `Remove line`. Removing takes out only that line and leaves the rest of the file as it was.
+Pomade never edits the file without you pressing this button. The row is not shown when commands are
+unavailable.
+
+## Browser
 
 **Web links open in** — `Pomade` (default) or `Default browser`. Where a web link opens when you Cmd+click it in a
 terminal or in a document, or click it in a commit message or on a branch's pull-request link: in a new
@@ -78,26 +153,31 @@ sites keep, visited pages and site permissions, in all projects. It asks first (
 `Clear data`), cannot be undone, leaves open tabs open and ends with the message `Browser data cleared`.
 The browser bar's ⋯ menu has the same item.
 
-### Terminal
+## File tree
 
-**Terminal font** — the font of terminals and agent panes, chosen from the monospaced fonts above
-(a terminal needs a monospaced font). Running terminals change at once.
+**Ignored items** — names the file tree hides. The list starts with `.git`, `node_modules`
+and `.DS_Store`.
 
-**Copy on select** — on by default. When you finish selecting text in a terminal with the mouse, it is
-copied to the clipboard and a short confirmation flashes. Cmd+C and the terminal's right-click `Copy`
-work either way.
+- **×** next to a name (`Stop ignoring <name>`) removes it from the list.
+- Type a folder or file name in the box and press Enter or **Add** to ignore another.
+- **Reset to default** restores the three defaults.
 
-### Commands
+**Unwatched folders** — folders Pomade does not follow for changes: one full of files that keep changing
+(logs, exports, caches). The file tree still shows the folder and reads it again when you expand it; changes
+inside it do not appear until then, and they get no local versions. An unwatched folder carries a small
+"Not watched" mark in the tree.
 
-**Commands in other terminals** — Pomade's own terminals can always run the commands your apps provide
-(for example `pomade-git`). To use them in terminals Pomade did not start (Terminal.app, iTerm), Pomade
-adds one marked line to your `~/.zprofile`. The row shows whether it is on —
-`On — ~/.zprofile puts … on PATH.` or `Off — ~/.zprofile has no Pomade line.` — and the button reads
-`Add line` or `Remove line`. Removing takes out only that line and leaves the rest of the file as it was.
-Pomade never edits the file without you pressing this button. The row is not shown when commands are
-unavailable.
+- **×** next to a folder (`Watch <folder> again`) puts it back.
+- Type a folder path inside the workspace (for example `logs`) and press Enter or **Add**, or press
+  **Choose…** and pick the folder. Absolute paths and the workspace folder itself are not accepted.
+- A listed folder that no longer exists is dimmed.
 
-### Local history
+To look at the ignored items without changing the list, open **File tree options** (⋯) ▸ `Show ignored items`;
+they appear dimmed. This list only decides what the tree shows. Pomade's file watching and the search
+behind terminal file links skip some extra folders (build output, caches) on their own, whatever this list
+says.
+
+## Local history
 
 Pomade keeps a version of a project text file or picture each time it changes, for 7 days
 ([git.md](./git.md#local-versions)). A picture's versions are kept the same way, apart from the texts'. Open documents and your own saves always keep every change. Two lists of
@@ -129,41 +209,6 @@ the default, and the choices and the asking are as above.
 line below says how many versions and how much space that frees, for this workspace, or `Nothing to delete`.
 `Delete…` asks to confirm; deleted versions cannot be brought back.
 
-### Startup
-
-**Confirm workspace on startup** — off by default. On, every launch shows "Continue in this workspace?"
-with the workspace path and the buttons `Continue` and `Change workspace…`. Off, Pomade opens the last
-workspace silently.
-
-### Workspace
-
-**Current workspace** — the folder Pomade is working in, with the **Change workspace…** button. Changing
-the workspace closes every terminal and agent session; see [getting-started.md](./getting-started.md).
-
-## File tree
-
-**Ignored items** — names the file tree hides. The list starts with `.git`, `node_modules`
-and `.DS_Store`.
-
-- **×** next to a name (`Stop ignoring <name>`) removes it from the list.
-- Type a folder or file name in the box and press Enter or **Add** to ignore another.
-- **Reset to default** restores the three defaults.
-
-**Unwatched folders** — folders Pomade does not follow for changes: one full of files that keep changing
-(logs, exports, caches). The file tree still shows the folder and reads it again when you expand it; changes
-inside it do not appear until then, and they get no local versions. An unwatched folder carries a small
-"Not watched" mark in the tree.
-
-- **×** next to a folder (`Watch <folder> again`) puts it back.
-- Type a folder path inside the workspace (for example `logs`) and press Enter or **Add**, or press
-  **Choose…** and pick the folder. Absolute paths and the workspace folder itself are not accepted.
-- A listed folder that no longer exists is dimmed.
-
-To look at the ignored items without changing the list, open **File tree options** (⋯) ▸ `Show ignored items`;
-they appear dimmed. This list only decides what the tree shows. Pomade's file watching and the search
-behind terminal file links skip some extra folders (build output, caches) on their own, whatever this list
-says.
-
 ## Agents’ pages
 
 For the pages apps open for their agents ([apps.md](./apps.md) "Watch an agent's page").
@@ -179,6 +224,8 @@ network to let agents open it too. A name that starts with a dot, such as `.home
 | What | How |
 |---|---|
 | Show the file name or the full path in a document's header | click the name in the editor header (applies to every document) |
+| Which panel all projects show (**Same panel in all projects**) | click a panel's icon in the icon strip |
+| Which groups hide an app's first mate row | the group's ⋮ menu (`Hide first mate` / `Show first mate`) |
 | Column widths, and hiding the Projects panel or side panel | drag the dividers; Cmd+B (Projects panel); Cmd+Shift+B (side panel) |
 | Git marks in the file tree | File tree options (⋯) ▸ `Hide git status` / `Show git status` |
 | Which notice sources are muted | the bell-slash on a notice; `Unmute` in the Notices panel |

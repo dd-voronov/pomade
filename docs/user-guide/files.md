@@ -18,10 +18,10 @@ The first section is the project's own folder. For the **Workspace project** it 
 Folders load as you open them. Under the header you can have more sections: **mounted folders** (below).
 
 - Click a file to open it in a tab. With *Single click opens a preview tab* on (Settings ▸ General ▸
-  Tabs) it opens an italic preview tab that the next click replaces; edit it or click into it to keep it. See the [editor guide](./editor.md).
+  Moving around) it opens an italic preview tab that the next click replaces; edit it or click into it to keep it. See the [editor guide](./editor.md).
 - A `.csv` file opens as its table, an `.html` / `.htm` file as its page in Pomade's browser (see the
   [browser guide](./browser.md)) and a picture (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) as a picture (see
-  [Pictures](./editor.md#pictures)); every other file opens as text, markdown in the view Settings ▸ General picks.
+  [Pictures](./editor.md#pictures)); every other file opens as text, markdown in the view Settings ▸ Editor picks.
   Right-click ▸ **Open raw** opens a CSV, an html file, an SVG or a markdown file as text; a PNG or another picture
   that is no text has no such item. With *New markdown opens
   as* set to Raw, a markdown file's item reads **Open rendered**. A tab that already shows the file switches

@@ -31,8 +31,9 @@ Clicking a notice toast dismisses it and, when the notice is the project in fron
 action, runs the action; clicking a notice's row in the Notices panel always runs it. The actions:
 
 - **Open the app's tab** at a route — exactly what the app's own `tabs.openApp` (without a `key`)
-  does: the strip icon's tab for that route, else the app's plain tab, navigated to the route when the
-  tab's recorded route differs. It never reaches a keyed tab.
+  does: the strip icon's tab for that route, else the app's plain tab (always the plain tab when the user set
+  the app's icon to open a tab, [side panels](./side-panels.md) "Where an icon shows and what it opens"),
+  navigated to the route when the tab's recorded route differs. It never reaches a keyed tab.
 - **Open a page of the app** (`openPage`) — a tab, keyed or not, or a screen of the posting app, opened as the app's own
   `tabs.openApp` or `screen.open` would. It is checked against the app's manifest at the click; a page that cannot
   open says why in a toast. A tab without a project opens in the project the notice was posted from.
@@ -54,7 +55,8 @@ action, runs the action; clicking a notice's row in the Notices panel always run
 the notice's action only when the notice belongs to the project in front and has an action (Reveal in Finder runs from any project). Any other
 click — a notice with no action, one that belongs to another project, the Workspace project's included —
 shows the Notices panel in the project in front (the side panel expanded, Notices selected; showing it
-reads every notice) and selects or scrolls to no row. A click on the notice's row in the panel runs the action in the notice's own project,
+reads every notice) and selects or scrolls to no row. While all projects share one side panel, Notices is
+then the panel of every project. A click on the notice's row in the panel runs the action in the notice's own project,
 switching to it.
 
 A notice belongs to the project it was posted from: an app that names a project gets that one; otherwise
@@ -62,8 +64,8 @@ it is the project of the app tab that posted it, or the project in front when a 
 posted it. A backend is in no project, so its notice — sent while Pomade runs or queued while it was
 closed — belongs to the Workspace project: it reads "Runner · Workspace", and its row switches to the
 Workspace project ([PLATFORM](../../PLATFORM.md) rule 9). A notice's row switches back to its project
-whichever one is in front by then. A notice whose project has since been removed shows no project name. When the click cannot run — the project or the app is gone — an error
-toast says so.
+whichever one is in front by then. A notice whose project has since been removed shows no project name. When the click cannot run — the project or the app is gone, or the app's page is
+asked of a disabled app — an error toast says so.
 
 ### Keys: replacing and withdrawing
 

@@ -30,7 +30,8 @@ captured, show the dead pane with **Relaunch** / **Resume session**.
 ## Opening terminals and agents
 
 - **"+" menu** (tab strip, tooltip `New tab (Cmd+T)`): **New doc**, **New terminal**, one item per
-  agent visible in this project, then one item per installed hosted app. The roster is re-read each
+  agent visible in this project, then one item per hosted app, leaving out disabled apps and those the user
+  took out of the menu (Settings ▸ Apps ▸ **Show in the + menu**). The roster is re-read each
   time the menu opens ([agent-roster](../agents/agent-roster.md)). **Cmd+T** (File ▸ New Terminal Tab) opens a new terminal
   directly, inserted right of the active tab. **Cmd+W** (File ▸ Close Tab) closes the active tab
   through its close guard. **Cmd+Shift+T** (File ▸ Reopen Closed Tab) reopens the project's

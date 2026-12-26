@@ -176,7 +176,7 @@ on (`main`, or `main · via feat` when a merge of `feat` brought it in), a short
 
 **Single click opens a preview tab** (its title in italics) that the next click replaces, so skimming leaves one tab.
 Using the tab keeps it. To keep one at once, right-click the row ▸ **Open in a new tab**, or press Enter on it.
-The setting is **Settings ▸ General ▸ Tabs ▸ Single click opens a preview tab**.
+The setting is **Settings ▸ General ▸ Moving around ▸ Single click opens a preview tab**.
 
 **To compare a changed file with its last commit:** click its row in **Changes**. The comparison tab shows the last
 commit on the left, your document on the right.
@@ -244,12 +244,12 @@ Every change is kept for a document open in Pomade, for your saves, and for file
 other text file keeps getting versions unless its content changes constantly — more than 12 times within an
 hour, like a build output or a script's scratch file. Saving the same text again does not count. It then gets no
 new versions until it has been quiet for an hour; the versions it already has stay. Files ending in `.log`, `.jsonl` or `.ndjson` get no versions at all. Both lists of
-extensions are in **Settings ▸ General ▸ Local history** ([settings.md](./settings.md#local-history)).
+extensions are in **Settings ▸ Local history** ([settings.md](./settings.md#local-history)).
 
 Versions are stored in the workspace, in `Apps/Pomade/local-history/` (git ignores it), so they travel with the
 workspace folder to another Mac. Texts take up to 256 MB per workspace and pictures another 256 MB; the oldest of that kind
 go first beyond that. **Settings ▸
-General ▸ Local history** has **Space for local versions** and **Space for local versions of pictures** (64 MB to 2 GB each) and **Delete versions now** — pick a group
+Local history** has **Space for local versions** and **Space for local versions of pictures** (64 MB to 2 GB each) and **Delete versions now** — pick a group
 (**Local versions** or **Discarded**) and an age (**Any age**, or older than 1–6 days); Pomade shows how many versions
 and how much space go before **Delete…** asks you to confirm. It cannot be undone. On another Mac that
 shares the workspace folder, the space is freed when Pomade next runs there.
@@ -260,7 +260,7 @@ Open the repo in the Git panel; **Discarded** lists the files discarded in the l
 first. Every discarded file is kept 7 days: a text as a discarded change in Document history, anything else — pictures,
 other binary files, files over 2 MB — as an exact copy of its bytes, in this Mac's user data beside the discarded drafts (not in
 the workspace). Pomade keeps up to 100 MB a file, 500 MB a discard and 1 GB of copies in all; when the 1 GB is full, files
-stay until copies are 7 days old or you delete some under **Settings ▸ General ▸ Local history ▸ Delete versions now ▸
+stay until copies are 7 days old or you delete some under **Settings ▸ Local history ▸ Delete versions now ▸
 Discarded**.
 
 - **A text, or a picture up to 32 MB:** click the row. The document opens (even if its file is gone) with its Document
@@ -386,7 +386,7 @@ the stop go with it.
 ## The `pomade-git` command
 
 Git operations without opening the Git panel, with Pomade open or closed — for scheduled jobs (Runner) and agents.
-Pomade's own terminals have it on PATH; for other terminals turn on **Settings ▸ General ▸ Commands**.
+Pomade's own terminals have it on PATH; for other terminals press **Add line** under **Settings ▸ Terminal ▸ Commands in other terminals**.
 
 ```
 pomade-git <commit-push | pull | push | fetch | list> <repo…> [--json] [--job <name>] [--message <text>] [--wait <seconds>]

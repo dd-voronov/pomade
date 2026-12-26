@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/core/side-panels.md
 audience: engineers, product
-holds: the icon strip and the side panel — icons, panels, icon actions, badges, collapse and width, per-project selection; how it is built
+holds: the icon strip and the side panel — icons, where an app's icon shows and what it opens, panels (per project or one for all), badges, collapse and width; how it is built
 kind: reference
 ---
 
@@ -9,25 +9,26 @@ kind: reference
 
 **Module:** `core` · **UI:** the icon strip and the side panel, between the Projects panel and the main area · **Code:**
 `src/renderer/modules/side-panels/` (`IconStrip.tsx`, `SidePanel.tsx`, `shown-panel.ts`, `strip-model.ts`,
-`builtin-panels.tsx`, `app-panel-routes.ts`), `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
+`builtin-panels.tsx`, `app-panel-routes.ts`, `app-placement.ts`), `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
 `src/main/app-icon-tint.ts`, `src/renderer/stores/side-panel-store.ts`, badges in
-`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`,
+`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`, `app-placement.unit.test.ts`,
 `backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`,
-`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward) ·
+`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward), `app-placement.spec.ts` (hidden icons, one panel for all projects, what an icon opens, the + menu), `app-disable.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §3 `welcome`, §4 `strip`, §4 `panel`
 
 ## What it does
 
 Left of the main area sit the **icon strip** (`IconStrip`, aria `Icon strip`) and the **side panel**
 (`SidePanel`). The strip is always visible — with the side panel expanded or collapsed — and holds Pomade's own panels first
-(Files, Git, Notices), then every available app's icons in manifest order (apps by name). An
-unavailable app contributes none. One icon's panel fills the side panel;
-which one is remembered per project. Panels never add tabs: the main-area tab strip changes
+(Files, Git, Notices), then every available app's icons in manifest order (apps by name), less those the
+user hid in the active project. An unavailable or disabled app contributes none. One icon's panel fills the side
+panel; which one is remembered per project, or is one for all projects. Panels never add tabs: the main-area tab strip changes
 only when an icon's action opens a tab.
 
 ## Icons and their actions
 
-Each icon does one of three things on click (`clickOutcome`):
+Each icon does one of three things on click (`clickOutcome`) — its manifest `action`, or what the user chose
+for the app (below):
 
 | Action | Click | Selected look |
 |---|---|---|
@@ -41,7 +42,8 @@ the other two actions, and for an app with a backend the "Background: …" lines
 ([app backends](./app-backends.md) "Backends that run with Pomade") — with an amber dot on the icon's
 corner while the backend is stopped or restarting. An icon wears its manifest image, else the app's icon, else the generic
 app glyph. A tab opened from an icon takes the icon's title and image, and keeps the icon id
-(`AppTab.icon`), so a second click focuses it instead of opening another — only focuses: when the app moved that tab
+(`AppTab.icon`), so a second click focuses it instead of opening another (an icon the user set to open a tab
+opens the app's main tab instead, below) — only focuses: when the app moved that tab
 to another route itself (`tabs.setRoute`) the click leaves it there ([app hosting](./app-hosting.md)
 "Opening an app at a route"); a tab opened from the
 new-tab menu is a separate tab (no icon, the app's default view). A keyed tab an app opens for
@@ -66,6 +68,39 @@ renames an icon, or the app, retitles its open tabs in every project, restored o
 
 **Many icons:** the icon list scrolls inside the strip (no visible bar); the strip's width never
 changes.
+
+## Where an icon shows and what it opens
+
+The user sets this per app and per workspace in Settings ▸ Apps ([settings](./settings.md) "Apps"). It is
+`AppSettings.appPlacement[appId]`, resolved by `app-placement.ts`; an app without an entry has the manifest's
+behaviour. The built-in panels have no entry.
+
+**Visibility** (`iconShown`, `visibleIcons`). Per project: the project's own entry wins, then the nearest
+group's entry up the group tree, then the default (`shown`). The Workspace project and ungrouped projects take a
+project entry only. A project added to a group follows the group. It applies to all the app's icons together.
+Only the icon goes: the app runs, and its shortcuts, links, notices, calls and `panel.show` work. A panel of
+the app that the project shows stays, with no icon selected — also on moving to a project where the icon is
+hidden while one panel serves all projects. Once another panel is chosen there, no icon brings it back.
+
+**What a click does** (`iconAction`; `opens`, which holds for all the app's icons). `tab` makes every icon
+open a tab. `panel` and `both` apply only to an icon whose manifest action has a panel; a `tab` icon stays a
+tab. The tooltip and the selected look follow. A shown panel whose icon is set to `tab` gives way to Files, and
+`panel.show` for it is `not-found`.
+
+**Which tab.** With `opens` unset, an icon's tab is its own (title and image of the icon). With `opens` at `tab`
+or `both` it is the app's **main tab** — the icon-less tab the + menu opens, so the two never make two — and
+every open of the app without a `key` (shortcuts, links, notices, `tabs.openApp`) goes there too. A tab opened
+from the icon before the choice stays open.
+
+**Which view** (`tabViewRoute`). With the main tab, `tabView` names one of the app's manifest `tabViews`: a
+click takes the tab to the view's route, unless the tab is inside that view already — a route belongs to the
+view with the longest route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the
+manifest dropped, or a view whose route is `""` only focuses the main tab (a new one opens at `""`).
+
+`inPlusMenu: false` leaves the app out of the new-tab (**+**) menu.
+
+A **disabled** app ([app hosting](./app-hosting.md) "Disabling an app") has no icons and no menu entry; a panel
+that showed it gives way to Files, and returns when the app is enabled.
 
 ## Panels
 
@@ -98,6 +133,15 @@ A reveal in the tree (go-to-path, symlink popover, "Reveal in tree", an app's `f
 brings Files forward — expanding a collapsed side panel first when the reveal is an app's
 ([workspace data API](./workspace-data-api.md) "Revealing a path in the Files panel").
 
+## One panel for all projects
+
+Each project keeps its own choice of panel. With **Side panel when switching projects** at `Same panel in all
+projects` (`AppSettings.sidePanelAcrossProjects: 'same'`), every project shows `sharedSidePanel`, and a change
+made anywhere — by an icon, a reveal, an app's `panel.show`, a notice toast opening Notices — is the change
+everywhere. Turned on, it starts with the panel shown at that moment; the projects' own choices are left
+untouched and are back when it is turned off. `useChosenPanel` is the one reader of the chosen panel and
+`side-panel-store.select` the one writer, for both ways.
+
 ## Badges
 
 An app sets a count badge on any of its own icons with `strip.setBadge { icon, count, urgent?, waiting? }`
@@ -126,16 +170,19 @@ terminals and app frames are untouched.
 ## Persistence
 
 The selected icon is `sidePanel` in `.pomade/state/<projectId>.json` (`'files'`, `'git'`, `'notices'`
-or `app:<appId>/<iconId>`). Until a project's selection has loaded the side panel shows Files. A stored
+or `app:<appId>/<iconId>`), or, shared by all projects, `sharedSidePanel` in `.pomade/state/view.json` (this
+machine only: on another, `Same panel in all projects` starts with Files). Until a project's selection has loaded the side panel shows Files. A stored
 icon that is gone or tab-only shows Files without being rewritten, so a dev app that is briefly
 down gets its panel back when it returns. The side panel's width
-and collapse are layout settings in `.pomade/state/view.json`.
+and collapse are layout settings in `.pomade/state/view.json`. The sharing choice and `appPlacement` are
+preferences in `.pomade/settings.json`.
 
 ## Boundaries worth knowing
 
 - Panels are global per window (one frame per icon, following the active project), not one per
   project.
+- The strip has one list of icons; it has no user-defined order or second section.
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.
+Tickets: E-045, E-066, T-429, T-432, T-433, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.

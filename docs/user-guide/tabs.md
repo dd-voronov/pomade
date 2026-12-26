@@ -22,19 +22,22 @@ joins the strip and the pane area reads **No tab selected.** — **Pick one in t
 |---|---|
 | A document | Click a file in the file tree. **+** ▸ **New doc** opens an empty `Untitled` document. Cmd+click a file path in terminal output opens that file. |
 | A terminal | **+** ▸ **New terminal**, or Cmd+T. |
-| A web page | **+** ▸ **New browser tab**: an empty tab with the address field ready to type in. Cmd+click a web link in a terminal or a document opens one too (Settings ▸ General ▸ Browser). An `.html` file from the file tree opens as its page. See [browser.md](./browser.md). |
+| A web page | **+** ▸ **New browser tab**: an empty tab with the address field ready to type in. Cmd+click a web link in a terminal or a document opens one too (Settings ▸ Browser). An `.html` file from the file tree opens as its page. See [browser.md](./browser.md). |
 | A coding agent | **+** ▸ the agent's name. Typing an agent's command (`claude`, `codex`, …) into a terminal also turns that terminal tab into an agent tab. |
-| An app | **+** ▸ the app's name, or its icon in the icon strip when it has a tab view. An app has one tab per project (per icon): opening it again goes to the open tab, which stays on the view it is on. |
+| An app | **+** ▸ the app's name, or its icon in the icon strip when the icon opens a tab. An app has one tab per project (per icon): opening it again goes to the open tab, which stays on the view it is on, unless you chose a view for the icon to show. **Settings ▸ Apps** sets what each icon opens and whether **+** lists the app ([apps.md](./apps.md)). A disabled app is not in **+**. |
 | A commit, a comparison, a branch | Click a row in the Git panel (History, Changes, In progress). A conflict tab opens when a pull, rebase or merge hits conflicts. See [git.md](./git.md). |
 
 An app can also open a file for you; that document tab is ready to type into ([editor.md](./editor.md) "Open a document"). An app can open tabs on its own too — an attached terminal for one of its running services, or extra tabs of its own for the things it shows (Runner's output of a run). Such an app tab has the title and icon the app gives it, and you can rename it like any other ([apps.md](./apps.md) "Open an app").
+
+The tabs of a disabled app stay in the strip and read **<app> is disabled**, with **Open Settings** to enable it
+again; then they come back.
 
 A tab you open from another project's context (**Copy to another project**, **Move to another project**)
 lands at the **end** of that project's strip instead; see below.
 
 ## Preview tabs and tabs that stay
 
-With **Single click opens a preview tab** on (Settings ▸ General ▸ Tabs, on by default), a single click on a
+With **Single click opens a preview tab** on (Settings ▸ General ▸ Moving around, on by default), a single click on a
 file in the tree, or on a row in the Git panel or in a commit or branch tab, opens it in the project's one
 **preview tab**. Its title is in *italics*. The next single click replaces it, so skimming ten files leaves
 one tab, not ten.
@@ -113,6 +116,13 @@ Closing an attached terminal only disconnects; nothing stops.
 Closing the tab you are on takes you back to **the tab you were on before it**. When there is none (just after
 a restart, say), you land on the tab to its right, or on the left one if it was last. (**Close saved docs**, and moving a tab to another project, pick
 the tab to the right instead.) Closing a tab you are not on never moves you.
+
+**Go back where you were.** An app, a link or a notice can open a tab that takes you to another project, or away
+from an app's screen. To return when you close it, set **Settings ▸ General ▸ Moving around ▸ After closing a
+tab, show** to **Where I was before it opened** (the default is **Previous tab in the project**). The tab must be
+the one in front when you close it. Once you pick a project or an app's group row yourself, it closes like any
+other tab. The group closes below never take you back. A document with unsaved changes asks first: **Cancel**
+leaves you where you are.
 
 Right-click a tab for the group closes:
 

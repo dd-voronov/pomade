@@ -7,7 +7,7 @@ kind: reference
 
 # Terminal rendering — xterm setup, unicode widths, font, wheel reports, sleep/wake repaint
 
-**Module:** `terminal` · **UI:** the *Terminal font* setting (Settings ▸ General ▸ Terminal);
+**Module:** `terminal` · **UI:** the *Terminal font* setting (Settings ▸ Terminal);
 otherwise none (correctness — agent TUIs render like VS Code's terminal) · **Code:**
 `src/renderer/modules/terminal/useXtermSession.ts` (`createTerminal`, fit/resize, the attach paint),
 `TerminalPane.tsx` (visibility and wake refit, font restyle), `src/renderer/font-catalog.ts`,

@@ -13,7 +13,7 @@ saves for you: you press **Cmd+S** (below), and until then your edits are held s
 
 ## Open a document
 
-- **File tree**: click a file. A `.csv` opens as its table, an `.html` / `.htm` file as its page and a picture as a picture; right-click ▸ **Open raw** / **Open rendered** opens a file in its other view (see [Files](./files.md)). With *Single click opens a preview tab* on (Settings ▸ General ▸ Tabs) a
+- **File tree**: click a file. A `.csv` opens as its table, an `.html` / `.htm` file as its page and a picture as a picture; right-click ▸ **Open raw** / **Open rendered** opens a file in its other view (see [Files](./files.md)). With *Single click opens a preview tab* on (Settings ▸ General ▸ Moving around) a
   single click opens an italic preview tab that the next click replaces; it stays once you click into it or
   edit it.
 - **New document**: the **+** in the tab strip ▸ **New doc**. It starts empty as **Untitled**, behaves as
@@ -51,7 +51,7 @@ bar, switches to Raw; in Raw the header's **Raw** button switches back to the pa
 Switching views never edits the file and never marks it unsaved. Your caret stays on the same paragraph and
 the part of the page you were reading stays in view.
 
-**Choose the default view.** Settings ▸ General ▸ Editor:
+**Choose the default view.** Settings ▸ Editor:
 
 - **Editing markdown**: *Keep formatting* (the default) makes the formatted view **Live**; *Adjust formatting*
   makes it **Rendered**.
@@ -79,7 +79,7 @@ bold goes with it.
   Click a checkbox in Live or Rendered to tick it; exactly one character changes in the file.
 - **Line breaks** (Rendered): Enter starts a new paragraph, Shift+Enter a soft line break.
 - **Em-dash**: typing `--` and then a space, Tab or Enter turns the two hyphens into `—`. Backspace straight
-  after restores them. It never happens inside code. Turn it off in Settings ▸ General ▸ Editor:
+  after restores them. It never happens inside code. Turn it off in Settings ▸ Editor:
   **Replace -- with — while typing**.
 - **Auto-closing pairs** (Raw): typing `(`, `[`, `{`, `<`, `"`, `'` or a backtick adds the closing half; typing
   the closing half steps over it. With text selected, typing an opener wraps the selection; `*` and `_` wrap
@@ -143,7 +143,7 @@ The header shows the name, the type, then `1600 × 900 · 240 KB`, the zoom (**F
 
 Take a screenshot, click into a markdown document and press **Cmd+V**. Pomade saves the picture next to the document and shows it in the text. It works in **Live**, **Rendered** and **Raw** (Raw shows the link's text).
 
-- **Other ways in.** Drop files into the document, or copy a file in the file tree and paste it, or drag it from there. A file that is already in the workspace is linked where it is; any other is copied. Settings ▸ General ▸ Editor ▸ **Save files added to documents** says where to.
+- **Other ways in.** Drop files into the document, or copy a file in the file tree and paste it, or drag it from there. A file that is already in the workspace is linked where it is; any other is copied. Settings ▸ Editor ▸ **Save files added to documents** says where to.
 - **Pictures** are as wide as the text at most and never enlarged. Click one to see it large over the window; **Esc**, or a click beside it, takes you back to the same place. **Cmd+click** opens it in a tab. In the window it zooms and copies as in a tab.
 - **Other files** (a PDF, a video) show as a grey block with the name and size. Click it to open the file, or to **Reveal in Finder** what Pomade cannot open.
 - **In the middle of a sentence** or in a table a picture is a small chip, `🖼 chart.png`; click it to see the picture. A picture on the web is a chip too.
@@ -176,7 +176,7 @@ paths written as plain text or in backticks.
   underline.
 - A plain web address (`https://…`, `www.…`) or e-mail address is a link in Rendered too, and saving leaves it
   exactly as you typed it.
-- `http` and `https` links open where Settings ▸ General ▸ Browser ▸ **Web links open in** says: a new browser tab
+- `http` and `https` links open where Settings ▸ Browser ▸ **Web links open in** says: a new browser tab
   in Pomade (the default) or your Mac's default browser. **Cmd+Shift+click** opens the link in the other one.
   `mailto:` and other kinds of address do nothing.
 - A link to an `.html` / `.htm` file opens it as its page; with a `:line` it opens as text at that line.
@@ -213,7 +213,7 @@ step; **Cancel**, **Esc** or a click outside changes nothing.
 
 ## Fonts
 
-Settings ▸ General ▸ Editor ▸ **Editor font (raw)** sets the font of the Raw view's prose, including proportional
+Settings ▸ Editor ▸ **Editor font (raw)** sets the font of the Raw view's prose, including proportional
 choices. Code blocks, inline code, tables and frontmatter stay monospace. **Terminal font** (Terminal group)
 sets terminals and agent panes.
 

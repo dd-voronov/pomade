@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/terminal/attached-terminals.md
 audience: engineers, product
-holds: attached terminal tabs — sessions an app's keeper holds, shown in a Pomade tab; the pane, input rule, snapshots, reconnects, header actions; how it is built
+holds: attached terminal tabs — sessions an app's keeper holds, shown in a Pomade tab; the pane, input rule, snapshots, reconnects, header actions, removed and disabled apps; how it is built
 kind: reference
 ---
 
@@ -11,7 +11,7 @@ kind: reference
 ("Coda web · Runner") · **Code:** `src/main/attached-terminals.ts`,
 `src/renderer/modules/terminal/AttachedTerminalPane.tsx`, `useAttachedXterm.ts`, `attached-status.ts`,
 `open-attached.ts`; the keeper and the protocol in `pomade-kit` (`pomade-kit/keeper`,
-`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts` (the status chip, testid `attached-status-<tabId>`, and the `openAttached` notice)
+`pomade-kit/protocol` attach.ts, `pomade-kit/node` keeper.ts) · **e2e:** `attached-terminals.spec.ts` (the status chip, testid `attached-status-<tabId>`, and the `openAttached` notice), `app-disable.spec.ts` (a tab of a disabled app)
 
 ## What it does
 
@@ -59,7 +59,8 @@ to the session in one step (`notice-actions.ts`). The posting app's own tab is n
   `Exited` · `Crashed · code 3` · `Stopped` (by the owner) · `Stopped by you` · `Stopped · time
   limit` · `Lost · keeper crashed` · `Keeper not running` (the owner's background part is down;
   retried) · `Session not found` (retried — the tab attaches when the owner starts that id again) ·
-  `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it; not retried while the app is gone, the screen stays read-only; when the app is installed or linked again the tab follows its session again). Its tooltip explains it. The connection's state comes first, then how the session ended, then the owner's
+  `Refused` · `App removed` (the owning app left Pomade and its sessions ended with it) ·
+  `<owner> is disabled` (the user disabled the app; see "Removed and disabled apps"). Its tooltip explains it. The connection's state comes first, then how the session ended, then the owner's
   session status, then `Running` (`attachedStatus`, `attached-status.ts`). When nothing could be shown yet (keeper down, session gone),
   the body shows the same words as a centred notice.
 - **Terminal:** the same xterm as a PTY tab — the user's font, Unicode 11 widths, Cmd+click file and
@@ -73,6 +74,8 @@ to the session in one step (`notice-actions.ts`). The posting app's own tab is n
   `lost-in-keeper-crash`) put the red dot on a tab that is not active. A stop — from this tab or the
   owner — does not. Typing or pasting into the tab clears it.
 - **Closing** an attached tab detaches without asking: nothing ends.
+- **Open Settings** (`attached-settings-<tabId>`) is in the header while the owner is disabled; it opens
+  Settings ▸ Apps.
 - **Stop** is shown while the session runs and reads `Stopping…` until it ends; **Paste to input** in
   the right-click menu is disabled unless the session is running.
 
@@ -114,6 +117,16 @@ terminal takes that size until it is shown or resized again.
 - A keeper crash ends its sessions (the kernel hangs up their PTYs); the restarted keeper reports
   them `Lost · keeper crashed`.
 
+## Removed and disabled apps
+
+No keeper of an app runs once the app is removed or disabled, so its tabs follow nothing: main
+(`awayReason`, `followRegistry` in `attached-terminals.ts`) stops following them and sends the state
+`app-removed` or `app-disabled`, both when the registry changes while the tab is open and when a tab attaches
+after it. The screen stays, read-only (a tab that had shown nothing yet has the words centred in its body),
+and closing the tab is all that is left to do meanwhile. When the app is installed, linked or enabled again,
+the tab follows its session reference again. Removing an app deletes its keeper's state; disabling keeps it,
+with the records of the ended sessions ([app-backends](../core/app-backends.md)).
+
 ## Session status
 
 The owner sets one line of status on a session — `status` in the keeper's `spawn` and `update`, at most
@@ -142,13 +155,12 @@ socket from Pomade but attach traffic.
   kills what those sessions left running, when it can prove the processes are theirs (their start
   time falls in the window recorded at spawn). One keeper runs per state folder. The owner can watch
   session `info` and `exit` without the output stream (`watch`, owner-only) — see the kit README.
-- A tab on a session of an app that left Pomade — removed while the tab is open, or before Pomade
-  started — follows nothing and reads `App removed` until the app is back; closing it is all that is left to do meanwhile. Removing
-  the app ends its keeper and sessions ([app-backends](../core/app-backends.md) "Removing an app").
+- Removing the app ends its keeper and sessions ([app-backends](../core/app-backends.md) "Removing an app");
+  disabling it ends them too.
 - A tab attaches while its pane is mounted — when its project's tabs are loaded.
 - X10-encoded mouse reports (the default encoding, used by few programs) past column 95 are sent as
   UTF-8 text, not raw bytes.
 - On macOS the PTY's own output processing occasionally doubles a CR under a flood (`\r\r\n`); those
   bytes are the terminal's, and they reach every client alike.
 
-Tickets: E-034, T-286.
+Tickets: E-034, T-286, T-432.

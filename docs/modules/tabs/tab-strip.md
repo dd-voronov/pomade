@@ -47,7 +47,9 @@ Each kind (`TabKind`) has its own left icon:
   when you type a roster agent's command, and downgrades back when the agent exits (`/exit`) —
   the tab is the same, only its kind and title change.
 - **app** — a hosted app ([app hosting](../core/app-hosting.md)); the app's icon. One tab per
-  (app, strip icon) per project: opening it again focuses it.
+  (app, strip icon) per project, plus a keyed tab per thing the app shows: opening it again focuses it. An
+  icon the user set to open a tab (Settings ▸ Apps ▸ **Icon opens**) opens the app's main tab, the one the
+  "+" menu opens.
 - **attached** — a session an app's keeper holds ([attached terminals](../terminal/attached-terminals.md));
   the terminal glyph, titled `<title> · <owner app>`. Only apps open it; there is no menu entry.
 - **commit** — a commit's details ([commit details](../git/commit-details.md)); a commit glyph.
@@ -68,6 +70,11 @@ Each kind (`TabKind`) has its own left icon:
 - **agent-page** — a page an app's agent works on ([the view](../browser/agent-pages-view.md)); a globe with the
   agent's star. Titled by the page, then a muted `· Agent`. Only apps open it; there is no menu entry.
 
+A tab of a disabled app stays in the strip, with the app's icon. An app tab and an agent-page tab read
+**<App> is disabled**, with an **Open Settings** button that opens Settings ▸ Apps (`AppUnavailable`,
+`AppPane.tsx`); an attached tab says so in its status chip
+([attached terminals](../terminal/attached-terminals.md)). Enabling the app brings the tabs back.
+
 New tabs insert **immediately right of the active tab** (Chrome-like) on every open path: Cmd+T,
 the "+" menu, docs opened from the file tree, agent launches. The exceptions: a tab **copied or
 moved in from another project** lands at the end of the target's strip; a **reopened** tab returns
@@ -77,14 +84,15 @@ opens its document in the background lands right of the comparison.
 The right side of the strip carries the action cluster (`TerminalActions`):
 
 - **Session history** (clock; tooltip `Session history`) — opens the agents app's Sessions view when
-  that app is installed, Pomade's own session history otherwise.
+  that app is installed and enabled, Pomade's own session history otherwise.
 - **Bulk actions** (⋯; tooltip `Bulk actions`) — `Reopen closed tab` (disabled while the project's
   reopen stack is empty), `Stop all terminals`, `Exit all agents`, `Close all docs`,
   `Close saved docs`.
   `Stop all terminals` and `Exit all agents` ask once when a tab they would close is busy
   ([closing-tabs](./closing-tabs.md) "Stop all terminals and Exit all agents").
 - **New tab** (+; tooltip `New tab (Cmd+T)`) — `New doc` (an `Untitled` doc), `New terminal`, `New browser tab`, one item
-  per agent visible in the project, one per hosted app (a disabled item shows the reason on hover).
+  per agent visible in the project, one per hosted app. Disabled apps and apps with **Show in the + menu**
+  unticked (Settings ▸ Apps) are left out; an unavailable app's item is greyed out and shows the reason on hover.
   `New browser tab` (`tab-add-browser`) sits between `New terminal` and the agents: a blank browser tab to the
   right of the active tab with its address field focused, in the project in front.
   An agent whose command is not found shows a `!` badge and opens the mapping dialog.

@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/projects.md
 audience: users
-holds: how to organize work in the Projects panel — the Workspace row, groups and projects, when Pomade switches the project for you, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
+holds: how to organize work in the Projects panel — the Workspace row, groups and projects, apps' first mate rows, when Pomade switches the project for you, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
 kind: reference
 ---
 
@@ -94,6 +94,15 @@ Groups scale their icon with depth: 40, 32, 24 and 16 pixels.
 - **Collapse**: click the group's header (or hover its icon and click the chevron). A collapsed group
   hides its projects and sub-groups, and shows the total unread count of everything inside. Pomade
   remembers which groups are collapsed.
+
+## First mate rows
+
+An app can put a row of its own first in every top-level group — Crew's **First mate**. Click it to open the
+app's screen for that group. To hide it in one group, open the group's **⋮** menu ▸ **Hide first mate**
+(**Show first mate** brings it back). **Settings ▸ Apps** shows the same choice: click the app, and under
+**First mate**, **Except in** lists the groups where the row is hidden; **Add exception…** adds one, **×**
+brings the row back. Sub-groups, Ungrouped and the Workspace have no such row. While the app is disabled
+([apps.md](./apps.md) "Turn an app off") its rows are gone, and your choices are kept.
 
 ## Reorder and move
 

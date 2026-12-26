@@ -10,7 +10,7 @@ kind: reference
 **Module:** `git` (editor) · **UI:** snapshot rows in [Document history](./document-history.md) · **Code:**
 `src/main/local-history.ts` (service), `local-history-scheduler.ts`, `local-history-store.ts` with `local-history-pack.ts` and `local-history-loose.ts`, `machine-id.ts`,
 `src/shared/local-history.ts` (pure rules, `versionKind`), `src/main/picture-restore.ts` (what a Restore keeps), `isDocOpen` in
-`src/main/doc-watch.ts`, the **Local history** group in `src/renderer/modules/settings/GeneralSection.tsx` with
+`src/main/doc-watch.ts`, the **Local history** page in `src/renderer/modules/settings/LocalHistorySection.tsx` with
 `LocalHistoryLimits.tsx` (space and delete), `src/renderer/modules/git/history/` (rows) · **e2e:**
 `local-history.spec.ts`, `local-history-streaming.spec.ts`, `local-history-in-workspace.spec.ts`,
 `local-history-limits.spec.ts`, `picture-local-versions.spec.ts`, `doc-history-rename.spec.ts`, `smoke:scale` [J] · **Contract:** [contracts/documents](../../contracts/documents.md) "Local history"
@@ -43,7 +43,7 @@ sees what happens while it is open. A picture is the one exception ([Pictures](#
 | Store size | 256 MB per workspace and per kind (texts, pictures) by default, a setting each (64 MB – 2 GB); above it that kind's oldest versions go first (see "Space and Delete versions now") |
 | Seen changes | only while Pomade runs |
 
-The 7 days, the 2 MB per text and 32 MB per picture, and the streaming threshold are fixed. Settings ▸ General ▸ **Local history** controls the
+The 7 days, the 2 MB per text and 32 MB per picture, and the streaming threshold are fixed. Settings ▸ **Local history** controls the
 extensions that keep every change and those that keep none (below), the **Space for local versions** and **Space for local versions of pictures**, and **Delete versions now**
 ([Space and Delete versions now](#space-and-delete-versions-now)).
 
@@ -115,7 +115,7 @@ by **another writer** is treated, in this order:
 
 **Pomade's own saves, moves and `keep` requests skip the rule**: a save or move marks the path `forced` and its next job
 always keeps the content; `keep` runs the job with `force` at once. Extensions are matched at the end of the file name, case-insensitive (`.tar.gz` works too);
-Settings ▸ General ▸ **Local history** edits both lists (entries normalize to `.ext`) and main applies an edit
+Settings ▸ **Local history** edits both lists (entries normalize to `.ext`) and main applies an edit
 at once (`onAppSettingsChanged`), without a restart. The burst threshold is not a setting. A file in the never-list
 that is open in the Editor still gets every change (the order is the rule).
 
@@ -217,7 +217,7 @@ hourly — never in the startup path.
 
 ### Space and Delete versions now
 
-Settings ▸ General ▸ **Local history** (`LocalHistoryLimits.tsx`), after the two extension lists:
+Settings ▸ **Local history** (`LocalHistoryLimits.tsx`), after the two extension lists:
 
 - **Space for local versions** — the texts' cap: 64 MB, 128 MB, 256 MB (default), 512 MB, 1 GB or 2 GB
   (`LOCAL_HISTORY_CAP_CHOICES_MB`; setting `localHistoryCapMb`, a preference in `.pomade/settings.json`). The hint

@@ -7,7 +7,7 @@ kind: reference
 
 # Assets — the pictures and files of a markdown document
 
-**Module:** `editor` (with `filetree`, `core`) · **UI:** a picture or a grey block in the text (`asset`, `asset-picture`, `asset-file`), the chip (`image-chip`), the note of a broken link (`asset-note`), the drop caret (`asset-drop-caret`), Settings ▸ General ▸ Editor **Save files added to documents** (`setting-assets-place`), the delete dialog ·
+**Module:** `editor` (with `filetree`, `core`) · **UI:** a picture or a grey block in the text (`asset`, `asset-picture`, `asset-file`), the chip (`image-chip`), the note of a broken link (`asset-note`), the drop caret (`asset-drop-caret`), Settings ▸ Editor ▸ **Save files added to documents** (`setting-assets-place`), the delete dialog ·
 **Code:** `src/shared/{assets,asset-moves,href}.ts` (names, links, every decision about moves), `src/main/{asset-files,doc-moves}.ts` (saving; moving, copying, deleting), `src/renderer/modules/editor/useAssetInsert.ts` and `asset-slots.ts` (paste and drop),
 `src/renderer/modules/editor/assets/` (what the text shows, blocks and links, `relocate.ts`), `src/renderer/modules/settings/AssetsPlaceRows.tsx`, `src/preload/copied-files.ts` (the tree's Copy) ·
 **e2e:** `editor-assets.spec.ts`, `doc-assets.spec.ts`, `doc-assets-keep.spec.ts`

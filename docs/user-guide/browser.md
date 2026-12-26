@@ -53,7 +53,7 @@ the **Rendered** button swaps to the file's text in the editor (**Raw**) and bac
 ## Web links and where they open
 
 A web address (`http` / `https`) you open from a terminal, a document, a commit message or a branch opens in a new browser tab in Pomade, or in your Mac's default browser. Choose in
-**Settings ▸ General ▸ Browser ▸ Web links open in**: **Pomade** (the default) or **Default browser**.
+**Settings ▸ Browser ▸ Web links open in**: **Pomade** (the default) or **Default browser**.
 
 | You do | It opens |
 |---|---|
@@ -144,7 +144,7 @@ The mode stays on for the next comment. **Esc** or **Leave (Esc)** leaves it (th
 
 ## Clear browser data
 
-**⋯ ▸ Clear browser data…**, or **Settings ▸ General ▸ Browser ▸ Clear browser data…**, asks `Clear browser data?`. **Clear data** signs you out of every website in Pomade's browser, in all projects, and deletes cookies, the data sites keep, the visited pages and the site permissions. Open tabs stay open and signed-in pages
+**⋯ ▸ Clear browser data…**, or **Settings ▸ Browser ▸ Clear browser data…**, asks `Clear browser data?`. **Clear data** signs you out of every website in Pomade's browser, in all projects, and deletes cookies, the data sites keep, the visited pages and the site permissions. Open tabs stay open and signed-in pages
 ask again when they load next. It cannot be undone, and a toast says `Browser data cleared`. A site's zoom stays.
 
 ## Shortcuts

@@ -95,7 +95,9 @@ colored header and 8px over the lower edge of a header without a color. A click 
 keyed by the group's id; while that screen is in front the row is raised (`--panel-raised`, `--shadow-1`)
 with a 2px inset accent border, and no project row is active. The group's kebab hides or shows each app's
 row in that group (`Hide first mate` / `Show first mate`, kept in `hiddenAppRows`): hiding takes away
-exactly the space the rows take, and nothing else in the panel moves or changes. Several apps'
+exactly the space the rows take, and nothing else in the panel moves or changes. Settings ▸ Apps edits the
+same field, listing the top-level groups that hide the app's row ([settings](../core/settings.md) "Apps"), so
+both show a change at once. A disabled app has no row and no menu item; `hiddenAppRows` keeps its entries. Several apps'
 rows stand in the apps' order. The numbers are marks from the app (`row:group-app:<groupId>/<appId>`),
 cleared when the app reloads and when a group stops being top-level.
 
