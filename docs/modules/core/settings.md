@@ -12,11 +12,11 @@ kind: reference
 `AppsSection`, `QuickActionsSection`, `EditorSection`, `TerminalSection`, `BrowserSection`, `FileTreeSection`, `LocalHistorySection`;
 `MovingAroundRows`, `SidePanelRow`, `AfterClosingTabRow`; `AppRows`, `PlaceChips`, `PlacePicker`,
 `placement-edits.ts`; `QuickActionLine`, `QuickActionDetails`, `QuickActionIconRow`, `TypedField`,
-`quick-action-glyphs`, `quick-action-edits.ts`; `AssetsPlaceRows`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`,
+`quick-action-edits.ts`, `use-action-choices.ts`; `AssetsPlaceRows`, `LocalHistoryLimits`, `NameListEditor`, `CommandsPathRow`,
 `StartupWorkspacePrompt`), `src/renderer/components/{Modal,Switch}.tsx`,
 `src/renderer/modules/browser/ClearBrowserData.tsx`, `src/renderer/stores/app-settings-store.ts`,
 `src/renderer/font-catalog.ts` · **unit:** `placement-edits.unit.test.ts`, `quick-action-edits.unit.test.ts`, `app-settings-store.unit.test.ts`,
-`app-settings-files.unit.test.ts` · **e2e:** `settings.spec.ts`, `settings-apps.spec.ts`, `settings-quick-actions.spec.ts`, `app-placement.spec.ts`,
+`app-settings-files.unit.test.ts` · **e2e:** `settings.spec.ts`, `settings-apps.spec.ts`, `settings-quick-actions.spec.ts`, `app-quick-actions.spec.ts` (an app's actions), `app-placement.spec.ts`,
 `close-tab-origin.spec.ts`, `web-links.spec.ts` (Web links open in), `agent-pages-view.spec.ts` (Agents’ pages),
 `browser-visited-pages.spec.ts` (Clear browser data), `font-settings.spec.ts`, `local-history-streaming.spec.ts`
 (the Local history lists), `settings-in-workspace.spec.ts`, `local-history-limits.spec.ts`,
@@ -135,7 +135,8 @@ The user's own buttons of the icon strip, `quickActions` in the order the strip 
 action…**; without an action that is the whole page.
 
 **The menu** lists what can be added, in groups; the group **Pomade** (`POMADE_OFFERS`) has `New terminal`, `Run a
-command`, `Start an agent`, `Open a file`, `Open a web page` and `Open an app page`. A pick adds the action at the end,
+command`, `Start an agent`, `Open a file`, `Open a web page` and `Open an app page`. Then comes a group for each app that can run and offers actions, by its name, with
+the titles and icons of its manifest (`offerGroups`). A pick adds the action at the end,
 unfolded, with the focus on its first detail.
 
 **The line** — a handle, chevron, icon, name, what it does ("Open an app page · Board"), in red what keeps it from
@@ -149,17 +150,23 @@ with ↑ ↓ on a focused handle, which keeps the focus.
 **Unfolded:**
 
 - **Name** — follows the details until the user changes it: the command, the agent, the file's name, the site, the page
-  or, for an app's unnamed default view, the app. Whether it was changed is not stored: a name equal to the suggested
+  or, for an app's unnamed default view, the app; for an app's own action the chosen detail, else the action's title. Whether it was changed is not stored: a name equal to the suggested
   one follows (`withDoes`). An emptied name goes back to the suggested one.
 - **Icon** — **Change…** opens the icon picker of groups and projects without images, in a popover; a pick closes it.
-  `Clear icon` gives back the icon of what the action does (`quick-action-glyphs`), stored as no `icon`.
+  `Clear icon` gives back the icon of what the action does (`quick-action-glyphs`, shared with the strip), stored as no `icon`.
 - **The details**, by kind: **Command**; **Agent** — the whole roster, as **+** offers it in the Workspace project;
   **File in the project**; **Address**; **App** and **Page** — the apps that can run, and the app's `tabViews` with its
   default view (stored as `main`; `Main tab` unless the app names it). An app with one page needs no choice. A view
-  other than the default whose id is `main` cannot be told from it and is not offered.
+  other than the default whose id is `main` cannot be told from it and is not offered. An app's own action has the one
+  detail it asks for, if any, under the app's name for it.
 - **Shown** — `Everywhere` with **Except in**, or `Only in chosen places` with **Shown in**: the chips and the picker of
   Settings ▸ Apps, with its editing rules.
 - **Remove quick action** — at once, without a question; the focus goes to the next line.
+
+**What an app offers to choose from** (`useActionChoices`) is asked while the line is unfolded: when it unfolds, when the app
+is updated or its backend's state changes, and every 3 s while the app cannot say. Meanwhile the row says so ("The list cannot be shown now: Runner
+is not running.") and keeps the choice, by its stored label. A pick stores value and label; a label the app has changed
+since is stored anew when the list arrives. An empty list is told too. The row is hidden while the app does not run.
 
 **Text fields** (`TypedField`) save when left or on Enter; Esc puts the saved text back and does not close Settings.
 Refused text stays in the field with the reason under it, and nothing is saved. An address is read as the browser's
@@ -169,7 +176,8 @@ home folder, one that leaves the project and one that names a folder are refused
 
 **What is missing or wrong** (`actionWords`): `Write a command`, `Choose an agent`, `Name a file`, `Write an address`,
 `Choose an app`, `Choose a page` (also when the app no longer has the page), `<App> is disabled`, `<App> cannot run`,
-`<app id> is not installed`, `<agent id> is not among the agents`. The line of a disabled app is dimmed. Such an action
+`<app id> is not installed`, `<agent id> is not among the agents`; for an app's own action `<App> no longer offers this action`,
+`<Detail> is not chosen` and, once the app has answered, `<choice> is no longer in the list` (its button stays: the strip does not ask). The line of a disabled app is dimmed. Such an action
 stays editable and removable; the Page row is hidden while the app does not run, and the page chosen is kept.
 
 ## Editor
@@ -350,4 +358,4 @@ These live in the same settings files (view state in `state/view.json`) but are 
 - `Esc` closes only the topmost modal or menu: a confirm or a menu opened over Settings closes alone, Settings stays
   (`components/escape-stack.ts`).
 
-Tickets: E-055, E-066, T-267, T-274, T-313, T-315, T-234, T-311, T-380, T-428, T-429, T-430, T-432, T-433, T-437.
+Tickets: E-055, E-066, T-267, T-274, T-313, T-315, T-234, T-311, T-380, T-428, T-429, T-430, T-432, T-433, T-437, T-438.

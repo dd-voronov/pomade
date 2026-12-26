@@ -158,11 +158,12 @@ Pomade for every hosted app after each registry change, and for `pomade` at sock
   not go through the broker: it is a delegated call ([host-api-frames](./host-api-frames.md)).
 - `callFromApp`, `callFromPlatform`, and `callAppApi(app, method, params?, timeoutMs = 2000):
   Promise<JsonValue | null>` — main's own reads of app APIs (null = absent, not responding or error:
-  show nothing or fall back). `respond` accepts only the session the request went to; a non-JSON
+  show nothing or fall back). `askAppApi(app, method, params, timeoutMs, noAnswer?)` is the same call with its whole
+  outcome, for a call the user made; `noAnswer` hears `late` (the time ran out) or `gone` (the app went away). `respond` accepts only the session the request went to; a non-JSON
   value → `app-error`. `dropSession` withdraws a server and fails its pending requests.
   `onServingChange(listener)` hears an app's API become served or unserved.
 - Every request carries `Caller { from, client }`: `client` is the kit's `clientKindOf(session.target.surface)`
-  for an app's session, `command` for the platform client, `pomade` for `callAppApi`. The surface is set where
+  for an app's session, `command` for the platform client, `pomade` for `callAppApi` and `askAppApi`. The surface is set where
   the session is opened: a frame's by the window, a socket client's from its `role`, `backend` or `command`.
 - A request to a frame goes out as `apps:api-request` and comes back through `apps.apiResponse`; to a
   socket session as a `request` line answered by a `response` line.

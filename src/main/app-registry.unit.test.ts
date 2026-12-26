@@ -341,3 +341,29 @@ describe('a disabled app', () => {
     expect(reg.enabledAppIds().sort()).toEqual(['notes', 'quizlab'])
   })
 })
+
+describe('the quick actions of an app', () => {
+  it('are told with their images, else the app’s, also while the app is disabled', async () => {
+    const dir = join(tmp, 'notes')
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1" stroke="currentColor"/></svg>'
+    await fs.writeFile(join(dir, 'index.html'), '')
+    for (const f of ['app.svg', 'jot.svg']) await fs.writeFile(join(dir, f), icon)
+    const jot = { id: 'jot', title: 'Jot', icon: 'jot.svg', action: 'overlay', route: 'jot' }
+    const plain = { id: 'plain', title: 'Plain', action: 'overlay', route: '' }
+    await fs.writeFile(
+      join(dir, 'manifest.json'),
+      JSON.stringify({ ...(JSON.parse(MANIFEST('notes')) as object), icon: 'app.svg', quickActions: [jot, plain] })
+    )
+    const told = [
+      { ...jot, iconUrl: 'pomade-app://notes/jot.svg', iconTint: true },
+      { ...plain, iconUrl: 'pomade-app://notes/app.svg', iconTint: true }
+    ]
+    const notes = () => reg.listApps().find((a) => a.id === 'notes')
+    await reg.refreshApps()
+    expect(notes()?.quickActions).toEqual(told)
+    const { markDisabled } = await import('./app-install-core')
+    await markDisabled(h.userData, 'notes', true)
+    await reg.refreshApps()
+    expect(notes()).toMatchObject({ disabled: true, strip: [], quickActions: told })
+  })
+})

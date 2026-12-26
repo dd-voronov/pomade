@@ -64,7 +64,7 @@ interface AppRecord {
   origin: DevTarget
   manifest: AppManifest | null
   error: string | null
-  /** T-244 — per icon path (the app's, its strip icons' and its tab kinds'): Pomade may tint it (app-icon-tint.ts). */
+  /** T-244 — per icon path (the app's, its strip icons', its tab kinds', …): Pomade may tint it (app-icon-tint.ts). */
   tints: Record<string, boolean>
   /** T-410 — the build folder the app stays on while Pomade runs; null = it follows `origin`. */
   held: string | null
@@ -169,9 +169,13 @@ async function readIcon(target: DevTarget, rel: string): Promise<string | null> 
 async function iconTints(target: DevTarget, m: AppManifest): Promise<Record<string, boolean>> {
   const paths = [
     ...new Set(
-      [m.icon, ...m.strip.map((s) => s.icon), ...Object.values(m.tabKinds).map((k) => k.icon), m.groupRow?.icon].filter(
-        (p): p is string => !!p
-      )
+      [
+        m.icon,
+        ...m.strip.map((s) => s.icon),
+        ...m.quickActions.map((a) => a.icon),
+        ...Object.values(m.tabKinds).map((k) => k.icon),
+        m.groupRow?.icon
+      ].filter((p): p is string => !!p)
     )
   ]
   const out: Record<string, boolean> = {}
@@ -455,6 +459,13 @@ export function listApps(): HostedApp[] {
               })
             : [],
         tabViews: m && !r.error ? m.tabViews : [],
+        quickActions:
+          own && !r.error
+            ? own.quickActions.map((a) => {
+                const img = a.icon ?? own.icon
+                return { ...a, iconUrl: img ? `${base}/${img}` : null, iconTint: img ? r.tints[img] === true : false }
+              })
+            : [],
         tabKinds:
           m && !r.error
             ? Object.fromEntries(
@@ -584,8 +595,9 @@ async function serve(request: Request): Promise<Response> {
     return notFound()
   }
   if (rel === '' || rel === '/') rel = `/${r.manifest.entry}`
-  // A disabled app has no frames; its icon still marks its open tabs and its row in Settings.
-  if (r.disabled && rel !== `/${r.manifest.icon}`) return notFound()
+  // A disabled app has no frames; its icon still marks its open tabs and its row in Settings, and its quick
+  // actions' icons the user's lines there.
+  if (r.disabled && ![r.manifest.icon, ...r.manifest.quickActions.map((a) => a.icon)].some((i) => rel === `/${i}`)) return notFound()
   const target = resolve(dir, `.${rel}`)
   if (!target.startsWith(dir + sep)) return notFound()
   try {

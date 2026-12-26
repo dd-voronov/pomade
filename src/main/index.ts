@@ -53,6 +53,7 @@ import { registerAgentPagesIpc } from './agent-pages/ipc'
 import { installBundledApps } from './bundled-apps'
 import { registerAppKeepers } from './app-keepers'
 import { registerAppDisabling } from './app-disable'
+import { registerAppQuickActions } from './app-quick-actions'
 import { followWindowFocused } from './window-focused'
 import { followWindowVisible } from './window-visible'
 import { isToggleSidePanel } from './window-shortcuts'
@@ -529,6 +530,7 @@ function registerServices(): void {
   // E-052 — a gone app's keeper is stopped, once its backend is.
   registerAppKeepers()
   registerAppDisabling(ipcMain)
+  registerAppQuickActions(ipcMain)
   // E-047 (T-291) — app scope folders: a removed app's go.
   registerAppScopeFolders()
   registerAgentPages()

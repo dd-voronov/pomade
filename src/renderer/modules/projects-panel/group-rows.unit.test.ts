@@ -30,6 +30,7 @@ function app(id: string, extra: Partial<HostedApp> = {}): HostedApp {
     unavailable: null,
     strip: [],
     tabViews: [],
+    quickActions: [],
     tabKinds: {},
     screens: { 'first-mate': { title: 'First mate' } },
     groupRow: { title: 'First mate', screen: 'first-mate', iconUrl: null, iconTint: false },

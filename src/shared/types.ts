@@ -4,8 +4,10 @@
 
 import type {
   AgentTabState,
+  AppQuickAction,
   AppShortcut,
   AppTabKind,
+  AppTabView,
   AppScreen,
   AppGroupRow,
   ErrorPayload,
@@ -21,6 +23,7 @@ import type {
   ProjectRef,
   QueuedNotice,
   QueuedWithdrawal,
+  QuickActionChoice,
   RejectReason,
   RosterMode,
   SessionExit,
@@ -1175,8 +1178,11 @@ export interface HostedApp {
   /** E-029 — the app's left-strip icons in manifest order; `[]` when unavailable. */
   strip: HostedStripIcon[]
   /** The views the icon's tab may open (manifest `tabViews`), in manifest order; one with route `''`
-   *  names the default view. `[]` when none or unavailable. */
-  tabViews: { id: string; title: string; route: string }[]
+   *  names the default view, one with `tab` has a tab of its own. `[]` when none or unavailable. */
+  tabViews: AppTabView[]
+  /** E-067 — the quick actions the app offers (manifest `quickActions`), in manifest order, with their images;
+   *  `[]` when none or the manifest is unreadable. A disabled app's are still told. */
+  quickActions: HostedQuickAction[]
   /** T-268 — the app's tab kinds (manifest `tabKinds`) by id, with their images; `{}` when none or unavailable. */
   tabKinds: Record<string, HostedTabKind>
   /** T-401 — the app's screens (manifest `screens`) by id; `{}` when none or unavailable. */
@@ -1192,8 +1198,8 @@ export interface HostedApp {
   /** E-028 — the app's backend and how it is doing; null when it has none (or is unavailable). */
   backend: AppBackendStatus | null
   /** T-432 — the user disabled the app on this Mac: it runs nothing and shows nowhere but in Settings and
-   *  in its open tabs. A disabled app is `unavailable` too, with that reason; its name, version, icon and
-   *  `calls` are still told. */
+   *  in its open tabs. A disabled app is `unavailable` too, with that reason; its name, version, icon,
+   *  `quickActions` and `calls` are still told. */
   disabled: boolean
   /** T-432 — the apps it calls (the manifest's `calls`); `[]` when none or the manifest is unreadable. */
   calls: string[]
@@ -1226,6 +1232,21 @@ export interface HostedTabKind extends AppTabKind {
   /** As `HostedApp.iconTint`, for this kind's image. */
   iconTint: boolean
 }
+
+/** E-067 — a quick action an app offers, as the renderer sees it: the manifest entry plus its image URL (the
+ *  action's own image, else the app's icon, else null for the generic glyph). */
+export type HostedQuickAction = AppQuickAction & {
+  iconUrl: string | null
+  /** As `HostedApp.iconTint`, for this action's image. */
+  iconTint: boolean
+}
+
+/** E-067 — how a click on an app's `run` action ended: done, with the app's own words if it gave any; failed,
+ *  or, with `late`, not answered yet: it may still be running. */
+export type QuickActionRunResult = { ok: true; message?: string } | { ok: false; message: string; late?: true }
+
+/** E-067 — what an app offers to choose from for an action's detail, or why it cannot say now. */
+export type QuickActionChoicesResult = { ok: true; choices: QuickActionChoice[] } | { ok: false; message: string }
 
 /** T-405 — an app's group row as the renderer sees it: the manifest entry plus its image URL (the
  *  row's own image, else the app's icon, else null for the generic glyph). */

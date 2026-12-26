@@ -189,6 +189,10 @@ targets (drop = `moveTabToProject`).
   `position: fixed` and flips left when the right side has no room. A new overlay uses the hook
   (through `ContextMenu` when it is a menu), never a raw `left` / `top`.
 
+- **Toasts** (`hooks/useToast.tsx`, `useToastStore.push(message, kind?, options?)`) leave after 4 s, on a click at once. `tag`: a
+  newer toast of the tag replaces the shown one. `action`: a button at the end. `stays`: it stays until its close button
+  is pressed, and its text can be selected — for a failure the user must not miss.
+
 ## Controls
 
 - `components/Switch.tsx` is the one on/off switch (`role="switch"`), for something switched as a whole: an app in

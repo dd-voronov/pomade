@@ -3,6 +3,7 @@
 // copies), one tab per strip icon and one per key. Pure: the caller hands in the project's tabs and what is
 // known of their use (`tabs-store`: the active tab and the activation stack, whose last id was used last).
 
+import { ownTabForRoute, type AppOwnTab } from 'pomade-kit/protocol'
 import type { AppTab, HostedApp, Id, Tab } from '@shared/types'
 
 /** One project's tabs, and the order they were used in. */
@@ -59,14 +60,19 @@ export interface PageTarget {
   callerTabId?: Id
 }
 
-/** The open tab a page of `app` goes to, and whether it must be navigated there. In this order: a tab that
- *  shows the page, of any kind, the one used last; the page's icon's own tab; the calling tab when it is a
- *  main tab; the main tab used last. Null = the page gets a new tab. */
-export function tabForPage(app: HostedApp, page: PageTarget, open: TabsInUse): { tab: AppTab; navigate: boolean } | null {
+/** Where a page goes: an open tab, navigated there or not; or the keyed tab `own`, open or not. */
+export type PagePlace = { tab: AppTab; navigate: boolean } | { own: AppOwnTab }
+
+/** Where a page of `app` goes. In this order: a tab that shows the page, of any kind, the one used last; the
+ *  own tab of the view at its route (manifest `tabViews[].tab`); its icon's own tab; the calling tab when it
+ *  is a main tab; the main tab used last. Null = the page gets a new tab. */
+export function tabForPage(app: HostedApp, page: PageTarget, open: TabsInUse): PagePlace | null {
   const ofApp = tabsOfApp(open.tabs, app.id)
   const shows = page.shows ?? ((t: AppTab) => recordedRoute(app, t) === page.route)
   const showing = usedLast(ofApp.filter(shows), open)
   if (showing) return { tab: showing, navigate: false }
+  const own = ownTabForRoute(app.tabViews, page.route)
+  if (own) return { own }
   const tab =
     page.icon !== undefined
       ? ofApp.find((t) => t.key === undefined && t.icon === page.icon)

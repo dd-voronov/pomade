@@ -180,9 +180,20 @@
         list()
       }
     } else if (msg.type === 'request') {
-      // E-028 — a broker request (after `api.serve`): echo it back, recorded for the spec.
+      // E-028 — a broker request (after `api.serve`): echo it back, recorded for the spec; with
+      // `state.answer` set by the spec, that answers or throws instead.
       state.requests.push({ from: msg.from, client: msg.client, method: msg.method, params: msg.params })
-      send({ type: 'response', id: msg.id, ok: true, value: { echo: msg.params, from: msg.from, method: msg.method, surface: state.welcome && state.welcome.surface } })
+      var echo = { echo: msg.params, from: msg.from, method: msg.method, surface: state.welcome && state.welcome.surface }
+      new Promise(function (resolve) {
+        resolve(state.answer ? state.answer(msg.method, msg.params) : echo)
+      }).then(
+        function (value) {
+          send({ type: 'response', id: msg.id, ok: true, value: value })
+        },
+        function (err) {
+          send({ type: 'response', id: msg.id, ok: false, error: { code: 'app-error', message: err.message } })
+        }
+      )
     }
   }
 

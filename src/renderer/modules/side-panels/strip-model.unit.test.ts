@@ -22,6 +22,7 @@ function app(
     unavailable: null,
     strip: strip.map((s) => ({ ...s, route: '', iconUrl: null, iconTint: false })),
     tabViews: [],
+    quickActions: [],
     tabKinds: {},
     screens: {},
     groupRow: null,

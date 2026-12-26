@@ -13,6 +13,7 @@ import {
   type AppBackend,
   type AppBrowsers,
   type AppCommand,
+  type AppQuickAction,
   type AppShortcut,
   type AppSkill,
   type AppTabKind,
@@ -48,6 +49,8 @@ export interface AppManifest {
   /** The views the icon's tab may open, in manifest order; one with route `''` names the default view.
    *  `[]` when the manifest declares none. */
   tabViews: AppTabView[]
+  /** E-067 — the buttons the user may add to the icon strip, in manifest order; `[]` when none. */
+  quickActions: AppQuickAction[]
   /** T-268 — the app's tab kinds by id (`tabs.openApp` `kind`); `{}` when the manifest declares none. */
   tabKinds: Record<string, AppTabKind>
   /** E-030 — folder patterns where the app may create and remove symlinks (`files.symlink`);
@@ -108,6 +111,7 @@ export function validateManifest(raw: unknown): ManifestResult {
       capabilities: [...new Set(m.capabilities)],
       strip: m.strip ?? [],
       tabViews: m.tabViews ?? [],
+      quickActions: m.quickActions ?? [],
       tabKinds: m.tabKinds ?? {},
       symlinks: m.symlinks ?? [],
       launchPanel: launchPanelIcon(m)?.id ?? null,
@@ -152,9 +156,10 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
       manifest.strip.length > 0 ? manifest.strip.map((s) => `${s.title} (${s.action})`).join(', ') : '(none)'
     }`
   ]
-  if (manifest.tabViews.length > 0) lines.push(`  Tab views:     ${manifest.tabViews.map((v) => v.title).join(', ')}`)
+  if (manifest.tabViews.length > 0) lines.push(`  Tab views:     ${manifest.tabViews.map((v) => `${v.title}${v.tab ? ' (own tab)' : ''}`).join(', ')}`)
   const kinds = Object.values(manifest.tabKinds)
   if (kinds.length > 0) lines.push(`  Tab kinds:     ${kinds.map((k) => k.title).join(', ')}`)
+  if (manifest.quickActions.length > 0) lines.push(`  Quick actions: ${manifest.quickActions.map((a) => a.title).join(', ')}`)
   const screens = Object.values(manifest.screens)
   if (screens.length > 0) lines.push(`  Screens:       ${screens.map((k) => k.title).join(', ')}`)
   if (manifest.groupRow !== null) {

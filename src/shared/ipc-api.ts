@@ -38,6 +38,8 @@ import type {
   WorkspaceUiState,
   AppDelegatedServe,
   AppApiRequest,
+  QuickActionChoicesResult,
+  QuickActionRunResult,
   AttachedEvent,
   Id,
   AppScopeFoldersChanged,
@@ -377,7 +379,10 @@ export const CH = {
     setActiveProject: 'apps.setActiveProject',
     delegatedResult: 'apps.delegatedResult',
     // E-028 — a frame answers a broker request.
-    apiResponse: 'apps.apiResponse'
+    apiResponse: 'apps.apiResponse',
+    // E-067 — an app's quick actions.
+    runQuickAction: 'apps.runQuickAction',
+    quickActionChoices: 'apps.quickActionChoices'
   },
   // E-031 — the event bus: platform events the renderer owns (Pomade ready, projects created /
   // renamed / opened, the active project) reach main's bus here.
@@ -1195,6 +1200,11 @@ export interface PomadeApi {
     apiResponse(frameId: string, requestId: string, outcome: AppCallOutcome): Promise<void>
     /** E-028 — another app's call for a frame that serves its app's API. */
     onApiRequest(cb: (req: AppApiRequest) => void): () => void
+    /** E-067 — call the method of the app's `run` action `actionId` in a project (docs/HOST-API.md §1). How it
+     *  ended is data, in words for the user. */
+    runQuickAction(appId: string, actionId: string, projectId: Id, detail?: string): Promise<QuickActionRunResult>
+    /** E-067 — ask the app what there is to choose for the detail of its action `actionId`. */
+    quickActionChoices(appId: string, actionId: string): Promise<QuickActionChoicesResult>
   }
   /** E-031 — the event bus (docs/HOST-API.md §4 `events`). */
   events: {

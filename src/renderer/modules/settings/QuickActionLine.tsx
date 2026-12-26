@@ -4,6 +4,7 @@
 import type { QuickAction } from '@shared/types'
 import { Tooltip } from '../../components/Tooltip'
 import { Chevron } from '../git/icons'
+import { QuickActionIcon } from '../side-panels/quick-action-glyphs'
 import {
   exceptionPlaces,
   visibilityDefault,
@@ -12,11 +13,11 @@ import {
   type PlaceTree
 } from './placement-edits'
 import { PlaceChips } from './PlaceChips'
-import { actionWords, shownWords, withDoes, withIcon, withName, withShown, type ActionContext } from './quick-action-edits'
+import { actionWords, goneChoice, shownWords, withDoes, withIcon, withName, withShown, type ActionContext } from './quick-action-edits'
 import { QuickActionDetails } from './QuickActionDetails'
-import { QuickActionIcon } from './quick-action-glyphs'
 import { QuickActionIconRow } from './QuickActionIconRow'
 import { TypedField } from './TypedField'
+import { useActionChoices } from './use-action-choices'
 import settings from './SettingsModal.module.css'
 import apps from './AppsSection.module.css'
 import styles from './QuickActions.module.css'
@@ -42,7 +43,10 @@ interface QuickActionLineProps {
 export function QuickActionLine(props: QuickActionLineProps): React.JSX.Element {
   const { action, open, context, tree, onChange } = props
   const testId = `quick-action-${action.id}`
-  const { does, problem } = actionWords(action.does, context)
+  const choices = useActionChoices(action.does, context.apps, open, (does) => onChange((a) => withDoes(a, does, context)))
+  const words = actionWords(action.does, context)
+  const { does } = words
+  const problem = words.problem ?? goneChoice(action.does, choices)
   const appId = 'appId' in action.does ? action.does.appId : undefined
   const off = context.apps?.find((a) => a.id === appId)?.disabled ?? false
   const only = visibilityDefault(action.shown) === 'hidden'
@@ -111,6 +115,7 @@ export function QuickActionLine(props: QuickActionLineProps): React.JSX.Element 
               testId={testId}
               does={action.does}
               context={context}
+              choices={choices}
               onChange={(next) => onChange((a) => withDoes(a, next, context))}
             />
           </div>

@@ -12,9 +12,9 @@ import { cleanIpcError } from '../../lib/ipc-errors'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { DoesGlyph } from '../side-panels/quick-action-glyphs'
 import type { PlaceTree } from './placement-edits'
-import { dropIndex, moved, newAction, POMADE_OFFERS, type ActionContext, type ActionOffer } from './quick-action-edits'
-import { DoesGlyph } from './quick-action-glyphs'
+import { dropIndex, moved, newAction, offerGroups, type ActionContext } from './quick-action-edits'
 import { QuickActionLine } from './QuickActionLine'
 import type { SettingsSectionProps } from './sections'
 import settings from './SettingsModal.module.css'
@@ -22,9 +22,6 @@ import apps from './AppsSection.module.css'
 import styles from './QuickActions.module.css'
 
 const DRAG_MIME = 'application/x-pomade-quick-action'
-
-/** The Add menu's groups. */
-const OFFERS: readonly { title: string; offers: readonly ActionOffer[] }[] = [{ title: 'Pomade', offers: POMADE_OFFERS }]
 
 /** What gets the focus once the list is drawn: a part of the line `id`, or Add quick action…. */
 type FocusNext = { id: Id; part: 'handle' | 'line' | 'detail' } | 'add'
@@ -101,8 +98,8 @@ export function QuickActionsSection({ itemId }: SettingsSectionProps): React.JSX
 
   const drag = useLineDrag(listRef, actions, (id, to) => edit((list) => moved(list, id, to)))
 
-  const items = OFFERS.flatMap(({ title, offers }): MenuItem[] => [
-    { header: title },
+  const items = offerGroups(context.apps).flatMap(({ title, offers }): MenuItem[] => [
+    { header: title, headerTestId: `quick-action-offers-${offers[0].id}` },
     ...offers.map((o) => ({
       label: o.title,
       glyph: <DoesGlyph does={o.does} />,

@@ -1,6 +1,7 @@
 // Pomade — Settings ▸ Quick actions: the rows that set what one action does, by its kind.
 
-import type { QuickActionDoes } from '@shared/types'
+import type { HostedApp, QuickActionChoicesResult, QuickActionDoes } from '@shared/types'
+import { offeredAction } from '../side-panels/quick-action-view'
 import {
   appChoices,
   pageChoices,
@@ -13,16 +14,19 @@ import {
 import { TypedField } from './TypedField'
 import settings from './SettingsModal.module.css'
 import apps from './AppsSection.module.css'
+import styles from './QuickActions.module.css'
 
 interface DetailsProps {
   /** Every test id of the rows is `<testId>-…`. */
   testId: string
   does: QuickActionDoes
   context: ActionContext
+  /** What the app answered there is to choose (`useActionChoices`). */
+  choices: QuickActionChoicesResult | null
   onChange: (does: QuickActionDoes) => void
 }
 
-export function QuickActionDetails({ testId, does, context, onChange }: DetailsProps): React.JSX.Element | null {
+export function QuickActionDetails({ testId, does, context, choices, onChange }: DetailsProps): React.JSX.Element | null {
   switch (does.kind) {
     case 'command':
       return (
@@ -103,17 +107,52 @@ export function QuickActionDetails({ testId, does, context, onChange }: DetailsP
         </>
       )
     }
+    case 'app-action': {
+      const app = context.apps?.find((a) => a.id === does.appId)
+      const detail = offeredAction(app, does.action)?.detail
+      // An app that does not run has no list; the choice made stays.
+      if (!app || app.unavailable !== null || !detail) return null
+      const listed = choices?.ok ? choices.choices : []
+      const note = choices && choicesNote(app, choices)
+      return (
+        <div>
+          <Choice
+            label={detail.title}
+            value={does.detail?.value ?? ''}
+            valueTitle={does.detail?.label}
+            empty={choices ? 'Choose…' : 'Loading…'}
+            options={listed.map((c) => ({ value: c.value, title: c.label }))}
+            onChange={(value) => {
+              const chosen = listed.find((c) => c.value === value)
+              if (chosen) onChange({ ...does, detail: { value, label: chosen.label } })
+            }}
+            testId={`${testId}-detail`}
+          />
+          {note && (
+            <p className={styles.note} data-testid={`${testId}-detail-note`}>
+              {note}
+            </p>
+          )}
+        </div>
+      )
+    }
     case 'terminal':
-    case 'app-action':
       return null
   }
 }
 
+/** What is said under a list that is not there. */
+function choicesNote(app: HostedApp, answer: QuickActionChoicesResult): string | null {
+  if (!answer.ok) return `The list cannot be shown now: ${answer.message}`
+  return answer.choices.length === 0 ? `${app.name} has nothing to choose from yet.` : null
+}
+
 /** A row with a menu. `empty` stands in it until something is chosen and cannot be chosen itself; a
- *  chosen value that is no longer offered stays shown, by its id. */
+ *  chosen value that is not among the options stays shown, as `valueTitle`, else as it is. */
 function Choice({
   label,
   value,
+  valueTitle = value,
   empty,
   options,
   onChange,
@@ -121,6 +160,7 @@ function Choice({
 }: {
   label: string
   value: string
+  valueTitle?: string
   empty: string
   options: { value: string; title: string }[]
   onChange: (value: string) => void
@@ -140,7 +180,7 @@ function Choice({
             {empty}
           </option>
         )}
-        {value !== '' && !options.some((o) => o.value === value) && <option value={value}>{value}</option>}
+        {value !== '' && !options.some((o) => o.value === value) && <option value={value}>{valueTitle}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.title}

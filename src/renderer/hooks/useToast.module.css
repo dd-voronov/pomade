@@ -64,6 +64,30 @@
   border-radius: var(--radius-sm);
 }
 
+/* A toast that stays: its text, and a button to close it level with the first line. */
+.staying {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-right: var(--space-1);
+  cursor: default;
+}
+
+.stayingMessage {
+  flex: 1;
+  min-width: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  white-space: pre-line;
+  user-select: text;
+  cursor: text;
+}
+
+.stayingClose {
+  flex: none;
+  margin: -3px 0;
+}
+
 .error {
   border-color: var(--danger);
   color: var(--danger);

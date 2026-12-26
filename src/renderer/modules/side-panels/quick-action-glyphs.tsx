@@ -1,17 +1,19 @@
-// Pomade — the icon of a quick action in Settings: the one the user gave it (a library icon or an emoji),
-// else the one of what it does, as on the icon strip. Every one is sized by the font size of the box it
-// stands in.
+// Pomade — the icon of a quick action, on the icon strip and in Settings: the one the user gave it (a library
+// icon or an emoji), else the one of what it does. Every one is sized by the font size of the box it stands
+// in, an app's image by the box's own rule.
 
 import type { QuickActionDoes } from '@shared/types'
 import { AppIcon } from '../apps/AppIcon'
 import { getLibraryIcon, isLibraryIcon } from '../projects-panel/icon-library'
 import { LibraryGlyph } from '../projects-panel/IconGlyph'
-import { kindIcon } from '../side-panels/quick-action-view'
+import { kindIcon } from './quick-action-view'
 
-/** The icon of what an action does: an app's is the app's own, once one is chosen. */
+/** The icon of what an action does: for a page of an app the app's, once one is chosen, and for an action an
+ *  app offers that action's own, else the app's. */
 export function DoesGlyph({ does }: { does: QuickActionDoes }): React.JSX.Element {
   const id = kindIcon(does.kind)
   if (id) return <LibraryGlyph id={id} />
+  if (does.kind === 'app-action') return <AppIcon appId={does.appId} quickAction={does.action} />
   if ('appId' in does && does.appId !== '') return <AppIcon appId={does.appId} />
   return (
     <svg

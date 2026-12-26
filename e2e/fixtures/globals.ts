@@ -83,6 +83,10 @@ export interface HelloState {
   rows: HelloRow[]
   events: HelloEvent[]
   requests: { from: string; client: string; method: string; params?: unknown }[]
+  /** Set by a spec: answers the broker requests, or throws, in place of the echo. */
+  answer?: (method: string, params: unknown) => unknown
+  /** Set by a spec's `answer` that holds a request: settles it. */
+  settle?: (answer: unknown) => void
   copyResult: string | null
   lastOverlayOpen?: unknown
   lastScreenOpen?: unknown

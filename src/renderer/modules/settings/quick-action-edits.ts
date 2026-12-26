@@ -2,7 +2,8 @@
 // them. Pure: the components pass the stored list and write back what these return.
 
 import { parseAddress, isWebAddress } from '@shared/browser'
-import type { AgentInfo, HostedApp, QuickAction, QuickActionDoes, StripVisibility } from '@shared/types'
+import type { AgentInfo, HostedApp, HostedQuickAction, QuickAction, QuickActionChoicesResult, QuickActionDoes, StripVisibility } from '@shared/types'
+import { offeredAction } from '../side-panels/quick-action-view'
 import { exceptionPlaces, tabViewChoices, visibilityDefault, type PlaceTree } from './placement-edits'
 
 type Kind = QuickActionDoes['kind']
@@ -30,6 +31,22 @@ export const POMADE_OFFERS: readonly ActionOffer[] = [
   { id: 'web', title: 'Open a web page', does: { kind: 'web', url: '' } },
   { id: 'app-page', title: 'Open an app page', does: { kind: 'app-page', appId: '', view: '' } }
 ]
+
+/** The Add menu: Pomade's actions, then those of each app that can run, under its name. */
+export function offerGroups(apps: readonly HostedApp[] | null): { title: string; offers: readonly ActionOffer[] }[] {
+  const offering = (apps ?? []).filter((a) => a.unavailable === null && a.quickActions.length > 0)
+  return [
+    { title: 'Pomade', offers: POMADE_OFFERS },
+    ...offering.map((app) => ({
+      title: app.name,
+      offers: app.quickActions.map((a): ActionOffer => ({
+        id: `${app.id}:${a.id}`,
+        title: a.title,
+        does: { kind: 'app-action', appId: app.id, action: a.id }
+      }))
+    }))
+  ]
+}
 
 const titleOf = (kind: Kind): string => POMADE_OFFERS.find((o) => o.does.kind === kind)?.title ?? ''
 
@@ -61,6 +78,8 @@ export function appChoices(apps: readonly HostedApp[], chosen: string): HostedAp
 
 const NAME_LIMIT = 40
 
+const cut = (text: string): string => (text.length > NAME_LIMIT ? `${text.slice(0, NAME_LIMIT - 1).trimEnd()}…` : text)
+
 function siteOf(url: string): string {
   try {
     return new URL(url).host.replace(/^www\./, '')
@@ -76,7 +95,7 @@ export function suggestedName(does: QuickActionDoes, { apps, agents }: ActionCon
     case 'terminal':
       return 'Terminal'
     case 'command':
-      return does.command.length > NAME_LIMIT ? `${does.command.slice(0, NAME_LIMIT - 1).trimEnd()}…` : does.command || untitled
+      return cut(does.command) || untitled
     case 'agent':
       return agents?.find((a) => a.id === does.agentId)?.name ?? (does.agentId || untitled)
     case 'file':
@@ -89,8 +108,11 @@ export function suggestedName(does: QuickActionDoes, { apps, agents }: ActionCon
       const page = app && pageChoices(app).find((p) => p.view === does.view)
       return page && page.title !== 'Main tab' ? page.title : (app?.name ?? does.appId)
     }
-    case 'app-action':
-      return does.action
+    case 'app-action': {
+      const app = apps?.find((a) => a.id === does.appId)
+      const action = offeredAction(app, does.action)
+      return cut((action?.detail && does.detail?.label) || (action?.title ?? app?.name ?? does.appId))
+    }
   }
 }
 
@@ -210,7 +232,12 @@ export function actionWords(does: QuickActionDoes, { apps, agents }: ActionConte
     }
     case 'app-action': {
       const app = apps?.find((a) => a.id === does.appId)
-      return { does: `${app?.name ?? does.appId} · ${does.action}`, problem: appProblem(does.appId, app, apps !== null) }
+      const action = offeredAction(app, does.action)
+      const label = action?.detail && does.detail?.label
+      return {
+        does: [app?.name ?? does.appId, action?.title, label].filter(Boolean).join(' · '),
+        problem: appProblem(does.appId, app, apps !== null) ?? (app ? actionProblem(app, action, does.detail) : null)
+      }
     }
   }
 }
@@ -220,6 +247,19 @@ function appProblem(appId: string, app: HostedApp | undefined, known: boolean): 
   if (!app) return known ? `${appId} is not installed` : null
   if (app.disabled) return `${app.name} is disabled`
   return app.unavailable === null ? null : `${app.name} cannot run`
+}
+
+/** What keeps an action that `app`, which can run, offers or offered from its button; null = nothing. */
+function actionProblem(app: HostedApp, action: HostedQuickAction | undefined, chosen: { label: string } | undefined): string | null {
+  if (!action) return `${app.name} no longer offers this action`
+  return action.detail && !chosen ? `${action.detail.title} is not chosen` : null
+}
+
+/** That the detail chosen is not among what the app has just answered; null when it is, or none is asked for. */
+export function goneChoice(does: QuickActionDoes, answer: QuickActionChoicesResult | null): string | null {
+  if (does.kind !== 'app-action' || !does.detail || !answer?.ok) return null
+  const { value, label } = does.detail
+  return answer.choices.some((c) => c.value === value) ? null : `${label} is no longer in the list`
 }
 
 const counted = (n: number): string => `${n} ${n === 1 ? 'place' : 'places'}`

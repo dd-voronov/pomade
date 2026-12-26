@@ -9,7 +9,7 @@ kind: reference
 
 **Module:** `core` · **UI:** app tabs, app side panels, the app overlay, the "App unavailable" card · **Code:**
 `src/main/host-api.ts`, `src/main/host-api-core.ts`, `src/main/app-registry.ts`,
-`src/main/app-install-core.ts`, `src/main/app-disable.ts`, `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
+`src/main/app-install-core.ts`, `src/main/app-disable.ts`, `src/main/app-quick-actions.ts` (an app's quick actions: [side panels](./side-panels.md)), `src/main/bundled-apps.ts`, `src/main/bundled-apps-core.ts`,
 `src/main/app-state.ts`, `src/main/theme.ts`, `src/main/app-icon-tint.ts`, `src/shared/app-manifest.ts`, `src/cli/`,
 `bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them), `src/renderer/stores/popups-store.ts` + `modules/apps/PopupLayer.tsx` + `modules/apps/popup-calls.ts` (popups over a screen), `src/renderer/stores/pane-lend-store.ts` ·
 **unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
@@ -17,7 +17,7 @@ kind: reference
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `open-app-tabs.unit.test.ts` and `which-app-tab.unit.test.ts` (which tab an opening goes to), `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-next-start.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-several-tabs.spec.ts` (main tabs side by side), `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts` ·
+`app-keyed-tabs.spec.ts`, `app-several-tabs.spec.ts` (main tabs side by side), `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts`, `app-quick-actions.spec.ts` (a view with a tab of its own) ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
@@ -204,11 +204,13 @@ this tab** in the tab menu opens a main tab beside any app tab, at the same page
 
 1. A tab that shows the page already (its recorded route equals it; icon and keyed tabs count) comes in front.
    Of several, the one used last.
-2. A page that one of the app's strip icons opens in a tab of its own is that icon's tab — unless the user set
+2. A page that is a view with a tab of its own (`tabViews[].tab`) is that keyed tab, opened or taken back to the page:
+   the very tab the app's own `tabs.openApp` opens under the same key, never a second one.
+3. A page that one of the app's strip icons opens in a tab of its own is that icon's tab — unless the user set
    the app's icon to open a tab ([side panels](./side-panels.md) "Where an icon shows and what it opens").
-3. Else a main tab is navigated there in place — the app keeps running and is told the new route
+4. Else a main tab is navigated there in place — the app keeps running and is told the new route
    (`route.changed`): the calling tab when a main tab's own frame asks, else the main tab used last.
-4. With no main tab open, a new one opens at the page.
+5. With no main tab open, a new one opens at the page.
 
 In the background the same tab is chosen and nothing comes in front. "Used last" is the active tab, else the
 latest in the project's activation order, else the last in the strip. That order lives as long as the run; the
@@ -223,13 +225,16 @@ sent. A click on a strip icon names no route and only focuses the open tab, wher
 unless the user picked a tab view for the icon, which is a page like any other.
 
 **Tab views.** A manifest may list views its icon's tab may open (`tabViews`: `id`, `title`, `route`;
-[HOST-API](../../HOST-API.md) §1); the user picks one in Settings ▸ Apps.
+[HOST-API](../../HOST-API.md) §1); the user picks one in Settings ▸ Apps, or for a quick action. One with `tab` has a
+tab of its own: a link, a notice, a shortcut, a quick action and a strip icon at the view all go there by the rules
+above, and no main tab is moved. A click on the view (an icon, a quick action) leaves that tab where the app is while it is
+inside the view, as it leaves a main tab. The new-tab menu opens a main tab all the same.
 
 **Keyed tabs.** `tabs.openApp` with a `key` opens a keyed tab: one per (app, key, project), whatever
 its route, so an app opens as many as it needs (a run's output beside its main tab). A new one opens
 right of the active tab; an open one is focused, navigated when its route differs and retitled when
 a `title` is given. The tab has no strip icon; a page asked for without a key brings it in front when it is at
-that page and never navigates it. Its title is
+that page, and navigates it only when it is the own tab of the view there. Its title is
 the app's `title` as given, else its **kind's** title, else the app's name (`kind` names an entry of
 the manifest's `tabKinds`, which also gives the tab its image, else the app's icon). The frame
 learns `key` and `kind` in its `welcome` and from `host.info`, and may retitle (`tabs.setTitle`) or
@@ -486,4 +491,4 @@ people to see what an app touches; Pomade does not fence the app in.
 - Which apps a packaged Pomade has is its bundle plus what was installed by hand; a bundled app the
   user removed stays removed until a release carries a newer build.
 
-Tickets: E-027, E-045, E-066, T-429, T-431, T-432, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358, T-409.
+Tickets: E-027, E-045, E-066, T-429, T-431, T-432, T-236, T-237, T-244, T-246, T-247, T-268, T-269, T-270, T-271, T-295, T-325, T-326, T-358, T-409, T-438.

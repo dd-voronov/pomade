@@ -249,6 +249,7 @@ Actions: `newTerminal(project, { afterTabId? })`, `newCommandTerminal(projectId,
 | `modules/browser/page-icons-store` | each browser tab's page icon by tab id, as a data URL (`set(tabId, icon)`, null = none), runtime only |
 | `modules/browser/page-questions-store` | the questions pages wait on (`questions`, oldest first), as main raises and drops them |
 | `modules/side-panels/app-panel-routes` | `{ routes: Record<stripKey, string>, setRoute(key, route) }` — the route `panel.show` gave each app panel, runtime only ([host-api-frames](./host-api-frames.md) §"Delegated calls") |
+| `modules/side-panels/run-quick-action` | `useActionsAtWork`: `{ ids: string[] }` — the quick actions whose app was called and has not answered, runtime only |
 | `modules/settings/settings-store` | `{ open, sectionId, itemId, openSettings(sectionId?, itemId?), closeSettings, setSection }` — `itemId`: what the section opens unfolded, a quick action's id |
 | `modules/terminal/agent-launch` | `{ mapping: { project, agent } \| null }` — an agent picked in the + menu or by a quick action whose command is not found, waiting for the mapping dialog (`AgentMappingHost`, in App) |
 

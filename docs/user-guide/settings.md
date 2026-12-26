@@ -106,9 +106,12 @@ Your own buttons below the line in the icon strip. Each does one thing in the pr
 | **Open a file** | the file, from the project's folder: `docs/plan.md` |
 | **Open a web page** | the address; `https://` is added when you leave it out (`http://` for a local server such as `localhost:3000`) |
 | **Open an app page** | the app and one of its pages |
+| an app's own action, under the app's name | nothing, or the one thing the action asks for, such as the job to run |
 
 Click an action to see its settings; click again to fold it.
 
+- **What an app's action asks for** is a list from the app itself. While the app cannot give it, a line under the menu says
+  why, and your choice stays; the list appears as soon as the app answers.
 - **Name** follows what you set until you type your own. Empty the field to get the suggested name back.
 - **Icon** — **Change…** offers icons and emoji; **Clear icon** goes back to the action's own.
 - **Shown** — `Everywhere`, with **Except in** for places to leave out, or `Only in chosen places`, with **Shown in**.
@@ -119,7 +122,7 @@ Drag an action by the dots at its left to change the order, or select the dots w
 **↓**. Text is saved when you press Enter or leave the field; Esc brings back what was saved.
 
 Red words in a line say why the action does not work: something is not set yet (`Choose a page`), or its app is
-disabled or no longer installed. It stays in the list, and you can still change or remove it.
+disabled or no longer installed, no longer offers the action, or no longer has what you chose. It stays in the list, and you can still change or remove it.
 
 ## Editor
 

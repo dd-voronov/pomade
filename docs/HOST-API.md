@@ -200,7 +200,7 @@ name it and say in which projects it shows. A click acts in the project in front
 | Key | Type | |
 |---|---|---|
 | `id` | `^[a-z][a-z0-9-]{0,31}$` | unique among the app's quick actions; the user's button is kept by it, so a renamed `id` is another action |
-| `title` | non-empty string | what it does, for people; the button's name until the user gives another |
+| `title` | non-empty string | what it does, for people; the button's name until the user gives another or chooses a `detail`, whose label then names it |
 | `icon` | path of an `.svg` inside the build folder, optional | falls back to the app's `icon`; see "Icon images" |
 | `action` | `"overlay"` \| `"run"` | `overlay`: open the app's overlay, a small form, at `route` (§5). `run`: Pomade calls `method` at once |
 | `route` | string, `overlay` only | the route the overlay renders; `""` = the app's default view |
@@ -222,11 +222,14 @@ Pomade calls both methods through the broker (§4 `apps`) as `from: "pomade"`, `
 
 - **`run`**: while the method runs the button shows it; then a short message confirms, `message` or the button's
   name + " — done". An error's message is shown as given and stays until dismissed, so throw one a person can read. There is
-  no confirmation step.
+  no confirmation step. Pomade waits 60 s, and then says that the app has not answered yet and may still be at work:
+  answer once the work has started when it takes longer.
 - **`overlay`**: the frame learns its project as any overlay does. A chosen detail reaches it in the route, as the
   query parameter `detail` (`note` → `note?detail=inbox`, percent-encoded).
 - **`choices`**: each `value` is a non-empty string, unique in the list; each `label` a non-empty string. Pomade keeps the
-  label beside the chosen value. An action whose detail is not chosen is not in the strip.
+  label beside the chosen value, and takes a new label from the list. An action whose detail is not chosen is not in the strip.
+  Pomade waits 5 s for the list and asks again every few seconds while the user has the action's settings open. A chosen
+  value that has left the list still reaches the app on a click: answer it with an error.
 - A malformed answer is an error in words. The rules are in `pomade-kit/protocol`
   (`checkQuickActionChoices`, `checkQuickActionRun`).
 
@@ -2597,7 +2600,7 @@ behavior.
   closes on it, and on Escape pressed in Pomade's own UI), a click on the scrim, or `overlay.close`;
   focus then returns exactly where it was — a terminal, an editor caret, another app's frame — or,
   when `tabs.openFile` opened an editor tab meanwhile, goes to that editor (§4 `tabs.open`). One
-  overlay at a time: the same shortcut again refocuses it, another app's replaces it. Each open is
+  overlay at a time: the same shortcut or quick action again refocuses it, another one replaces it. Each open is
   a fresh frame (a new handshake); what it must remember goes to `state` (§4). The scrim dims the pane
   area only; the card stacks above everything else in the window. The user drags the card by its handle
   anywhere in the window below the title bar — over the pane area, the tab strip, the side panel, the

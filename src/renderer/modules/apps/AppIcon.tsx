@@ -4,7 +4,7 @@
 // `currentColor`, so it takes its button's colour — hover, selected, theme — exactly like a
 // built-in glyph; any other image is shown as it is. T-268 — a keyed tab of an app tab kind shows
 // the kind's image (else the app's icon), like a strip icon's tab. T-405 — an app's group row shows the
-// row's image (else the app's icon).
+// row's image (else the app's icon). E-067 — a quick action the app offers shows its own image (else the app's icon).
 
 import { useState } from 'react'
 
@@ -37,13 +37,16 @@ export function AppIcon({
   appId,
   icon,
   tabKind,
-  groupRow = false
+  groupRow = false,
+  quickAction
 }: {
   appId: string
   icon?: string
   tabKind?: string
   /** T-405 — the image of the app's group row. */
   groupRow?: boolean
+  /** E-067 — the image of one of the app's quick actions, by its id. */
+  quickAction?: string
 }): React.JSX.Element {
   const { iconUrl, iconTint } = useAppsStore(
     useShallow((s) => {
@@ -51,7 +54,8 @@ export function AppIcon({
       const stripIcon = icon === undefined ? undefined : app?.strip.find((x) => x.id === icon)
       const kind = app ? tabKindOf(app, tabKind) : undefined
       const row = groupRow ? app?.groupRow : undefined
-      const own = row?.iconUrl ? row : stripIcon?.iconUrl ? stripIcon : kind?.iconUrl ? kind : app?.iconUrl ? app : null
+      const action = quickAction === undefined ? undefined : app?.quickActions.find((a) => a.id === quickAction)
+      const own = action?.iconUrl ? action : row?.iconUrl ? row : stripIcon?.iconUrl ? stripIcon : kind?.iconUrl ? kind : app?.iconUrl ? app : null
       return { iconUrl: own?.iconUrl ?? null, iconTint: own?.iconTint ?? false }
     })
   )

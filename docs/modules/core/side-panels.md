@@ -9,12 +9,12 @@ kind: reference
 
 **Module:** `core` · **UI:** the icon strip and the side panel, between the Projects panel and the main area · **Code:**
 `src/renderer/modules/side-panels/` (`IconStrip.tsx`, `SidePanel.tsx`, `shown-panel.ts`, `strip-model.ts`,
-`builtin-panels.tsx`, `app-panel-routes.ts`, `app-placement.ts`, `QuickActions.tsx`, `quick-action-view.ts`, `run-quick-action.ts`), `src/shared/quick-actions.ts`, `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
+`builtin-panels.tsx`, `app-panel-routes.ts`, `app-placement.ts`, `QuickActions.tsx`, `quick-action-view.ts`, `quick-action-glyphs.tsx`, `run-quick-action.ts`), `src/main/app-quick-actions.ts`, `src/shared/quick-actions.ts`, `src/renderer/modules/apps/` (`AppIcon.tsx`, `backend-status.ts`, `open-app.ts`),
 `src/main/app-icon-tint.ts`, `src/renderer/stores/side-panel-store.ts`, badges in
-`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`, `app-placement.unit.test.ts`, `quick-action-view.unit.test.ts`,
+`src/renderer/stores/marks-store.ts` (app badges set from `src/renderer/stores/apps-store.ts`; the Git icon's roll-up, `src/renderer/modules/git/repo-holders.ts`) · **unit:** `strip-model.unit.test.ts`, `app-placement.unit.test.ts`, `quick-action-view.unit.test.ts`, `app-quick-actions.unit.test.ts`,
 `backend-status.unit.test.ts`, `app-icon-tint.unit.test.ts` · **e2e:** `side-panels.spec.ts`, `layout.spec.ts`, `side-panel-resize-over-app.spec.ts`,
-`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward), `app-placement.spec.ts` (hidden icons, one panel for all projects, what an icon opens, the + menu), `app-disable.spec.ts`, `quick-actions.spec.ts` ·
-**Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §3 `welcome`, §4 `strip`, §4 `panel`
+`git-panel.spec.ts`, `git-failure-marks.spec.ts` (the Git icon's per-project mark), `app-backend-tooltip.spec.ts`, `app-keyed-tabs.spec.ts` (the kind's icon), `app-tab-set-route.spec.ts` (icon-tab click), `app-panel-show.spec.ts` (an app brings its panel forward), `app-placement.spec.ts` (hidden icons, one panel for all projects, what an icon opens, the + menu), `app-disable.spec.ts`, `quick-actions.spec.ts`, `app-quick-actions.spec.ts` ·
+**Contract:** [HOST-API](../../HOST-API.md) §1 `strip`, §1 `quickActions`, §3 `welcome`, §4 `strip`, §4 `panel`
 
 ## What it does
 
@@ -98,7 +98,8 @@ stays open.
 `tabViews`. A click brings in front a tab that is inside that view already, as it is — of several, the one used
 last — else it takes the main tab used last to the view's route, or opens one there. A route belongs to the view
 with the longest route that equals it or is followed in it by `/`, `?` or `#`; a keyed tab, which stands for one
-thing, counts only at the view's own route. With no `tabView`, one the manifest dropped, or a view whose route is
+thing, counts only at the view's own route. A view with a tab of its own (`tabViews[].tab`) goes to that tab instead of
+a main one ([app hosting](./app-hosting.md) "Which tab a page goes to"). With no `tabView`, one the manifest dropped, or a view whose route is
 `""`, a click only focuses the main tab used last (a new one opens at `""`).
 
 `inPlusMenu: false` leaves the app out of the new-tab (**+**) menu.
@@ -114,14 +115,16 @@ panel, its width and its collapse as they are. With none to show there is no lin
 
 **Which show** (`stripActions`), in the stored order: the finished ones (`isFinished`) shown in the project.
 `shown` resolves as an app icon's visibility does (`shownIn`, above). An action of an app that is disabled or
-not installed is left out; one of an app that cannot run now stays, and its click says why. The kind
-`app-action` is not in the strip.
+not installed is left out; one of an app that cannot run now stays, and its click says why. An action an app offers
+(`app-action`) is also left out when the app no longer offers it, or asks for a detail that is not chosen. Whether a
+chosen detail is still in the app's list the strip cannot know without asking: there the click's error tells it.
 
 **The button** (`QuickActions.tsx`). Its icon is the user's emoji or library icon, else its kind's library icon
-(`kindIcon`), for `app-page` the app's icon. The tooltip is the name, then the action in words, less what the
+(`kindIcon`), for `app-page` the app's icon, for `app-action` the action's own, else the app's
+(`QuickActionIcon`, the same in Settings). The tooltip is the name, then the action in words, less what the
 name says already (`actionLines`): "Dev server" / "Run a command · npm run dev". The name is the accessible
 name. A right-click offers **Edit in Settings**, which opens Settings at that action
-(`openSettings('quickactions', id)`).
+(`openSettings('quickactions', id)`). A click leaves the keyboard where it was; what it opens takes it.
 
 **What a click does.** `runQuickAction(action, projectId)` is the one place that runs one:
 
@@ -133,11 +136,19 @@ name. A right-click offers **Edit in Settings**, which opens Settings at that ac
 | `file` | the file, relative to the project's folder (`projectFilePath`), in a tab that stays |
 | `web` | a new browser tab in Pomade, whatever "Web links open in" says |
 | `app-page` | the app's view, where that page goes (`openAppView`; [app hosting](./app-hosting.md) "Which tab a page goes to"); a tab anywhere inside the view shows it. `main` is the default view |
+| `app-action`, `overlay` | the app's overlay at the action's route and height, with the chosen detail as `detail` in the route; a second click puts the cursor back in it, and closing it gives the keyboard back |
+| `app-action`, `run` | Pomade calls the app's method in the project in front (`apps.runQuickAction`) and says how it ended |
 
 What cannot be done is told in a toast, and nothing opens: the project's folder is not there (`command`: a
 shell would start in the workspace folder instead), no such agent, no such file, a path out of the project's
 folder, no web address, an app that is away or has no such view. In the Workspace project the folder is the
 workspace.
+
+**An app's method.** While it runs the button is at work (`useActionsAtWork`): its icon dims, a ring turns around it,
+nothing moves, and it takes no click, in any project; the other buttons do. Then a short toast confirms: the app's
+`message`, else "<name> — done". What went wrong — the app's own words, or that it is not running, is unavailable or stopped
+before it answered — is an error toast that stays until dismissed. After 60 s without an answer a toast that stays says
+that the app has not answered yet and may still be at work. An action has one toast at a time: the newer replaces the older.
 
 A command is typed into the shell shortly after its first output, so a shell still running its startup files
 takes it from its input once it is ready. A startup file that itself reads the keyboard takes it instead.
@@ -225,4 +236,4 @@ and collapse are layout settings in `.pomade/state/view.json`. The sharing choic
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, E-066, E-067, T-436, T-429, T-432, T-433, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.
+Tickets: E-045, E-066, E-067, T-436, T-438, T-429, T-432, T-433, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.

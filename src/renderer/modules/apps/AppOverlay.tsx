@@ -1,6 +1,6 @@
 // Pomade — E-027 app overlay (docs/HOST-API.md §1 `shortcuts`, action `overlay`; §4 `overlay`; §5):
 // a small app frame (420 wide, as tall as the app asks, 220 to start) over whatever tab is active,
-// opened by an app's shortcut even when the app was never opened, or by the app's own tab or panel
+// opened by an app's shortcut or quick action even when the app was never opened, or by the app's own tab or panel
 // frame. Its scrim lives inside PaneHost and dims the pane area only; the card is fixed in the
 // window and stacks above the Projects panel, the side panel and the strip, so the user can drag it
 // by its head anywhere in the window below the title bar (kept whole inside it; where it is left is
@@ -62,6 +62,12 @@ export function AppOverlay({ where }: { where: 'panes' | 'screen' }): React.JSX.
   if (!open || !app || !available || !here) return null
   // A new open is a new card: its measure and position start over.
   return <OverlayCard key={open.seq} open={open} app={app} close={close} />
+}
+
+/** What the shortcut or quick action that opened the overlay is called. */
+function openerTitle(app: HostedApp, { openedBy }: OpenOverlay): string | undefined {
+  const all = openedBy?.kind === 'quick-action' ? app.quickActions : app.shortcuts
+  return all.find((a) => a.id === openedBy?.id)?.title
 }
 
 function OverlayCard({
@@ -154,7 +160,7 @@ function OverlayCard({
         ref={cardRef}
         className={`${dialog.modal} ${styles.card}`}
         role="dialog"
-        aria-label={app.shortcuts.find((s) => s.id === open.shortcutId)?.title ?? app.name}
+        aria-label={openerTitle(app, open) ?? app.name}
         data-testid="app-overlay-card"
         style={{
           width: card?.w,

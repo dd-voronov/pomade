@@ -49,8 +49,12 @@ interface Pending {
   sessionId: string
   target: string
   resolve(outcome: AppCallOutcome): void
+  noAnswer?: (why: NoAnswer) => void
   timer: NodeJS.Timeout
 }
+
+/** Why a call the app received has no answer of its own: the time ran out, or the app went away. */
+export type NoAnswer = 'late' | 'gone'
 
 const servers = new Map<string, Server>()
 const servingListeners = new Set<(appId: string, serving: boolean) => void>()
@@ -96,8 +100,8 @@ export function isServing(appId: string): boolean {
   return serverOf(appId) !== null
 }
 
-/** Route one call. */
-function route(caller: Caller, rawParams: unknown): Promise<AppCallOutcome> {
+/** Route one call. `noAnswer` hears when the outcome is the broker's word for an answer that did not come. */
+function route(caller: Caller, rawParams: unknown, noAnswer?: (why: NoAnswer) => void): Promise<AppCallOutcome> {
   const parsed = parseAppCall(rawParams)
   if (!parsed.ok) return Promise.resolve(parsed)
   const { app, method, params, timeoutMs } = parsed.call
@@ -117,9 +121,10 @@ function route(caller: Caller, rawParams: unknown): Promise<AppCallOutcome> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(requestId)
+      noAnswer?.('late')
       resolve(fail(brokerErrors.timeout(app, timeoutMs)))
     }, timeoutMs)
-    pending.set(requestId, { sessionId: server.sessionId, target: app, resolve, timer })
+    pending.set(requestId, { sessionId: server.sessionId, target: app, resolve, noAnswer, timer })
     server.send(requestId, caller, method, params)
   })
 }
@@ -140,8 +145,19 @@ export function callFromPlatform(rawParams: unknown): Promise<AppCallOutcome> {
  * back to its own behavior.
  */
 export async function callAppApi(app: string, method: string, params: JsonValue = {}, timeoutMs = 2000): Promise<JsonValue | null> {
-  const outcome = await route({ from: PLATFORM_CLIENT_ID, client: 'pomade' }, { app, method, params, timeoutMs })
+  const outcome = await askAppApi(app, method, params, timeoutMs)
   return outcome.ok ? (outcome.value as JsonValue) : null
+}
+
+/** Call an app's API for the user, who is told how it ended: the whole outcome. */
+export function askAppApi(
+  app: string,
+  method: string,
+  params: JsonValue,
+  timeoutMs: number,
+  noAnswer?: (why: NoAnswer) => void
+): Promise<AppCallOutcome> {
+  return route({ from: PLATFORM_CLIENT_ID, client: 'pomade' }, { app, method, params, timeoutMs }, noAnswer)
 }
 
 /** A server's `response`. Only the session the request went to may answer it. */
@@ -166,6 +182,7 @@ export function dropSession(sessionId: string): void {
     if (p.sessionId !== sessionId) continue
     pending.delete(id)
     clearTimeout(p.timer)
+    p.noAnswer?.('gone')
     p.resolve(fail(brokerErrors.gone(p.target)))
   }
 }

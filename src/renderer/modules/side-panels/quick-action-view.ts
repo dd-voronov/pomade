@@ -1,24 +1,38 @@
 // Pomade — E-067: how the icon strip shows the user's quick actions: which are on it in a project, the icon
 // of one without its own, and what its tooltip says. Pure; what a click does is `run-quick-action.ts`.
 
-import type { HostedApp, Id, QuickAction, QuickActionDoes } from '@shared/types'
+import type { HostedApp, HostedQuickAction, Id, QuickAction, QuickActionDoes } from '@shared/types'
 import { isFinished } from '@shared/quick-actions'
 import { shownIn } from './app-placement'
 
+/** The action `id` that `app` offers; undefined once it no longer does, and while its manifest cannot be read. */
+export function offeredAction(app: HostedApp | undefined, id: string): HostedQuickAction | undefined {
+  return app?.quickActions.find((a) => a.id === id)
+}
+
+/** Whether an action of an app has a button: not when the app is disabled or not installed, when it no longer
+ *  offers the action, or when the action's detail is not chosen. One of an app that cannot run now has, and
+ *  its click says why. */
+function appCanBeAsked(does: Extract<QuickActionDoes, { appId: string }>, apps: readonly HostedApp[]): boolean {
+  const app = apps.find((a) => a.id === does.appId)
+  if (!app || app.disabled) return false
+  if (does.kind === 'app-page' || app.unavailable !== null) return true
+  const action = offeredAction(app, does.action)
+  return action !== undefined && (action.detail === undefined || does.detail !== undefined)
+}
+
 /** The quick actions on the strip in a project (`groupIds`: its groups, the nearest first), in the stored
- *  order: the finished ones shown there. One of an app that is disabled or not installed is left out; one of
- *  an app that cannot run now stays, and its click says why. */
+ *  order: the finished ones shown there, of apps that can be asked (`appCanBeAsked`). */
 export function stripActions(
   actions: readonly QuickAction[],
   apps: readonly HostedApp[],
   projectId: Id,
   groupIds: readonly Id[]
 ): QuickAction[] {
-  return actions.filter(({ does, shown }) => {
-    if (does.kind === 'app-action' || !isFinished(does)) return false
-    if (does.kind === 'app-page' && !apps.some((a) => a.id === does.appId && !a.disabled)) return false
-    return shownIn(shown, projectId, groupIds)
-  })
+  return actions.filter(
+    ({ does, shown }) =>
+      isFinished(does) && (!('appId' in does) || appCanBeAsked(does, apps)) && shownIn(shown, projectId, groupIds)
+  )
 }
 
 /** The library icon of each kind; an app's kinds show the app's icon. */
@@ -56,8 +70,15 @@ export function actionWords(
       const view = does.view === 'main' ? undefined : app?.tabViews.find((v) => v.id === does.view)
       return ['Open an app page', app?.name ?? does.appId, ...(view ? [view.title] : [])]
     }
-    case 'app-action':
-      return [apps.find((a) => a.id === does.appId)?.name ?? does.appId]
+    case 'app-action': {
+      const app = apps.find((a) => a.id === does.appId)
+      const action = offeredAction(app, does.action)
+      return [
+        app?.name ?? does.appId,
+        ...(action ? [action.title] : []),
+        ...(action?.detail && does.detail ? [does.detail.label] : [])
+      ]
+    }
   }
 }
 

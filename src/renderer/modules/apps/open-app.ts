@@ -8,6 +8,7 @@
 
 import { nanoid } from 'nanoid'
 
+import { ownTabForRoute } from 'pomade-kit/protocol'
 import type { AppTab, HostedApp, HostedTabKind, Id, Tab } from '@shared/types'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
@@ -63,6 +64,7 @@ function addAppTab(projectId: Id, app: HostedApp, { icon, route }: { icon?: stri
 function openPageTab(projectId: Id, app: HostedApp, page: PageTarget, bring: BringTab): Id {
   const target = tabForPage(app, page, tabsInUse(projectId))
   if (!target) return addAppTab(projectId, app, page, bring)
+  if ('own' in target) return openKeyedAppTab(projectId, app, { ...target.own, route: page.route }, bring)
   if (target.navigate) useTabsStore.getState().updateTab(projectId, target.tab.id, { route: page.route })
   bringTab(projectId, target.tab, bring)
   return target.tab.id
@@ -74,8 +76,11 @@ export function openNewAppTab(projectId: Id, app: HostedApp): Id {
 }
 
 /** A click on a strip icon that opens its own tab: the one open for it is focused and stays where the app
- *  is, else it opens. */
+ *  is, else it opens. An icon at a view with a tab of its own (`tabViews[].tab`) goes where that page goes. */
 export function openIconTab(projectId: Id, app: HostedApp, icon: string): Id {
+  const route = recordedRoute(app, { icon })
+  const view = app.tabViews.find((v) => v.tab !== undefined && v.route === route)
+  if (view) return openViewTab(projectId, app, view.id) ?? openPageTab(projectId, app, { route }, 'front')
   const own = useTabsStore
     .getState()
     .tabsFor(projectId)
@@ -92,15 +97,17 @@ function iconOfPage(app: HostedApp, route: string): string | undefined {
 }
 
 /** Bring a tab for the app's view `tabView` in front, or open one: a tab anywhere inside the view shows it,
- *  a keyed one only at the view's own route (it stands for one thing, a session of the list the view shows).
+ *  a keyed one other than the view's own only at the view's route (it stands for one thing, a session of the
+ *  list the view shows).
  *  Null = no such view, or it is the default one (route `""`). */
 function openViewTab(projectId: Id, app: HostedApp, tabView: string | undefined): Id | null {
   const view = { tabView }
   const route = tabViewRoute(app, view, undefined)
   if (route === undefined) return null
+  const own = ownTabForRoute(app.tabViews, route)
   const shows = (tab: AppTab): boolean => {
     const at = recordedRoute(app, tab)
-    return tab.key !== undefined ? at === route : tabViewRoute(app, view, at) === undefined
+    return tab.key !== undefined && tab.key !== own?.key ? at === route : tabViewRoute(app, view, at) === undefined
   }
   return openPageTab(projectId, app, { route, shows, icon: iconOfPage(app, route) }, 'front')
 }
@@ -113,10 +120,12 @@ export function openAppView(projectId: Id, app: HostedApp, view: string): Id {
 }
 
 /** T-429 — a click on a strip icon the user set to open a tab. With a view chosen (`AppPlacement.tabView`)
- *  it goes where that page goes. Without one, the main tab used last comes in front as it is. */
+ *  it goes where that page goes, as to a default view with a tab of its own. Else the main tab used last comes
+ *  in front as it is. */
 export function openMainTab(projectId: Id, app: HostedApp): Id {
   const viewTab = openViewTab(projectId, app, useAppSettingsStore.getState().appPlacement[app.id]?.tabView)
   if (viewTab !== null) return viewTab
+  if (ownTabForRoute(app.tabViews, '')) return openPageTab(projectId, app, { route: '' }, 'front')
   const last = lastMainTab(app.id, tabsInUse(projectId))
   if (!last) return addAppTab(projectId, app, {}, 'front')
   bringTab(projectId, last, 'front')
@@ -253,8 +262,8 @@ export function startAppTabTitles(): () => void {
 }
 
 /** Open or focus `app`'s tab at `route` in `projectId` and bring the user there, as far as `bring` says:
- *  with `keyed`, that keyed tab (T-268); else by `tabForPage`, where a route an icon's own tab renders is
- *  that icon's, unless the user chose that the app's icon opens a tab (T-429). `callerTabId`: the tab whose
+ *  with `keyed`, that keyed tab (T-268); else by `tabForPage`, where a route of a view with a tab of its own
+ *  is that keyed tab's, and one an icon's own tab renders is that icon's, unless the user chose that the app's icon opens a tab (T-429). `callerTabId`: the tab whose
  *  frame asks. */
 export function openAppRoute(
   app: HostedApp,

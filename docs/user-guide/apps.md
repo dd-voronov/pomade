@@ -123,7 +123,7 @@ Open **Settings ▸ Apps** and click the app's line. These choices are saved in 
   icon does what the app set, and a tab it opens is the icon's own. Once you choose a tab (in **Icon opens** or
   **Tab**), the icon goes to the main tab you used last, or opens one; if the app offers several views, **Tab** picks
   the one a click shows, and a tab already inside that view comes in front as it is. Shortcuts, links and notices of the
-  app then go to the main tabs too.
+  app then go to the main tabs too. A view the app gives a tab of its own always opens in that tab.
 - **Show in the + menu** — untick it to leave the app out of the menu.
 
 **Hiding an icon does not switch the app off.** It keeps running: its shortcuts, links, notices and background
@@ -183,7 +183,12 @@ side panel stays as it is. Hover a button to see its name and what it does.
 | **Start an agent** | starts the agent, as the **+** menu does |
 | **Open a file** | opens that file of the project; the path counts from the project's folder |
 | **Open a web page** | opens the page in a browser tab |
-| **Open an app page** | brings forward the app's tab that shows the page, or opens one |
+| **Open an app page** | brings forward the app's tab that shows the page, or opens one; some pages have a tab of their own |
+| an app's own action | opens a small form of the app ([the overlay](#the-overlay)), or does its job at once |
+
+While an app does its job, a ring turns around the button and the button takes no second click. Then a short message
+confirms it. If it failed, a message says why and stays until you close it with **×**. If the app has not answered after a
+minute, a message says so: the job may still be running.
 
 When something is missing — the project has no such file, the agent or the page is gone — a message says so
 and nothing opens. A turned-off app's buttons leave the strip and are back when you turn it on. A project
@@ -197,19 +202,19 @@ An app can have a quick form — add a task, jot a note — that opens over what
 inside a terminal or an editor, without opening the app. It appears centred over the work area under a
 dimmed backdrop (the backdrop dims the work area only), with a thin handle on top, and you can type at once.
 
-- **Open it** with the app's shortcut (the install summary lists them under `Shortcuts`), or with a button
-  inside the app, such as the **+** in Planner's panel.
+- **Open it** with the app's shortcut (the install summary lists them under `Shortcuts`), with one of your
+  [quick actions](#quick-actions), or with a button inside the app, such as the **+** in Planner's panel.
 - **Close it** with **Esc**, by clicking the dimmed area, or when the app finishes (after saving). The
   keyboard goes back exactly where it was — the terminal prompt, the editor caret — unless the app opened a
   note while the overlay was open (a quick-add form that opens what it just saved): then the note takes the
   keyboard once the overlay closes.
 - **Move it** by dragging the handle. You can drag it anywhere in the window below the title bar — over
   the tab strip, the icon strip, the side panel and the Projects panel too — and Pomade keeps the whole card
-  inside the window. The next time that app's overlay opens from its shortcut, it opens where you left it,
+  inside the window. The next time that app's overlay opens from its shortcut or a quick action, it opens where you left it,
   until you move it again. This is remembered per app and per workspace, on this machine. A button inside
   an app can open the overlay beside the side panel instead, wherever you left it last time.
 - It grows with its content, up to 60% of the window's height below the title bar. Only one overlay is open at a time:
-  pressing the same shortcut again just puts the cursor back in it; another app's shortcut replaces it.
+  pressing the same shortcut or quick action again just puts the cursor back in it; another one replaces it.
 
 ## App shortcuts
 

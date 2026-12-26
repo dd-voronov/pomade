@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 
 import { NoticeToasts } from '../modules/notices/NoticeToasts'
+import { CloseGlyph } from '../modules/notices/notice-glyphs'
 import styles from './useToast.module.css'
 
 type ToastKind = 'info' | 'error'
@@ -22,6 +23,8 @@ export interface ToastOptions {
   action?: ToastAction
   /** A new toast with the same tag replaces the shown one instead of stacking under it. */
   tag?: string
+  /** It stays until the user closes it, by the button at its end. */
+  stays?: boolean
   testId?: string
 }
 
@@ -62,7 +65,7 @@ export function ToastHost(): React.JSX.Element {
   useEffect(() => {
     const live = new Set(toasts.map((t) => t.id))
     for (const t of toasts) {
-      if (!timers.current.has(t.id)) timers.current.set(t.id, setTimeout(() => dismiss(t.id), 4000))
+      if (!t.stays && !timers.current.has(t.id)) timers.current.set(t.id, setTimeout(() => dismiss(t.id), 4000))
     }
     for (const [id, timer] of timers.current) {
       if (!live.has(id)) {
@@ -82,7 +85,9 @@ export function ToastHost(): React.JSX.Element {
   return (
     <div className={styles.host} role="status" aria-live="polite">
       {toasts.map((t) =>
-        t.action ? (
+        t.stays ? (
+          <StayingToast key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
+        ) : t.action ? (
           <ActionToast key={t.id} toast={t} action={t.action} onDismiss={() => dismiss(t.id)} />
         ) : (
         <button
@@ -98,6 +103,22 @@ export function ToastHost(): React.JSX.Element {
         )
       )}
       <NoticeToasts />
+    </div>
+  )
+}
+
+/** A toast that stays: its text can be read at leisure and copied, and only its button closes it. */
+function StayingToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }): React.JSX.Element {
+  return (
+    <div
+      data-testid={toast.testId ?? 'toast'}
+      data-kind={toast.kind}
+      className={`${styles.toast} ${styles.staying} ${toast.kind === 'error' ? styles.error : ''}`}
+    >
+      <span className={styles.stayingMessage}>{toast.message}</span>
+      <button type="button" className={`${styles.noticeIconBtn} ${styles.stayingClose}`} aria-label="Dismiss" data-testid="toast-dismiss" onClick={onDismiss}>
+        <CloseGlyph />
+      </button>
     </div>
   )
 }

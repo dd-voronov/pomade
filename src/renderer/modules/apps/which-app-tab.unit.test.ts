@@ -6,6 +6,10 @@ import { iconForRoute, lastMainTab, recordedRoute, tabForPage, tabsOfApp, usedLa
 const app = {
   id: 'planner',
   tabKinds: {},
+  tabViews: [
+    { id: 'plain', title: 'Plain', route: 'c' },
+    { id: 'week', title: 'Week', route: 'week', tab: { key: 'week' } }
+  ],
   strip: [
     { id: 'panel', title: 'Planner', action: 'panel', route: 'today', iconUrl: null },
     { id: 'board', title: 'Board', action: 'both', route: 'board', panelRoute: 'needs-you', iconUrl: null },
@@ -97,6 +101,10 @@ describe('tabForPage', () => {
     // the page of an icon with a tab of its own
     ["an icon's page takes the icon's tab back", [m1, moved], 'm1', [], { route: 'board', icon: 'board' }, 'moved →'],
     ["an icon's page with no tab of the icon: a new one, no main tab is taken", [m1], 'm1', [], { route: 'board', icon: 'board', callerTabId: 'm1' }, null],
+    // the page of a view with a tab of its own
+    ["a view's own tab, and no main tab is taken", [m1], 'm1', [], { route: 'week', callerTabId: 'm1' }, 'own week'],
+    ["the own tab before the icon's", [m1, moved], 'm1', [], { route: 'week', icon: 'board' }, 'own week'],
+    ['a tab at the page wins over the own tab', [t('m3', { route: 'week' }), t('w', { key: 'week', route: 'week/2' })], 'w', [], { route: 'week' }, 'm3'],
     // 2 — the main tab used last
     ['no tab at the page: the main tab used last', [m1, m2], 'doc', ['m2', 'm1', 'doc'], { route: 'c' }, 'm1 →'],
     ['the active main tab', [m1, m2], 'm2', [], { route: 'c' }, 'm2 →'],
@@ -111,7 +119,7 @@ describe('tabForPage', () => {
   ]
   it.each(cases)('%s', (_what, tabs, activeId, history, page, expected) => {
     const target = tabForPage(app, page, { tabs: [doc, ...tabs], activeId, history })
-    expect(target && `${target.tab.id}${target.navigate ? ' →' : ''}`).toBe(expected)
+    expect(target && ('own' in target ? `own ${target.own.key}` : `${target.tab.id}${target.navigate ? ' →' : ''}`)).toBe(expected)
   })
   it('`shows` replaces the equal route', () => {
     const open = { tabs: [m1, m2], activeId: 'm1', history: [] }

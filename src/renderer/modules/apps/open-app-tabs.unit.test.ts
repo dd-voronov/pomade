@@ -169,6 +169,84 @@ describe('a click on a strip icon', () => {
   })
 })
 
+describe('a view with a tab of its own', () => {
+  const own = {
+    ...app,
+    tabViews: [
+      { id: 'list', title: 'List', route: 'list' },
+      { id: 'board', title: 'Board', route: 'board', tab: { key: 'board', kind: 'output' } }
+    ]
+  } as HostedApp
+  const boardTab = { key: 'board', tabKind: 'output', title: 'Output', route: 'board' }
+  const keys = (): (string | undefined)[] => tabs().map((t) => t.key)
+
+  it.each<[string, () => unknown]>([
+    ['a quick action', () => openAppView(A, own, 'board')],
+    ['a link, a notice or a shortcut', () => openAppRoute(own, 'board', A)],
+    ['a link in a main tab', () => openAppRoute(own, 'board', A, undefined, 'front', 'm1')],
+    ["the icon's own click", () => openIconTab(A, own, 'board')],
+    [
+      'the icon the user set to open the view',
+      () => {
+        place({ opens: 'tab', tabView: 'board' })
+        openMainTab(A, own)
+      }
+    ]
+  ])('%s opens it once beside the main tab, and takes it back from another page', (_what, click) => {
+    start([tab('m1', { route: 'a' })], 'm1')
+    click()
+    expect(tabs()[1]).toMatchObject(boardTab)
+    const { id } = tabs()[1]
+    useTabsStore.getState().updateTab(A, id, { route: 'list' })
+    useTabsStore.getState().setActive(A, 'm1')
+    click()
+    expect(routes()).toEqual({ m1: 'a', [id]: 'board' })
+    expect(active()).toBe(id)
+  })
+
+  it('is the very tab the app opened under the key, and the other way round', () => {
+    start([tab('m1', { route: 'a' })], 'm1')
+    openAppRoute(own, 'elsewhere', A, { key: 'board', title: 'Mine' })
+    openAppView(A, own, 'board')
+    openAppRoute(own, 'board', A, { key: 'board' })
+    expect(keys()).toEqual([undefined, 'board'])
+    expect(tabs()[1]).toMatchObject({ title: 'Mine', route: 'board' })
+  })
+
+  it('a tab that shows the page already is taken first', () => {
+    start([tab('m1', { route: 'board' }), tab('k', boardTab)], 'm1', ['k', 'm1'])
+    openAppView(A, own, 'board')
+    expect(active()).toBe('m1')
+  })
+
+  it('a click on the view leaves its own tab where the app is inside it; a page asked for by its route does not', () => {
+    start([tab('m1', { route: 'a' }), tab('k', { ...boardTab, route: 'board/3' })], 'm1')
+    openAppView(A, own, 'board')
+    openIconTab(A, own, 'board')
+    expect([active(), routes()]).toEqual(['k', { m1: 'a', k: 'board/3' }])
+    openAppRoute(own, 'board', A)
+    expect(routes()).toEqual({ m1: 'a', k: 'board' })
+  })
+
+  it('in the background nothing comes in front', () => {
+    start([tab('m1', { route: 'a' })], 'm1')
+    openAppRoute(own, 'board', A, undefined, 'background')
+    expect(keys()).toEqual([undefined, 'board'])
+    expect(active()).toBe('m1')
+  })
+
+  it('may be the default view; the + menu still opens a main tab', () => {
+    const home = { ...app, tabViews: [{ id: 'home', title: 'Home', route: '', tab: { key: 'home' } }] } as HostedApp
+    start([tab('m1', { route: 'a' })], 'm1')
+    openAppView(A, home, 'main')
+    place({ opens: 'tab' })
+    openMainTab(A, home)
+    expect(tabs().map((t) => [t.key, t.route])).toEqual([[undefined, 'a'], ['home', undefined]])
+    openNewAppTab(A, home)
+    expect(keys()).toEqual([undefined, 'home', undefined])
+  })
+})
+
 describe('duplicateAppTab', () => {
   it('a main tab right of the original, in front, at its page, with its colour and none of its marks', () => {
     start([tab('m1', { route: 'b', color: 'blue', attention: true }), tab('m2')], 'm2')

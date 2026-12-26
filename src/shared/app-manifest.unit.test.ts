@@ -130,6 +130,32 @@ describe('validateManifest', () => {
     expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Tab views:'))).toBe(false)
   })
 
+  it('a tab view with a tab of its own keeps it, and the install summary says so', () => {
+    const tabViews = [
+      { id: 'week', title: 'Week', route: 'week' },
+      { id: 'board', title: 'Board', route: 'board', tab: { key: 'board' } }
+    ]
+    const r = validateManifest({ ...VALID, tabViews })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.tabViews).toEqual(tabViews)
+    expect(manifestSummary(r.manifest, [])).toContain('  Tab views:     Week, Board (own tab)')
+  })
+
+  it('reads the quick actions in order, defaulting to none, and lists them in the install summary', () => {
+    const quickActions = [
+      { id: 'note', title: 'Create a quick note', action: 'overlay', route: 'note', height: 228 },
+      { id: 'clear-done', title: 'Clear done tasks', action: 'run', method: 'tasks.clearDone', detail: { title: 'List', choices: 'lists' } }
+    ]
+    const r = validateManifest({ ...VALID, api: ['tasks.clearDone', 'lists'], quickActions })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.quickActions).toEqual(quickActions)
+    expect(r.unsupportedKeys).toEqual([])
+    expect(manifestSummary(r.manifest, [])).toContain('  Quick actions: Create a quick note, Clear done tasks')
+    const none = validateManifest(VALID)
+    expect(none.ok && none.manifest.quickActions).toEqual([])
+    expect(errorsOf({ ...VALID, quickActions }).join()).toContain('"quickActions[1].method"')
+  })
+
   it('rejects an invalid tab view, naming the field and the value', () => {
     const view = { id: 'board', title: 'Board', route: 'board' }
     expect(errorsOf({ ...VALID, tabViews: [view, { id: 'log', title: 'Log', route: 3 }] })).toEqual([

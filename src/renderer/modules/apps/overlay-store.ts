@@ -1,8 +1,8 @@
-// Pomade — E-027 app overlay state (docs/HOST-API.md §1 `shortcuts`, action `overlay`; §4
-// `overlay`). At most one overlay is open at a time: one app's overlay frame, over the active
-// tab — opened by its shortcut, or by its own tab or panel frame (`overlay.open`). The element
+// Pomade — E-027 app overlay state (docs/HOST-API.md §1 `shortcuts` and `quickActions`,
+// action `overlay`; §4 `overlay`). At most one overlay is open at a time: one app's overlay frame, over the active
+// tab — opened by its shortcut or quick action, or by its own tab or panel frame (`overlay.open`). The element
 // that gets focus back when it closes is kept (module-level, never in reactive state): the frame
-// that called `overlay.open`, else the element that had focus when a shortcut opened it — a
+// that called `overlay.open`, else the element that had focus when the user opened it — a
 // terminal, an editor, another app's frame. A tab opened while the overlay is open takes the focus
 // instead, once it closes (`focusOnClose`): the element it would go back to is no longer in front.
 
@@ -11,10 +11,16 @@ import { create } from 'zustand'
 
 import { giveKeyboard } from './page-keyboard'
 
+/** What the user opened an overlay with: one of the app's shortcuts or quick actions, by its manifest id. */
+export interface OverlayOpener {
+  kind: 'shortcut' | 'quick-action'
+  id: string
+}
+
 export interface OpenOverlay {
   appId: string
-  /** The shortcut that opened it; absent when the app's frame opened it (`overlay.open`). */
-  shortcutId?: string
+  /** The shortcut or quick action that opened it; absent when the app's frame opened it (`overlay.open`). */
+  openedBy?: OverlayOpener
   route: string
   /** The frame height the app asked for (px, before Pomade's clamp); absent = the default. */
   height?: number
@@ -24,8 +30,8 @@ export interface OpenOverlay {
 }
 
 export interface ShowOptions {
-  /** The shortcut that opened it: the same shortcut's overlay already open is only refocused. */
-  shortcutId?: string
+  /** The shortcut or quick action that opens it: its overlay already open at `route` is only refocused. */
+  openedBy?: OverlayOpener
   height?: number
   /** Default `"center"`. */
   anchor?: OverlayAnchor
@@ -35,9 +41,9 @@ export interface ShowOptions {
 
 interface OverlayState {
   open: OpenOverlay | null
-  /** Open `appId`'s overlay at `route` — for a shortcut (`shortcutId`: the same shortcut's overlay
-   *  already open is only refocused), or for the app's own frame (no shortcut: always a fresh frame
-   *  at `route`, replacing whatever overlay is open). */
+  /** Open `appId`'s overlay at `route` — for a shortcut or a quick action (`openedBy`: its overlay already
+   *  open there is only refocused), or for the app's own frame (always a fresh frame at `route`, replacing
+   *  whatever overlay is open). */
   show: (appId: string, route: string, options?: ShowOptions) => void
   /** The open overlay's frame asks for another height (px, before Pomade's clamp). */
   resize: (height: number) => void
@@ -53,7 +59,7 @@ interface OverlayState {
 let returnFocus: HTMLElement | null = null
 let handOff: (() => void) | null = null
 let seq = 0
-/** Set by the mounted overlay frame: refocus it (a repeated shortcut press). */
+/** Set by the mounted overlay frame: refocus it (a repeated shortcut press or click). */
 let refocusOpen: (() => void) | null = null
 
 export function setOverlayRefocus(fn: (() => void) | null): void {
@@ -63,9 +69,10 @@ export function setOverlayRefocus(fn: (() => void) | null): void {
 export const useOverlayStore = create<OverlayState>((set, get) => ({
   open: null,
   show: (appId, route, options = {}) => {
-    const { shortcutId, height, anchor = 'center', opener } = options
+    const { openedBy, height, anchor = 'center', opener } = options
     const cur = get().open
-    if (cur && shortcutId !== undefined && cur.appId === appId && cur.shortcutId === shortcutId) {
+    const again = cur?.openedBy && openedBy && cur.openedBy.kind === openedBy.kind && cur.openedBy.id === openedBy.id
+    if (again && cur.appId === appId && cur.route === route) {
       refocusOpen?.()
       return
     }
@@ -78,7 +85,7 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     set({
       open: {
         appId,
-        ...(shortcutId !== undefined ? { shortcutId } : {}),
+        ...(openedBy !== undefined ? { openedBy } : {}),
         route,
         ...(height !== undefined ? { height } : {}),
         anchor,

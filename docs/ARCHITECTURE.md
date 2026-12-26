@@ -141,6 +141,7 @@ src/
 │   ├── app-registry.ts · app-icon-tint.ts      # hostable apps, pomade-app:// scheme; icon tint check
 │   ├── app-install-core.ts · bundled-apps.ts · bundled-apps-core.ts   # build folders, retired builds, removals, disabled apps; bundled installs
 │   ├── app-disable.ts                  # disabling and enabling an app
+│   ├── app-quick-actions.ts            # the calls behind an app's quick actions
 │   ├── host-api.ts · host-api-core.ts · host-api-data.ts · host-api-data-core.ts · host-api-fs.ts
 │   │                        # Host API sessions, gate, methods; pure decisions; data methods; fs error mapping
 │   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told

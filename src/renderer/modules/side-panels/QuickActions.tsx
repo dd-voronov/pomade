@@ -4,27 +4,17 @@
 
 import { useEffect, useMemo, useState } from 'react'
 
-import type { HostedApp, QuickAction } from '@shared/types'
+import type { HostedApp } from '@shared/types'
 import { ContextMenu } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
-import { AppIcon } from '../apps/AppIcon'
-import { LibraryGlyph } from '../projects-panel/IconGlyph'
-import { getLibraryIcon, isLibraryIcon } from '../projects-panel/icon-library'
 import { useSettingsStore } from '../settings/settings-store'
 import { groupsOf } from './app-placement'
-import { actionLines, actionWords, kindIcon, stripActions } from './quick-action-view'
-import { runQuickAction } from './run-quick-action'
+import { QuickActionIcon } from './quick-action-glyphs'
+import { actionLines, actionWords, stripActions } from './quick-action-view'
+import { runQuickAction, useActionsAtWork } from './run-quick-action'
 import styles from './SidePanel.module.css'
-
-/** The user's emoji or library icon, else the icon of what the action does: the app's for an app's. */
-function ActionIcon({ action: { icon, does } }: { action: QuickAction }): React.JSX.Element {
-  if (icon && !isLibraryIcon(icon)) return <span className={styles.emoji}>{icon}</span>
-  const id = getLibraryIcon(icon) ? icon : kindIcon(does.kind)
-  if (id) return <LibraryGlyph id={id} />
-  return <AppIcon appId={'appId' in does ? does.appId : ''} />
-}
 
 /** The roster's names by agent id, read when `ids` (the shown actions' agents) change. */
 function useAgentNames(ids: string): Record<string, string> {
@@ -52,6 +42,7 @@ export function QuickActions({ projectId, apps }: { projectId: string; apps: rea
   const projects = useWorkspaceStore((s) => s.projects)
   const groups = useWorkspaceStore((s) => s.groups)
   const openSettings = useSettingsStore((s) => s.openSettings)
+  const atWork = useActionsAtWork((s) => s.ids)
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
 
   const actions = useMemo(
@@ -65,14 +56,19 @@ export function QuickActions({ projectId, apps }: { projectId: string; apps: rea
     <>
       <div className={styles.line} role="separator" data-testid="quick-actions-line" />
       {actions.map((action) => {
+        const busy = atWork.includes(action.id)
         const lines = actionLines(action.name, actionWords(action.does, apps, agentNames))
         return (
-          <Tooltip key={action.id} lines={lines} testId={`quick-action-tip-${action.id}`}>
+          <Tooltip key={action.id} lines={busy ? [...lines, { text: 'Working…', muted: true }] : lines} testId={`quick-action-tip-${action.id}`}>
             <button
               type="button"
               className={styles.stripBtn}
               aria-label={lines[0]}
+              aria-busy={busy || undefined}
+              aria-disabled={busy || undefined}
               data-testid={`quick-action-${action.id}`}
+              // The keyboard stays where it is: an overlay gives it back there, and a method moves nothing.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => void runQuickAction(action, projectId)}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -80,7 +76,7 @@ export function QuickActions({ projectId, apps }: { projectId: string; apps: rea
               }}
             >
               <span className={styles.actionIcon} aria-hidden="true">
-                <ActionIcon action={action} />
+                <QuickActionIcon icon={action.icon} does={action.does} />
               </span>
             </button>
           </Tooltip>

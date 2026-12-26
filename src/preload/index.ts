@@ -480,7 +480,9 @@ const api: PomadeApi = {
     delegatedResult: invoke(CH.apps.delegatedResult),
     onServeDelegated: makeEvent<[serve: AppDelegatedServe]>(EV.appsServeDelegated),
     apiResponse: invoke(CH.apps.apiResponse),
-    onApiRequest: makeEvent<[req: AppApiRequest]>(EV.appsApiRequest)
+    onApiRequest: makeEvent<[req: AppApiRequest]>(EV.appsApiRequest),
+    runQuickAction: invoke(CH.apps.runQuickAction),
+    quickActionChoices: invoke(CH.apps.quickActionChoices)
   },
   // E-031 — the event bus.
   events: {

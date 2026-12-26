@@ -176,6 +176,15 @@
   text-align: right;
 }
 
+/* Why a list is empty, under it. */
+.note {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .iconControls {
   display: inline-flex;
   align-items: center;

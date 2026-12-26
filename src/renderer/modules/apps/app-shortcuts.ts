@@ -42,7 +42,7 @@ export function runAppShortcut(app: HostedApp, shortcut: AppShortcut): void {
       // At the shortcut's declared height, clamped as `overlay.open`'s: the frame opens at the app's
       // form height and never resizes while it opens.
       useOverlayStore.getState().show(app.id, shortcut.route, {
-        shortcutId: shortcut.id,
+        openedBy: { kind: 'shortcut', id: shortcut.id },
         ...(shortcut.height !== undefined ? { height: shortcut.height } : {})
       })
       return

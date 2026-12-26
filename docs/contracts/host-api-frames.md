@@ -30,6 +30,8 @@ onFilesChanged(cb)  // EV 'apps:files-changed'  AppFilesChanged   (to the frame'
 onBadge(cb)         // EV 'apps:badge'          AppBadge
 onStateChanged(cb)  // EV 'apps:state-changed'  AppStateChanged
 onEvent(cb)         // EV 'apps:event'          AppBusEvent
+runQuickAction(appId, actionId, projectId, detail?): Promise<QuickActionRunResult>   // E-067
+quickActionChoices(appId, actionId): Promise<QuickActionChoicesResult>               // E-067
 ```
 
 `frameId` is renderer-minted, one per handshake. Frame events from main are dispatched by `frameId`
@@ -97,8 +99,8 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   fails the scan and posts one notice) and changed by `markDisabled` (`app-install-core.ts`, atomic). A
   disabled app stays in `knownAppIds()` — its stored data is not swept — and leaves `enabledAppIds()`, by
   which login items and keepers are stopped; `appManifest`, `appFolder` and `appStablePath` are null,
-  `findApp` answers the reason, `pomade-app://` serves only its icon, and it holds no build. In
-  `HostedApp` it is `disabled` and `unavailable`, with its name, version, icon and `calls`. `setDisabled`
+  `findApp` answers the reason, `pomade-app://` serves only its icon and its quick actions' icons, and it holds no build. In
+  `HostedApp` it is `disabled` and `unavailable`, with its name, version, icon, `quickActions` and `calls`. `setDisabled`
   runs one change at a time, and enabling first waits until the app's keeper is gone (`keepersSettled`).
   It rejects for an unknown app, an unreadable file, and when the scan after the change failed (the change
   is kept and follows). Its screen frames close (`ScreenHost`).
@@ -137,9 +139,9 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   only for an icon whose manifest action has a panel. With `opens` at `tab` or `both` (`opensMainTab`) the
   icon — and `openAppRoute` at an icon's route — goes to the app's main tabs (`open-app.ts#openMainTab`). A click
   goes to the view `tabView` names, by the rules of "Which tab" below, where a main or an icon's tab shows the
-  view while it is inside it (`tabViewRoute`) and a keyed one only at the view's own route: a route is inside the
+  view while it is inside it (`tabViewRoute`), as the view's own keyed tab does (`tabViews[].tab`), and another keyed one only at the view's own route: a route is inside the
   view with the longest route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the manifest
-  dropped, or one whose route is `""`: the main tab used last is focused as it is, else a new one opens at `""`,
+  dropped, or one whose route is `""` (without a tab of its own): the main tab used last is focused as it is, else a new one opens at `""`,
   never at the icon's own `route`. `inPlusMenu: false` leaves the app out of the new-tab menu.
 - **Badges.** `strip.setBadge` needs no capability; main checks the icon is in the **calling** app's
   manifest (`invalid-params` otherwise) and sends `apps:badge`. A badge is a mark on
@@ -153,16 +155,22 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
 - **Which tab** (T-434) — `modules/apps/which-app-tab.ts`, pure, on the project's tabs, its active tab and its
   activation stack ([stores](./stores.md) `activationHistoryByProject`). A main tab has neither `icon` nor `key`.
   `tabForPage(app, { route, shows?, icon?, callerTabId? }, open)`: a tab of any kind at the page
-  (`recordedRoute` equal, or `shows`), of several the one used last → `navigate: false`; else, with `icon` (the
+  (`recordedRoute` equal, or `shows`), of several the one used last → `navigate: false`; else the own tab of the view
+  at that route (`tabViews[].tab`, the kit's `ownTabForRoute`) → `{ own }`, which `openKeyedAppTab` opens or takes back; else, with `icon` (the
   first `tab`/`both` icon with that route, `iconForRoute`; none when `opensMainTab`), that icon's tab; else the
   calling tab when it is a main tab, else the main tab used last → `navigate: true`; null → a new tab.
   `usedLast`: the active tab, else the latest in the stack, else the last in the strip — the stack is not saved,
   so after a restart the saved active tab counts.
 - **Openings with no page** — `openNewAppTab` (the new-tab menu): always a new main tab. `openIconTab` (an icon
-  with its own tab): one per icon and project, focused as it is. `duplicateAppTab(projectId, app, tab)` (the tab
+  with its own tab): one per icon and project, focused as it is; at the route of a view with a tab of its own it goes where that view goes. `duplicateAppTab(projectId, app, tab)` (the tab
   menu's "Duplicate this tab", `onDuplicateApp`): a main tab right of `tab`, active, with its `recordedRoute`, title
   and colour; `renamed` is copied, and a title other than the app's name is `appTitled`, so no manifest replaces it.
   The new-tab menu's count is `tabsOfApp(tabs, appId).length`, every kind of tab included.
+- **Quick actions** (E-067) — `main/app-quick-actions.ts`. The window names the action; main takes its method from the
+  manifest and calls it through the broker (`askAppApi`): `run` with the kit's `quickActionRunParams` for at most 60 s,
+  `detail.choices` with `{}` for 5 s, the answers read by `checkQuickActionRun` and `checkQuickActionChoices`. The
+  result is data, never a rejection, in words for the user; an error of the app's own is passed on as given. The
+  click and the strip: [side panels](../modules/core/side-panels.md) "Quick actions".
 - **Keyed tabs** (T-268) — main checks `tabs.openApp` params with the kit's `checkOpenAppParams`
   against the calling app's `tabKinds` (`host-api-core.ts#parseOpenAppParams`; `title`/`kind` need
   `key`, unknown kind → `invalid-params`). With `key`, `openAppRoute(app, route, projectId, { key,
