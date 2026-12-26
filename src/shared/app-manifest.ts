@@ -16,6 +16,7 @@ import {
   type AppShortcut,
   type AppSkill,
   type AppTabKind,
+  type AppTabView,
   type AppScreen,
   type AppGroupRow,
   type Capability,
@@ -44,6 +45,9 @@ export interface AppManifest {
   capabilities: Capability[]
   /** The app's left-strip icons, in manifest order; `[]` when the manifest declares none. */
   strip: StripIcon[]
+  /** The views the icon's tab may open, in manifest order; one with route `''` names the default view.
+   *  `[]` when the manifest declares none. */
+  tabViews: AppTabView[]
   /** T-268 — the app's tab kinds by id (`tabs.openApp` `kind`); `{}` when the manifest declares none. */
   tabKinds: Record<string, AppTabKind>
   /** E-030 — folder patterns where the app may create and remove symlinks (`files.symlink`);
@@ -103,6 +107,7 @@ export function validateManifest(raw: unknown): ManifestResult {
       ...(m.icon !== undefined ? { icon: m.icon } : {}),
       capabilities: [...new Set(m.capabilities)],
       strip: m.strip ?? [],
+      tabViews: m.tabViews ?? [],
       tabKinds: m.tabKinds ?? {},
       symlinks: m.symlinks ?? [],
       launchPanel: launchPanelIcon(m)?.id ?? null,
@@ -147,6 +152,7 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
       manifest.strip.length > 0 ? manifest.strip.map((s) => `${s.title} (${s.action})`).join(', ') : '(none)'
     }`
   ]
+  if (manifest.tabViews.length > 0) lines.push(`  Tab views:     ${manifest.tabViews.map((v) => v.title).join(', ')}`)
   const kinds = Object.values(manifest.tabKinds)
   if (kinds.length > 0) lines.push(`  Tab kinds:     ${kinds.map((k) => k.title).join(', ')}`)
   const screens = Object.values(manifest.screens)

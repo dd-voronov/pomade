@@ -11,6 +11,10 @@
     { "id": "tab", "title": "Hello tab", "action": "tab", "route": "tab" },
     { "id": "both", "title": "Hello board", "icon": "board.svg", "action": "both", "route": "board", "panelRoute": "needs-you" }
   ],
+  "tabViews": [
+    { "id": "board", "title": "Board", "route": "board" },
+    { "id": "needs-you", "title": "Needs you", "route": "needs-you" }
+  ],
   "tabKinds": {
     "output": { "title": "Output", "icon": "output.svg" }
   },

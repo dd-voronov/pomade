@@ -1108,6 +1108,9 @@ export interface HostedApp {
   unavailable: string | null
   /** E-029 — the app's left-strip icons in manifest order; `[]` when unavailable. */
   strip: HostedStripIcon[]
+  /** The views the icon's tab may open (manifest `tabViews`), in manifest order; one with route `''`
+   *  names the default view. `[]` when none or unavailable. */
+  tabViews: { id: string; title: string; route: string }[]
   /** T-268 — the app's tab kinds (manifest `tabKinds`) by id, with their images; `{}` when none or unavailable. */
   tabKinds: Record<string, HostedTabKind>
   /** T-401 — the app's screens (manifest `screens`) by id; `{}` when none or unavailable. */

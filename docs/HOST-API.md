@@ -40,6 +40,9 @@ Every app ships `manifest.json` at the root of its build folder.
     { "id": "board", "title": "Board", "icon": "board.svg", "action": "both",
       "route": "board", "panelRoute": "needs-you" }
   ],
+  "tabViews": [                    // optional; views a strip icon's tab may open
+    { "id": "board", "title": "Board", "route": "board" }
+  ],
   "tabKinds": {                    // optional; kinds of keyed tabs the app opens (§4 "Own tab")
     "output": { "title": "Output", "icon": "output.svg" }
   },
@@ -89,6 +92,19 @@ a reinstall that renames the icon retitles the open tab, unless the user renamed
 titled it (`tabs.setTitle`). An invalid
 icon makes the manifest invalid (the error names it, e.g. `"strip[1].action"`); keys inside an
 icon beyond these are ignored.
+
+**Tab views** (`tabViews`, an array of views): what the tab of the app's strip icon may show. The
+default view (route `""`) is always offered: an app declares it only to give it its name, else Pomade
+calls it "Main tab". Pomade lists the views in this order.
+
+| Key | Type | |
+|---|---|---|
+| `id` | `^[a-z][a-z0-9-]{0,31}$` | unique within the app; names the view |
+| `title` | non-empty string | the view's name in Pomade |
+| `route` | string | what the tab renders |
+
+An invalid view makes the manifest invalid, the error naming it (`"tabViews[1].route"`); keys inside
+a view beyond these are ignored. The install summary lists them (`Tab views:     Board`).
 
 **App tab kinds** (`tabKinds`, an object of kinds by id): the kinds of keyed tabs the app opens
 (`tabs.openApp` `kind`, §4 "Own tab") — Runner's run output.

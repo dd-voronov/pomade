@@ -114,6 +114,29 @@ describe('validateManifest', () => {
     ])
   })
 
+  it('reads tab views in order, defaulting to none, and lists them in the install summary', () => {
+    const tabViews = [
+      { id: 'board', title: 'Board', route: 'board' },
+      { id: 'roadmap', title: 'Roadmap', route: 'roadmap' }
+    ]
+    const r = validateManifest({ ...VALID, tabViews })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.tabViews).toEqual(tabViews)
+    expect(manifestSummary(r.manifest, r.unsupportedKeys)).toContain('  Tab views:     Board, Roadmap')
+    expect(r.unsupportedKeys).toEqual([])
+    const none = validateManifest(VALID)
+    if (!none.ok) throw new Error('invalid')
+    expect(none.manifest.tabViews).toEqual([])
+    expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Tab views:'))).toBe(false)
+  })
+
+  it('rejects an invalid tab view, naming the field and the value', () => {
+    const view = { id: 'board', title: 'Board', route: 'board' }
+    expect(errorsOf({ ...VALID, tabViews: [view, { id: 'log', title: 'Log', route: 3 }] })).toEqual([
+      '"tabViews[1].route" must be a string (got 3)'
+    ])
+  })
+
   it('lists strip icons in the install summary', () => {
     const r = validateManifest({ ...VALID, strip: [icon, { id: 'b', title: 'Board', action: 'both' }] })
     if (!r.ok) throw new Error('invalid')

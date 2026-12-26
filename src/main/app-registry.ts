@@ -407,6 +407,7 @@ export function listApps(): HostedApp[] {
                 return { ...s, iconUrl: img ? `${base}/${img}` : null, iconTint: img ? r.tints[img] === true : false }
               })
             : [],
+        tabViews: m && !r.error ? m.tabViews : [],
         tabKinds:
           m && !r.error
             ? Object.fromEntries(

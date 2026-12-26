@@ -269,7 +269,7 @@ with a workspace waits for the scheduled prune.
 
 | Type | Meaning |
 |---|---|
-| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null` |
+| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabViews: { id, title, route }[]` (the manifest's `tabViews` in its order; `[]` when none or unavailable), `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null` |
 | `AppBackendStatus` | `{ mode, state: 'starting'\|'running'\|'restarting'\|'stopped', detail, pid, connected }` |
 | `HostedStripIcon` | kit `StripIcon` + `iconUrl`, `iconTint` |
 | `HostedGroupRow` | T-405 — kit `AppGroupRow` (`title`, `icon?`, `screen` resolved) + `iconUrl` (the row's image, else the app's icon), `iconTint` |

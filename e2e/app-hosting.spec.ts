@@ -276,6 +276,7 @@ test.describe('E-027 hello app, installed with `pomade apps`', () => {
     expect(await agentsTree()).toEqual(agentsBefore)
     expect(out).toContain('Strip icons:   Hello panel (panel), Hello tab (tab), Hello board (both)')
     expect(out).toContain('Tab kinds:     Output')
+    expect(out).toContain('Tab views:     Board, Needs you')
     app = await launchApp(fixture)
     page = await firstAppWindow(app)
     await expect(page.getByTestId('app-shell')).toBeVisible()
@@ -293,6 +294,30 @@ test.describe('E-027 hello app, installed with `pomade apps`', () => {
     await openFromMenu(page, 'hello')
     const frame = await waitFrame(page, 'hello')
     await expect.poll(() => rowPaths(frame)).toEqual(ALPHA_ROWS)
+  })
+
+  test('T-431 the app list carries the declared tab views', async () => {
+    const listed = await page.evaluate(async () => (await window.pomade.apps.list()).find((a) => a.id === 'hello')?.tabViews)
+    expect(listed).toEqual([
+      { id: 'board', title: 'Board', route: 'board' },
+      { id: 'needs-you', title: 'Needs you', route: 'needs-you' }
+    ])
+  })
+
+  test('T-431 a wrong tab view is refused by name, and the installed app stays', async () => {
+    const badDir = await tempDir('pomade-hello-bad-view-')
+    try {
+      await fs.cp(HELLO_DIR, badDir, { recursive: true })
+      const manifest = JSON.parse(await fs.readFile(join(badDir, 'manifest.json'), 'utf8')) as Record<string, unknown>
+      await fs.writeFile(
+        join(badDir, 'manifest.json'),
+        JSON.stringify({ ...manifest, tabViews: [{ id: 'board', title: 'Board', route: 'board' }, { id: 'log', title: 'Log' }] })
+      )
+      expect(() => pomade('apps', 'install', badDir)).toThrow('"tabViews[1].route" must be a string (missing)')
+      expect(pomade('apps', 'list')).toMatch(/hello\s+0\.1\.0\s+Hello/)
+    } finally {
+      await fs.rm(badDir, { recursive: true, force: true })
+    }
   })
 
   test('a reinstall updates the open tab without a restart', async () => {
