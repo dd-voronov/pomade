@@ -227,6 +227,11 @@
   overflow-y: auto;
 }
 
+.iconPopover [data-app-icon] {
+  width: 22px;
+  height: 22px;
+}
+
 /* ── The Add menu ── */
 .offer {
   padding-right: var(--space-5);
