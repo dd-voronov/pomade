@@ -44,6 +44,8 @@ import type {
   BrowserOpenRequest,
   BrowserPageKey
 } from './types'
+import type { BroughtAsset, DocsContext, Move, OwnAsset, RelocateResult } from './asset-moves'
+import type { AssetLink, AssetSource } from './assets'
 import type { ZoomStep } from './browser'
 import type { EditorText, PageChanged } from './local-pages'
 import type {
@@ -130,27 +132,18 @@ export const CH = {
     pickImage: 'fs.pickImage',
     readDataUrl: 'fs.readDataUrl', // Wave 2a — read a file as a data: URL (image preview)
     stat: 'fs.stat', // Wave 3 — size/mtime/isFile (byte-accurate editor guard)
-    // E-001 (T-010) — collision-safe file copies. `duplicate` copies a file next to itself
-    // ("name copy.ext"); `copyTo` copies it into another workspace folder. Both return the
-    // new workspace-relative path of the copy.
+    // E-001 (T-010) — copy a file next to itself ("name copy.ext"), collision-safe.
     duplicate: 'fs.duplicate',
-    copyTo: 'fs.copyTo',
-    // E-004 (T-020) — rename/move a file within the workspace. Collision-refusing (rejects
-    // if the destination already exists). Returns the new workspace-relative path.
-    rename: 'fs.rename',
-    // E-012 — file-manager operations for the tree context menu / drag-and-drop.
-    // `move` moves a file OR directory (collision-refusing, self/descendant-guarded);
-    // `copy` copies a file OR directory recursively (collision-safe " copy" suffixing);
-    // `trash` sends a file/dir to the OS trash (recoverable — never rm).
-    move: 'fs.move',
-    copy: 'fs.copy',
+    // E-012 — send a file/dir to the OS trash (recoverable — never rm).
     trash: 'fs.trash',
     // E-012 (final) — resolve the target of a symbolic link at a workspace-relative path.
     // Returns { targetAbs, targetRel, exists } (see LinkTarget). Backs the symlink popover.
     linkTarget: 'fs.linkTarget',
-    // E-014 — build (cached per app run) a frequency index of frontmatter keys/values across
+    // E-014 — build (cached) a frequency index of frontmatter keys/values across
     // all workspace .md files, for the properties-panel autocomplete. See FrontmatterIndex.
     frontmatterIndex: 'fs.frontmatterIndex',
+    // The values to pick from for one text property of one document.
+    frontmatterValues: 'fs.frontmatterValues',
     // E-020 (T-086) — terminal file links. `probePath` resolves ONE path token (absolute,
     // `~/…`, or relative against a caller-supplied base) and stats it; `findByName` looks a
     // BARE filename up in a cached workspace basename index. Both back the Cmd+click link
@@ -184,23 +177,29 @@ export const CH = {
     treeOutside: 'fs.treeOutside',
     watchOutside: 'fs.watchOutside',
     unwatchOutside: 'fs.unwatchOutside',
-    // T-133 (E-026) — the outside-workspace WRITE doors: full create/rename/delete/duplicate/
-    // move/copy INSIDE a mounted outside subtree, each on ABSOLUTE path(s) (requireAbs). Mirror
+    // T-133 (E-026) — the outside-workspace WRITE doors: create/delete/duplicate
+    // INSIDE a mounted outside subtree, each on ABSOLUTE path(s) (requireAbs). Mirror
     // the in-workspace write ops but kept as separate doors so they can be reasoned about (and
     // disabled) independently; the renderer routes an absolute-path node to them.
     createFileOutside: 'fs.createFileOutside',
     createDirOutside: 'fs.createDirOutside',
-    renameOutside: 'fs.renameOutside',
     duplicateOutside: 'fs.duplicateOutside',
-    moveOutside: 'fs.moveOutside',
-    copyOutside: 'fs.copyOutside',
     trashOutside: 'fs.trashOutside',
     // E-035 (rule 8) — the open-doc watcher: the renderer declares every open doc path (all
     // projects, outside docs included; replace semantics) and main reports writes to them on
     // EV.fsDocChanged(docPath). Independent of the per-root tree watchers above.
     watchDocs: 'fs.watchDocs',
     // T-304 (E-026) — `linkTarget` for a symlink under an outside mount (ABSOLUTE path, requireAbs).
-    linkTargetOutside: 'fs.linkTargetOutside'
+    linkTargetOutside: 'fs.linkTargetOutside',
+    // E-060 — the files pasted or dropped into a markdown document, and the picker of their folder.
+    saveAssets: 'fs.saveAssets',
+    pickAssetsFolder: 'fs.pickAssetsFolder',
+    // E-060 — moves and copies of files and folders, inside the workspace or outside it, that keep documents
+    // and their assets together; Move and Copy on the note of a moved asset; the assets of deleted documents.
+    relocate: 'fs.relocate',
+    bringAsset: 'fs.bringAsset',
+    ownAssets: 'fs.ownAssets',
+    trashAssets: 'fs.trashAssets'
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts, stored only in user data.
   recovery: {
@@ -270,6 +269,9 @@ export const CH = {
     // immediately). The window resolves to a `pty:session-id` bind or a `pty:session-unbound`
     // refusal — never a guess.
     armSessionWindow: 'pty.armSessionWindow',
+    // A clear or a fork was submitted in an agent tab: note when. Its transcript may be written at
+    // once, and the next message — whenever it comes — opens the window that binds it.
+    expectNewSession: 'pty.expectNewSession',
     // E-025 — seed session-id OWNERSHIP for a term (manual ⚠️-popover bind): an owned id is
     // never a bind candidate for any other tab while the ownership stands.
     claimSession: 'pty.claimSession',
@@ -343,6 +345,9 @@ export const CH = {
     // permission prompts; deterministic for e2e). Cut/Copy/Paste in the editor route here.
     clipboardRead: 'app.clipboardRead',
     clipboardWrite: 'app.clipboardWrite',
+    // E-060 — the editor menu's Paste when the clipboard may hold files or a picture.
+    clipboardMayHoldAssets: 'app.clipboardMayHoldAssets',
+    nativePaste: 'app.nativePaste',
     // T-083 — native spellchecker actions. Chromium owns the misspelling markers, so the
     // replacement must go through webContents.replaceMisspelling (the word under the last
     // right-click), and the personal dictionary through the session.
@@ -352,7 +357,8 @@ export const CH = {
     // quit gate and re-enters the normal shutdown pipeline (flush renderers →
     // flushPendingWrites → killAll). Nothing else may flip that gate.
     confirmQuit: 'app.confirmQuit',
-    windowVisible: 'app.windowVisible'
+    windowVisible: 'app.windowVisible',
+    windowFocused: 'app.windowFocused'
   },
   // E-027 — app hosting: the app list and the host side of the Host API (docs/HOST-API.md). The
   // renderer owns each app frame and relays its protocol messages; main owns discovery, the
@@ -560,6 +566,8 @@ export const EV = {
   confirmQuit: 'app:confirm-quit',
   // T-415 — the window became visible or not (minimized, fully covered): boolean.
   windowVisible: 'app:window-visible',
+  // T-068 — the window got the focus or lost it: boolean.
+  windowFocused: 'app:window-focused',
   // T-083 — spell context of the most recent right-click: {misspelledWord, suggestions}.
   // Fired by main's webContents 'context-menu' listener for EVERY right-click (empty word =
   // nothing misspelled), a beat after the renderer's own contextmenu event — the open editor
@@ -717,29 +725,6 @@ export interface PomadeApi {
     /** E-001 (T-010) — copy a file next to itself as "<name> copy.<ext>" (collision-safe:
      *  " copy 2", " copy 3", …). Returns the new file's workspace-relative path. */
     duplicate(srcRel: string): Promise<string>
-    /** E-001 (T-010) — copy a file into `destDirRel`, keeping its name (collision-safe with
-     *  the same " copy" suffixing). Returns the new file's workspace-relative path. */
-    copyTo(srcRel: string, destDirRel: string): Promise<string>
-    /** E-004 (T-020) — rename/move `srcRel` to `destRel` (both workspace-relative). Rejects
-     *  if `destRel` already exists (no silent overwrite). Returns the new relative path. */
-    rename(srcRel: string, destRel: string): Promise<string>
-    /** E-012 — move a file OR directory to `destRel` (both workspace-relative). Collision-
-     *  refusing (rejects with "already exists"); refuses moving a directory into itself or a
-     *  descendant. A no-op move to the same path is allowed. Returns the new relative path.
-     *  E-016 — `opts.onCollision` governs an existing destination (default: refuse, as before):
-     *  `'rename'` moves to a collision-safe " copy" name (returns that path); `'overwrite'`
-     *  replaces a destination FILE with a source FILE (the old file goes to the OS trash),
-     *  refusing when either side is a directory. */
-    move(
-      srcRel: string,
-      destRel: string,
-      opts?: { onCollision?: 'rename' | 'overwrite' }
-    ): Promise<string>
-    /** E-012 — copy a file OR directory (recursive) to `destRel` (both workspace-relative).
-     *  Collision-safe: if `destRel` exists the copy is renamed "<stem> copy<ext>" /
-     *  "<stem> copy N<ext>" (directories: the whole name is the stem). Refuses copying a
-     *  directory into itself/descendant. Returns the new relative path of the copy. */
-    copy(srcRel: string, destRel: string): Promise<string>
     /** E-012 — move the file/dir at `rel` to the OS trash (Electron shell.trashItem;
      *  recoverable, never rm). Escape-checked. */
     trash(rel: string): Promise<void>
@@ -749,9 +734,15 @@ export interface PomadeApi {
      *  the target is inside the workspace, else null. */
     linkTarget(rel: string): Promise<LinkTarget>
     /** E-014 — a frequency index of frontmatter keys and (per list-typed key) values across all
-     *  workspace .md files, for the properties-panel autocomplete. Cached per app run (rebuilt on
-     *  a workspace switch); a stale result is acceptable — it only drives suggestions. */
+     *  workspace .md files, for the properties-panel autocomplete. Cached (rebuilt on a workspace
+     *  switch, and behind the answer once it is 10 minutes old); a stale result is acceptable — it only drives suggestions. */
     frontmatterIndex(): Promise<FrontmatterIndex>
+    /** The values to offer for the text or number property `key` of the document `path`
+     *  (workspace-relative, or absolute for a document outside the workspace), at most 100: those of
+     *  the other documents in its folder, read from disk on each call, then those of the rest of the
+     *  workspace from the cached index; the most used first in each part. Empty when the property's
+     *  values rarely repeat. */
+    frontmatterValues(path: string, key: string): Promise<string[]>
     /** E-020 (T-086) — resolve + stat ONE path token for the terminal link provider.
      *  `input` may be absolute, `~/…`, or relative; a relative input is resolved against
      *  `baseAbs` (the terminal's cwd / project root / workspace root, tried in that order by
@@ -829,24 +820,9 @@ export interface PomadeApi {
     /** T-133 (E-026) — create a directory at ONE absolute path inside an outside mount (recursive,
      *  idempotent). Outside analogue of `createDir`. */
     createDirOutside(absPath: string): Promise<void>
-    /** T-133 (E-026) — rename the entry at `absPath` to a sibling `newName` (collision-refusing).
-     *  Returns the new ABSOLUTE path. Outside analogue of `rename`. */
-    renameOutside(absPath: string, newName: string): Promise<string>
     /** T-133 (E-026) — duplicate the FILE at `absPath` next to itself as "<name> copy<ext>"
      *  (collision-safe). Returns the new ABSOLUTE path. Outside analogue of `duplicate`. */
     duplicateOutside(absPath: string): Promise<string>
-    /** T-133 (E-026) — move a file OR directory between two ABSOLUTE paths (collision-refusing,
-     *  self/descendant-guarded). `onCollision` mirrors `move` for the collision-dialog
-     *  resolutions. Returns the final ABSOLUTE path. Outside analogue of `move`. */
-    moveOutside(
-      srcAbs: string,
-      destAbs: string,
-      opts?: { onCollision?: 'rename' | 'overwrite' }
-    ): Promise<string>
-    /** T-133 (E-026) — copy a file OR directory (recursive) between two ABSOLUTE paths,
-     *  collision-safe (" copy" suffixing). Returns the new copy's ABSOLUTE path. Outside
-     *  analogue of `copy`. */
-    copyOutside(srcAbs: string, destAbs: string): Promise<string>
     /** T-133 (E-026) — send the entry at `absPath` to the OS trash (recoverable — never rm).
      *  Outside analogue of `trash`. */
     trashOutside(absPath: string): Promise<void>
@@ -854,6 +830,39 @@ export interface PomadeApi {
      *  under an outside mount). Same result as `linkTarget`: `targetRel` is workspace-relative
      *  when the target is inside the workspace, else null. */
     linkTargetOutside(absPath: string): Promise<LinkTarget>
+    /** E-060 — save `sources` for the document `doc` (workspace-relative, or absolute for one outside the
+     *  workspace) where the settings say (`assetsPlace`, `assetsFolder`), and answer the links to them, in
+     *  order. `docName` names a pasted picture. A file already in the workspace is linked where it is. Never
+     *  overwrites; saves all the files or, rejecting with the reason for the user, none. */
+    saveAssets(doc: string, docName: string, sources: AssetSource[]): Promise<AssetLink[]>
+    /** E-060 — pick the folder of `assetsFolder`, inside the workspace or outside it: the path as the setting
+     *  holds it, or null when cancelled. */
+    pickAssetsFolder(): Promise<string | null>
+    /** E-060 — move or copy files and folders, as one act. Every path is workspace-relative, or absolute
+     *  outside the workspace; a rename is a move. `move` refuses an existing destination ("already exists")
+     *  unless `onCollision` says `'rename'` (a free " copy" name) or `'overwrite'` (a file for a file; the old
+     *  one goes to the OS trash); `copy` takes a free " copy" name. A folder never goes into itself. An entry
+     *  that fails is in `failed`; the others go on.
+     *  A markdown document that comes to another folder brings its own assets along when it moves, and the
+     *  `![…](…)` links that would not work from there are written anew (`shared/asset-moves.ts`). Call it
+     *  through `editor/assets/relocate.ts`, which keeps the open tabs in step. */
+    relocate(
+      req: { mode: 'move' | 'copy'; entries: Move[]; onCollision?: 'rename' | 'overwrite' },
+      docs: DocsContext
+    ): Promise<RelocateResult>
+    /** E-060 — bring the file `found` to the document `doc`, whose broken link `target` means it: to the link's
+     *  own path when that is in the document's folder, else where the settings put assets. Never overwrites.
+     *  `move` rejects, with the reason for the user, when another document's use of the file is not known or
+     *  cannot be written anew. */
+    bringAsset(
+      req: { doc: string; target: string; found: string; mode: 'move' | 'copy' },
+      docs: DocsContext
+    ): Promise<BroughtAsset>
+    /** E-060 — the assets that nothing uses once `paths` are deleted and that lie outside them. */
+    ownAssets(paths: string[], docs: DocsContext): Promise<OwnAsset[]>
+    /** E-060 — send `assets` (of `ownAssets`) to the OS trash after their documents `deleted` went there, each
+     *  only while no other document uses it. Answers why each one that is still there is. */
+    trashAssets(assets: string[], deleted: string[], docs: DocsContext): Promise<string[]>
   }
   app: {
     version(): Promise<string>
@@ -887,6 +896,19 @@ export interface PomadeApi {
     clipboardRead(): Promise<string>
     /** E-001 (T-011) — write text to the system clipboard (via Electron main). */
     clipboardWrite(text: string): Promise<void>
+    /** E-060 — the clipboard has a file or a picture on it, with or without text. */
+    clipboardMayHoldAssets(): Promise<boolean>
+    /** E-060 — paste as Cmd+V does: the focused element gets a paste event, with the clipboard's files. */
+    nativePaste(): Promise<void>
+    /** E-060 — a copy of files in the file tree: their absolute `paths`, one to a line, become the system
+     *  clipboard's text, and `copiedFiles` knows that text until the next copy in Pomade. */
+    clipboardWriteFiles(paths: string[]): Promise<void>
+    /** E-060 — the files the clipboard's `text` stands for; null when the text is only text. */
+    copiedFiles(text: string): string[] | null
+    /** E-060 — selected text was copied in the window, past `clipboardWrite`. */
+    forgetCopiedFiles(): void
+    /** E-060 — where a pasted or dropped `file` is on disk; '' when it is on none. */
+    pathForFile(file: File): string
     /** E-001 (T-012) — subscribe to the Cmd+F app-menu accelerator (open in-document find in
      *  the focused editor). Returns unsubscribe. */
     onEditorFind(cb: () => void): () => void
@@ -917,6 +939,10 @@ export interface PomadeApi {
     windowVisible(): Promise<boolean>
     /** T-415 — each change of `windowVisible`. Returns unsubscribe. */
     onWindowVisible(cb: (visible: boolean) => void): () => void
+    /** T-068 — whether the window has the focus now. */
+    windowFocused(): Promise<boolean>
+    /** T-068 — each change of `windowFocused`. Returns unsubscribe. */
+    onWindowFocused(cb: (focused: boolean) => void): () => void
   }
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {
@@ -967,6 +993,9 @@ export interface PomadeApi {
       termId: string,
       opts: { mode: 'await-new' | 'adopt-existing'; submitAt: number; resumeId?: string }
     ): Promise<void>
+    /** Note that a clear or a fork was submitted in this agent term at `at` (the renderer's submit
+     *  timestamp). Binds nothing: the next `armSessionWindow` finds the session it started. */
+    expectNewSession(termId: string, at: number): Promise<void>
     /** E-025 — seed session-id ownership for a term (the ⚠️ popover's manual bind). The
      *  renderer validates the id on disk FIRST (agents.validateSession) — claiming a
      *  nonexistent id would arm a resume that must fail. */

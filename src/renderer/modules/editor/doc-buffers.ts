@@ -4,6 +4,7 @@
 // its comparison share ONE buffer, one dirty flag and one save path. The pane owns the buffer; a
 // channel only forwards.
 
+import type { RelinkedDoc } from '@shared/asset-moves'
 import type { EditorText } from '@shared/local-pages'
 
 /** What another view needs to mirror a doc tab's state (the rule-8 notices included). */
@@ -31,6 +32,8 @@ export interface DocChannel {
    *  the page is left as it is. */
   pageText(): EditorText | 'as-shown' | null
   state(): DocChannelState
+  /** Whether the live buffer differs from the saved text now, before the pane renders again. */
+  unsaved(): boolean
   /** An edit made in another view: replaces the buffer as an unsaved edit; the doc's own editor
    *  follows. */
   write(next: string): void
@@ -43,6 +46,9 @@ export interface DocChannel {
   dismissChange(): void
   /** Compare the disk with the buffer now. */
   checkDisk(): Promise<void>
+  /** E-060 — Pomade wrote new targets into the document's image links on disk: the buffer gets them too, its
+   *  unsaved edits and its undo steps stay, and the file counts as read. */
+  relinked(doc: RelinkedDoc): void
   /** Keep mine: the current disk becomes the base; the buffer stays as unsaved edits. */
   keepMine(): Promise<void>
   /** Load the disk version; the unsaved state is kept as a discarded draft. */
@@ -85,9 +91,40 @@ export function findDocChannel(projectId: string, path: string): DocChannel | nu
   return null
 }
 
+/** Every mounted doc tab. */
+export const docChannels = (): DocChannel[] => [...channels.values()]
+
 /** Every mounted doc tab for `path`, in any project. */
 export function findDocChannelsFor(path: string): DocChannel[] {
   return [...channels.values()].filter((ch) => ch.path() === path)
+}
+
+// ─── While Pomade moves files ─────────────────────────────────────────────────
+// A pane whose file moves, or gets new links, must not look at the disk or save before it is told: it would
+// report a missing or changed file, or write the old path again.
+
+let holds = 0
+let waiting: (() => void)[] = []
+
+export const docsHeld = (): boolean => holds > 0
+
+/** Resolves once no move is under way. */
+export const docsFree = (): Promise<void> =>
+  holds === 0 ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))
+
+/** Hold every pane's disk checks and saves. The answer lets them go: each looks at the disk then. */
+export function holdDocs(): () => void {
+  holds++
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    if (--holds > 0) return
+    const go = waiting
+    waiting = []
+    for (const fn of go) fn()
+    for (const ch of docChannels()) void ch.checkDisk()
+  }
 }
 
 /** Be told when a doc pane mounts or unmounts (or retargets). Returns unsubscribe. */

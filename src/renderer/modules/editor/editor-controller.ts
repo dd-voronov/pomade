@@ -1,5 +1,6 @@
 import type { CaretAnchor } from './caret-anchor'
 import type { CommentSurface } from './comment-marks'
+import type { AssetSurface } from './asset-slots'
 
 // Pomade E-001 — the imperative surface EditorPane drives on whichever editor is mounted
 // (CodeMirror in raw mode, ProseMirror/Milkdown in rendered mode). The context menu
@@ -86,6 +87,9 @@ export interface EditorController {
 
   /** T-387 — the comments' marks and the document's words. Absent on the CSV table. */
   comments?: CommentSurface
+
+  /** E-060 — where pasted and dropped files get their links. Absent on the CSV table. */
+  assets?: AssetSurface
 
   // ── T-004: caret preservation across a raw/rendered toggle ──
   // Both raw (CodeMirror) and rendered (ProseMirror) report/accept a *caret anchor*: the PLAIN

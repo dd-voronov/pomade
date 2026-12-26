@@ -30,6 +30,7 @@ import type {
   Surface,
   Theme
 } from 'pomade-kit/protocol'
+import type { AssetsPlace } from './assets'
 import type { CompareSource } from './compare'
 import type { SessionChoice } from './doc-comments'
 import type { DocVersion } from './doc-version'
@@ -258,6 +259,10 @@ export interface TerminalTab extends TabBase {
   // works on a bound session (S-066: it is cut off and can be continued). Survives a restart and a revive; cleared when the agent hands the shell back.
   // Agent tabs only.
   crewmate?: boolean
+  // T-068 — a turn of the agent ended while the person did not look at the tab, and they have not since
+  // (`modules/agents/turn-seen.ts`; an app reads it as `seen: false`). Persists, so a restart does not hide
+  // it; cleared when the agent hands the shell back. Agent tabs only.
+  turnUnseen?: boolean
 }
 
 // E-027 — a hosted app's tab: an <iframe> on `pomade-app://<appId>/<entry>` (docs/HOST-API.md).
@@ -415,7 +420,8 @@ export const EXEC_MARKER_CAPS: number[] = [160, EXEC_MARKER_CAP]
 // agent tab opens a BIDIRECTIONAL ±window on that tab's session store — a transcript created up
 // to this long BEFORE the submit qualifies too (the watcher may have been armed late), as does
 // one appearing up to this long after. Widen if the real-world capture rate isn't high enough;
-// a wider window only ever risks `Unbound` (refuse-don't-guess), never a wrong bind.
+// a wider window only ever risks `Unbound` (refuse-don't-guess), never a wrong bind. After a clear or
+// a fork it also says how long after that command the new transcript may be born.
 export const SESSION_BIND_WINDOW_MS = 30_000
 
 // E-025 — the per-agent SESSION-COMMAND table (data, not code — the anti-vendor-lock lever;
@@ -783,6 +789,11 @@ export interface AppSettings {
   // E-054 — where a web link opens on Cmd+click, and on a plain click where one opens links;
   // Cmd+Shift+click opens it in the other place (shared/browser.ts `webLinkPlace`). A preference.
   webLinksOpenIn: 'pomade' | 'default-browser'
+  // E-060 — where a file pasted or dropped into a markdown document is saved (shared/assets.ts), and the
+  // folder of the place `folder`: workspace-relative (`.` = the workspace itself), absolute outside the
+  // workspace, '' while none is chosen. Preferences.
+  assetsPlace: AssetsPlace
+  assetsFolder: string
 }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
@@ -814,7 +825,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorRawFont: 'sf-mono',
   localHistoryCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
   localHistoryPicturesCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
-  webLinksOpenIn: 'pomade'
+  webLinksOpenIn: 'pomade',
+  assetsPlace: 'document',
+  assetsFolder: ''
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now
@@ -826,7 +839,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 // workspace .md files, built by a bounded main-process scan (fs.frontmatterIndex). Powers the
 // properties-panel autocomplete: suggest keys by frequency when adding a property, and suggest
 // existing values when editing a list key (tags/aliases/…). A stale index is acceptable — it's
-// only suggestions — so main caches it per app run (rebuilt on a workspace switch).
+// only suggestions — so main caches it (rebuilt on a workspace switch, and once it is old).
 export interface FrontmatterIndex {
   keys: Record<string, number> // key name → number of files that use it
   values: Record<string, Record<string, number>> // key → (value → occurrence count)
@@ -922,7 +935,8 @@ const TERMINAL_TAB_FIELDS = {
   model: 'string',
   effort: 'string',
   agentMode: 'string',
-  crewmate: 'boolean'
+  crewmate: 'boolean',
+  turnUnseen: 'boolean'
 } satisfies Record<keyof TerminalTab, TabFieldType>
 
 const APP_TAB_FIELDS = {
@@ -1148,6 +1162,8 @@ export interface AppBadge {
   icon: string
   count: number
   urgent: boolean
+  /** T-068 — amber and hollow: something waits for the person. Never with `urgent`. */
+  waiting?: true
 }
 
 /** `apps.openFrame` — what the renderer opened a frame for: its surface and, for a strip icon,
@@ -1306,10 +1322,12 @@ export interface AppBusEvent {
 }
 
 /** E-033 — EV.ptyAgentState: what the agent in a term is doing, read from its output by the kit's
- *  AgentStateScanner (`waiting` at a permission or trust prompt is `needs-you`; `unknown` is idle). */
+ *  AgentStateScanner (`waiting` is `needs-you`, but `idle` where the prompt only holds
+ *  a draft; `unknown` is idle). `turnEnded`: with this state a turn the agent worked on is over. */
 export interface PtyAgentState {
   termId: string
   state: Exclude<AgentTabState, 'exited'>
+  turnEnded?: true
 }
 
 /** T-382 — `pty.submitMessage`: what one try at submitting a message to a term's agent came to; only

@@ -157,8 +157,8 @@ trash icon in the header deletes all. Deleting a notice whose notice toast is st
 ## Marks and badges
 
 Counts and unread dots on strip icons and Projects panel rows come from one place. A **mark** is a
-count, optionally urgent (red), that one **source** puts on one **target**; a target shows all its
-sources added up, red if any of them is urgent.
+count, optionally urgent (red) or waiting (amber), that one **source** puts on one **target**; a target shows all its
+sources added up, red if any of them is urgent, else amber if any is waiting.
 
 - **Strip icons.** An app's `strip.setBadge` marks its own icon; unread notices mark the Notices
   icon (grey when they are all from muted sources). A failed git operation, or a failed scheduled
@@ -166,7 +166,7 @@ sources added up, red if any of them is urgent.
   shows the marks of the repos the active project holds — so the failure mark is per project: a
   project shows it when its Git panel lists the repo (the Workspace project lists every repo), and
   another project's icon stays clean. The badge is the same chip on every
-  icon (accent, red when urgent, grey when quiet, `99+` at most), and the icon's name read aloud includes the count.
+  icon (accent, red when urgent, amber and hollow when waiting, grey when quiet, `99+` at most), and the icon's name read aloud includes the count.
   Counts change live: each new mark redraws the badge at once.
 - **Project rows.** A project row (and its launcher on the collapsed rail) counts its tabs that
   carry the red unread dot — a terminal or agent that finished or asked something, a tab marked unread, an app's tab
@@ -193,4 +193,4 @@ queued while Pomade was closed, from a tab since dragged to another project, bel
 tab was opened in when that project's tabs are not loaded yet at launch. Pomade posts no macOS system
 notifications — Runner shows its own when the user is away.
 
-Tickets: T-286, T-313, T-332, T-337, T-356, T-373, T-383.
+Tickets: T-286, T-313, T-332, T-337, T-356, T-373, T-383, pomade-agents:T-068, pomade-agents:T-076.

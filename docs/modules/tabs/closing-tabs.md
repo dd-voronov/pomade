@@ -75,7 +75,7 @@ looks for tabs holding work in progress, by the rule of the per-tab guard:
 - terminals: a live plain terminal is busy while a foreground command runs (main's shell-integration
   flag, `pty.list()`), so the idle ones are not counted;
 - agents: a live agent is busy while it is **mid-turn** — `working`, or `needs-you` at a permission
-  prompt (`agent-live-store`). An idle agent at its prompt is not busy, unlike the per-tab close,
+  prompt (`agent-live-store`) — or holds text the user has not sent, which the `/exit` would send along. An idle agent at its empty prompt is not busy, unlike the per-tab close,
   which always confirms a live agent: `/exit` is the clean end the action asks for.
 
 With nothing busy the action runs at once. Otherwise it sets `terminals-store.bulkClose` and
@@ -83,7 +83,8 @@ closes nothing: **one** confirm (`bulk-close-guard`, `BulkCloseConfirm`, rendere
 the whole batch, with `Cancel` / `Close` (`bulk-close-cancel`, `bulk-close-confirm`). Its copy
 names the busy tabs: one busy terminal `Close running terminal?` and its title, several
 `Close running terminals?` and the count; one mid-turn agent `Close working agent?`, several
-`Close working agents?`. Cancel leaves every tab and process untouched. Close runs the action over
+`Close working agents?`; agents that only hold unsent text `Close agent?` or `Close agents?`
+([panes and lifecycle](../terminal/panes-and-lifecycle.md) "Busy state and close guards"). Cancel leaves every tab and process untouched. Close runs the action over
 the project's tabs as they are at that moment — idle ones and dead terminals included, not only the
 busy ones. The dialog shows only while its project is the active one; a pending ask waits while
 you look elsewhere. After the action runs a toast reports it (`Stopped all terminals` /
@@ -168,4 +169,4 @@ active project).
 - A requested close (×, batch, quit, workspace switch) never raises the unread counter; only
   a *natural* terminal exit does.
 
-Tickets: T-044, T-107, T-118, T-149, T-189, T-299.
+Tickets: T-044, T-107, T-118, T-149, T-189, T-299, pomade-agents:T-068, pomade-agents:T-076.

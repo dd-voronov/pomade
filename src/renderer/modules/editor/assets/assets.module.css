@@ -1,0 +1,147 @@
+/* Pomade — E-060: an image of a markdown document in Live and Rendered (`asset-view.ts`). */
+
+.asset {
+  /* A list line's hanging indent is not the asset's. */
+  text-indent: 0;
+}
+
+/* Shown in place: a row of its own as wide as the text, so nothing stands beside it. `inline-block`, not
+   `block`: the editors' zero-width caret helpers around it then stay on its row and add no empty one. */
+.own {
+  display: inline-block;
+  width: 100%;
+  padding: 6px 0;
+  vertical-align: top;
+  cursor: default;
+}
+
+/* As wide as the text at most, never above its own size nor over 500 px tall: the view sets the width and
+   the ratio, so the place is right before the picture is drawn. */
+.picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: zoom-in;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 54px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: var(--lh);
+  cursor: pointer;
+  user-select: none;
+}
+.file:hover {
+  border-color: var(--border-strong);
+  background: var(--border);
+}
+.file > svg {
+  flex: none;
+}
+.fileName {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileFacts {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}
+
+.broken {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  max-width: 100%;
+}
+.note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.noteText {
+  overflow: hidden;
+  color: var(--git-modified);
+  text-overflow: ellipsis;
+}
+.noteButton {
+  min-width: var(--hit-target);
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.noteFix {
+  color: var(--accent-active);
+}
+.noteButton:hover:enabled {
+  background: var(--accent-soft);
+  color: var(--accent-active);
+}
+.noteButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* What stands in place until the image is looked up and loaded, which takes a moment: seen only when it
+   takes longer. */
+.waiting {
+  animation: appear 0s 300ms backwards;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* The caret stepped onto it in Rendered: the mark is the image's, not its row's. */
+.asset:global(.ProseMirror-selectednode) {
+  outline: none;
+}
+.asset:global(.ProseMirror-selectednode) > * {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* What a click on the block of a file Pomade does not show says. */
+.popover {
+  position: fixed;
+  z-index: var(--z-editor-link-popover);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: calc(100vw - 16px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm);
+}
+.popover button {
+  flex: none;
+}

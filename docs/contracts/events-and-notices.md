@@ -54,7 +54,7 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
   icon's source (`project-icons.ts#iconKey`: emoji or library id, else picture path), and each
   payload's `project.icon` is made (`loadIcon`) before it goes, the updates queued in order.
   `agentTab.changed` (`modules/agents/agent-tabs.ts`) for every change of the agent-tab set, a
-  session, title, state or project; a session change carries `session: { cause, previousSessionId }`
+  session, title, state, project or `seen` (in an event of its own); a session change carries `session: { cause, previousSessionId }`
   ([ipc-terminal](./ipc-terminal.md) "Agent tabs on the Host API").
   `agentTab.promptDropped { tabId, projectId, agentId }` (`modules/agents/background-start.ts`
   `tellPromptDropped`) to the tab's `startedByApp` only, when a background launch's prompt is dropped
@@ -124,7 +124,7 @@ interface NoticeToast { id; source; noticeId; earlier: string[]; seq: number }  
 ## Marks and badges (`stores/marks-store.ts`, runtime only)
 
 ```ts
-interface Mark { count: number; urgent: boolean; quiet?: boolean }
+interface Mark { count: number; urgent: boolean; waiting?: boolean; quiet?: boolean }
 // marks: target → source → Mark;  setMark(target, source, mark | null) (count ≤ 0 removes) · clearSource(source)
 ```
 
@@ -133,7 +133,7 @@ interface Mark { count: number; urgent: boolean; quiet?: boolean }
 - Sources: `app:<appId>` (`strip.setBadge`; `groupRow.setCount` on the app's own group rows), `notices` / `notices-muted` (unread notices of unmuted /
   muted sources on `strip:notices`), `git:<root>` (a failed git operation), `git-run:<root>` (an
   unseen failed `pomade-git` run) — the last two on `row:repo:<root>` only.
-- `combinedMark`: counts summed, urgent if any, quiet only if all.
+- `combinedMark`: counts summed, urgent if any, else waiting (amber, hollow) if any, quiet only if all.
 - Repo rows roll up to the projects that hold the repo (`modules/git/repo-holders.ts`
   `projectsHoldingRepos`: the repos a project's Git panel lists, `reposInScope`; the Workspace project
   holds every repo; one repo may be held by several projects). Derived on every change of the marks,

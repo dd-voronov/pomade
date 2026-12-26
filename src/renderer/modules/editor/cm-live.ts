@@ -19,7 +19,7 @@
 //     between a marker pair removes the now-empty pair with it, recursively for nested
 //     constructs, so the buffer never holds an orphaned `**`/`****`. Forward delete
 //     mirrors this. "Delete as a unit" applies only to atomic OBJECTS (horizontal rule,
-//     image chip, a link's URL half) — those use widget decorations and the default atomic
+//     image, a link's URL half) — those use widget decorations and the default atomic
 //     behavior.
 //
 // Construct coverage is E-024's v1 list; everything unknown renders as plain text (a text
@@ -27,7 +27,6 @@
 
 import {
   EditorState,
-  Facet,
   Prec,
   RangeSet,
   findClusterBreak,
@@ -58,7 +57,6 @@ import { html } from '@codemirror/lang-html'
 import { yaml } from '@codemirror/lang-yaml'
 
 import { focusView } from './cm-focus'
-import { imageChip, type OpenImage } from './image-chip'
 
 // ─── ==highlight== (Obsidian mark syntax) as a lezer inline extension ──────────
 // Modeled on @lezer/markdown's own Strikethrough extension (`~~` → Strikethrough/
@@ -199,28 +197,6 @@ class CheckboxWidget extends WidgetType {
       focusView(view)
     })
     return box
-  }
-  ignoreEvent(): boolean {
-    return true
-  }
-}
-
-// ── Image chip: `![alt](target)` renders as the compact atomic chip of `image-chip.ts`; a click opens the
-// image through the callback EditorPane provides. ──
-export const openImageTarget = Facet.define<OpenImage>()
-
-class ImageChipWidget extends WidgetType {
-  constructor(
-    readonly target: string,
-    readonly alt: string
-  ) {
-    super()
-  }
-  eq(other: ImageChipWidget): boolean {
-    return other.target === this.target && other.alt === this.alt
-  }
-  toDOM(view: EditorView): HTMLElement {
-    return imageChip(this.target, this.alt, (...click) => view.state.facet(openImageTarget)[0]?.(...click))
   }
   ignoreEvent(): boolean {
     return true
@@ -400,16 +376,8 @@ function buildDecorations(state: EditorState): BuiltDecorations {
         return true
       }
 
-      // Images: the whole `![alt](target)` becomes a compact atomic chip.
-      if (name === 'Image') {
-        const node = n.node
-        const urlChild = node.getChild('URL')
-        const target = urlChild ? doc.sliceString(urlChild.from, urlChild.to) : ''
-        // Alt text = what sits between `![` and `]`.
-        const alt = /^!\[([^\]]*)\]/.exec(doc.sliceString(n.from, n.to))?.[1] ?? ''
-        objectWidget(n.from, n.to, Decoration.replace({ widget: new ImageChipWidget(target, alt) }))
-        return false
-      }
+      // Images are `assets/live-assets.ts`'s.
+      if (name === 'Image') return false
 
       // Inline emphasis family: style the content, hide the marker runs (atomic).
       const mark = inlineMark[name]

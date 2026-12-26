@@ -10,36 +10,37 @@
 
 import { ipcMain, shell } from 'electron'
 import { promises as fs } from 'node:fs'
-import { join, relative, isAbsolute, sep, extname, dirname } from 'node:path'
+import { join, relative, resolve, isAbsolute, sep, extname, dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 
+import type { DocsContext, Move } from '@shared/asset-moves'
 import { CH } from '@shared/ipc-api'
 
 import { moveReviews, registerCommentsStore } from './comments-store'
 import { configStore } from './config-store'
+import { bringAsset, ownAssets, relocate, trashAssets, type DocMovesEnv } from './doc-moves'
 import { defineHandler } from './ipc'
 import { keepOpened, noteMoved, noteSaved } from './local-history'
 import { notePomadeWrite } from './page-files'
+import { saveAssets } from './asset-files'
 import { abs, requireAbs, requireRoot, toRel } from './fs-shared'
-import { showDialog } from './windows'
+import { showDialog, testPickAnswer } from './windows'
 import { buildTree, treeOutside } from './fs-tree'
 import {
   copyEntry,
-  copyFileSafe,
-  copyOutside,
   copyRecursive,
   createDirOutside,
   createFileOutside,
+  duplicateFile,
   duplicateOutside,
   moveEntry,
-  moveOutside,
-  renameOutside,
   resolveLinkTarget,
   trashOutside
 } from './fs-ops'
 import { fmIndex } from './fm-index'
 import { nameIndexService } from './name-index'
 import { pathProbe } from './path-probe'
+import { unsavedTexts } from './recovery-store'
 import {
   startWatch,
   startWatchOutside,
@@ -50,11 +51,6 @@ import {
 import { setWatchedDocs } from './doc-watch'
 
 const DEFAULT_DEPTH = 4
-
-function parentRel(rel: string): string {
-  const i = rel.lastIndexOf('/')
-  return i < 0 ? '' : rel.slice(0, i)
-}
 
 const IMAGE_MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -87,6 +83,50 @@ function recordTreeRead(path: string): void {
   if (process.env.NODE_ENV !== 'test') return
   const g = globalThis as { __pomadeTreeReads?: string[] }
   ;(g.__pomadeTreeReads ??= []).push(path)
+}
+
+/** A path as the renderer has it, workspace-relative or absolute outside the workspace, made absolute. */
+const absOf = (path: string): string => (isAbsolute(path) ? resolve(requireAbs(path)) : abs(path))
+
+/** The other way round. */
+function shownPath(path: string): string {
+  const rel = toRel(requireRoot(), path)
+  return rel === '..' || rel.startsWith('../') || isAbsolute(rel) ? path : rel
+}
+
+/** How long a move or a delete may look for other users of an asset; past it, the asset counts as used. */
+const ASSET_SEARCH_MS = 10_000
+/** The same before the delete dialog, which shows nothing while it looks. */
+const DELETE_SEARCH_MS = 4_000
+
+async function movesEnv({ project, unsaved, outside }: DocsContext, searchMs = ASSET_SEARCH_MS): Promise<DocMovesEnv> {
+  const { assetsPlace } = await configStore.getAppSettings()
+  // Texts that cannot be read may use any asset: no search is made then.
+  const copies = await unsavedTexts().catch(() => null)
+  return {
+    root: requireRoot(),
+    project: absOf(project),
+    outside: outside.map(requireAbs),
+    place: assetsPlace,
+    unsaved: [
+      ...unsaved.map((u) => ({ ...u, live: true })),
+      ...(copies ?? []).filter((c) => c.path === '' || !unsaved.some((u) => u.path === c.path)).map((c) => ({ ...c, live: false }))
+    ].map((u) => ({ ...u, path: u.path === '' ? '' : absOf(u.path) })),
+    searchMs: copies === null ? -1 : searchMs,
+    move: moveEntry,
+    copy: copyEntry,
+    trash: (path) => shell.trashItem(path),
+    noteMoved: async (from, to) => {
+      const [a, b] = [shownPath(from), shownPath(to)]
+      if (!isAbsolute(a) && !isAbsolute(b)) await noteMoved(a, b).catch(() => undefined)
+      await moveReviews(a, b).catch(() => undefined)
+    },
+    noteWritten: async (path, text) => {
+      const shown = shownPath(path)
+      if (!isAbsolute(shown)) noteSaved(shown, text)
+      await notePomadeWrite(path, text)
+    }
+  }
 }
 
 export function registerFsService(ipc: typeof ipcMain): void {
@@ -152,49 +192,8 @@ export function registerFsService(ipc: typeof ipcMain): void {
     copyRecursive(abs(srcRel), abs(destRel))
   )
 
-  // ── E-001 (T-010): collision-safe file copies ───────────────────────────────
-  defineHandler(ipc, CH.fs.duplicate, (_e, srcRel) =>
-    copyFileSafe(requireRoot(), srcRel, parentRel(srcRel), false)
-  )
-  defineHandler(ipc, CH.fs.copyTo, (_e, srcRel, destDirRel) =>
-    copyFileSafe(requireRoot(), srcRel, destDirRel || '', true)
-  )
+  defineHandler(ipc, CH.fs.duplicate, async (_e, srcRel) => toRel(requireRoot(), await duplicateFile(abs(srcRel))))
 
-  // ── E-004 (T-020): collision-refusing rename/move ────────────────────────────
-  defineHandler(ipc, CH.fs.rename, async (_e, srcRel, destRel) => {
-    const root = requireRoot()
-    const srcAbs = abs(srcRel)
-    const destAbs = abs(destRel) // both refuse workspace escapes
-    // A no-op rename to the same path is allowed through so it can't wedge on the identity
-    // case; otherwise refuse if the destination already exists — never clobber a sibling.
-    if (destAbs !== srcAbs) {
-      const collides = await fs
-        .access(destAbs)
-        .then(() => true)
-        .catch(() => false)
-      if (collides) {
-        throw new Error(
-          `A file named "${destRel.slice(destRel.lastIndexOf('/') + 1)}" already exists`
-        )
-      }
-      await fs.mkdir(destAbs.slice(0, destAbs.lastIndexOf(sep)), { recursive: true })
-      await fs.rename(srcAbs, destAbs)
-      await noteMoved(srcRel, toRel(root, destAbs)).catch(() => undefined)
-      await moveReviews(srcRel, toRel(root, destAbs)).catch(() => undefined)
-    }
-    return toRel(root, destAbs)
-  })
-
-  // ── E-012: move / copy / trash (files + directories) ─────────────────────────
-  defineHandler(ipc, CH.fs.move, async (_e, srcRel, destRel, opts) => {
-    const moved = await moveEntry(requireRoot(), srcRel, destRel, opts?.onCollision)
-    if (moved !== srcRel) await noteMoved(srcRel, moved).catch(() => undefined)
-    await moveReviews(srcRel, moved).catch(() => undefined)
-    return moved
-  })
-  defineHandler(ipc, CH.fs.copy, (_e, srcRel, destRel) =>
-    copyEntry(requireRoot(), srcRel, destRel)
-  )
   defineHandler(ipc, CH.fs.trash, async (_e, rel) => {
     // shell.trashItem moves to the OS trash (recoverable). Never rm — this is the user's vault.
     await shell.trashItem(abs(rel))
@@ -207,8 +206,11 @@ export function registerFsService(ipc: typeof ipcMain): void {
     resolveLinkTarget(requireRoot(), requireAbs(absPath))
   )
 
-  // ── E-014: workspace frontmatter index (cached per app run, keyed by root) ────
+  // ── E-014: workspace frontmatter index (cached, keyed by root) ────────────────
   defineHandler(ipc, CH.fs.frontmatterIndex, () => fmIndex.get(requireRoot()))
+  defineHandler(ipc, CH.fs.frontmatterValues, (_e, path, key) =>
+    fmIndex.valuesFor(requireRoot(), path, key)
+  )
 
   // ── E-020 (T-086): terminal file links ──────────────────────────────────────
   defineHandler(ipc, CH.fs.probePath, (_e, input, baseAbs) =>
@@ -294,6 +296,63 @@ export function registerFsService(ipc: typeof ipcMain): void {
     return destRel
   })
 
+  // ── E-060: the files pasted or dropped into a markdown document ──────────────
+  defineHandler(ipc, CH.fs.saveAssets, async (_e, doc, docName, sources) => {
+    const { assetsPlace, assetsFolder } = await configStore.getAppSettings()
+    return saveAssets({
+      root: requireRoot(),
+      doc: absOf(doc),
+      docName,
+      place: assetsPlace,
+      folder: assetsFolder === '' ? null : absOf(assetsFolder),
+      sources: sources.map((s) => ('path' in s ? { ...s, path: requireAbs(s.path) } : s)),
+      at: new Date()
+    })
+  })
+  defineHandler(ipc, CH.fs.pickAssetsFolder, async () => {
+    const root = requireRoot()
+    const { assetsFolder } = await configStore.getAppSettings()
+    const req = {
+      defaultPath: assetsFolder === '' ? root : absOf(assetsFolder),
+      message: 'Choose the folder for the files added to documents'
+    }
+    let picked: string | null
+    if (process.env.NODE_ENV === 'test') picked = testPickAnswer(req)
+    else {
+      const r = await showDialog({ ...req, properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Choose' })
+      picked = r.canceled ? null : (r.filePaths[0] ?? null)
+    }
+    if (picked === null) return null
+    const rel = toRel(root, picked)
+    return rel === '..' || rel.startsWith('../') || isAbsolute(rel) ? picked : rel || '.'
+  })
+
+  // ── E-060: files and folders move and are copied with their documents' assets and links in order ──
+  defineHandler(ipc, CH.fs.relocate, async (_e, { mode, entries, onCollision }, docs) => {
+    const moves = entries.map(({ from, to }) => ({ from: absOf(from), to: absOf(to) }))
+    const { done, along, failed, docs: relinked, problems } = await relocate(await movesEnv(docs), mode, moves, onCollision)
+    const shown = ({ from, to }: Move): Move => ({ from: shownPath(from), to: shownPath(to) })
+    return {
+      done: done.map(shown),
+      along: along.map(shown),
+      failed: failed.map((f) => ({ ...f, from: shownPath(f.from) })),
+      docs: relinked.map((d) => ({ ...d, path: shownPath(d.path) })),
+      problems
+    }
+  })
+  defineHandler(ipc, CH.fs.bringAsset, async (_e, { doc, target, found, mode }, docs) => {
+    const got = await bringAsset(await movesEnv(docs), { doc: absOf(doc), target, found: absOf(found), mode })
+    return {
+      ...got,
+      moved: got.moved && { from: shownPath(got.moved.from), to: shownPath(got.moved.to) },
+      docs: got.docs.map((d) => ({ ...d, path: shownPath(d.path) }))
+    }
+  })
+  defineHandler(ipc, CH.fs.ownAssets, async (_e, paths, docs) => ownAssets(await movesEnv(docs, DELETE_SEARCH_MS), paths.map(absOf)))
+  defineHandler(ipc, CH.fs.trashAssets, async (_e, assets, deleted, docs) =>
+    trashAssets(await movesEnv(docs), assets.map(requireAbs), deleted.map(absOf))
+  )
+
   // ── Wave 2a: read a file as a data: URL (image preview) ──────────────────────
   defineHandler(ipc, CH.fs.readDataUrl, async (_e, rel) => {
     const buf = await fs.readFile(abs(rel))
@@ -348,22 +407,11 @@ export function registerFsService(ipc: typeof ipcMain): void {
   })
   defineHandler(ipc, CH.fs.unwatchOutside, (_e, absPath) => stopWatchOutside(absPath))
 
-  // ── T-133 (E-026): outside-workspace WRITE doors (create/rename/delete/duplicate/move/copy) ──
+  // ── T-133 (E-026): outside-workspace WRITE doors (create/delete/duplicate) ──
   // Each requires an absolute path (requireAbs); the renderer routes an absolute-path node here.
   defineHandler(ipc, CH.fs.createFileOutside, (_e, absPath) => createFileOutside(absPath))
   defineHandler(ipc, CH.fs.createDirOutside, (_e, absPath) => createDirOutside(absPath))
-  defineHandler(ipc, CH.fs.renameOutside, async (_e, absPath, newName) => {
-    const renamed = await renameOutside(absPath, newName)
-    await moveReviews(absPath, renamed).catch(() => undefined)
-    return renamed
-  })
   defineHandler(ipc, CH.fs.duplicateOutside, (_e, absPath) => duplicateOutside(absPath))
-  defineHandler(ipc, CH.fs.moveOutside, async (_e, srcAbs, destAbs, opts) => {
-    const moved = await moveOutside(srcAbs, destAbs, opts?.onCollision)
-    await moveReviews(srcAbs, moved).catch(() => undefined)
-    return moved
-  })
-  defineHandler(ipc, CH.fs.copyOutside, (_e, srcAbs, destAbs) => copyOutside(srcAbs, destAbs))
   defineHandler(ipc, CH.fs.trashOutside, async (_e, absPath) => {
     await trashOutside(absPath)
   })

@@ -25,9 +25,15 @@
 //                          codex-rollout.ts), the evidence an app's "this is a fork" rests on.
 //                          A claude transcript of a background session (claude's `/fork`
 //                          copy) is never a candidate: the tab keeps its own session.
+//                          Never a transcript born before the agent started or, after a clear or a
+//                          fork, before that command: it is somebody else's.
 //       'adopt-existing' — in-session `/resume`: an EXISTING transcript starts GROWING inside
 //                          the window, or the explicit `/resume <id>` argument is validated on
 //                          disk and adopted with no window at all.
+//   • `expectNewSession()` — the user submitted a clear or a fork. Claude Code writes the new
+//     transcript at the command, codex may write it at the next message, and the pause between the
+//     two has no limit. So the moment is noted, and the window the next message opens also reaches
+//     the transcripts born within SESSION_BIND_WINDOW_MS after it (`resolveCommanded`).
 //   • Polling (readdir + stat snapshots) runs ONLY while ≥1 window is open. There is no
 //     always-on attribution any more: a transcript appearing with no window open belongs to
 //     nobody Pomade can identify, and is deliberately ignored.
@@ -39,8 +45,11 @@
 //     time; a new file binds the EARLIEST still-open eligible window (a transcript is born at
 //     the first submission, so file-creation order follows submission order — evidence, not a
 //     guess). The later submitter KEEPS waiting for the next file in its own window.
-//   • The ONLY refuse case: two submits closer than SUBMIT_TIE_MS (pairwise alignment would be
+//   • The only refuse case at a first message: two submits closer than SUBMIT_TIE_MS (pairwise alignment would be
 //     a coin-flip) → every tied tab goes Unbound. A window expiring with no bind → Unbound.
+//   • A transcript that was there before the message is bound only on proof: the message was
+//     written into it, no other tab's command can have made it, no second transcript passes the
+//     same test, and the session the tab leaves was not written to.
 //
 // READ-ONLY on the stores, always: this module opens and stats files, and never writes,
 // renames, or deletes anything. A missing configDir / `projects/` / encoded-cwd dir is the
@@ -64,6 +73,12 @@ const BIND_WINDOW_MS = tunedMs('POMADE_TEST_SESSION_BIND_WINDOW_MS', SESSION_BIN
 // Two first-prompt submits in ONE store closer than this cannot be ordered reliably (renderer
 // timestamps, IPC jitter) — pairwise alignment would be a coin-flip, so both tabs are refused.
 export const SUBMIT_TIE_MS = 750
+// How long after a clear or a fork its transcript may take to appear, at most (measured: 0.6–0.9 s).
+// Two tabs' commands, or a command and another tab's message, closer than this cannot be told apart.
+const COMMAND_FILE_MS = 2000
+// How long after a message its agent has written it down (measured: 0.6–0.9 s). Until then a
+// transcript that was already there is not chosen: a rival, or the old session, may still be written to.
+const MESSAGE_WRITTEN_MS = 1500
 // Codex rollouts live in nested date dirs (`sessions/<yyyy>/<mm>/<dd>/<file>.jsonl`). Bound the
 // walk hard: a tick must never turn into an unbounded recursive crawl of a huge history.
 const CODEX_MAX_DEPTH = 4
@@ -99,9 +114,23 @@ interface AgentTerm {
   storeKind: SessionStoreKind
   /** The single directory scanned for this term (claude: cwd-keyed; codex: the whole store). */
   scanDir: string
+  /** When the agent was started: no session of its own is older. */
+  startedAt: number
+  /** The clear or fork submitted last, while no session is bound for it. */
+  commandAt?: number
   /** The id this term OWNS (bound / claimed). Ownership is mirrored in `owners`. */
   sessionId?: string
   window?: BindWindow
+}
+
+/** A transcript an 'await-new' window may bind. */
+interface Candidate {
+  file: string
+  sessionId: string
+  bornAt: number
+  changedAt: number
+  cwd?: string
+  forkedFrom?: string
 }
 
 const terms = new Map<string, AgentTerm>()
@@ -110,6 +139,11 @@ const terms = new Map<string, AgentTerm>()
 const starting = new Set<string>()
 // An armWindow that arrives while start() is still resolving is queued and applied after.
 const pendingArms = new Map<string, ArmOpts>()
+// The same for a clear or a fork: when it was submitted.
+const pendingCommands = new Map<string, number>()
+// Every clear and fork submitted this run (typed by hand, so few). They outlive their tab's bind and
+// its agent: the transcript a command made stays that tab's, and no other tab may take it.
+const commands: { term: AgentTerm; at: number }[] = []
 // Per-scan-directory snapshot of the last listing (sizes + birth times). Refreshed on every
 // window arm (fresh growth baseline) and on every poll tick while a window is open.
 const dirFiles = new Map<string, Map<string, FileInfo>>()
@@ -166,6 +200,7 @@ function releaseOwnership(term: AgentTerm): void {
  *  True when the term's id changed. */
 function adopt(term: AgentTerm, sessionId: string, broadcast: boolean): boolean {
   term.window = undefined
+  term.commandAt = undefined
   if (term.sessionId === sessionId) return false // re-confirmation — nothing changed, nothing to emit
   releaseOwnership(term)
   term.sessionId = sessionId
@@ -294,6 +329,69 @@ async function sessionOnDisk(term: AgentTerm, sessionId: string): Promise<boolea
 }
 
 // ─── window resolution ────────────────────────────────────────────────────────
+/** May the transcript be the new session of `term`'s agent at all: unowned, never bound before, in
+ *  its folder, and not older than the agent or its last clear or fork. */
+function isNewFor(term: AgentTerm, cand: Candidate): boolean {
+  const key = ownerKey(term.scanDir, cand.sessionId)
+  if (owners.has(key) || retired.has(key)) return false
+  // Codex rollouts carry no cwd in their path — session_meta.cwd is the only key.
+  if (term.storeKind === 'codex' && cand.cwd !== term.cwd) return false
+  return cand.bornAt >= (term.commandAt ?? term.startedAt)
+}
+
+/** Can another tab's clear or fork have made the transcript born at `bornAt`? Only one submitted
+ *  after `since`, what `term`'s own claim to it rests on (less COMMAND_FILE_MS): of two, the later
+ *  one before the birth made it. */
+function madeByOther(term: AgentTerm, bornAt: number, since: number): boolean {
+  return commands.some(
+    (c) =>
+      c.term.termId !== term.termId &&
+      c.term.scanDir === term.scanDir &&
+      c.term.cwd === term.cwd &&
+      c.at > since - COMMAND_FILE_MS &&
+      c.at <= bornAt &&
+      bornAt <= c.at + BIND_WINDOW_MS
+  )
+}
+
+/** Was the session the tab leaves written to since the message? Then the message went there: the
+ *  clear or fork did not run (a refused command, a draft). */
+function staysInOld(term: AgentTerm, candidates: Candidate[]): boolean {
+  const old = candidates.find((c) => c.sessionId === term.sessionId)
+  return old !== undefined && old.changedAt >= term.window!.submitAt
+}
+
+/** After a clear or a fork: bind the transcript that was there before the message and that the
+ *  message was written into. Answers true while such a one is there, so the window takes no
+ *  transcript born later — that would be another tab's. */
+async function resolveCommanded(term: AgentTerm, candidates: Candidate[]): Promise<boolean> {
+  const { window, commandAt } = term
+  if (!window || window.mode !== 'await-new' || commandAt === undefined) return false
+  const written: Candidate[] = []
+  for (const cand of candidates) {
+    const { submitAt } = window
+    if (cand.bornAt >= submitAt || cand.changedAt < submitAt) continue
+    if (cand.bornAt > commandAt + BIND_WINDOW_MS && cand.bornAt < submitAt - BIND_WINDOW_MS) continue
+    if (!isNewFor(term, cand) || madeByOther(term, cand.bornAt, commandAt)) continue
+    if (term.storeKind === 'codex') written.push(cand)
+    else {
+      const head = await claudeHead(cand.file)
+      if (!head.background) written.push({ ...cand, forkedFrom: head.forkedFrom ?? undefined })
+    }
+  }
+  if (term.window !== window) return true // replaced or closed during the read
+  if (written.length === 0) return false
+  if (Date.now() < window.submitAt + MESSAGE_WRITTEN_MS) return true
+  if (written.length > 1 || staysInOld(term, candidates)) closeUnbound(term)
+  else adoptNew(term, written[0].sessionId, written[0].forkedFrom)
+  return true
+}
+
+/** Bind a new transcript, and report the parent it records. */
+function adoptNew(term: AgentTerm, sessionId: string, forkedFrom: string | undefined): void {
+  if (adopt(term, sessionId, false)) emit({ termId: term.termId, sessionId, ...(forkedFrom ? { forkedFrom } : {}) })
+}
+
 /** One scan-and-resolve pass over `dir` for every term whose window watches it. */
 async function scanDirOnce(dir: string): Promise<void> {
   const holders = [...terms.values()].filter((t) => t.scanDir === dir)
@@ -318,7 +416,7 @@ async function scanDirOnce(dir: string): Promise<void> {
 
   // Candidate pass — earliest-born file first, so pairing follows creation order (which follows
   // submission order: a transcript is born at the first submission).
-  const candidates: { file: string; sessionId: string; bornAt: number; cwd?: string; forkedFrom?: string }[] = []
+  const candidates: Candidate[] = []
   for (const [file, info] of now) {
     if (kind === 'codex') {
       const meta = await readCodexMeta(file)
@@ -328,33 +426,35 @@ async function scanDirOnce(dir: string): Promise<void> {
         file,
         sessionId: meta.sessionId,
         bornAt: info.bornAt,
+        changedAt: info.changedAt,
         cwd: meta.cwd,
         ...(meta.forkedFrom ? { forkedFrom: meta.forkedFrom } : {})
       })
     } else {
-      candidates.push({ file, sessionId: basename(file, '.jsonl'), bornAt: info.bornAt })
+      candidates.push({ file, sessionId: basename(file, '.jsonl'), bornAt: info.bornAt, changedAt: info.changedAt })
     }
   }
   candidates.sort((a, b) => a.bornAt - b.bornAt)
+
+  const settled = new Set<AgentTerm>()
+  for (const t of holders) if (await resolveCommanded(t, candidates)) settled.add(t)
 
   for (const cand of candidates) {
     // Ownership invariant — an owned id is ignored, not stolen (self-owned included: a term
     // re-confirming its own transcript's growth has nothing to bind).
     if (owners.has(ownerKey(dir, cand.sessionId))) continue
-    // A RETIRED id (once bound this run, since released) is a known PREVIOUS session: it can
-    // never be an 'await-new' candidate, only an explicit 'adopt-existing' target.
-    const isRetired = retired.has(ownerKey(dir, cand.sessionId))
     const eligibleNow = (): AgentTerm[] =>
       holders.filter((t) => {
         const w = t.window
         if (!w) return false
-        // Codex rollouts carry no cwd in their path — session_meta.cwd is the only key.
-        if (kind === 'codex' && cand.cwd !== t.cwd) return false
-        return w.mode === 'await-new'
-          ? !isRetired &&
-              cand.bornAt >= w.submitAt - BIND_WINDOW_MS &&
-              cand.bornAt <= w.submitAt + BIND_WINDOW_MS
-          : w.grown.has(cand.file)
+        if (w.mode === 'adopt-existing') return (kind !== 'codex' || cand.cwd === t.cwd) && w.grown.has(cand.file)
+        if (settled.has(t) || !isNewFor(t, cand) || cand.bornAt > w.submitAt + BIND_WINDOW_MS) return false
+        if (cand.bornAt >= w.submitAt) {
+          return !madeByOther(t, cand.bornAt, w.submitAt) && !(t.commandAt !== undefined && staysInOld(t, candidates))
+        }
+        // Born before the message: the session of a first message the renderer did not see. After a
+        // clear or a fork `resolveCommanded` decides on it.
+        return t.commandAt === undefined && cand.bornAt >= w.submitAt - BIND_WINDOW_MS && !madeByOther(t, cand.bornAt, -Infinity)
       })
     let eligible = eligibleNow()
     if (eligible.length === 0) continue
@@ -382,9 +482,7 @@ async function scanDirOnce(dir: string): Promise<void> {
     }
     const winner = eligible[0]
     if (winner.window!.mode === 'adopt-existing') adopt(winner, cand.sessionId, true)
-    else if (adopt(winner, cand.sessionId, false)) {
-      emit({ termId: winner.termId, sessionId: cand.sessionId, ...(forkedFrom ? { forkedFrom } : {}) })
-    }
+    else adoptNew(winner, cand.sessionId, forkedFrom)
   }
 
   // Expiry pass — a window past its bound with no bind resolves to Unbound (refuse, signal).
@@ -477,12 +575,12 @@ export const sessionWatcher = {
     emitUnbound = fn
   },
 
-  /** An agent command started at `termId`'s shell, in `cwd` (the cwd-AT-LAUNCH — the store
-   *  key). `expectSessionId` is the resume id parsed from the launch command (`--resume <id>` /
+  /** An agent command started at `termId`'s shell at `startedAt`, in `cwd` (the cwd-AT-LAUNCH — the
+   *  store key). `expectSessionId` is the resume id parsed from the launch command (`--resume <id>` /
    *  `codex resume <id>`): the term CLAIMS it immediately — deterministic, no window, no timing
    *  (T-127's pin; also what makes claim-known-first hold on a concurrent project-open revive:
    *  every known id is owned at spawn, before any prompt can open a listener). Idempotent. */
-  start(termId: string, agentId: string, cwd: string, expectSessionId?: string): void {
+  start(termId: string, agentId: string, cwd: string, startedAt: number, expectSessionId?: string): void {
     if (terms.has(termId) || starting.has(termId)) return
     starting.add(termId)
     void (async () => {
@@ -494,9 +592,14 @@ export const sessionWatcher = {
         store.kind === 'codex'
           ? join(store.configDir, 'sessions')
           : join(store.configDir, 'projects', encodeCwd(cwd))
-      const term: AgentTerm = { termId, agentId, cwd, storeKind: store.kind, scanDir }
+      const term: AgentTerm = { termId, agentId, cwd, storeKind: store.kind, scanDir, startedAt }
       terms.set(termId, term)
       if (expectSessionId) adopt(term, expectSessionId, false) // claim — renderer already knows
+      const commandAt = pendingCommands.get(termId)
+      if (commandAt !== undefined) {
+        pendingCommands.delete(termId)
+        this.expectNewSession(termId, commandAt)
+      }
       const queued = pendingArms.get(termId)
       if (queued) {
         pendingArms.delete(termId)
@@ -515,6 +618,19 @@ export const sessionWatcher = {
     const term = terms.get(termId)
     if (!term) return
     void doArm(term, opts)
+  },
+
+  /** The user submitted a clear or a fork in this term's tab at `at`: its next message goes to a new
+   *  session, which no other tab may take. Nothing is bound or watched until that message. */
+  expectNewSession(termId: string, at: number): void {
+    if (starting.has(termId)) {
+      pendingCommands.set(termId, at)
+      return
+    }
+    const term = terms.get(termId)
+    if (!term) return
+    term.commandAt = at
+    commands.push({ term, at })
   },
 
   /** Seed ownership for a term (the ⚠️ popover's manual bind — validated by the renderer). */
@@ -537,6 +653,7 @@ export const sessionWatcher = {
   stop(termId: string): void {
     starting.delete(termId)
     pendingArms.delete(termId)
+    pendingCommands.delete(termId)
     const term = terms.get(termId)
     if (!term) return
     releaseOwnership(term)
@@ -557,6 +674,8 @@ export const sessionWatcher = {
     terms.clear()
     starting.clear()
     pendingArms.clear()
+    pendingCommands.clear()
+    commands.length = 0
     dirFiles.clear()
     owners.clear()
     retired.clear()

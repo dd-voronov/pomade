@@ -340,6 +340,12 @@
   background: var(--panel-raised);
   box-shadow: var(--shadow-2);
 }
+.suggestAbove {
+  top: auto;
+  bottom: 100%;
+  margin-top: 0;
+  margin-bottom: 2px;
+}
 .suggestItem {
   display: block;
   width: 100%;

@@ -37,7 +37,8 @@ describe('agentTabInfo', () => {
       title: 'Claude',
       titleSource: 'default',
       unnamed: false,
-      state: 'idle'
+      state: 'idle',
+      seen: true
     })
   })
 
@@ -69,6 +70,15 @@ describe('agentTabInfo', () => {
     expect(agentTabInfo(agentTab('a', { renamed: true }), 'p1', live()).titleSource).toBe('user')
     expect(agentTabInfo(agentTab('a', { appTitled: true }), 'p1', live()).titleSource).toBe('app')
     expect(agentTabInfo(agentTab('a', { unnamed: true }), 'p1', live())).toMatchObject({ titleSource: 'default', unnamed: true })
+  })
+})
+
+describe('seen (T-068)', () => {
+  it('false while a turn ended unseen, whatever the agent does now; not known for a group\'s session', () => {
+    expect(agentTabInfo(agentTab('a', { turnUnseen: true }), 'p1', live({ 'term-a': 'idle' })).seen).toBe(false)
+    expect(agentTabInfo(agentTab('a', { turnUnseen: true }), 'p1', live({ 'term-a': 'working' })).seen).toBe(false)
+    expect(agentTabInfo(agentTab('a', { attention: true }), 'p1', live()).seen).toBe(true)
+    expect(agentTabInfo(agentTab('f', { turnUnseen: true }), '__group__g1', live())).not.toHaveProperty('seen')
   })
 })
 
@@ -136,6 +146,16 @@ describe('agentTabEvents', () => {
     const titled = { ...s1, title: 'G4' }
     expect(agentTabEvents(map(s1), [titled], (t) => (asked.push(t), 'clear'))).toEqual([{ tab: titled, changes: ['title'] }])
     expect(asked).toEqual([])
+  })
+
+  it('a change of `seen` is an event of its own: an app on a kit that does not know it loses nothing else', () => {
+    const unseen = { ...base, seen: false }
+    expect(agentTabEvents(map(base), [unseen])).toEqual([{ tab: unseen, changes: ['seen'] }])
+    const both = { ...base, state: 'working' as const, sessionId: 's2', seen: false }
+    expect(agentTabEvents(map(base), [both])).toEqual([
+      { tab: both, changes: ['session', 'state'], session: { cause: 'unknown', previousSessionId: null } },
+      { tab: both, changes: ['seen'] }
+    ])
   })
 
   it('a relaunch alone (new launch time, same folder) is not an event', () => {

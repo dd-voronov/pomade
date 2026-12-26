@@ -277,3 +277,14 @@ export function docTab(
     dirty: false
   }
 }
+
+/** Move or rename a file or a folder in main, as the file tree does; open tabs are not told. Answers where it
+ *  landed; throws the reason of a refusal. */
+export async function moveOnDisk(page: Page, from: string, to: string): Promise<string> {
+  const { done, failed } = await page.evaluate(
+    (entry) => window.pomade.fs.relocate({ mode: 'move', entries: [entry] }, { project: '', unsaved: [], outside: [] }),
+    { from, to }
+  )
+  if (failed.length > 0) throw new Error(failed[0].message)
+  return done[0].to
+}

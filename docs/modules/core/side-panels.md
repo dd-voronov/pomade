@@ -100,10 +100,10 @@ brings Files forward — expanding a collapsed side panel first when the reveal 
 
 ## Badges
 
-An app sets a count badge on any of its own icons with `strip.setBadge { icon, count, urgent? }`
+An app sets a count badge on any of its own icons with `strip.setBadge { icon, count, urgent?, waiting? }`
 from any of its frames or its backend; `count: 0` clears it. The badge sits on the icon's top-right
-corner: an accent chip, **red when urgent** (grey when quiet, which only the Notices icon uses),
-capped at `99+`; the icon's accessible name gains the count ("Planner (3)").
+corner: an accent chip, **red when urgent**, **amber and hollow when waiting** — something waits for the user, nothing is held up by it — (grey when quiet, which only the Notices icon uses),
+capped at `99+`; the icon's accessible name gains the count ("Planner (3)"). An icon has one badge: `urgent` wins over `waiting`.
 Badges are runtime-only: an app that reloads (update, relink) or becomes unavailable starts
 badge-less and sets them again when it runs. Every icon — Files, Git, Notices and app icons — draws
 its badge from the same marks ([notices](./notices.md) "Marks and badges"): the
@@ -138,4 +138,4 @@ and collapse are layout settings in `.pomade/state/view.json`.
 - An app cannot badge an icon it does not declare (`invalid-params`), and a badge needs a running
   session of the app (a frame or its backend).
 
-Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341, T-356.
+Tickets: E-045, T-244, T-268, T-269, T-275, T-325, T-341, T-356, pomade-agents:T-068, pomade-agents:T-076.

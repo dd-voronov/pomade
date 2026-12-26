@@ -61,7 +61,7 @@ line. A line break inside a paragraph is one
 - **Line breaks:** Enter = new paragraph, Shift+Enter = soft break (`\n`), see
   [markdown-editing.md](./markdown-editing.md).
 - **`--` + space / Tab / Enter → em-dash** in prose (`emDashProsePlugin`).
-- **Images** are the chip `🖼 filename` of Live (a node view of the `image` node, [pictures.md](./pictures.md) "Image chips"): a click opens the picture in the popup, Cmd+click in a tab; neither changes the document.
+- **Images** show as in Live: the picture, a grey block or a chip (a node view of the `image` node, [assets.md](./assets.md)). A click does not change the document.
 - **`[[wikilinks]]`** are literal text drawn link-styled (decoration only); **Cmd+click** opens links, see
   [editor-links.md](./editor-links.md).
 - **Find:** the custom find panel, see [find-in-document.md](./find-in-document.md).

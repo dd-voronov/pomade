@@ -8,9 +8,10 @@
 
 import { homedir } from 'node:os'
 
-import { contextBridge, ipcRenderer, webFrame } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
+import { createCopiedFiles } from './copied-files'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
 import type { AgentPageChanged, AgentPageFrame } from '@shared/agent-pages'
 import type { GitSnapshot } from '@shared/git-state'
@@ -157,6 +158,9 @@ function onAgentPageFrame(watchId: string, cb: (frame: AgentPageFrame) => void):
   }
 }
 
+const copied = createCopiedFiles()
+const writeClipboard = invoke(CH.app.clipboardWrite)
+
 const api: PomadeApi = {
   workspace: {
     pick: invoke(CH.workspace.pick),
@@ -194,19 +198,14 @@ const api: PomadeApi = {
     pickImage: invoke(CH.fs.pickImage),
     readDataUrl: invoke(CH.fs.readDataUrl),
     stat: invoke(CH.fs.stat),
-    // E-001 (T-010) — collision-safe file copies.
+    // A collision-safe copy next to the file, and the OS trash.
     duplicate: invoke(CH.fs.duplicate),
-    copyTo: invoke(CH.fs.copyTo),
-    // E-004 (T-020) — collision-refusing rename/move.
-    rename: invoke(CH.fs.rename),
-    // E-012 — file-manager move / copy / trash for the tree.
-    move: invoke(CH.fs.move),
-    copy: invoke(CH.fs.copy),
     trash: invoke(CH.fs.trash),
     // E-012 (final) — resolve a symlink target for the popover.
     linkTarget: invoke(CH.fs.linkTarget),
     // E-014 — workspace frontmatter index for the properties-panel autocomplete.
     frontmatterIndex: invoke(CH.fs.frontmatterIndex),
+    frontmatterValues: invoke(CH.fs.frontmatterValues),
     // E-020 (T-086) — terminal file-link resolution.
     probePath: invoke(CH.fs.probePath),
     findByName: invoke(CH.fs.findByName),
@@ -226,16 +225,20 @@ const api: PomadeApi = {
     // T-133 (E-026) — outside-workspace write doors (each on absolute path(s)).
     createFileOutside: invoke(CH.fs.createFileOutside),
     createDirOutside: invoke(CH.fs.createDirOutside),
-    renameOutside: invoke(CH.fs.renameOutside),
     duplicateOutside: invoke(CH.fs.duplicateOutside),
-    moveOutside: invoke(CH.fs.moveOutside),
-    copyOutside: invoke(CH.fs.copyOutside),
     trashOutside: invoke(CH.fs.trashOutside),
     // E-035 — the open-doc watcher (rule 8).
     watchDocs: invoke(CH.fs.watchDocs),
     onDocChanged: makeEvent<[path: string]>(EV.fsDocChanged),
     // T-304 (E-026) — resolve a symlink target under an outside mount (absolute path).
-    linkTargetOutside: invoke(CH.fs.linkTargetOutside)
+    linkTargetOutside: invoke(CH.fs.linkTargetOutside),
+    // E-060 — the assets of markdown documents.
+    saveAssets: invoke(CH.fs.saveAssets),
+    pickAssetsFolder: invoke(CH.fs.pickAssetsFolder),
+    relocate: invoke(CH.fs.relocate),
+    bringAsset: invoke(CH.fs.bringAsset),
+    ownAssets: invoke(CH.fs.ownAssets),
+    trashAssets: invoke(CH.fs.trashAssets)
   },
   // E-035 — unsaved-doc recovery copies + discarded drafts.
   recovery: {
@@ -295,7 +298,17 @@ const api: PomadeApi = {
     setSettings: invoke(CH.app.setSettings),
     // E-001 (T-011) — clipboard via Electron main.
     clipboardRead: invoke(CH.app.clipboardRead),
-    clipboardWrite: invoke(CH.app.clipboardWrite),
+    clipboardWrite: (text) => {
+      copied.forget()
+      return writeClipboard(text)
+    },
+    // E-060 — pasting files and pictures.
+    clipboardMayHoldAssets: invoke(CH.app.clipboardMayHoldAssets),
+    nativePaste: invoke(CH.app.nativePaste),
+    clipboardWriteFiles: (paths) => writeClipboard(copied.put(paths)),
+    copiedFiles: (text) => copied.of(text),
+    forgetCopiedFiles: () => copied.forget(),
+    pathForFile: (file) => webUtils.getPathForFile(file),
     // E-001 (T-012) — Cmd+F app-menu accelerator (open in-document find).
     onEditorFind: makeEvent(EV.editorFind),
     // T-081 — sleep-resume / screen-unlock from powerMonitor.
@@ -314,7 +327,9 @@ const api: PomadeApi = {
     onConfirmQuit: makeEvent<[req: QuitRequest]>(EV.confirmQuit),
     confirmQuit: invoke(CH.app.confirmQuit),
     windowVisible: invoke(CH.app.windowVisible),
-    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible)
+    onWindowVisible: makeEvent<[visible: boolean]>(EV.windowVisible),
+    windowFocused: invoke(CH.app.windowFocused),
+    onWindowFocused: makeEvent<[focused: boolean]>(EV.windowFocused)
   },
   // WAVE2B: `pty` and `agents` namespaces.
   pty: {
@@ -392,6 +407,7 @@ const api: PomadeApi = {
     onSessionUnbound: makeTermEvent(EV.ptySessionUnbound, (_p: { termId: string }): [] => []),
     // E-025 — prompt-gated bind window + manual-bind ownership claim.
     armSessionWindow: invoke(CH.pty.armSessionWindow),
+    expectNewSession: invoke(CH.pty.expectNewSession),
     claimSession: invoke(CH.pty.claimSession),
     // E-031 — the tab a term runs in (for `agentTab.exited`).
     setTab: invoke(CH.pty.setTab),

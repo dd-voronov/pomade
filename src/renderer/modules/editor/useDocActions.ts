@@ -7,10 +7,12 @@ import { useState, type MutableRefObject } from 'react'
 
 import type { AgentInfo, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
+import { relocateOne } from './assets/relocate'
 import { basename } from './doc-kind'
 import { docAbsolutePath, duplicatePath } from './doc-io'
 import { cleanIpcError } from '../../lib/ipc-errors'
 import { startAgentChat, useProjectAgents } from '../terminal/agent-chat'
+import type { AssetInsert } from './useAssetInsert'
 import type { EditorController } from './editor-controller'
 import type { MenuState } from './useEditorContextMenu'
 
@@ -40,9 +42,11 @@ export function useDocActions(params: {
   menu: MenuState | null
   controllerRef: MutableRefObject<EditorController | null>
   openFind: (prefill?: string) => void
+  /** E-060 — Paste of the clipboard's files into a markdown document. */
+  pasteAssets: AssetInsert['pasteFromMenu']
   toast: (message: string, tone?: 'info' | 'error') => void
 }): DocActions {
-  const { projectId, path, wsRoot, project, menu, controllerRef, openFind, toast } = params
+  const { projectId, path, wsRoot, project, menu, controllerRef, openFind, pasteAssets, toast } = params
 
   const [copyToOpen, setCopyToOpen] = useState(false)
   const visibleAgents = useProjectAgents(project)
@@ -82,7 +86,7 @@ export function useDocActions(params: {
     setCopyToOpen(false)
     void (async () => {
       try {
-        const rel = await window.pomade.fs.copyTo(path, destDir)
+        const rel = await relocateOne('copy', path, destDir ? `${destDir}/${basename(path)}` : basename(path), toast)
         openDocTab(rel)
         toast(`Copied to ${rel}`)
       } catch (err) {
@@ -121,9 +125,12 @@ export function useDocActions(params: {
   const handlePaste = (): void => {
     const m = menu
     if (!m) return
-    void (async () => {
+    const pasteText = async (): Promise<void> => {
       const t = await window.pomade.app.clipboardRead()
       if (t) controllerRef.current?.replaceRange(m.from, m.to, t)
+    }
+    void (async () => {
+      if (!(await pasteAssets(m, () => void pasteText()))) await pasteText()
     })()
   }
 

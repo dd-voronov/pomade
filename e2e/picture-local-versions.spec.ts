@@ -17,7 +17,7 @@ import { commitAt, configRepo, git } from './fixtures/git-repos'
 import { chart, png } from './fixtures/pictures'
 import { readSettingsJson } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
-import { resetTabs } from './fixtures/stores'
+import { moveOnDisk, resetTabs } from './fixtures/stores'
 import { expectQuiet } from './fixtures/timing'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
@@ -229,7 +229,7 @@ test('Restore of a commit keeps the picture on disk first, committed or not', as
 test('a version from before a rename goes back under its earlier name', async () => {
   await writtenByAnotherProcess('shots/draft.png', plain(300, GREEN))
   await expect.poll(() => versions('shots/draft.png')).toHaveLength(1)
-  await page.evaluate(({ from, to }) => window.pomade.fs.rename(from, to), { from: `${DIR}/shots/draft.png`, to: `${DIR}/shots/final.png` })
+  await moveOnDisk(page, `${DIR}/shots/draft.png`, `${DIR}/shots/final.png`)
   await expect.poll(() => versions('shots/final.png')).toHaveLength(2)
   await writtenByAnotherProcess('shots/final.png', plain(300, BLUE))
   await expect.poll(() => versions('shots/final.png')).toHaveLength(3)

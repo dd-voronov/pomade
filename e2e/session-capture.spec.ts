@@ -34,6 +34,7 @@ import { readBuffer, writePty } from './fixtures/stores'
 import { FAKE_AGENT_RESUME, seedFakeAgentScript } from './fixtures/fake-agent'
 import { noteMoments } from './fixtures/moments'
 import { expectQuiet, quietWindow, TEST_POLL_MS } from './fixtures/timing'
+import { SESSION_BIND_WINDOW_MS } from '../src/shared/types'
 
 // A stand-in agent CLI (E-025 harness v2): announces readiness, then echoes every submitted
 // line. `--resume <id>` APPENDS a real line to `<id>.jsonl` in the isolated store (keyed by the
@@ -871,6 +872,11 @@ test.describe('E-025 — rebind lifecycle (/clear, /branch, in-session /resume)'
       { type: 'user', uuid: 'br-1', sessionId: ID_5, forkedFrom: { sessionId: ID_2, messageUuid: 'br-1' }, message: { role: 'user', content: 'copied' } }
     ])
     await typeSubmit(page, a2.tabId, 'first prompt of the branch')
+    // Claude writes the message into the branch's file: what proves the tab moved there.
+    await fs.appendFile(
+      join(storeDir, `${ID_5}.jsonl`),
+      JSON.stringify({ type: 'user', uuid: 'br-2', message: { role: 'user', content: 'first prompt of the branch' } }) + '\n'
+    )
     await expect.poll(() => resumeIdOf(page, alpha, a2.tabId), { timeout: 15_000 }).toBe(ID_5)
     expect(await resumeIdOf(page, alpha, a1.tabId)).toBe(ID_3)
   })
@@ -1019,6 +1025,61 @@ test.describe('E-025 — session end reverts the tab to a plain terminal', () =>
       revived?.termId ?? ''
     )
     expect(replay).toContain('To resume this session, run: claude --resume')
+  })
+})
+
+// ─── a new agent after a restart ───────────────────────────────────────────────────
+test.describe('a session that was there before a restart', () => {
+  const BEFORE_ID = 'abababab-1111-4111-8111-abababababab'
+  const NEW_ID = 'cdcdcdcd-2222-4222-8222-cdcdcdcdcdcd'
+  let fixture: Fixture
+  let app: ElectronApplication
+  let page: Page
+  let alpha = ''
+
+  const open = async (): Promise<void> => {
+    app = await launchApp(fixture)
+    page = await firstAppWindow(app)
+    await page.getByTestId(`project-${alpha}`).click()
+  }
+
+  test.beforeAll(async () => {
+    fixture = await createFixtureWorkspace()
+    alpha = fixture.projects.alpha
+    const scriptPath = await seedFakeAgentScript(fixture.workspaceRoot, { script: FAKE_AGENT_RESUME })
+    await fs.writeFile(
+      join(fixture.workspaceRoot, '.pomade', 'agents.json'),
+      JSON.stringify({ commands: { 'claude-test': scriptPath }, hidden: [] }, null, 2)
+    )
+    await open()
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    await fixture?.cleanup()
+  })
+
+  test('is never taken by a new agent, which gets its own', async () => {
+    test.slow()
+    const first = await newAgentTab(page, alpha)
+    const storeDir = join(fixture.workspaceRoot, 'Agents/claude-test/projects', encodeCwd(await physCwd(page, first.termId)))
+    await typeSubmit(page, first.tabId, 'a session its tab lets go of')
+    await writeClaudeSession(storeDir, BEFORE_ID)
+    await expect.poll(() => resumeIdOf(page, alpha, first.tabId), { timeout: 15_000 }).toBe(BEFORE_ID)
+    await page.evaluate(([pid, tid]) => window.__pomadeStores.useTabsStore.getState().closeTab(pid, tid), [alpha, first.tabId] as const)
+    await app.close()
+    await open()
+
+    const fresh = await newAgentTab(page, alpha)
+    // The restart may take long on a busy Mac: the message must come within the window of the old session's birth.
+    const { birthtimeMs } = await fs.stat(join(storeDir, `${BEFORE_ID}.jsonl`))
+    await typeSubmit(page, fresh.tabId, 'the first message of a new agent')
+    expect(Date.now() - birthtimeMs).toBeLessThan(SESSION_BIND_WINDOW_MS)
+    await expectQuiet(async () => {
+      expect(await resumeIdOf(page, alpha, fresh.tabId)).toBe('')
+    }, quietWindow(TEST_POLL_MS, 4))
+    await writeClaudeSession(storeDir, NEW_ID)
+    await expect.poll(() => resumeIdOf(page, alpha, fresh.tabId), { timeout: 15_000 }).toBe(NEW_ID)
   })
 })
 

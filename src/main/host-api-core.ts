@@ -153,12 +153,11 @@ export function parseParams<M extends MethodName>(
       if (typeof o.count !== 'number' || !Number.isInteger(o.count) || o.count < 0) {
         return err('invalid-params', '"count" must be a non-negative integer')
       }
-      const bad = optionalBool(o, 'urgent')
+      const bad = optionalBool(o, 'urgent') ?? optionalBool(o, 'waiting')
       if (bad) return { ok: false, error: bad }
-      return {
-        ok: true,
-        params: { icon: o.icon, count: o.count, ...(o.urgent === true ? { urgent: true } : {}) } as Params<M>
-      }
+      // `urgent` wins when both are set.
+      const tone = o.urgent === true ? { urgent: true } : o.waiting === true ? { waiting: true } : {}
+      return { ok: true, params: { icon: o.icon, count: o.count, ...tone } as Params<M> }
     }
     case 'overlay.open': {
       if (o.route !== undefined && typeof o.route !== 'string') return err('invalid-params', '"route" must be a string')

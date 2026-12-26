@@ -137,19 +137,21 @@ type WriteFileResult = { ok: true } | { ok: false; code: 'EEXIST' }
 
 ```ts
 duplicate(srcRel: string): Promise<string>               // "<name> copy.<ext>", then " copy 2", …
-copyTo(srcRel: string, destDirRel: string): Promise<string>
-rename(srcRel: string, destRel: string): Promise<string>
-move(srcRel: string, destRel: string, opts?: { onCollision?: 'rename' | 'overwrite' }): Promise<string>
-copy(srcRel: string, destRel: string): Promise<string>
+relocate(req: { mode: 'move' | 'copy'; entries: Move[]; onCollision?: 'rename' | 'overwrite' },
+         docs: DocsContext): Promise<RelocateResult>     // moves, renames and copies, inside and outside
 trash(rel: string): Promise<void>
 linkTarget(rel: string): Promise<LinkTarget>
 ```
 
-- Every method returns the new workspace-relative path.
-- **Collision rules.** `duplicate`, `copyTo` and `copy` are collision-safe: an existing name becomes
-  `"<stem> copy<ext>"` / `"<stem> copy N<ext>"` (a folder's whole name is the stem). `rename` and
-  `move` refuse an existing destination (message contains `already exists`); a no-op to the same
-  path is allowed. `move` with `onCollision: 'rename'` takes the collision-safe name;
+- `duplicate` returns the new workspace-relative path.
+- `relocate` takes `{ from, to }` entries, each path workspace-relative, or absolute outside the workspace (`absOf`),
+  and answers paths the same way: `done` (where each entry landed), `failed` (`{ from, message }`; the others go on),
+  and what it did to documents (`along`, `docs`, `problems`: "Documents and their assets" below). The renderer
+  calls it only through `editor/assets/relocate.ts`, which keeps the open tabs in step.
+- **Collision rules.** `duplicate` and a `copy` are collision-safe: an existing name becomes
+  `"<stem> copy<ext>"` / `"<stem> copy N<ext>"` (a folder's whole name is the stem). A `move`
+  refuses an existing destination (message contains `already exists`); a no-op to the same
+  path is allowed. A `move` with `onCollision: 'rename'` takes the collision-safe name;
   `'overwrite'` replaces a destination **file** with a source **file**, the displaced file going to
   the OS trash, and refuses when either side is a folder. `move` and `copy` refuse a folder into
   itself or a descendant (`Cannot move a folder into itself`).
@@ -157,8 +159,8 @@ linkTarget(rel: string): Promise<LinkTarget>
 - `linkTarget` — `targetAbs` is the realpath of the final target; a broken link returns
   `exists: false` with the `readlink` text resolved against the link's folder; `targetRel` is
   workspace-relative when the target is inside the workspace, else `null`.
-- In-workspace and outside doors share the absolute-path cores (`moveEntryCore`, `copyEntryCore`,
-  `copyFileSafeCore`), so their collision, self-descendant and trash semantics are identical.
+- `fs-ops.ts` works on absolute paths (`moveEntry`, `copyEntry`, `duplicateFile`), so collision,
+  self-descendant and trash semantics are identical inside and outside the workspace.
 
 ## `fs` — outside-workspace doors
 
@@ -171,10 +173,7 @@ watchOutside(absPath: string): Promise<void>
 unwatchOutside(absPath: string): Promise<void>
 createFileOutside(absPath: string): Promise<void>                   // refuses to clobber
 createDirOutside(absPath: string): Promise<void>                    // recursive, idempotent
-renameOutside(absPath: string, newName: string): Promise<string>    // sibling rename, collision-refusing
 duplicateOutside(absPath: string): Promise<string>                  // files only
-moveOutside(srcAbs: string, destAbs: string, opts?: { onCollision?: 'rename' | 'overwrite' }): Promise<string>
-copyOutside(srcAbs: string, destAbs: string): Promise<string>
 trashOutside(absPath: string): Promise<void>
 linkTargetOutside(absPath: string): Promise<LinkTarget>              // a link under an outside mount
 ```
@@ -238,10 +237,67 @@ pickImage(): Promise<string | null>
 the workspace returns its path; one outside is copied to `.pomade/assets/<16 hex>.<ext>` and the
 copy's path returned. `POMADE_PICK_PATH` stubs the dialog ([test-hooks](./test-hooks.md)).
 
+## `fs` — the assets of markdown documents (E-060)
+
+```ts
+saveAssets(doc: string, docName: string, sources: AssetSource[]): Promise<AssetLink[]>
+pickAssetsFolder(): Promise<string | null>
+```
+
+`saveAssets` (`main/asset-files.ts`) saves the files pasted or dropped into the document `doc`
+(workspace-relative, or absolute for one outside the workspace) where the settings `assetsPlace` and
+`assetsFolder` say, and answers their links in order: `{ name, path }`, the path relative to the document's
+folder, or absolute when the two share nothing but `/` (another volume).
+
+- A source is `{ path, inPlace? }`, a file on disk (absolute), or `{ bytes, name, pasted }`, one that is on none.
+- **Names** (`shared/assets.ts`): `<own>-<YYYY-MM-DD-HHMMSS>[-<n>]<.ext>`; `<own>` is `docName` for a pasted
+  picture, else the file's own name, made safe for a file system and a link. `parseAssetName` recognises one.
+  An existing file is never written to: a taken name gets the next `n`.
+- A file inside the workspace, the document's folder or the one folder is linked where it is, not copied; so is any
+  file with `inPlace`, which the file tree's Copy and drag set.
+- All or nothing: a folder among the sources, a source that is gone, a missing or closed target folder reject
+  with a message for the user, and what the call had saved is removed. Only the `assets` folder is created.
+
+`pickAssetsFolder` picks the one folder, inside the workspace or outside it, and answers it as `assetsFolder`
+holds it; `null` when cancelled. Under test it takes its answer from `__pomadePick` ([test-hooks](./test-hooks.md)).
+
+## `fs` — documents and their assets
+
+```ts
+relocate(req, docs: DocsContext): Promise<RelocateResult>            // see "file management"
+bringAsset(req: { doc; target; found; mode: 'move' | 'copy' }, docs: DocsContext): Promise<BroughtAsset>
+ownAssets(paths: string[], docs: DocsContext): Promise<OwnAsset[]>
+trashAssets(assets: string[], deleted: string[], docs: DocsContext): Promise<string[]>   // why each kept one is
+type DocsContext = { project: string; unsaved: { path; text }[]; outside: string[] }
+type RelinkedDoc = { path; relinks: Record<target, newTarget>; disk: { beforeHash; text; mtimeMs } | null }
+```
+
+The decisions are pure, in `shared/asset-moves.ts`; `main/doc-moves.ts` carries them out.
+
+- **Own.** An asset is a document's own when Pomade named it (`parseAssetName`), the document shows it with a working
+  `![…](…)` link, it is no symbolic link, and no other document mentions its name.
+- **Who mentions it** (`usersOf`). Every markdown file of the workspace is read, and of the outside folders when the
+  document is in one, with every unsaved text: the open documents' (`DocsContext.unsaved`) and the recovery
+  copies. Any mention counts, percent-encoded or escaped, in a link or not. Version control, packages, caches and Pomade's
+  own data are passed by (`NOT_SEARCHED`, `isPomadeDataPath`); an asset there, a folder that cannot be read, or 10 s gone
+  (`ASSET_SEARCH_MS`) means "not known", which counts as used.
+- **`relocate`.** For documents that come to another folder, by themselves or in a folder: a move brings own assets in the
+  document's folder or below it along to the same relative place, unless a file is there; with `assetsPlace: 'folder'` none.
+  Then every `![…](…)` link that worked and would not from the new place is written anew, on disk
+  (`writeFileAtomic`, mode kept, `noteSaved`). Links of other kinds, broken links and symbolic links to documents stay as
+  they are. A copy never takes assets: it links to the originals, or to the copies made with it.
+- **`bringAsset`.** Puts the file at the link's own path when that is in the document's folder or below it, else where
+  `assetsPlace` says; never over a file. `relinks` are for the document's editor to write; the other documents that show a
+  moved file are written by main (`docs`). A move is refused when who uses the file is not known, when
+  another document mentions it other than in an image, or has a recovery copy no tab holds.
+- **`ownAssets`** answers the own assets that lie outside `paths`; **`trashAssets`** looks once more that nobody
+  else uses each.
+
 ## `fs` — indexes
 
 ```ts
 frontmatterIndex(): Promise<FrontmatterIndex>
+frontmatterValues(path: string, key: string): Promise<string[]>
 probePath(input: string, baseAbs?: string): Promise<PathProbe | null>
 findByName(name: string, scope?: NameScope): Promise<string[]>
 findByStem(word: string, scope?: NameScope): Promise<string[]>
@@ -251,8 +307,15 @@ findWords(words: string[], scope: NameScope, within?: string[]): Promise<WordMat
 ```
 
 - `frontmatterIndex` — key frequencies, and per key value frequencies, over every workspace `.md`
-  file's leading `---` block; bounded walk over `INDEX_IGNORE_NAMES`; cached per run and workspace
-  root. A stale answer is acceptable (suggestions only).
+  file's leading `---` block; bounded walk over `INDEX_IGNORE_NAMES`; cached per workspace
+  root; a request that finds the cache older than 10 minutes is answered from it and starts a rebuild.
+  A stale answer is acceptable (suggestions only).
+- `frontmatterValues` — the values to offer for the text or number property `key` of the document `path`
+  (workspace-relative; absolute = a document outside the workspace, which gets the workspace's values
+  only), at most 100: first those of the other documents in its folder, read from disk on each call, then
+  those of the rest of the workspace, from the same cache as `frontmatterIndex`; the most used first in each
+  part. Empty when the property's values rarely repeat. The rule:
+  [frontmatter-properties](../modules/editor/frontmatter-properties.md) "Value list". Rejects for a relative path that leaves the workspace.
 - `probePath` — resolves one token (absolute, `~/…`, or relative to `baseAbs`) and stats it; accepts
   targets **outside** the workspace (read-only). `null` = nothing there. `abs` is the realpath,
   `isSymbolicLink` is one `lstat` of the raw path.

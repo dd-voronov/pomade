@@ -197,7 +197,8 @@ that hold work in progress (`busyTargets`):
 - **Stop all terminals** — live plain terminals with a foreground command running (the shim's busy
   flag, read from `pty.list()`, the same flag the per-tab guard uses).
 - **Exit all agents** — live agent tabs that are mid-turn: `working`, or `needs-you` (waiting at a
-  permission prompt), per `agent-live-store`. An agent idle at its prompt is not busy — `/exit` is the
+  permission prompt), per `agent-live-store`; and those whose input box holds text the user has not sent (`pty.agentRest` → `draft`), which the
+  `/exit` typed behind it would send along. An agent idle at its empty prompt is not busy — `/exit` is the
   clean end the action asks for — and a tab with no known state is not busy.
 
 With nothing busy the action runs at once. Otherwise `bulkClose` is set (action, project, the busy
@@ -206,7 +207,8 @@ test id `bulk-close-guard`, the per-tab guard's pane-scoped dialog with **Cancel
 Terminals: `Close running terminal?` (one busy, named) or `Close running terminals?` ("A command is
 still running in N terminals. Closing them will stop the processes."). Agents: `Close working
 agent?` ("“<title>” is in the middle of a turn. Closing it ends the session and stops that work.")
-or `Close working agents?` ("N agents are in the middle of a turn…"). **Cancel** closes nothing;
+or `Close working agents?` ("N agents are in the middle of a turn…"). When none of them is on a turn and they only hold unsent text (`unsentOnly`): `Close
+agent?` ("“<title>” holds text you have not sent. Closing it ends the session, and that text is lost.") or `Close agents?`. **Cancel** closes nothing;
 **Close** runs the action over the project's tabs as they are at that moment — idle ones included.
 The dialog shows only while its project is the active one; a pending ask waits while you look
 elsewhere. The toasts (`Stopped all terminals`, `Sent /exit to all agents`) are raised by the action
@@ -261,7 +263,8 @@ read each unread tab, and the dots persist across a restart. A dot clears when y
 type into it (a keystroke, a paste, or **Paste to input**); a bare click or scroll inside the active
 pane does not clear its own dot, and neither do the terminal's auto-replies to the program's
 queries. **Mark unread** in the tab's context menu sets the dot by hand; it clears on the next
-activation. Per-provider signal details: [agent-providers](../agents/agent-providers.md).
+activation. Whether the user saw the end of an agent's turn is a mark of its own, which apps read
+([agent-tabs](../agents/agent-tabs.md#whether-a-turns-end-was-seen)). Per-provider signal details: [agent-providers](../agents/agent-providers.md).
 
 ## Boundaries worth knowing
 
@@ -282,4 +285,4 @@ activation. Per-provider signal details: [agent-providers](../agents/agent-provi
 - `cwd` falls back when it vanishes: the PTY spawn resolves a stale directory to the workspace root,
   then the home folder, so a deleted folder never makes a tab unspawnable.
 
-Tickets: E-022, E-024, E-025, E-030, T-023, T-024, T-044, T-056, T-116, T-128, T-147, T-149, T-151, T-299, T-300, T-343.
+Tickets: E-022, E-024, E-025, E-030, T-023, T-024, T-044, T-056, T-116, T-128, T-147, T-149, T-151, T-299, T-300, T-343, pomade-agents:T-068, pomade-agents:T-076.

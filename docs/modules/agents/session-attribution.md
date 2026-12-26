@@ -14,7 +14,8 @@ kind: reference
 `attachGenuineInput`), `src/renderer/modules/terminal/UnboundPopover.tsx` +
 `src/renderer/layout/TabStrip.tsx` (⚠️ UI) · **e2e:** `session-capture.spec.ts` (clear, `/branch`, claude `/fork`),
 `session-capture-sticky-resume.spec.ts`, `session-bind-no-pane.spec.ts`, `revive.spec.ts`,
-`session-unbound-ui.spec.ts`
+`session-unbound-ui.spec.ts`, `app-agent-tabs.spec.ts` (a pause after a clear or a fork) · **unit:**
+`session-watcher.unit.test.ts` (every case below, on a made-up clock)
 
 ## The principle
 
@@ -32,7 +33,9 @@ TUIs stream constantly.
   zsh shim's exec marker). No id, nothing watching.
 - **AwaitingId** — the user submitted a **first prompt** → a bounded, **bidirectional** ±window
   (`SESSION_BIND_WINDOW_MS`, 30 s each way, the one named tunable in `shared/types.ts`) opens on this
-  tab's expected store.
+  tab's expected store. The window never takes a transcript born before the tab's agent started. After
+  a clear or a fork it takes none born before that command, and it also reaches those born within 30 s
+  after it, however long ago that was ("After a clear or a fork").
 - **Bound(id)** — a qualifying transcript was uniquely attributed → `resumeSessionId` +
   `bindState: 'bound'` persist immediately.
 - **Unbound** — the window closed with nothing uniquely attributable (nothing appeared, or a true
@@ -63,8 +66,8 @@ TUIs stream constantly.
    data not code), read off the submitted line by `agent-commands.ts#matchSessionCommand`: a line
    is a command when it equals it or is `<command> <argument>`. Claude and folder agents: clear =
    `/clear` · `/reset` · `/new`, fork = `/branch`, resume = `/resume`. Codex: clear = `/clear` ·
-   `/new`, fork = `/fork`, resume = `/resume`. A clear or a fork re-enters AwaitingId at the *next*
-   submit expecting a **new** transcript (the typed command is what the tab's session-change cause
+   `/new`, fork = `/fork`, resume = `/resume`. A clear or a fork is noted in main with its time
+   (`pty.expectNewSession`) and re-enters AwaitingId at the *next* submit expecting a **new** transcript (the typed command is what the tab's session-change cause
    reports — [agent-tabs](./agent-tabs.md) "How the cause is derived"); in-session `/resume` is its
    own mode — it **adopts an existing** transcript (an explicit `<id>` argument validated on disk at
    that very submit, or the existing file that starts *growing* at the next submit). The last-known
@@ -76,6 +79,33 @@ TUIs stream constantly.
    and survives a restart for every agent tab launched or upgraded in this run
    ([panes-and-lifecycle](../terminal/panes-and-lifecycle.md) "Scrollback that survives a restart").
 
+## After a clear or a fork
+
+Claude Code writes the new transcript at the command, about 0.6 s after it; Codex is taken to write it at
+the next message. The user may send that message at any time later. The session is still bound only at that
+message, from the time main noted for the command (`session-watcher.ts#resolveCommanded`):
+
+- **A transcript that was there before the message** is bound when all of these hold: it was born after
+  the command, within 30 s of it (or within 30 s before the message); **the message was written into it**
+  (its mtime is not older than the submit); no other tab's command can have made it; no second transcript
+  passes the same test; and the session the tab leaves was not written to since the message. Pomade decides
+  1.5 s after the message (`MESSAGE_WRITTEN_MS`), once the agent has written it down. Two such transcripts,
+  or a write to the old session, → Unbound.
+- **A transcript born after the message** is bound as at a first message, unless one of the kind above is
+  there or the old session was written to since the message.
+- **Whose command made a transcript.** Of two tabs' commands in one folder, the later one before the birth
+  did. Commands closer than 2 s (`COMMAND_FILE_MS`), or a command that close to another tab's message,
+  cannot be told apart → refused. Every command of the run is remembered, also after its agent quit, so
+  a cleared session nobody wrote in yet goes to no neighbour.
+- **A command that did not run** (typed into a dialog, refused): the message lands in the old session, so
+  nothing else is taken → Unbound, with the old id kept.
+- **A second clear or fork** replaces the first: only what was born after it counts. An agent that quit and
+  was started again in the tab starts from its own launch. An in-session `/resume` ends the wait.
+- **A retry** after an Unbound still looks for the command's session and reports the command as the cause.
+- **Clock and restarts.** All times are the Mac's clock, so sleep changes nothing. A clock set back between
+  the command and the message leaves the tab Unbound. A restart of Pomade resumes the old session, where the
+  agent then is.
+
 ## Disambiguation (one store, many tabs)
 
 - **Ownership invariant.** An id bound or claimed to one term is never a candidate for another while
@@ -85,10 +115,14 @@ TUIs stream constantly.
 - **Retired ids.** An id whose ownership was *released* this run (a clear or a fork orphaned it, its PTY died)
   is never an `await-new` candidate again — it is a known previous session, not anybody's new one —
   but stays adoptable *explicitly* (in-session `/resume`, a launch claim, the manual bind).
+- **No session older than its agent.** An agent creates its session at its first message, so a transcript
+  born before the agent was started (main's time of the exec marker) is somebody else's. This needs no
+  memory of earlier runs: every agent of this run started after the restart, every session of an earlier
+  run was born before it.
 - **Submit-order pairing.** The AwaitingId tabs of a store form a queue by submit time; a new
   transcript binds the earliest still-open eligible window (files are born at first submission, so
   creation order follows submit order). Later submitters keep waiting for their own file.
-- **The only refusal:** two submits closer than `SUBMIT_TIE_MS` (750 ms) — pairwise alignment would
+- **Refusals at a first message:** two submits closer than `SUBMIT_TIE_MS` (750 ms) — pairwise alignment would
   be a coin flip — send every tied tab to Unbound. So does a window expiring empty.
 - **Background starts.** Several agents started at once by `agentTabs.launch` with `background: true`
   would be tied submits. Pomade submits their prompts one after another per launch folder, each once
@@ -148,6 +182,10 @@ bound), **Ignore** (silences the mark for THIS unbound session only — runtime 
 Two genuinely simultaneous fresh submits in one store (including a background start's prompt and
 one the user makes in that folder at that moment); a background agent that writes no transcript within the window;
 a session launched but never prompted (nothing
-exists to resume); an agent launched by a path the exec marker cannot name (indirect script exec).
+exists to resume); an agent launched by a path the exec marker cannot name (indirect script exec); a
+clear or a fork within 2 s of another tab's command or message in the same folder; a clear the agent held
+back until a long turn ended, so that its transcript is born more than 30 s after the command and more than
+30 s before the next message; an agent that opens an older session without naming it on the command line
+(`claude --continue`, the picker of `claude --resume`); an agent started before the clock was set back.
 
-Tickets: E-025, T-113, T-127, T-327, T-382, T-385.
+Tickets: E-025, T-113, T-127, T-327, T-382, T-385, pomade-agents:T-077.

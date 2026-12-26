@@ -415,7 +415,7 @@ test('T-133: New file and New folder inside an outside subtree land via the outs
   await expect.poll(() => onDiskAbs(join(outW, 'newdir'))).toBe(true)
 })
 
-test('T-133: rename inside an outside subtree (via renameOutside)', async () => {
+test('T-133: rename inside an outside subtree', async () => {
   await page.getByTestId(`tree-node-${outW}/note.md`).click({ button: 'right' })
   await page.getByTestId('menu-rename').click()
   const noteInput = page.getByTestId(`tree-node-${outW}/note.md`).getByTestId('tree-rename-input')
@@ -426,7 +426,7 @@ test('T-133: rename inside an outside subtree (via renameOutside)', async () => 
   await expect.poll(() => onDiskAbs(join(outW, 'note.md'))).toBe(false)
 })
 
-test('T-133: duplicate (Copy→Paste into the same outside folder) makes a " copy" via copyOutside', async () => {
+test('T-133: duplicate (Copy→Paste into the same outside folder) makes a " copy"', async () => {
   await page.getByTestId(`tree-node-${outW}/note2.md`).click({ button: 'right' })
   await page.getByTestId('menu-copy').click()
   // Paste into the SAME folder (right-click a file → parent = the root) → collision-safe " copy".
@@ -474,7 +474,7 @@ test('T-133: an outside clipboard cannot be pasted into an in-workspace folder (
   await page.keyboard.press('Escape')
 })
 
-test('T-133: Cut→Paste moves a file within the outside root (moveOutside)', async () => {
+test('T-133: Cut→Paste moves a file within the outside root', async () => {
   await page.getByTestId(`tree-node-${outW}/note2.md`).click({ button: 'right' })
   await page.getByTestId('menu-cut').click()
   await page.getByTestId(`tree-node-${outW}/sub`).click({ button: 'right' })

@@ -51,6 +51,7 @@ import { startWindowVisible } from './modules/apps/frame-visible'
 import { startPtyTabRefs } from './stores/pty-tab-refs'
 import { startAgentLiveStates, useAgentLiveStore } from './stores/agent-live-store'
 import { startAgentTabEvents } from './modules/agents/agent-tabs'
+import { noteTurnEnd, startTurnSeen } from './modules/agents/turn-seen'
 import { startNoticeQueue, useNoticesStore } from './stores/notices-store'
 import { startBranchSessions } from './modules/git/branches/branches-store'
 import { startGitRuns } from './modules/git/ops/git-runs-store'
@@ -198,7 +199,9 @@ export function App(): React.JSX.Element {
   // An app's or a web page out of sight never has the keyboard.
   useEffect(() => startPageKeyboard(), [])
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
-  useEffect(() => startAgentLiveStates(), [])
+  useEffect(() => startAgentLiveStates(noteTurnEnd), [])
+  // T-068 — a turn that ended unseen, until the person looks at its tab.
+  useEffect(() => startTurnSeen(), [])
   useEffect(() => startAgentTabEvents(), [])
   // T-387 — the comments on documents: their deliveries to sessions, and the renames they follow.
   useEffect(() => startCommentDeliveries(), [])

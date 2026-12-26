@@ -101,8 +101,7 @@ call:
 | list a level | `fs.tree` | `fs.treeOutside` |
 | watch | `fs.watch` | `fs.watchOutside` |
 | create file / folder | `fs.createFile`, `fs.createDir` | `fs.createFileOutside`, `fs.createDirOutside` |
-| rename | `fs.move` | `fs.renameOutside` (sibling name) |
-| move / copy | `fs.move`, `fs.copy` | `fs.moveOutside`, `fs.copyOutside` |
+| rename, move, copy | `fs.relocate` | `fs.relocate` |
 | trash | `fs.trash` | `fs.trashOutside` |
 | read / write / stat a doc | `fs.read`, `fs.write`, `fs.stat` | `fs.readOutside`, `fs.writeOutside`, `fs.statOutside` |
 

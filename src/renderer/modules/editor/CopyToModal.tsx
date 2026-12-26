@@ -1,5 +1,5 @@
 // Pomade E-001 (T-010) — "Copy file to…" destination picker. A simple workspace-scoped
-// folder tree: pick a folder, confirm, and EditorPane calls fs.copyTo. Directories are
+// folder tree: pick a folder, confirm, and EditorPane copies the document there. Directories are
 // loaded lazily (one level per expand), matching the file tree.
 
 import { useCallback, useEffect, useState } from 'react'

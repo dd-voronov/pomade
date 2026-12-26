@@ -66,10 +66,17 @@ getSettings(): Promise<AppSettings>
 setSettings(patch: Partial<AppSettings>): Promise<AppSettings>
 clipboardRead(): Promise<string>
 clipboardWrite(text: string): Promise<void>
+clipboardMayHoldAssets(): Promise<boolean>
+nativePaste(): Promise<void>
+clipboardWriteFiles(paths: string[]): Promise<void>
+copiedFiles(text: string): string[] | null   // in the preload, no IPC
+forgetCopiedFiles(): void              // in the preload, no IPC
+pathForFile(file: File): string        // in the preload, no IPC
 replaceMisspelling(suggestion: string): Promise<void>
 addToDictionary(word: string): Promise<void>
 confirmQuit(): Promise<void>
 windowVisible(): Promise<boolean>
+windowFocused(): Promise<boolean>
 flushAck(): void                       // send on 'app.flushed'
 ```
 
@@ -90,12 +97,26 @@ flushAck(): void                       // send on 'app.flushed'
 - `clipboardRead` / `clipboardWrite` — Electron's main-process clipboard (no renderer permission
   prompt). `clipboardWrite` resolves after the OS write lands. Under `NODE_ENV=test` the clipboard is
   a per-process in-memory string.
+- `clipboardMayHoldAssets` / `nativePaste` — the editor menu's Paste into a markdown document (E-060). When
+  the clipboard has a file or a picture on it, the menu has main send a real paste (`webContents.paste`), and
+  the paste event decides between files and text, as for Cmd+V. Under `NODE_ENV=test` the first says whether
+  `__pomadeCopiedPicture` is set, the second only counts ([test-hooks](./test-hooks.md)).
+- `clipboardWriteFiles(paths)` / `copiedFiles(text)` — Copy in the file tree (E-060). The system clipboard gets the
+  files' absolute paths as plain text, one to a line, which is what every other field, a terminal and another app
+  paste. The preload remembers the files with that text, and `copiedFiles(text)` answers them when the pasted text
+  is that text, so a markdown document adds the files. A later copy in another app replaces the text; a later
+  copy in Pomade (`clipboardWrite`, Cmd+C on selected text, through `forgetCopiedFiles`) makes the preload forget the files, so the latest copy
+  always wins. The tree's Cut writes nothing.
+- `pathForFile(file)` — where a pasted or dropped file is on disk (`webUtils.getPathForFile`); `''` for one
+  that is on none, such as a screenshot.
 - `replaceMisspelling(suggestion)` — `webContents.replaceMisspelling`: replaces the word under the
   last right-click (Chromium keeps undo and marker bookkeeping). `addToDictionary(word)` —
   `session.addWordToSpellCheckerDictionary`.
 - `windowVisible()` — whether the window can be seen: not minimized, not wholly hidden (`main/window-visible.ts`,
   from the window's `minimize` / `restore` and `hide` / `show`, which macOS's occlusion raises too; an unobtrusive
   test window follows only the first two). Every change comes as `app:window-visible`.
+- `windowFocused()` — whether the window has the focus (`main/window-focused.ts`, from the window's `focus` /
+  `blur`). Every change comes as `app:window-focused`.
 - `confirmQuit()` — the renderer's way to open main's quit gate; main then calls `app.quit()`. (The
   workspace lock's Quit and a stop signal open it in main.)
 
@@ -106,6 +127,7 @@ flushAck(): void                       // send on 'app.flushed'
 | `app:flush` | — | `onFlush(cb)` | `before-quit` (after the quit is confirmed) |
 | `app:confirm-quit` | `QuitRequest { liveTerms, liveTermIds, reported }` | `onConfirmQuit(cb)` | every quit attempt |
 | `app:window-visible` | `boolean` | `onWindowVisible(cb)` | the window became visible, or hidden |
+| `app:window-focused` | `boolean` | `onWindowFocused(cb)` | the window got the focus, or lost it |
 | `app:wake` | — | `onWake(cb)` | `powerMonitor` `resume` and `unlock-screen` |
 | `app:spell-context` | `{ misspelledWord, suggestions }` (≤ 5) | `onSpellContext(cb)` | every right-click (`webContents` `context-menu`); empty word = none |
 | `app:open-settings` | — | `onOpenSettings(cb)` | menu `menu-settings`, Cmd+, |
@@ -434,4 +456,4 @@ env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.
 
-Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, T-390, T-424, E-001, E-002, E-006, E-007, E-020, E-021.
+Tickets: T-036, T-049, T-081, T-082, T-083, T-098, T-149, T-164, T-168, T-349, T-373, T-390, T-424, pomade-agents:T-068, E-001, E-002, E-006, E-007, E-020, E-021.

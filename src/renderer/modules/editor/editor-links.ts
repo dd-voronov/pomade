@@ -28,6 +28,8 @@
 // path holding `*` is a glob: it names the folder up to its first `*` (`a/b/*/c.md` → `a/b/`).
 
 import type { LinkGesture } from '@shared/browser'
+import { normalizeHref } from '@shared/href'
+import type { BlockLink } from './assets/block-link'
 import { scanCandidates, type LinkCandidate } from '../terminal/term-links'
 import {
   activateResolved,
@@ -89,43 +91,6 @@ export function wikilinkTarget(inner: string): string | null {
  *  No 4-char minimum — a wikilink target is an explicit reference, not a scraped prose word. */
 export function wikilinkCandidate(target: string, start: number, end: number): LinkCandidate {
   return { start, end, target, kind: EXT_RE.test(target) ? 'path' : 'stem' }
-}
-
-/** What a markdown link destination points at, before touching the disk. */
-export type HrefTarget = { kind: 'url'; url: string } | { kind: 'path'; path: string }
-
-/**
- * Normalize a markdown link destination: unwrap `<…>`; http(s) ⇒ URL; `file://` ⇒ its decoded
- * absolute path; any other scheme (`mailto:`, `obsidian:` …) or a pure `#anchor` ⇒ not a file link
- * (null); otherwise a path with its `?query` / `#fragment` dropped and percent-escapes decoded
- * (`my%20note.md` names `my note.md`). Pure — shared by the Cmd+click layer and the Live popover's
- * Open.
- */
-export function normalizeHref(raw: string): HrefTarget | null {
-  let href = raw.trim()
-  if (href.startsWith('<') && href.endsWith('>')) href = href.slice(1, -1).trim()
-  if (!href || href.startsWith('#')) return null
-  if (/^https?:\/\//i.test(href)) return { kind: 'url', url: href }
-  if (/^file:/i.test(href)) {
-    try {
-      const url = new URL(href)
-      if (url.host && url.host !== 'localhost') return null // a remote host is not a local file
-      const path = decodeURIComponent(url.pathname)
-      return path ? { kind: 'path', path } : null
-    } catch {
-      return null
-    }
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return null
-  const cut = href.search(/[?#]/)
-  if (cut >= 0) href = href.slice(0, cut)
-  if (!href) return null
-  try {
-    href = decodeURIComponent(href)
-  } catch {
-    /* a stray `%` — keep the literal text */
-  }
-  return { kind: 'path', path: href }
 }
 
 /** Which detector produced a region — decides how its target is read and edited. */
@@ -375,6 +340,11 @@ export interface EditorLinkPopoverState {
   target: string
   /** Write an edited target back into the doc. Absent ⇒ the popover shows the target read-only. */
   apply?: (next: string) => void
+  /** Put an image in the link's place, one undo step; absent where a block cannot show. `Show as block` calls it. */
+  toBlock?: (link: BlockLink) => void
+  /** The target of an image's broken link, to correct by hand: the box takes the keyboard and offers Save
+   *  in place of Open. */
+  fix?: boolean
   /** Hand focus back to the editor when the popover closes from its own controls. */
   focusEditor: () => void
 }

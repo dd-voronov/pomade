@@ -47,6 +47,7 @@ import {
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { anchorKey, bestMatch, clampOffset, type CaretAnchor } from './caret-anchor'
 import { scrollElementIntoContainer, scrollParent, type InitialView } from './initial-view'
+import { pmAssetSlots, pmAssetSurface } from './asset-slots'
 import { pmComments } from './comment-marks'
 import { traceCaret, traceKey } from './caret-trace'
 import { type EditorController, type EditorKind } from './editor-controller'
@@ -54,7 +55,8 @@ import { findPlugin, makeRenderedFindApi } from './pm-search'
 import { editorLinksProsePlugin } from './pm-editor-links'
 import { focusSelectionSyncPlugin } from './pm-focus-sync'
 import { linkLiteralFix } from './md-link-literal'
-import { imageChip, type OpenImage } from './image-chip'
+import { assetNodeView, assetPlacesPlugin } from './assets/rendered-assets'
+import type { DocAssets } from './assets/asset-view'
 import { type EditorLinkNav } from './editor-links'
 import { useStableLinkNav } from './useEditorLinkNav'
 import styles from './EditorPane.module.css'
@@ -63,8 +65,8 @@ interface RenderedMarkdownProps {
   initial: string
   onChange: (markdown: string) => void
   onController?: (controller: EditorController | null) => void
-  /** An image's chip was clicked. */
-  onOpenImage?: OpenImage
+  /** The files the document's images name, shown in their place; the same object for the pane's life. */
+  assets: DocAssets
   /** T-184 — Cmd+click link navigation (doc resolution bases + the ambiguity-picker opener). */
   linkNav?: EditorLinkNav
   /** T-185 — the position to open at (saved viewport / caret bridge / a `:line` pre-translated to a
@@ -129,16 +131,6 @@ function listItemView(node: ProseNode, view: EditorView, getPos: () => number | 
     },
     // Keep ProseMirror from routing checkbox interactions through its own handlers.
     stopEvent: (e) => e.target === checkbox
-  }
-}
-
-// Node view for `image`: the chip Live shows, over the node as it is. Presses on it are its own, so the
-// caret stays; the arrow keys and Backspace treat it as one character.
-function imageView(node: ProseNode, onOpen: OpenImage): NodeView {
-  return {
-    dom: imageChip(String(node.attrs.src), String(node.attrs.alt), onOpen),
-    stopEvent: () => true,
-    ignoreMutation: () => true
   }
 }
 
@@ -249,7 +241,7 @@ function MilkdownInner({
   initial,
   onChange,
   onController,
-  onOpenImage,
+  assets,
   linkNav,
   getInitialView,
   visible
@@ -258,8 +250,6 @@ function MilkdownInner({
   onChangeRef.current = onChange
   const onControllerRef = useRef(onController)
   onControllerRef.current = onController
-  const onOpenImageRef = useRef(onOpenImage)
-  onOpenImageRef.current = onOpenImage
   // T-185 — the live ProseMirror view (set in `mounted`), the initial-position source, the
   // visibility gate, and the once-only applied flag — same first-paint / first-show contract as the
   // CodeMirror engines, applied through Milkdown's async mount.
@@ -293,7 +283,7 @@ function MilkdownInner({
           nodeViews: {
             ...(prev.nodeViews ?? {}),
             list_item: listItemView,
-            image: (node: ProseNode) => imageView(node, (...click) => onOpenImageRef.current?.(...click))
+            image: (node, view, getPos, decorations) => assetNodeView(node, view, getPos, decorations, assets)
           }
         }))
         ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
@@ -308,6 +298,7 @@ function MilkdownInner({
           const controller: EditorController = {
             kind: 'rendered',
             comments: marks.surface(view),
+            assets: pmAssetSurface(view),
             getSelection: () => {
               const { from, to, empty } = view.state.selection
               return { text: view.state.doc.textBetween(from, to, '\n'), empty, from, to }
@@ -486,8 +477,10 @@ function MilkdownInner({
       )
       .use($prose(() => findPlugin()))
       .use($prose(() => marks.plugin))
+      .use($prose(() => pmAssetSlots()))
       .use($prose(() => focusSelectionSyncPlugin()))
       .use($prose(() => wikilinkProsePlugin()))
+      .use($prose(() => assetPlacesPlugin()))
       // T-184 — Cmd+click link detection (rendered counterpart of cm-editor-links).
       .use($prose(() => editorLinksProsePlugin(stableLinkNav)))
       .use($prose(() => checkboxInputRule()))

@@ -84,7 +84,7 @@ bold goes with it.
 - **Auto-closing pairs** (Raw): typing `(`, `[`, `{`, `<`, `"`, `'` or a backtick adds the closing half; typing
   the closing half steps over it. With text selected, typing an opener wraps the selection; `*` and `_` wrap
   too (press again to stack `**`). Not in `.csv`.
-- **Images** in Live and Rendered appear as a small chip with the file name; click it to look at the picture without leaving the document ([Pictures in a document](#pictures-in-a-document)). Obsidian
+- **Images** show in the text in Live and Rendered; paste a screenshot to add one ([Pictures and files in a document](#pictures-and-files-in-a-document)). Obsidian
   `![[embeds]]` show as link-styled text.
 
 Pomade also shows `[[wikilinks]]` as links in every view.
@@ -99,6 +99,8 @@ Rendered; in Raw you see the YAML). Each key is a row:
 - Types are recognized by the value: text, numbers, dates (a calendar icon opens a date picker; typing is free,
   with a gentle `Use YYYY-MM-DD` hint), checkboxes for true/false, and chips for lists (`tags` are tinted).
   Click a chip to edit it, hover and click **×** to remove it.
+- A text or number value such as `status` offers the values other documents use for the same key, those of the same folder
+  first. Type to filter, or enter a new one. Keys whose values differ everywhere, like `title`, offer none.
 - **+ Add property** adds a row. The key box suggests keys you already use in your other markdown files, and
   list values suggest values you used before. Use ↑ ↓, Enter, Esc.
 - **×** on a row removes it; removing the last row removes the whole block. Drag a row to reorder it.
@@ -137,14 +139,20 @@ The header shows the name, the type, then `1600 × 900 · 240 KB`, the zoom (**F
 - **History.** **History** (**Cmd+Shift+H**) lists the earlier versions of a picture, its commits and the versions Pomade kept, and each opens as a picture; see [Git](./git.md#document-history).
 - **When the file changes on disk** — an agent overwrote the picture — the old picture stays and the note **This file changed on disk outside Pomade.** asks: **Reload** shows the new one and keeps your zoom and place, **Dismiss** keeps the old one until the file changes again.
 
-### Pictures in a document
+### Pictures and files in a document
 
-In **Live** and **Rendered** an image in a markdown document shows as a small chip, `🖼 chart.png`. Click it and the picture opens over the window, with its size, **Fit**, **Open in a new tab** and close (×); the document stays where it is.
+Take a screenshot, click into a markdown document and press **Cmd+V**. Pomade saves the picture next to the document and shows it in the text. It works in **Live**, **Rendered** and **Raw** (Raw shows the link's text).
 
-- **Esc**, or a click beside the picture, closes it and you are back at the same place in the document, ready to type. The picture zooms and copies as in a tab (right-click ▸ **Open in a new tab**, **Copy image**, **Copy path**, **Reveal in Finder**).
-- **Cmd+click** on the chip opens the picture in a tab instead.
-- An app can open the same window on its own pictures (a card's attachments, say). When there are several, **Left** and **Right** step through them, round the ends, and **Esc** gives the keyboard back to the app.
-- A chip whose file is missing says `No file at …` under it. An address on the web opens where web links open. **Raw** shows only the text of the image link.
+- **Other ways in.** Drop files into the document, or copy a file in the file tree and paste it, or drag it from there. A file that is already in the workspace is linked where it is; any other is copied. Settings ▸ General ▸ Editor ▸ **Save files added to documents** says where to.
+- **Pictures** are as wide as the text at most and never enlarged. Click one to see it large over the window; **Esc**, or a click beside it, takes you back to the same place. **Cmd+click** opens it in a tab. In the window it zooms and copies as in a tab.
+- **Other files** (a PDF, a video) show as a grey block with the name and size. Click it to open the file, or to **Reveal in Finder** what Pomade cannot open.
+- **In the middle of a sentence** or in a table a picture is a small chip, `🖼 chart.png`; click it to see the picture. A picture on the web is a chip too.
+- **From a link to a block.** Click a link to a file and choose **Show as block**. Right-click a picture or block ▸ **Show as link** for the way back.
+- **Moving and deleting.** Move the document in Pomade and its pictures come along. Delete it and Pomade asks whether to delete them too. A picture another document uses always stays.
+- **`Moved: found in …`** beside a chip: the file is in another folder, for instance because an agent moved the document. **Move** brings it here, **Copy** leaves the original in place, **Update link** points the link to it, **↗** opens it.
+- **`Not found`**: click the chip to correct the link.
+
+An app can open the same window on its own pictures (a card's attachments, say). When there are several, **Left** and **Right** step through them, round the ends, and **Esc** gives the keyboard back to the app.
 
 ## Links
 
@@ -355,7 +363,7 @@ a quote over 2,000 characters is cut.
 | Cmd+Shift+H | open or close Document history |
 | Cmd+Shift+M | comment on the selection; without one, open or close Comments |
 | Cmd+Shift+G | quick peek of what changed |
-| Cmd+click | open the link under the pointer; open a picture's chip in a tab |
+| Cmd+click | open the link under the pointer; open a picture in a tab |
 | Left, Right | previous, next picture of the folder (in a picture tab) |
 | Cmd+Plus, Cmd+Minus, Cmd+0 | zoom a picture in, out, to fit |
 | Cmd+C | copy the picture on screen |

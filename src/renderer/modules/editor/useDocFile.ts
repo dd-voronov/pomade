@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 
+import { relinkText, type RelinkedDoc } from '@shared/asset-moves'
 import type { VersionSource } from '@shared/doc-version'
 import { contentHash, recoveryVerdict, type SyncPoint } from '@shared/recovery'
 import { readVersion } from '../git/history/version-text'
@@ -19,6 +20,7 @@ import {
   type Normalized,
   type Refusal
 } from './doc-io'
+import { docsHeld } from './doc-buffers'
 import { onOpenDocChanged, onPictureRestored } from './open-doc-watch'
 
 export interface DocFile {
@@ -62,6 +64,9 @@ export interface DocFile {
   applyDirty: (next: string) => void
   /** setContent + applyDirty — the raw editor / CSV table onChange. */
   handleContentChange: (next: string) => void
+  /** E-060 — take over the new image links Pomade wrote into the file (`DocChannel.relinked`). False: the
+   *  buffer keeps its text, as the disk already had another writer's, whose notice shows. */
+  relinked: (doc: RelinkedDoc) => boolean
   /** Reload from disk, discarding the in-memory copy (changed notice, save conflict, Load disk
    *  version, recovery Discard). An Untitled doc reverts to empty. */
   reloadFromDiskRef: MutableRefObject<() => void>
@@ -245,10 +250,11 @@ export function useDocFile(
   checkDiskRef.current = async (): Promise<void> => {
     const p = pathRef.current
     // A refused file is never loaded, and followed all the same.
-    if (version || !p || !(loadedRef.current || refusalRef.current)) return
+    if (version || !p || !(loadedRef.current || refusalRef.current) || docsHeld()) return
     const sync = syncRef.current
     const { verdict, mtimeMs, hash } = await probeDisk(p, sync, !refusalRef.current)
-    if (pathRef.current !== p) return // retargeted (in-app rename/move) while probing
+    // Retargeted (in-app rename/move) while probing, or about to be.
+    if (pathRef.current !== p || docsHeld()) return
     if (verdict === 'missing') {
       setMissing(true)
       return
@@ -406,6 +412,20 @@ export function useDocFile(
     if (d !== lastDirtyRef.current) setDirtyFlag(d)
   }
 
+  /** The buffer and the disk hold the same new targets: the sync point moves with them, unless the disk had
+   *  another writer's text. */
+  const relinked = ({ relinks, disk }: RelinkedDoc): boolean => {
+    const synced = disk !== null && syncRef.current.hash === disk.beforeHash
+    if (disk && synced) {
+      const n = normalize(disk.text)
+      syncRef.current = { mtimeMs: disk.mtimeMs, hash: contentHash(disk.text) }
+      normRef.current = n
+      savedRef.current = n.text
+    } else if (!lastDirtyRef.current) return false
+    handleContentChange(relinkText(contentRef.current, relinks))
+    return true
+  }
+
   const applyDirty = (next: string): void => {
     const d = next !== savedRef.current
     if (d !== lastDirtyRef.current) setDirtyFlag(d)
@@ -442,6 +462,7 @@ export function useDocFile(
     lastDirtyRef,
     applyDirty,
     handleContentChange,
+    relinked,
     reloadFromDiskRef,
     keepMine,
     checkDiskRef

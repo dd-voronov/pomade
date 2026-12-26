@@ -18,6 +18,7 @@ import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { present } from './fixtures/assert'
 import { launchApp } from './fixtures/app'
 import { saveShot, shotsDir } from './fixtures/shots'
+import { moveOnDisk } from './fixtures/stores'
 
 const SHOTS = shotsDir(__filename)
 
@@ -228,15 +229,7 @@ test('Drag-and-drop moves a file into a folder (disk + tree)', async () => {
 })
 
 test('Moving a folder into its own descendant is refused (guard)', async () => {
-  const err = await page.evaluate(async () => {
-    try {
-      await window.pomade.fs.move('mng/sub', 'mng/sub/sub-copy')
-      return null
-    } catch (e) {
-      return (e as Error).message
-    }
-  })
-  expect(err).toContain('itself')
+  await expect(moveOnDisk(page, 'mng/sub', 'mng/sub/sub-copy')).rejects.toThrow('itself')
   // The folder is untouched.
   await expect.poll(() => onDisk('mng/sub')).toBe(true)
   await expect.poll(() => onDisk('mng/sub/sub-copy')).toBe(false)

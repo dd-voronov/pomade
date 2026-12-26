@@ -341,11 +341,6 @@ function foregroundGroup(pid: number): Promise<number | null> {
 /** T-382 — the longest wait for the scanner to parse what a terminal has written. */
 const SCANNER_SETTLE_MAX_MS = 1000
 
-/** E-033 — the scanner's reading as an agent tab's live state. */
-function liveState(state: AgentState): PtyAgentState['state'] {
-  return state.kind === 'working' ? 'working' : state.kind === 'waiting' ? 'needs-you' : 'idle'
-}
-
 class PtyManager {
   private terms = new Map<string, Term>()
   // T-037 — one-shot resolvers awaited by killAll() so the quit can wait for each child to
@@ -405,6 +400,9 @@ class PtyManager {
   /** E-033 — start reading what the agent `agentId` in `term` is doing; it starts idle. Skipped
    *  when the agent already ended (its end disposes the scanner).
    *
+   *  A turn that is over — it worked, and rests at its prompt now, a permission it asked for on the way
+   *  answered — goes out with the state as `turnEnded`.
+   *
    *  A turn that ends — working, then idle at its prompt or waiting for the person — raises
    *  ptyAttention. This is the turn-end signal Pomade reads itself: the agent's own notification
    *  byte (claude's idle BEL) is not something to count on, and recent claude releases do not
@@ -414,9 +412,14 @@ class PtyManager {
     if (!term.alive || term.agentId !== agentId) return
     term.stateScanner?.dispose()
     let previous: AgentState['kind'] = 'unknown'
+    let onTurn = false
     const scanner = new AgentStateScanner({ agent: provider, cols: term.cols, rows: term.rows }, (state) => {
       if (term.stateScanner !== scanner) return
-      this.broadcast(EV.ptyAgentState, { termId: term.id, state: liveState(state) })
+      const live = readAgentState(state)
+      const turnEnded = onTurn && live === 'idle'
+      onTurn = live === 'working' || (onTurn && !turnEnded)
+      const payload: PtyAgentState = { termId: term.id, state: live ?? 'idle', ...(turnEnded ? { turnEnded } : {}) }
+      this.broadcast(EV.ptyAgentState, payload)
       if (previous === 'working' && (state.kind === 'idle' || state.kind === 'waiting')) {
         this.broadcast(EV.ptyAttention, { termId: term.id })
       }
@@ -816,7 +819,8 @@ class PtyManager {
         setBusy(true)
         const command = ev.command
         const matched = matchAgentCommand(command)
-        pendingExec = { matched, at: Date.now() }
+        const startedAt = Date.now()
+        pendingExec = { matched, at: startedAt }
         const isLaunch = launchPending
         launchPending = false
         void matched.then(async (agent) => {
@@ -871,7 +875,7 @@ class PtyManager {
             // deterministic ownership, no window, no timing (T-127's pin; claim-known-first on
             // a concurrent project-open revive is inherited from this being at-spawn). Fresh
             // launches register unarmed: capture waits for the renderer's first-prompt submit.
-            sessionWatcher.start(termId, agent.id, launchCwd, parseResumeId(command))
+            sessionWatcher.start(termId, agent.id, launchCwd, startedAt, parseResumeId(command))
             // E-033 — read the agent's live state from here on (a new agent starts idle).
             await this.watchAgentState(term, agent.id)
           }
@@ -1249,9 +1253,13 @@ export function registerPtyManager(ipc: typeof ipcMain): void {
     ptyManager.forgetSnapshot(key)
   })
   // E-025 — prompt-gated session attribution: the renderer's first-prompt-submit signal opens a
-  // bounded ±window on the term's session store; `claimSession` seeds ownership (manual bind).
+  // bounded ±window on the term's session store; `expectNewSession` notes a clear or a fork, whose
+  // session the next such window binds; `claimSession` seeds ownership (manual bind).
   defineHandler(ipc, CH.pty.armSessionWindow, (_e, termId, opts) => {
     sessionWatcher.armWindow(termId, opts)
+  })
+  defineHandler(ipc, CH.pty.expectNewSession, (_e, termId, at) => {
+    sessionWatcher.expectNewSession(termId, at)
   })
   defineHandler(ipc, CH.pty.claimSession, (_e, termId, sessionId) => {
     sessionWatcher.claim(termId, sessionId)

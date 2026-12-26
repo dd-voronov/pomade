@@ -77,6 +77,7 @@ import { GIT_READ_ENV } from './git-state'
 import { defineHandler } from './ipc'
 import { LocalHistoryStore } from './local-history-store'
 import { PathScheduler, StreamingFiles } from './local-history-scheduler'
+import { machineId } from './machine-id'
 import { measureDrafts, purgeDrafts } from './recovery-store'
 import { tunedMs } from './test-tuning'
 import { abs, requireRoot } from './ws-path'
@@ -153,7 +154,7 @@ function applySettings(settings: AppSettings, changed: boolean): void {
     if (cap === before[kind] || !stores) continue
     stores[kind].setCap(cap)
     // A lower cap applies at once: the oldest versions over it go now, not at the next hourly prune.
-    if (changed && cap < before[kind]) void pruneNow([kind]).catch(() => undefined)
+    if (changed && cap < before[kind]) void pruneNow([kind], true).catch(() => undefined)
   }
 }
 
@@ -185,8 +186,8 @@ function capBytes(kind: VersionKind): number {
 function openStores(root: string): void {
   const dir = join(root, localHistoryStoreDir(buildFlavor(process.env, app.isPackaged)))
   stores = {
-    text: new LocalHistoryStore({ dir, capBytes: capBytes('text') }),
-    pictures: new LocalHistoryStore({ dir: join(dir, PICTURES_STORE_DIR), content: 'bytes', capBytes: capBytes('pictures') })
+    text: new LocalHistoryStore({ dir, machine: machineId, capBytes: capBytes('text') }),
+    pictures: new LocalHistoryStore({ dir: join(dir, PICTURES_STORE_DIR), content: 'bytes', machine: machineId, capBytes: capBytes('pictures') })
   }
 }
 
@@ -461,11 +462,12 @@ function broadcastChanged(paths: readonly string[]): void {
   for (const p of paths) safeBroadcast(EV.localHistoryChanged, p)
 }
 
-async function pruneNow(kinds: readonly VersionKind[] = VERSION_KINDS): Promise<void> {
+/** `hard`: the user asked for the room, so it is made on the disk at once (`LocalHistoryStore.prune`). */
+async function pruneNow(kinds: readonly VersionKind[] = VERSION_KINDS, hard = false): Promise<void> {
   const from = stores
   if (!from) return
   if (kinds.includes('pictures')) picturesGrown = 0
-  for (const kind of kinds) broadcastChanged(await from[kind].prune())
+  for (const kind of kinds) broadcastChanged(await from[kind].prune(hard))
 }
 
 function schedulePrune(delay: number): void {

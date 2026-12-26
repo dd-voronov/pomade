@@ -22,7 +22,11 @@ export const useAgentLiveStore = create<AgentLiveState>((set, get) => ({
   }
 }))
 
-/** Start listening; returns the stop function. Mounted once, in `App`. */
-export function startAgentLiveStates(): () => void {
-  return window.pomade.pty.onAgentState((payload) => useAgentLiveStore.getState().set(payload))
+/** Start listening; returns the stop function. Mounted once, in `App`. `turnEnded` hears of a turn that is
+ *  over before its state is kept: whoever reads the state finds what the end left on the tab. */
+export function startAgentLiveStates(turnEnded: (termId: string) => void): () => void {
+  return window.pomade.pty.onAgentState((payload) => {
+    if (payload.turnEnded) turnEnded(payload.termId)
+    useAgentLiveStore.getState().set(payload)
+  })
 }

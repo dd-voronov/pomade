@@ -1,14 +1,14 @@
 ---
 doc: docs/modules/git/local-history.md
 audience: engineers, product
-holds: local history — 7-day on-disk snapshots of project text files and pictures, which changes are kept (open documents, the always / never lists, streaming files), renames, triggering, the in-workspace stores, pictures (their bound, keeping a picture that is opened or replaced), the space caps and Delete versions now
+holds: local history — 7-day on-disk snapshots of project text files and pictures, which changes are kept (open documents, the always / never lists, streaming files), renames, triggering, the in-workspace stores (packs per Mac, an older Pomade's loose files), pictures (their bound, keeping a picture that is opened or replaced), the space caps and Delete versions now
 kind: reference
 ---
 
 # Local history — 7 days of on-disk versions between commits
 
 **Module:** `git` (editor) · **UI:** snapshot rows in [Document history](./document-history.md) · **Code:**
-`src/main/local-history.ts` (service), `local-history-scheduler.ts`, `local-history-store.ts`,
+`src/main/local-history.ts` (service), `local-history-scheduler.ts`, `local-history-store.ts` with `local-history-pack.ts` and `local-history-loose.ts`, `machine-id.ts`,
 `src/shared/local-history.ts` (pure rules, `versionKind`), `src/main/picture-restore.ts` (what a Restore keeps), `isDocOpen` in
 `src/main/doc-watch.ts`, the **Local history** group in `src/renderer/modules/settings/GeneralSection.tsx` with
 `LocalHistoryLimits.tsx` (space and delete), `src/renderer/modules/git/history/` (rows) · **e2e:**
@@ -147,21 +147,72 @@ the two never write one store at once. The store travels with the workspace fold
 never committed: it carries its own `.gitignore` (`*`). Activating a workspace creates the folders and the
 `.gitignore` (`createStoreDirs`), before any watcher runs; the store is opened with the workspace.
 
-- `blobs/<hash>.txt` — one file per distinct content; equal content is stored once, even across paths.
-- `pictures/` — the pictures' store, the same layout (`blobs/<sha256>.bin`, `paths/<key>.json`, its own `.gitignore`) in a folder of its own, so a Pomade that knows only the texts neither lists, counts nor prunes it. `createLocalHistoryDirs` makes both when the workspace is activated.
-- `paths/<key>.json` — per workspace-relative path: its snapshots `{ at, hash, size, origin, from? }`, oldest first. The key
-  hashes the relative path alone (never the absolute root), so a workspace opened at another path or on another Mac
-  still reads its versions.
+The folder is synced between Macs file by file, so the versions are in few files, and each Mac writes only its own:
+
+```
+local-history/
+├── .gitignore                              "*"
+├── packs/<machine-id>/                     one Mac's folder; no other Mac writes in it
+│   ├── 2026-03-07-1f0c9a2e.pack            what it kept that day
+│   └── 2026-03-07-1f0c9a2e.idx             a finished pack's index
+├── blobs/ · paths/                         loose files of an older Pomade, when there are any
+└── pictures/                               the pictures' store, laid out alike (its own .gitignore, packs/, blobs/, paths/)
+```
+
+- **Pack** (`local-history-pack.ts`) — a row of records, only ever appended to. A record is a 16-byte head (the mark
+  `PLH1`, the lengths of its two parts, their CRC-32, little-endian), a JSON meta and a body. A version's meta has its path, time, hash,
+  size and origin, its body the content (a text deflated, a picture as it is). Content that one of this Mac's packs has already is not stored
+  again: the body is then empty. The other records are a move, a **floor** (below) and content alone.
+- **Size** — a pack takes records of one local day and of at most 4 MB, since a sync sends the whole file again after each
+  one; then another is begun. A larger picture gets a pack of its own. The random part of the name makes every pack's name new.
+- **Index** — written once, when a pack is finished: its records without the bodies, deflated. It is a shortcut: when it is missing,
+  damaged, or the pack has not the size it names, the pack itself is read.
+- **Machine id** (`machine-id.ts`) — 12 hex digits, a hash of the Mac's hardware id: the same at every launch, and not
+  carried to another Mac with the user data.
+
+**One history from all packs.** Every Mac reads all packs and comes to the same history in whatever order the files arrive.
+A version belongs to the path it was observed at, then to wherever later moves took it; a move takes every version observed
+at the old path until then, whichever Mac kept it, also one that arrives later. A change that two Macs saw and both kept is listed once. The
+other Macs' packs are looked at again when versions are asked for, at most every 5 s. The path is the workspace-relative one,
+so a workspace opened at another path or on another Mac still reads its versions.
+
+**What a sync or a crash can do.** A pack is readable up to its first incomplete or damaged record, so one that arrived in part gives what is
+whole, and the rest once it is there. After a crash the last record may be torn: it alone is lost, and the next version starts a new
+pack. A pack whose size is not the one Pomade left takes no more records either. Every body is checked by its CRC when it is read, a picture by its
+SHA-256 too. `secure` resolves only once the bytes are flushed to the disk.
+
+**In memory** are the paths, times and hashes of all versions, never their content; opening reads the indexes and the unfinished packs. A store of
+130,000 versions opens in about 0.2 s without blocking the main process for longer than some tens of milliseconds
+(`local-history-store.unit.test.ts` measures it).
+
+**Removing.** What goes is always everything observed before one moment. The 7 days need no record: every Mac knows
+the time. The size cap and the user's Delete write that moment as a *floor* record in this Mac's own pack, and it holds for every
+Mac's versions: they are out of the history at once, and out of the other Macs' when the record reaches them. The bytes:
+
+| Removed by | This Mac's packs | Another Mac's packs |
+|---|---|---|
+| 7 days, the cap (30 s after launch, then hourly) | a pack is deleted once nothing in it is kept; none is rewritten | that Mac does the same with its own |
+| Delete versions now, lowering the cap | at once: packs that hold only removed versions are deleted, those that also hold others are rewritten | at that Mac's next prune |
+
+Content that a kept version still needs is copied into the current pack before its pack goes. A floor dated more than a day ahead (a wrong
+clock) is ignored. The packs of a Mac that no longer opens the workspace stay on disk, out of the history, until someone deletes its folder.
+
+**Loose files** (`local-history-loose.ts`) are the layout of Pomade up to 0.5.0, the only one it reads: `blobs/<hash>.txt`
+(`.bin` for a picture), one file per content, and `paths/<key>.json`, one `{ path, entries }` per path (key = `recoveryFileName(path)`).
+Pomade writes no version there and reads what there is beside the packs: listed, moved and counted with the rest. So an
+older Pomade opened again still finds its versions; it does not see those in packs. The cap hides the oldest loose versions
+like any other but deletes none of their files. Delete versions now and lowering the cap do remove them from the disk. Once every version
+in them is past its 7 days the files go as a whole; content whose record is missing holds that up until its file is 7 days old too. The
+whole layout is read once per run, when something first needs every path, and again only when the folder has changed.
 
 The store's own paths are skipped by name (`isLocalHistoryStorePath`) by the snapshot rule, the watchers and the name
 and content indexes, and the tree shows the folder only with ignored items; writing a snapshot raises no tree,
 index or git-state event. Recovery copies and discarded drafts stay in the machine's user data
 ([Document history](./document-history.md)).
 
-Writes are atomic and all mutations run on one FIFO queue, so a prune never removes a blob a write in flight is
-about to use. **Retention:** snapshots older than 7 days are removed; then, while the distinct content kept
+All mutations run on one FIFO queue. **Retention:** snapshots older than 7 days are removed; then, while the distinct content kept
 exceeds the cap, the oldest snapshots go first (content shared by several snapshots counts once and
-is freed with the last of them); then every blob no snapshot references. The prune runs 30 s after launch, then
+is freed with the last of them). The prune runs 30 s after launch, then
 hourly — never in the startup path.
 
 ### Space and Delete versions now
@@ -183,7 +234,7 @@ Settings ▸ General ▸ **Local history** (`LocalHistoryLimits.tsx`), after the
   `before` moment, so the delete removes exactly what was counted. Local versions are removed whatever the cap
   (`purge` in both stores, texts and pictures together: every snapshot observed before the moment, plus those with an unreadable time);
   Discarded removes the current workspace's discarded drafts and the byte copies of discarded files ([operations](./operations-and-safety-rails.md#discard-changes)) older than the age (`purgeDrafts` in `recovery-store.ts`, `purgeCopies` in `discarded-copies.ts`).
-  The bytes counted are only what no remaining snapshot shares (`removalSize`). A toast reports `Deleted 3 versions,
+  The bytes counted are only what no remaining snapshot shares (`removalBefore`). A toast reports `Deleted 3 versions,
   1.2 MB.`
 
 Main: `localHistory.previewPurge`, `purge` and `previewCap` ([contracts/documents](../../contracts/documents.md) "Local history").
@@ -191,7 +242,7 @@ Main: `localHistory.previewPurge`, `purge` and `previewCap` ([contracts/document
 ## Test hooks
 
 `POMADE_TEST_LOCAL_HISTORY_DEBOUNCE_MS`, `…_MAX_WAIT_MS`, `…_PRUNE_DELAY_MS` (tuned intervals, the usual
-`tunedMs` contract) and `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` (the size cap, over the setting). The store takes its clock, retention
+`tunedMs` contract) and `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` (the size cap, over the setting); `POMADE_TEST_MACHINE_ID` makes this Mac another one. The store takes its clock, retention
 and cap by constructor (`LocalHistoryStore`), so unit tests pin all three.
 
-Tickets: E-044, E-055, T-274, T-297, T-234, T-314, T-380.
+Tickets: E-044, E-055, T-274, T-297, T-234, T-314, T-317, T-380.

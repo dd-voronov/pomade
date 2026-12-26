@@ -8,8 +8,8 @@
 //     an Obsidian callout renders as a plain styled blockquote (never an error);
 //   • fenced code: fence lines dimmed, block monospace; tables: styled MONOSPACE SOURCE,
 //     editable as text (byte-diff proven); horizontal rule = atomic widget;
-//   • images render as a compact atomic 🖼 chip with the filename; clicking opens the
-//     image's own tab; the file keeps the full `![alt](target)` bytes;
+//   • an image alone on its line renders as the picture, one atomic object; clicking opens it over
+//     the document; the file keeps the full `![alt](target)` bytes;
 //   • frontmatter is hidden and the properties panel appears — identical to Rendered.
 
 import {
@@ -87,7 +87,7 @@ test.beforeAll(async () => {
   const root = fixture.workspaceRoot
   await fs.writeFile(join(root, 'Projects/alpha/blocks.md'), BLOCKS)
   await fs.mkdir(join(root, 'Projects/alpha/assets'), { recursive: true })
-  // A tiny real PNG so the chip's click target exists on disk.
+  // A tiny real PNG so the image has a file to show.
   await fs.writeFile(
     join(root, 'Projects/alpha/assets/shot.png'),
     Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -188,21 +188,21 @@ test('horizontal rule renders as an atomic widget object', async () => {
   expect(((await hrLine.textContent()) ?? '').trim()).toBe('')
 })
 
-test('image = compact chip with filename; click opens the picture over the document; bytes stay put', async () => {
+test('image = the picture in its place; click opens it over the document; bytes stay put', async () => {
   const content = vis('[data-testid="live-editor"] .cm-content')
-  const chip = content.locator('[data-testid="image-chip"]')
-  await expect(chip).toHaveCount(1)
-  await expect(chip).toContainText('shot.png')
+  const picture = content.locator('[data-testid="asset-picture"]')
+  await expect(picture).toHaveCount(1)
+  await expect(content.locator('[data-testid="image-chip"]')).toHaveCount(0)
   // The markdown syntax is out of the DOM…
   expect(await content.textContent()).not.toContain('![screenshot]')
   // …and fully in the file.
   expect(await read('blocks.md')).toBe(BLOCKS)
 
-  await chip.click()
+  await picture.click()
   await expect(page.getByTestId('picture-popup').getByTestId('picture')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('picture-popup')).toHaveCount(0)
-  await expect(chip).toBeVisible()
+  await expect(picture).toBeVisible()
   expect(await read('blocks.md')).toBe(BLOCKS)
 })
 

@@ -16,7 +16,7 @@ import { firstAppWindow, launchApp, relaunchApp } from './fixtures/app'
 import { present } from './fixtures/assert'
 import { addressField, goTo, guestId, newBrowserTab, runInPage } from './fixtures/browser-pages'
 import { saveShot, shotsDir } from './fixtures/shots'
-import { activeIdOf, tabsOf, type TabSnap } from './fixtures/stores'
+import { activeIdOf, moveOnDisk, tabsOf, type TabSnap } from './fixtures/stores'
 import { expectQuiet } from './fixtures/timing'
 import { WebServer } from './fixtures/web-server'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -426,8 +426,8 @@ test.describe('T-366 html files in the browser tab', () => {
   test('a rename follows into the page without loading it again', async () => {
     await page.getByTestId(`tab-${tab}`).click()
     await inPage('window.kept = 2')
-    await page.evaluate(async (path) => {
-      await window.pomade.fs.rename(path, 'reports/may.html')
+    await moveOnDisk(page, REPORT, 'reports/may.html')
+    await page.evaluate((path) => {
       window.__pomadeStores.useTabsStore.getState().retargetPaths(path, 'reports/may.html')
     }, REPORT)
     await expect(addressField(page)).toHaveValue(fileUrl('reports/may.html'))

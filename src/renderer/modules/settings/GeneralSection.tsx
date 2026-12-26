@@ -1,5 +1,6 @@
 // Pomade E-006 (T-026/T-027) — General settings section.
 //   - Markdown default open mode (app-level, T-015 — absorbed here from the editor's ⋯ menu).
+//   - Where files added to documents are saved (E-060, AssetsPlaceRows).
 //   - Startup behavior: confirm workspace on launch (T-027, default off).
 //   - Change workspace… (T-027): native picker + clean state flush + reload.
 //   - Browser (E-054): where web links open; Clear browser data….
@@ -15,6 +16,7 @@ import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { EDITOR_FONTS, TERMINAL_FONTS } from '../../font-catalog'
 import { ClearBrowserData } from '../browser/ClearBrowserData'
+import { AssetsPlaceRows } from './AssetsPlaceRows'
 import { CommandsPathRow } from './CommandsPathRow'
 import { LocalHistoryLimits } from './LocalHistoryLimits'
 import { NameListEditor } from './NameListEditor'
@@ -130,6 +132,7 @@ export function GeneralSection(): React.JSX.Element {
         When on (default), typing <code>--</code> followed by a space, Tab, or Enter turns it into
         an em-dash (—) in markdown docs. Never inside code blocks, inline code, or frontmatter.
       </p>
+      <AssetsPlaceRows />
 
       <p className={`${styles.sectionTitle} ${styles.group}`}>Tabs</p>
       <label className={styles.checkRow}>

@@ -54,8 +54,7 @@ inline code, bullet lists (• widget over the marker char; hanging indent), ord
 writes the one-char diff and refocuses the editor), blockquotes and callouts (`> ` hidden,
 styled border; `[!note]` stays visible text), fenced code (nested-language highlighting via
 a local `LanguageDescription` list; fence lines dimmed), horizontal rules (widget), images
-(atomic `🖼 filename` chip; a click opens a picture in the popup (Cmd+click: its tab), an http(s) address where web links open;
-see [pictures.md](./pictures.md) "Image chips"),
+(an atomic widget: the picture, a grey block or the chip `🖼 filename`; see [assets.md](./assets.md)),
 regular links (text shown link-styled and edited letter-by-letter; `[` + `](url)` hidden;
 a plain click opens the link popover with edit + Open — never inline-revealed; Cmd+click
 opens the destination directly; see [editor-links.md](./editor-links.md)),
@@ -114,7 +113,7 @@ behind an explicit setting, and it is reversible (Backspace as the very next key
 
 ## Boundaries worth knowing
 
-- No marker reveal of any kind, no table/callout/HTML widgets, no image embeds (a chip stands for an image), no "Format
+- No marker reveal of any kind, no table/callout/HTML widgets, no "Format
   document" command; per-object widgets (tables first) are the planned next step.
 - Toggling views without editing never dirties the doc; an unedited save writes
   byte-identical content.

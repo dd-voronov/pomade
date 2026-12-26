@@ -710,4 +710,22 @@ export function registerConfigStore(ipc: typeof ipcMain): void {
     if (isTest) testClipboard = text
     else await clipboard.writeText(text)
   })
+
+  // E-060 — the editor menu's Paste. Whether the clipboard brings text or files to save is decided by the
+  // paste event alone (shared/assets.ts `pastesAssets`), so the menu sends one when a file or a picture may be
+  // there. A file copied in Finder has no MIME type of its own: macOS's name for it is read in the raw format.
+  // Under test the clipboard is the one above: it holds no file, and a paste is counted.
+  defineHandler(ipc, CH.app.clipboardMayHoldAssets, async () => {
+    if (isTest) return (globalThis as { __pomadeCopiedPicture?: unknown }).__pomadeCopiedPicture !== undefined
+    const types = (await clipboard.read()).flatMap((item) => item.types)
+    return types.some((t) => /^image\/|^text\/uri-list$|file-url|NSFilenamesPboardType/.test(t))
+  })
+  defineHandler(ipc, CH.app.nativePaste, (e) => {
+    if (isTest) {
+      const g = globalThis as { __pomadeNativePastes?: number }
+      g.__pomadeNativePastes = (g.__pomadeNativePastes ?? 0) + 1
+      return
+    }
+    e.sender.paste()
+  })
 }

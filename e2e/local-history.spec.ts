@@ -12,6 +12,7 @@ import { join } from 'node:path'
 
 import { launchAppPage, relaunchApp } from './fixtures/app'
 import { commitAt, configRepo, git, write } from './fixtures/git-repos'
+import { packedVersions, redateVersions } from './fixtures/local-history'
 import { tabsOf, waitCaretRegistered } from './fixtures/stores'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 import { saveShot, shotsDir } from './fixtures/shots'
@@ -22,6 +23,7 @@ const ALPHA = 'proj-alpha'
 const BETA = 'proj-beta'
 const TICKET = 'Projects/alpha/docs/ticket.md'
 const BETA_README = 'Projects/beta/README.md'
+const STORE = 'Apps/Pomade/dev/local-history'
 
 const MID = 'Middle one stays.\n\nMiddle two stays.\n\nMiddle three stays.\n\nMiddle four stays.'
 const doc = (alpha: string, beta: string, gamma: string): string =>
@@ -137,8 +139,8 @@ test('a file changed on disk at three moments gets three snapshots, kept in the 
   expect(await contents(TICKET)).toEqual([V1, V2, V3])
   expect((await list(TICKET)).map((s) => s.origin)).toEqual(['disk', 'disk', 'disk'])
   // In the workspace — the dev build's store, nothing in user data.
-  const files = await fs.readdir(join(fx.workspaceRoot, 'Apps/Pomade/dev/local-history/paths'))
-  expect(files.length).toBeGreaterThanOrEqual(1)
+  const kept = (await packedVersions(join(fx.workspaceRoot, STORE))).filter((v) => v.p === TICKET)
+  expect(kept).toHaveLength(3)
 })
 
 test('Document history lists the snapshots newest first in their own group, above the commits', async () => {
@@ -253,22 +255,9 @@ test('a doc outside git: snapshots only, comparable and restorable', async () =>
 test('snapshots older than 7 days are pruned at launch; the size cap prunes oldest first', async () => {
   // Age one of the ticket's snapshots to 8 days ago, directly in the store, and relaunch.
   await app.close()
-  const pathsDir = join(fx.workspaceRoot, 'Apps/Pomade/dev/local-history/paths')
-  type Rec = { path: string; entries: { at: number; hash: string; size: number; origin: string }[] }
-  const readRec = async (path: string): Promise<{ file: string; rec: Rec }> => {
-    const found = await Promise.all(
-      (await fs.readdir(pathsDir)).map(async (n) => {
-        const file = join(pathsDir, n)
-        return { file, rec: JSON.parse(await fs.readFile(file, 'utf8')) as Rec }
-      })
-    )
-    return found.filter((f) => f.rec.path === path)[0]
-  }
-  const { file, rec } = await readRec(TICKET)
-  expect(rec.entries).toHaveLength(4)
-  rec.entries[0].at = Date.now() - 8 * 24 * 3600 * 1000
-  rec.entries[1].at = Date.now() - 6 * 24 * 3600 * 1000
-  await fs.writeFile(file, JSON.stringify(rec))
+  const store = join(fx.workspaceRoot, STORE)
+  expect((await packedVersions(store)).filter((v) => v.p === TICKET)).toHaveLength(4)
+  await redateVersions(store, TICKET, [Date.now() - 8 * 24 * 3600 * 1000, Date.now() - 6 * 24 * 3600 * 1000])
   ;({ app, page } = await launchAppPage(fx, { ...ENV, POMADE_TEST_LOCAL_HISTORY_PRUNE_DELAY_MS: '200' }))
   await expect(page.getByTestId('app-shell')).toBeVisible()
   await expect.poll(() => count(TICKET)).toBe(3)

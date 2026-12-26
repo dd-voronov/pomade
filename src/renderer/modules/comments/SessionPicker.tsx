@@ -51,6 +51,7 @@ const STATE_WORDS: Record<AgentTabState, string> = {
 const STATUS_WORDS: Record<SessionStatus, string | null> = {
   active: null,
   'on-hold': 'On hold',
+  finished: 'Finished',
   done: 'Done',
   'done-skip': 'Done'
 }

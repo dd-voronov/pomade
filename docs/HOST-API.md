@@ -734,11 +734,13 @@ interface ProjectRef {
 
 | Method | Params | Result |
 |---|---|---|
-| `strip.setBadge` | `{ icon: string, count: integer ≥ 0, urgent?: boolean }` | `{}` |
+| `strip.setBadge` | `{ icon: string, count: integer ≥ 0, urgent?: boolean, waiting?: boolean }` | `{}` |
 
 - Sets the badge on one of the app's own strip icons; any frame of the app may set any of its
-  icons. `count: 0` clears it; `urgent: true` paints it red. An icon the manifest does not
-  declare is `invalid-params`.
+  icons. `count: 0` clears it; `urgent: true` paints it red; `waiting: true` amber and hollow — something
+  waits for the user, nothing is held up by it. `urgent` wins when both are set. A Pomade that does not know
+  `waiting` accepts the call and shows the plain badge. An icon the manifest does not declare is
+  `invalid-params`.
 - Badges live while the app runs: when its frames reload (update, relink) or it becomes
   unavailable, its badges clear, and the app sets them again.
 
@@ -1228,6 +1230,8 @@ interface AgentTabInfo {
   titleSource: "default" | "user" | "app";
   unnamed: boolean;            // an app marked the session unnamed
   state: "working" | "needs-you" | "idle" | "exited";
+  seen?: boolean;              // false: a turn ended and the user has not looked at the tab since (`seen` below);
+                               // absent = not known
 }
 ```
 
@@ -1239,17 +1243,29 @@ interface AgentTabInfo {
   tab is a terminal again and leaves the list.
 - **Bindings over time.** `sessionId` follows the tab: the session a fresh agent starts, the one a
   resume names, a new one after a clear (claude `/clear`, `/reset`, `/new`; codex `/clear`, `/new`)
-  or a fork (claude `/branch`, codex `/fork`), the one an in-session `/resume` adopts. Claude's
+  or a fork (claude `/branch`, codex `/fork`) — at the first message after it, however late — the one an in-session `/resume` adopts. Claude's
   `/fork` starts a copy in the background and keeps the tab on its own session, so the binding stays.
   Pomade binds a session only when it knows which tab started it; when it cannot tell (two tabs
   prompted at once in one folder), `sessionId` is `null` rather than a guess. Each change of
   `sessionId` is an `agentTab.changed` that says why (`AgentTabSessionChange`, §4 `events`): the
   cause comes from what Pomade saw — the agent's launch, the command typed in the tab, the new
   transcript's own record of its parent — never from a guess.
-- **State** is read from the agent's own output: `working` on a turn; `needs-you` at a permission
-  or folder-trust prompt; `idle` waiting for the next prompt, and until the output says otherwise;
+- **State** is read from the agent's own output: `working` on a turn; `needs-you` at a permission,
+  folder-trust or question prompt, and on a screen Pomade does not recognise; `idle` waiting for the next
+  prompt, and until the output says otherwise;
   `exited` when no agent process runs in the tab — it ended under a dead tab, or the tab was
   restored from an earlier run and has not been revived yet.
+  A turn that ends while the user's unsent text stands in the input box is over all the same: `idle`.
+  `idle` therefore does not promise an empty box; `sendText` and `close` look at the box themselves and
+  answer `draft`.
+- **Seen.** `seen: false` — a turn of the agent ended while the user was not looking at the tab, and they have
+  not looked since. Looking at a tab means that it is the active tab of the active project, no app's screen
+  lies over it, and Pomade's window has the focus; typing into the agent counts too (an app's popup can show
+  the tab's terminal elsewhere). It stays `false` while the agent works on a next turn, and across a restart of
+  Pomade. `true` — no turn ended unseen. A permission prompt is not the end of a turn: `state` says it. Absent
+  for a group's session, which is never a tab in front, and in a Pomade that does not know the field: take
+  absent as seen. `seen` is not the tab's red dot, which also stands for a prompt, a bell or "Mark unread", does
+  not ask for the window's focus, and stays on a tab that came in front with its project.
 - **`setTitle`** names the tab (`titleSource: "app"`). `title` is trimmed, one line, 1–200
   characters. `null` marks the session **unnamed**: the tab shows its default title (the agent's
   name) in italics with an "unnamed" dot. Any later title — the app's, or the user renaming the tab
@@ -1481,7 +1497,7 @@ interface AgentTabInfo {
     reads two presses as its double press), at most three presses in all. The message back in the box is
     cleared, with Claude's own double Esc ("esc again to clear"), when Pomade handed it over (`launch`'s
     `prompt`, `sendText`, a comment) and the user has typed nothing into the tab since; otherwise it is the
-    user's and stays — the tab's `state` is then `needs-you`, and `close` answers `draft`.
+    user's and stays — the tab's `state` is `idle` all the same, and `close` answers `draft`.
   - **`interrupted: false`** — nothing was pressed, except for `working`.
 
     | `reason` | Why |
@@ -2085,7 +2101,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `theme.changed` | `{ theme: "light" \| "dark" }` | Pomade's theme changed (§3 `welcome.theme`); every frame gets it without subscribing |
 | `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group or group path, its visible agents, its icon, or the app's own settings for it changed; a `settings` change is delivered **only to the app whose settings changed** |
 | `agentTab.exited` | `AgentTabExited` | an agent process in a Pomade tab ended, whatever ended it |
-| `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state or project changed (§4 `agentTabs`) |
+| `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state, project or `seen` changed (§4 `agentTabs`) |
 | `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
 | `attachedTab.action` | `{ session: { app, session }, action, projectId }` | a person clicked a header action the app contributed on an attached tab; delivered **only to the app that owns the session** |
 | `browsers.changed` · `browsers.returned` · `browsers.slotFree` · `browsers.unanswered` | §4 `browsers` | a page of one of the app's agents changed · needs its agent; delivered **only to the app that owns the page** |
@@ -2138,7 +2154,10 @@ interface AgentTabExited {
 - `agentTab.changed` names what changed: `opened` (the tab joined the list — a launch, a resume,
   a shell that started an agent), `closed` (it left the list — closed, or its agent handed the shell
   back; `tab.state` is then `exited`), `session`, `title` (the title, its source or the unnamed
-  mark), `state`, `project` (moved to another project). Several at once are one event. Events start
+  mark), `state`, `project` (moved to another project), `seen` (a turn ended unseen, or the user looked).
+  Several at once are one event, but for `seen`: it always comes in an event of its own, because an app on a
+  `pomade-kit` that does not know the name gets no event that holds it, and must lose nothing else. Whichever
+  of the two events comes first, the one that says a turn ended (`state`) already has `tab.seen: false`. Events start
   once the workspace's tabs are restored: the tabs present at `pomade.ready` are not `opened` — an
   app lists them then (`agentTabs.list`).
 - An `agentTab.changed` whose `changes` include `session` also carries `session` — why the tab's
@@ -2386,7 +2405,7 @@ behavior.
     id: string;                              // the provider's session id
     agent: string;                           // roster id
     name: string | null;                     // null = unnamed
-    status: "active" | "on-hold" | "done" | "done-skip";
+    status: "active" | "on-hold" | "finished" | "done" | "done-skip";
     live: "working" | "needs-you" | "idle" | "closed";
     cwd: string;                             // the start folder
     branch: string | null;                   // recorded at start; null when the provider records none

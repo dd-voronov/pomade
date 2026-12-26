@@ -149,6 +149,7 @@ declare global {
   var __pomadeOpenedPaths: string[] | undefined
   var __pomadeRevealedPaths: string[] | undefined
   var __pomadeCopiedPicture: Uint8Array | undefined
+  var __pomadeNativePastes: number | undefined
   var __pomadePick: { answers: (string | null)[]; requests: PickRequest[] } | undefined
   var __pomadeAlerts: { answers: string[]; shown: { message: string; detail?: string; buttons: string[] }[] } | undefined
   var __pomadeTheme: { set(theme: 'light' | 'dark'): void; get(): 'light' | 'dark' } | undefined

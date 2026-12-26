@@ -124,8 +124,8 @@ Right-click a tab for the group closes:
   agent and closes each tab when its agent ends. Neither asks tab by tab: when a terminal has a command running
   (or an agent is in the middle of a turn, or waiting for your answer) you get **one** question for the lot —
   **Close running terminal?** / **Close running terminals?**, **Close working agent?** / **Close working
-  agents?** — with `Cancel` (nothing closes) or `Close`. Idle terminals and agents waiting at their prompt
-  close without a question. `Close` then closes every terminal or agent of the project, not only the busy ones.
+  agents?** — with `Cancel` (nothing closes) or `Close`. If agents only hold text you have not sent, it is **Close agent?** / **Close agents?**.
+  Idle terminals and agents waiting at an empty prompt close without a question. `Close` then closes every terminal or agent of the project, not only the busy ones.
 
 Cmd+Shift+W closes the window, not a tab.
 

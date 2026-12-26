@@ -99,6 +99,17 @@ const NOFM = ['# Plain Doc', '', 'No frontmatter here.', ''].join('\n')
 const SINGLE = ['---', 'only: value', '---', '', '# Body', '', 'x.', ''].join('\n')
 const FM_TWO = ['---', 'title: Two', 'tags: [a, b]', '---', '', '# Two', '', 'Body.', ''].join('\n')
 
+// A small ticket folder: `status` and `priority` repeat, `id` and `title` do not.
+const ticket = (id: string, title: string, status: string, priority: string): string =>
+  ['---', `id: ${id}`, `title: ${title}`, `status: ${status}`, `priority: ${priority}`, 'due: 2026-06-15', '---', '', `# ${title}`, '', 'Body.', ''].join('\n')
+const TICKET = ticket('T-1', 'Fix the lamp', 'backlog', 'P1')
+const TICKETS = {
+  't-1.md': TICKET,
+  't-2.md': ticket('T-2', 'Paint the door', 'done # shipped', 'P2'),
+  't-3.md': ticket('T-3', 'Oil the hinge', '"done"', 'P2'),
+  't-4.md': ticket('T-4', 'Sweep the floor', 'in-progress', 'P1')
+}
+
 const PID = 'proj-alpha'
 
 interface SeedTab {
@@ -650,6 +661,163 @@ test.describe('E-013 — frontmatter properties panel', () => {
     const box = await input.boundingBox()
     expect(box).not.toBeNull()
     expect((box as { width: number }).width).toBeGreaterThan(120)
+    await app.close()
+  })
+
+  // ── T-066 — a text value is picked from the values other documents have ───────
+
+  const suggestions = (page: Page, key: string): ReturnType<Page['locator']> =>
+    vis(page, `[data-testid="prop-val-suggest-${key}"] [role="option"]`)
+
+  async function openTicket(files: Record<string, string> = TICKETS): Promise<Launched> {
+    await seed(fixture, files, [{ id: 'doc-t', name: 't-1.md' }])
+    // Another folder: its statuses come after those of the ticket's own folder.
+    for (const n of [1, 2, 3]) {
+      await fs.writeFile(
+        join(fixture.workspaceRoot, 'Projects/beta', `page-${n}.md`),
+        ['---', `title: Page ${n}`, 'status: published', '---', '', 'x.', ''].join('\n')
+      )
+    }
+    const launched = await launch(fixture)
+    await launched.page.getByTestId('tab-doc-t').click()
+    await expect(vis(launched.page, '[data-testid="properties-panel"]')).toBeVisible()
+    return launched
+  }
+
+  test('T-066: a click on a text value offers that property’s values, same folder first; a pick writes one line', async () => {
+    const { app, page } = await openTicket()
+
+    // Nothing before the click. Then every value, though the input holds the current one.
+    await expect(page.locator('[data-testid^="prop-val-suggest-"]')).toHaveCount(0)
+    await vis(page, '[data-testid="prop-scalar-priority"]').click()
+    await expect(suggestions(page, 'priority')).toHaveText(['P2', 'P1'])
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+
+    await vis(page, '[data-testid="prop-scalar-status"]').click()
+    await expect(vis(page, '[data-testid="prop-input-status"]')).toHaveValue('backlog')
+    await expect(suggestions(page, 'status')).toHaveText(['done', 'in-progress', 'published'])
+
+    await vis(page, '[data-testid="prop-val-suggest-status-in-progress"]').click()
+    await expect(vis(page, '[data-testid="prop-scalar-status"]')).toHaveText('in-progress')
+    await expect(page.locator('[data-testid="prop-val-suggest-status"]')).toHaveCount(0)
+
+    await page.keyboard.press(`${MOD}+s`)
+    await expect
+      .poll(() => read(fixture, 't-1.md'))
+      .toBe(TICKET.replace('status: backlog', 'status: in-progress'))
+    await app.close()
+  })
+
+  test('T-066: typing filters, ↑/↓ and Enter pick; Enter without a pick, Esc and a click elsewhere work as for any value', async () => {
+    const { app, page } = await openTicket()
+    const scalar = vis(page, '[data-testid="prop-scalar-status"]')
+    const input = vis(page, '[data-testid="prop-input-status"]')
+
+    // Esc closes the list, a second Esc leaves the value as it was.
+    await scalar.click()
+    await expect(suggestions(page, 'status')).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await expect(suggestions(page, 'status')).toHaveCount(0)
+    await expect(input).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(scalar).toHaveText('backlog')
+    await expect(page.locator('[data-testid="editor-dirty"]')).toHaveCount(0)
+
+    // Esc after typing drops what was typed.
+    await scalar.click()
+    await input.fill('typed')
+    await expect(suggestions(page, 'status')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(scalar).toHaveText('backlog')
+    await expect(page.locator('[data-testid="editor-dirty"]')).toHaveCount(0)
+
+    // A click on a suggestion wins over the typed filter.
+    await scalar.click()
+    await input.fill('PRO')
+    await vis(page, '[data-testid="prop-val-suggest-status-in-progress"]').click()
+    await expect(scalar).toHaveText('in-progress')
+
+    // Filter, then pick with the keyboard.
+    await scalar.click()
+    await expect(suggestions(page, 'status')).toHaveCount(3)
+    await input.fill('PRO')
+    await expect(suggestions(page, 'status')).toHaveText(['in-progress'])
+    await page.keyboard.press('ArrowDown')
+    await expect(suggestions(page, 'status')).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Enter')
+    await expect(input).toHaveCount(0)
+    await expect(scalar).toHaveText('in-progress')
+
+    // Nothing highlighted: Enter keeps what was typed, although a suggestion matches it.
+    await scalar.click()
+    await expect(suggestions(page, 'status')).toHaveCount(3)
+    await input.fill('don')
+    await expect(suggestions(page, 'status')).toHaveText(['done'])
+    await page.keyboard.press('Enter')
+    await expect(scalar).toHaveText('don')
+
+    // A click elsewhere commits what was typed.
+    await scalar.click()
+    await expect(suggestions(page, 'status')).toHaveCount(3)
+    await input.fill('on hold')
+    await vis(page, '[data-testid="rendered-editor"] .ProseMirror').click()
+    await expect(scalar).toHaveText('on hold')
+
+    await page.keyboard.press(`${MOD}+s`)
+    await expect
+      .poll(() => read(fixture, 't-1.md'))
+      .toBe(TICKET.replace('status: backlog', 'status: on hold'))
+    await app.close()
+  })
+
+  test('Esc after typing drops the text of a date and of a chip', async () => {
+    const { app, page } = await openTicket({ 't-1.md': TICKET.replace('due:', 'tags: [red, blue]\ndue:') })
+    await vis(page, '[data-testid="prop-scalar-due"]').click()
+    await vis(page, '[data-testid="prop-input-due"]').fill('2027-01-01')
+    await page.keyboard.press('Escape')
+    await expect(vis(page, '[data-testid="prop-scalar-due"]')).toHaveText('2026-06-15')
+
+    await vis(page, '[data-testid="prop-chip-text-tags-0"]').click()
+    await vis(page, '[data-testid="prop-chip-edit-tags-0"]').fill('green')
+    await page.keyboard.press('Escape')
+    await expect(vis(page, '[data-testid="prop-chip-text-tags-0"]')).toHaveText('red')
+    await expect(page.locator('[data-testid="editor-dirty"]')).toHaveCount(0)
+    await app.close()
+  })
+
+  test('T-066: a title, an id and a date show no list', async () => {
+    const { app, page } = await openTicket()
+    for (const key of ['title', 'id', 'due']) {
+      await vis(page, `[data-testid="prop-scalar-${key}"]`).click()
+      await expect(vis(page, `[data-testid="prop-input-${key}"]`)).toBeVisible()
+      // The panel's own request has been answered once a later one is.
+      await page.evaluate((k) => window.pomade.fs.frontmatterValues('Projects/alpha/t-1.md', k), key)
+      await expect(page.locator('[data-testid^="prop-val-suggest-"]')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(vis(page, `[data-testid="prop-scalar-${key}"]`)).toBeVisible()
+    }
+    await expect(page.locator('[data-testid="editor-dirty"]')).toHaveCount(0)
+    await app.close()
+  })
+
+  test('T-066: at the bottom edge of the pane the list opens above the value', async () => {
+    const filler = Array.from({ length: 40 }, (_, i) => `field_${i + 1}: text ${i + 1}`)
+    const long = TICKET.replace('id: T-1', ['id: T-1', ...filler].join('\n')).replace(
+      'Body.',
+      Array.from({ length: 60 }, (_, i) => `Line ${i + 1}.`).join('\n\n')
+    )
+    const { app, page } = await openTicket({ ...TICKETS, 't-1.md': long })
+    const scalar = vis(page, '[data-testid="prop-scalar-status"]')
+    await scalar.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    await scalar.click()
+    await expect(suggestions(page, 'status')).toHaveCount(3)
+
+    const list = present(await vis(page, '[data-testid="prop-val-suggest-status"]').boundingBox(), 'list box')
+    const input = present(await vis(page, '[data-testid="prop-input-status"]').boundingBox(), 'input box')
+    const pane = present(await vis(page, '[data-testid="md-scroll"]').boundingBox(), 'pane box')
+    expect(list.y + list.height).toBeLessThanOrEqual(input.y)
+    expect(list.y).toBeGreaterThanOrEqual(pane.y)
     await app.close()
   })
 })

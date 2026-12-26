@@ -230,6 +230,16 @@
   overflow: hidden;
 }
 
+/* Where files dragged over the document would get their links. */
+.dropCaret {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
 .rawHost {
   position: absolute;
   inset: 0;

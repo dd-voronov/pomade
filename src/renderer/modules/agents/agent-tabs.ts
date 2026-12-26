@@ -9,6 +9,7 @@
 //   state            — `exited` for a dead tab or one restored from an earlier run and not revived
 //                      yet; otherwise the agent's live state from main (agent-live-store), idle
 //                      until its output says otherwise
+//   seen             — no turn ended unseen (`turnUnseen`, `turn-seen.ts`); absent for a group's session
 //
 // `startAgentTabEvents` publishes `agentTab.changed` on the event bus for every change, from the
 // moment the workspace's tabs are restored (`pomade.ready`): what changed is diffed off the store;

@@ -30,6 +30,21 @@ describe('marks', () => {
     expect(withMark(empty, icon, 'x', null)).toBe(empty)
   })
 
+  it('T-068 — waiting if any source is, unless one is urgent', () => {
+    const t = stripTarget('app:planner/planner')
+    let m: Marks = withMark({}, t, 'app:planner', { count: 2, urgent: false, waiting: true })
+    expect(combinedMark(m, t)).toEqual({ count: 2, urgent: false, waiting: true })
+    expect(withMark(m, t, 'app:planner', { count: 2, urgent: false, waiting: true })).toBe(m)
+    m = withMark(m, t, 'notices', { count: 1, urgent: false })
+    expect(combinedMark(m, t)).toEqual({ count: 3, urgent: false, waiting: true })
+    m = withMark(m, t, 'notices', { count: 1, urgent: true })
+    expect(combinedMark(m, t)).toEqual({ count: 3, urgent: true })
+    // The same count, no longer waiting: a change.
+    expect(combinedMark(withMark({}, t, 'app:planner', { count: 2, urgent: true, waiting: true }), t)).toEqual({ count: 2, urgent: true })
+    const plain = withMark(withoutSource(m, 'notices'), t, 'app:planner', { count: 2, urgent: false })
+    expect(combinedMark(plain, t)).toEqual({ count: 2, urgent: false })
+  })
+
   it('combines sources: counts summed, urgent if any is', () => {
     let m: Marks = {}
     m = withMark(m, stripTarget('git'), 'git', { count: 1, urgent: true })

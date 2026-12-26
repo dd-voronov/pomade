@@ -11,7 +11,7 @@ import dialogStyles from '../../components/dialog.module.css'
 import { useTerminalsStore, type BulkCloseRequest } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 
-function copy({ action, busyTitles }: BulkCloseRequest): { title: string; text: string } {
+function copy({ action, busyTitles, unsentOnly }: BulkCloseRequest): { title: string; text: string } {
   const n = busyTitles.length
   const one = `“${busyTitles[0]}”`
   if (action === 'stop-terminals') {
@@ -23,6 +23,17 @@ function copy({ action, busyTitles }: BulkCloseRequest): { title: string; text: 
       : {
           title: 'Close running terminals?',
           text: `A command is still running in ${n} terminals. Closing them will stop the processes.`
+        }
+  }
+  if (unsentOnly) {
+    return n === 1
+      ? {
+          title: 'Close agent?',
+          text: `${one} holds text you have not sent. Closing it ends the session, and that text is lost.`
+        }
+      : {
+          title: 'Close agents?',
+          text: `${n} agents hold text you have not sent. Closing them ends their sessions, and that text is lost.`
         }
   }
   return n === 1

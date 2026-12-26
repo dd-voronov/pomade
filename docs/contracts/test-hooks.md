@@ -89,6 +89,7 @@ opts one app back to production by setting the variable to `''`.
 | `POMADE_TEST_SESSION_CLOSE_DELAY_MS` | 60000 | "Finish and close session": from the end of the answering turn to the closed tab |
 | `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` | the setting `localHistoryCapMb` | size cap of the texts' snapshot store (bytes, not ms); set, it overrides the setting |
 | `POMADE_TEST_LOCAL_HISTORY_PICTURES_CAP_BYTES` | the setting `localHistoryPicturesCapMb` | the same for the pictures' store |
+| `POMADE_TEST_MACHINE_ID` | a hash of the hardware id | the name of this Mac's folder in local history's packs (`machine-id.ts`; not ms): another value is another Mac |
 
 `SUBMIT_TIE_MS` has no hook — the tie window is product semantics.
 
@@ -108,8 +109,9 @@ history file there. A spec that needs an rc file passes its own `ZDOTDIR`.
 | Global | Holds |
 |---|---|
 | `__pomadeOpenedUrls`, `__pomadeOpenedPaths`, `__pomadeRevealedPaths` | what `app.openExternal` (and `browser.openFileOutside`), `app.openPath`, `app.showItemInFolder` were asked under `NODE_ENV=test` |
-| `__pomadeCopiedPicture` | the PNG bytes `pictures.copy` was last given under `NODE_ENV=test`; the clipboard stays as it was |
-| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers and the workspace lock's "Choose another workspace…" folder dialog take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; created on first use, seeded from `POMADE_TEST_PICK_ANSWERS`. The app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
+| `__pomadeCopiedPicture` | the PNG bytes `pictures.copy` was last given under `NODE_ENV=test`; the clipboard stays as it was. While it is set, `app.clipboardMayHoldAssets` answers true |
+| `__pomadeNativePastes` | how many times `app.nativePaste` was called under `NODE_ENV=test`; no paste is sent, a spec dispatches its own event |
+| `__pomadePick` | `{ answers: (string \| null)[], requests: { defaultPath, message, extensions? }[] }` — under test the Host API folder and file pickers, `fs.pickAssetsFolder` and the workspace lock's "Choose another workspace…" folder dialog take the next queued answer (absolute path, or `null` = cancel; none queued = cancel) and log each request; created on first use, seeded from `POMADE_TEST_PICK_ANSWERS`. The app-facing description (shape of an answer, re-open on a refused path) is [HOST-API](../HOST-API.md) §2 "Testing hooks" |
 | `__pomadeAlerts` | `{ answers: string[], shown: { message, detail?, buttons }[] }` — under test every native alert (`windows.ts#showAlert`: the workspace lock's two, [ipc-workspace-and-files](./ipc-workspace-and-files.md) "The workspace lock", and a sign-in window's questions) takes the next queued answer, a button label, and logs what it showed; none queued, or a label the alert lacks, answers its cancel button. A real alert never opens under test. Created on first use, seeded from `POMADE_TEST_ALERT_ANSWERS`; setting it replaces queue and log |
 | `__pomadeTheme` | `{ set(theme: 'light' \| 'dark'), get() }` — sets the theme apps are told about (`theme.changed`), under test |
 | `__pomadeNameIndex`, `__pomadeNameIndexRewalk()` | name-index stats (`builds`, `patches`, `watching`, `lastBuildMs`, `files`, `dirs`); force a re-walk |
@@ -132,6 +134,12 @@ history file there. A spec that needs an rc file passes its own `ZDOTDIR`.
 | `__pomadeRenderCounts` | per-component render counts (dev diagnostics) |
 | `__pomadeWheelReportFactor` | set by a spec: overrides `MOUSE_WHEEL_REPORT_FACTOR` (wheel reports per xterm report while a program has mouse reporting on); `1` hands the wheel back to xterm's own one-report path |
 | `__pomadeAgentStartMaxMs` | set by a spec: overrides `START_MAX_MS` (30 s), how long a started agent may show neither its input box nor a dialog before its first words are dropped |
+
+## The window's focus
+
+A test window never takes the system's focus and counts as focused (`windowFocused`). A spec that means it to be
+away emits the event on the window: `app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur'))`,
+then `'focus'`.
 
 ## Menu accelerators
 

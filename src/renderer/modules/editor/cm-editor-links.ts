@@ -36,6 +36,8 @@ import {
   type LinkPoint,
   type RegionOutcome
 } from './editor-links'
+import type { BlockLink } from './assets/block-link'
+import { blockPlace, toBlock } from './assets/live-blocks'
 import { focusView } from './cm-focus'
 
 /** A resolved, on-screen link range in DOC coordinates, kept for click hit-testing. */
@@ -260,6 +262,9 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
         const from = lineFrom + region.targetFrom
         const to = lineFrom + region.targetTo
         const view = this.view
+        const link = { from: lineFrom + region.from, to: lineFrom + region.to }
+        const place = region.kind === 'wikilink' ? null : blockPlace(view.state, link)
+        const source = view.state.sliceDoc(link.from, link.to)
         const show = (): void =>
           nav.onPopover({
             at,
@@ -274,6 +279,16 @@ export function editorLinks(nav: EditorLinkNav, options: EditorLinksOptions = {}
                 userEvent: 'input.replace'
               })
             },
+            ...(place && {
+              toBlock: (block: BlockLink) => {
+                if (view.state.sliceDoc(link.from, link.to) !== source) return
+                view.dispatch({
+                  changes: toBlock(view.state, place, region.kind === 'markdown' ? { from, to } : null, block),
+                  annotations: isolateHistory.of('full'),
+                  userEvent: 'input.replace'
+                })
+              }
+            }),
             focusEditor: () => focusView(view)
           })
         const mySeq = ++this.clickSeq

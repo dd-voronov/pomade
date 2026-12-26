@@ -54,6 +54,10 @@ raw editors change at once. The bundled fonts need no installation.
 into an em-dash (—) in markdown documents. It never changes anything inside code blocks, inline code or
 frontmatter. Turn it off to keep `--` as typed.
 
+**Save files added to documents** — where Pomade saves a picture or file you paste or drop into a markdown document: next
+to the document (default), in an `assets` folder next to it, or in one folder you choose. See
+[Pictures and files in a document](./editor.md#pictures-and-files-in-a-document).
+
 ### Tabs
 
 **Single click opens a preview tab** — on by default. A single click on a file in the file tree, or on a row

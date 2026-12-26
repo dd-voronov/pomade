@@ -87,7 +87,8 @@ the default), Rendered (Milkdown) or the CSV table — and never overwrites a ch
 - [find-in-document](editor/find-in-document.md), [editor-links](editor/editor-links.md), [color-swatches](editor/color-swatches.md), [spellcheck](editor/spellcheck.md), [fonts](editor/fonts.md).
 - [editor-header](editor/editor-header.md), [editor-context-menu](editor/editor-context-menu.md) — the pane's chrome.
 - [comments](editor/comments.md) — comments on a document or page: storage, marks, the panel, rounds, the session picker, delivery, finishing and closing the session, the message.
-- [pictures](editor/pictures.md) — the picture tab (zoom, copying, stepping through a folder, an SVG's two views), the picture popup, image chips.
+- [pictures](editor/pictures.md) — the picture tab (zoom, copying, stepping through a folder, an SVG's two views), the picture popup.
+- [assets](editor/assets.md) — pictures and files in a markdown document: paste and drop, what the text shows, broken links, moving and deleting a document with them.
 - [save-and-file-lifecycle](editor/save-and-file-lifecycle.md) — saving, guards, Untitled, refused and outside-workspace files, version tabs.
 - [external-changes](editor/external-changes.md) — rule 8: detecting other writers, the banner, Compare / Keep mine / Use disk version.
 - [unsaved-recovery](editor/unsaved-recovery.md) — recovery copies and 7-day discarded drafts.

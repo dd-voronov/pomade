@@ -42,13 +42,13 @@ import { Tooltip } from '../../../components/Tooltip'
 import { useToast } from '../../../hooks/useToast'
 import { cleanIpcError } from '../../../lib/ipc-errors'
 import { useAppSettingsStore } from '../../../stores/app-settings-store'
+import { relocateOne } from '../../editor/assets/relocate'
 import { statPath } from '../../editor/doc-io'
 import { storedVersion } from '../../editor/picture/picture-version'
 import { useGitOpsStore } from '../ops/git-ops-store'
 import { useGitStateStore } from '../git-state-store'
 import { BranchNote, RefChips } from '../RefChips'
 import { useCommitRefs } from '../refs-store'
-import { useTabsStore } from '../../../stores/tabs-store'
 import { Chevron } from '../icons'
 import { openPair, openRow, readRowText, rowVersion } from './history-actions'
 import { openVersionTab } from './open-version'
@@ -212,12 +212,11 @@ export function DocHistoryPanel({
     if (earlier !== null) {
       const name = earlierName(earlier, path)
       try {
-        await window.pomade.fs.rename(path, earlier)
+        await relocateOne('move', path, earlier, toast)
       } catch (err) {
         fail(`This version is on disk, but the picture could not be renamed back to ${name}`, err)
         return
       }
-      useTabsStore.getState().retargetPaths(path, earlier)
       if (outcome === 'same') toast(`Renamed back to ${name}; the picture is already this version.`, 'info')
       else toast(`Renamed back to ${name}, with this version.${outcome === 'created' ? '' : ' The picture it replaced is in Local versions.'}`, 'info')
     } else if (outcome === 'same') toast('The picture is already this version.', 'info')
@@ -242,8 +241,7 @@ export function DocHistoryPanel({
     const name = earlierName(earlier, path)
     if (!(await mayRenameBack(earlier))) return
     const text = await readRowText(row, ctx)
-    await window.pomade.fs.rename(path, earlier)
-    useTabsStore.getState().retargetPaths(path, earlier)
+    await relocateOne('move', path, earlier, toast)
     const outcome = await onRestore(text)
     if (outcome === 'restored') noteRestored(earlier)
     if (outcome === 'restored') toast(`Renamed back to ${name}; its text is in as an unsaved edit — Cmd+Z undoes the text.`, 'info')

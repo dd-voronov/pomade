@@ -110,6 +110,19 @@ async function getRecord(path: string, tabId: string): Promise<RecoveryRecord | 
   return rec
 }
 
+/** Every unsaved text the current workspace has a recovery copy of; '' is the path of an untitled one. */
+export async function unsavedTexts(): Promise<{ path: string; text: string }[]> {
+  const workspace = requireRoot()
+  const names = await fsp.readdir(buffersDir()).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  })
+  const records = await Promise.all(
+    names.filter((n) => n.endsWith('.json')).map((n) => readJson<RecoveryRecord>(join(buffersDir(), n)))
+  )
+  return records.flatMap((rec) => (rec?.workspace === workspace ? { path: rec.path, text: rec.content } : []))
+}
+
 async function removeRecord(path: string, tabId: string): Promise<void> {
   const file = bufferFile(path, tabId)
   await enqueue(file, () => fsp.rm(file, { force: true }))

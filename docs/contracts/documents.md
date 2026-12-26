@@ -131,33 +131,43 @@ interface PurgePreview extends RemovalSize { group: PurgeGroup; before: number /
   versions until a full hour passes with no burst; its versions stay. Pomade's own save, move and
   `keep` skip the rule. Extensions match the end of the file name, case-insensitive
   (`hasListedExtension`).
-  `fs.write` calls `noteSaved` (records `'saved'` at once); `fs.rename` / `fs.move` call
-  `noteMoved(from, to)` (carries a file's or folder's snapshots to the new path and keeps a
+  `fs.write` calls `noteSaved` (records `'saved'` at once); `fs.relocate` calls
+  `noteMoved(from, to)` for what it moved (carries a file's or folder's snapshots to the new path and keeps a
   `'renamed'` snapshot). A new path whose content is exactly the newest snapshot of a path that no
   longer exists (a terminal `mv`) is `'renamed'` too. Prune 30 s after start, then hourly
-  (`planPrune`: expired first, then oldest until the distinct content fits; shared content counts once).
+  (expired first, then `capFloor`: oldest until the distinct content fits; shared content counts once).
 - Limits (T-234): the caps are `AppSettings.localHistoryCapMb` and `localHistoryPicturesCapMb` (`capBytesOf`;
   the test hooks `POMADE_TEST_LOCAL_HISTORY_CAP_BYTES` and `…_PICTURES_CAP_BYTES` override them). Pictures are
   also pruned each time a quarter of their cap was added. A lower cap saved by the user prunes at once;
-  `previewCap(kind, mb)` is what that prune would remove now (`planPrune` + `removalSize`: content shared with
+  `previewCap(kind, mb)` is what that prune would remove now (`capFloor` + `removalBefore`: content shared with
   a version that stays frees nothing). `previewPurge(group, days)` counts the current workspace's
-  versions of the group kept before `now − days` (0 = all; `planPurge` for `'local'`, texts and pictures together; `measureDrafts`
+  versions of the group kept before `now − days` (0 = all; `removalBefore` for `'local'`, texts and pictures together; `measureDrafts`
   for `'discarded'`) and returns that `before`; `purge(group, before)` deletes exactly those. Every
   prune and purge emits `localHistory:changed` for each path that lost versions; a Discarded purge
   emits nothing (the renderer bumps `git-ops-store.draftsNonce`).
 - Stores: two per workspace, in the workspace. The texts' is `localHistoryStoreDir(flavor)`:
   `Apps/Pomade/local-history/` for the stable Pomade, `Apps/Pomade/dev/local-history/` for a dev
-  build (`buildFlavor`; `POMADE_TEST_BUILD_FLAVOR` under test). Layout `blobs/<hash>.txt` +
-  `paths/<key>.json` (`{ path, entries }`, key = `recoveryFileName(path)` — the workspace-relative
-  path alone, so a workspace copied to another path or Mac keeps its versions) + `.gitignore` (`*`). The
-  pictures' is its subfolder `pictures/` (`PICTURES_STORE_DIR`), laid out alike with `blobs/<sha256>.bin`
-  (option `content: 'bytes'`: the exact bytes, and a blob that no longer matches its name reads as null).
-  Atomic writes; one FIFO queue for every mutation. `isTrackablePath` excludes both flavors' store
+  build (`buildFlavor`; `POMADE_TEST_BUILD_FLAVOR` under test). Layout `packs/<machineId>/<day>-<8 hex>.pack`,
+  each finished one with an `.idx`, + `.gitignore` (`*`); a Mac writes only in its own `packs/<machineId>/`. The
+  pictures' is its subfolder `pictures/` (`PICTURES_STORE_DIR`), laid out alike
+  (option `content: 'bytes'`: the exact bytes, and content that no longer matches its SHA-256 reads as null).
+  Versions are keyed by the workspace-relative path alone, so a workspace copied to another path or Mac keeps them.
+- Pack format (`main/local-history-pack.ts`): records of `'PLH1'` · u32 meta length · u32 body length · u32 CRC-32 of
+  both (little-endian) · meta (JSON) · body. Metas: `{ k: 'v', p, at, h, s, o, f?, z? }` a version (path, time, hash, size,
+  origin, from; body = its content, deflated when `z: 1`; empty when another pack of the same Mac has it),
+  `{ k: 'b', h, z? }` content alone, `{ k: 'm', f, t, at }` a move of all versions at `f` until `at` to `t`,
+  `{ k: 'x', b, hard? }` a floor: every version before `b`, of any Mac, is removed (`hard`: at the user's request, its bytes too).
+  Append-only, at most 4 MB unless one record is larger; readable up to the first damaged record. The `.idx` is one such record
+  (`{ size, good }`, body = deflated `[meta, offset, length, bodyLength][]`), valid while the pack has that `size`.
+- Loose files (`main/local-history-loose.ts`): `blobs/<hash>.txt` (`.bin`) + `paths/<key>.json` (`{ path, entries }`, key =
+  `recoveryFileName(path)`), the layout Pomade up to 0.5.0 writes. Read beside the packs, no version is written there; removed by
+  `purge` and `prune(true)`, and as a whole once every version is past the retention.
+- One FIFO queue for every mutation. `isTrackablePath` excludes both flavors' store
   folders (`isLocalHistoryStorePath`) and perf folders (`isPerfLogPath`, [perf-log](perf-log.md)); the platform watcher, the name and frontmatter indexes and the
   tree skip them by the same path test, which also covers the unwatched folders (`isSkippedPath`) ([ipc-workspace-and-files](ipc-workspace-and-files.md)). `LocalHistoryStore` API (all paths workspace-relative):
   `record`, `secure` (for a caller about to replace the file: resolves once the bytes are on the disk itself, in
-  a version the next prune leaves), `newestHash`, `list`, `find`, `read`, `readBytes`, `usedBytes`, `move`, `known`, `prune` (resolves the paths that lost
-  versions), `ensureDirs()`,
+  a version the next prune leaves), `newestHash`, `list`, `find`, `read`, `readBytes`, `usedBytes`, `move`, `known`, `prune(hard?)` (resolves the paths that lost
+  versions; `hard`, for a cap the user lowered, frees the disk at once), `ensureDirs()`,
   `setCap(bytes)`, `measurePrune(capBytes)`, `measurePurge(before)`, `purge(before)` (resolves
   `{ removed, paths }`). Opened at boot and on workspace
   ready, dropped on teardown; the store follows a workspace switch. The workspace bootstrap
@@ -339,15 +349,18 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
 
 - **`DocChannel`** (`modules/editor/doc-buffers.ts`): each mounted `EditorPane` of a document
   registers `{ tabId, projectId, path(), read(), pageText(), state(): { loaded, dirty, changedOutside,
-  behind, missing, refused }, write(next), save(), reload(), dismissChange(), checkDisk(), keepMine(),
-  loadDisk(), subscribe(fn) }`. `behind` = the disk holds another writer's change that the buffer does not,
+  behind, missing, refused }, unsaved(), write(next), save(), reload(), dismissChange(), checkDisk(), keepMine(),
+  loadDisk(), relinked(doc), subscribe(fn) }`. `behind` = the disk holds another writer's change that the buffer does not,
   its notice dismissed or not; `changedOutside` = the notice shows. A dismissed notice returns when the
   file's content changes again, or when edits are made on top. `pageText()` is what the file's page shows in
   place of the disk (`EditorText`): the unsaved text as Save would write it, or the saved text while
   `behind`; null when the disk holds it; `'as-shown'` when the saved text cannot be written back as it was
   read (another encoding, mixed line ends) and the page is left as it is.
   `docChannelOf(tabId)`, `findDocChannel(projectId, path)`, `findDocChannelsFor(path)`,
-  `onDocChannels(fn)`, `readDocBuffer(tabId)`. The quick peek, the comparison tab and an html file's page
+  `onDocChannels(fn)`, `readDocBuffer(tabId)`, `docChannels()`. `relinked(doc)` takes over the image links Pomade wrote
+  into the file: the sync point moves, unsaved edits stay, and undo passes the change by; a buffer that was behind the
+  disk keeps its text and its notice. While Pomade moves files `holdDocs()` stops every channel's disk checks, and its
+  saves wait (`docsFree`); on release each looks at the disk. The quick peek, the comparison tab and an html file's page
   reach a live buffer only through it.
 - **`EditorController`** (`modules/editor/editor-controller.ts`): each engine (raw, live, rendered,
   table) registers one with `EditorPane`. Common: `kind`, `getSelection()`,
@@ -356,6 +369,9 @@ copy under `''` + its tab id, and registers no doc channel. A picture's version 
   not yet reported — rendered reports through a 200 ms debounce; every save path, draft keeping and
   buffer read flush first), `openFind` / `closeFind`, `gotoLine(n)`, `find`, caret and viewport
   anchors (`getCaretAnchor` / `setCaretAnchor` / `getViewportAnchor`), `comments` (`CommentSurface`: the marks of
-  comments; an engine without it takes none).
+  comments; an engine without it takes none), `assets` (`AssetSurface`, `asset-slots.ts`: the caret or drop
+  point where the links to added files go, held through the edits made while the files are saved and written as
+  one undo step of their own, on lines of their own where text follows the place, so that a picture is shown;
+  `useAssetInsert.ts` drives it; `relink` writes new targets into its images, as an undo step or not).
 
 Tickets: E-035, E-037, E-038, E-044, E-057, T-142, T-219, T-223, T-224, T-226, T-387, T-390.

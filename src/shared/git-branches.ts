@@ -330,12 +330,14 @@ export function pickBranchSession(sessions: readonly RepoSession[]): RepoSession
   return best
 }
 
-/** What `agents.liveIn` says of an agent in a Pomade terminal, from its scanner's last reading:
- *  `idle` only when the scanner saw the agent's empty prompt; before its first reading nothing is
- *  known (counted as working) — unlike the tab's dot, which starts idle. */
+/** What an agent in a Pomade terminal is doing, from its scanner's last reading: `idle` only when the scanner
+ *  saw the agent's own prompt, empty or with the person's unsent text in it — its turn is over either way.
+ *  Before its first reading nothing is known: `agents.liveIn` counts that as working, an agent tab's
+ *  state starts idle. */
 export function readAgentState(state: AgentState | undefined): LiveAgentState | undefined {
   if (!state || state.kind === 'unknown') return undefined
-  return state.kind === 'working' ? 'working' : state.kind === 'waiting' ? 'needs-you' : 'idle'
+  if (state.kind === 'waiting') return state.draft ? 'idle' : 'needs-you'
+  return state.kind
 }
 
 /** An agent that works, waits for the person, or whose state is not known (counted as working) —
