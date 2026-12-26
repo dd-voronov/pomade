@@ -200,7 +200,9 @@ test.describe('T-438 — the quick actions and own-tab pages of an app', () => {
     ])
     expect(await place()).toEqual(before)
     await saveShot(SHOTS, id('icon-strip'), '05-at-work')
-    await button('job').click({ force: true })
+    // By the mouse: Playwright does not click a button that says it is disabled.
+    const job = present(await button('job').boundingBox(), 'the job button')
+    await page.mouse.click(job.x + job.width / 2, job.y + job.height / 2)
     // The other button works meanwhile; the first one's second click reached nobody.
     await button('clear').click()
     await expect.poll(() => requests('clear')).toHaveLength(1)
