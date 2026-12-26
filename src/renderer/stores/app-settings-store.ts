@@ -13,6 +13,7 @@ import { withGroupFolded } from '@shared/doc-history'
 import {
   DEFAULT_APP_SETTINGS,
   LAYOUT_LIMITS,
+  type AppPlacement,
   type AppSettings,
   type LayoutSettings,
   type MarkdownDefaultMode,
@@ -60,6 +61,13 @@ interface AppSettingsState extends AppSettings {
   // T-153 — per-surface font selections (font ids; see font-catalog.ts).
   setTerminalFont: (value: string) => Promise<void>
   setEditorRawFont: (value: string) => Promise<void>
+  // T-429 — the side panel when switching projects. `shown` is the panel on screen now: turned to `same`,
+  // every project starts with it.
+  setSidePanelAcrossProjects: (value: AppSettings['sidePanelAcrossProjects'], shown: string) => Promise<void>
+  // T-429 — the panel every project shows while they share one (`side-panel-store.select` calls it).
+  setSharedSidePanel: (key: string) => Promise<void>
+  // T-429 — one app's place in Pomade, whole; an empty one removes its entry.
+  setAppPlacement: (appId: string, placement: AppPlacement) => Promise<void>
   // E-007 (T-029) — live width setters (state only; persist via persistLayout at drag end).
   setProjectsPanelWidth: (width: number) => void
   setFileTreeWidth: (width: number) => void
@@ -73,25 +81,26 @@ interface AppSettingsState extends AppSettings {
 }
 
 export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
-  const persistLayout = async (): Promise<void> => {
-    const { layout } = get()
-    const merged = await window.pomade.app.setSettings({ layout })
-    set({ ...merged })
+  // Main answers saves in the order they were sent, each answer holding every save before it. Only the
+  // answer to the latest one is applied: an earlier one would put back what was set after it. A read
+  // counts too, so an answer about the workspace just left never lands over the new one's settings.
+  let latest = 0
+  const save = async (patch: Partial<AppSettings>): Promise<void> => {
+    const seq = ++latest
+    const merged = await window.pomade.app.setSettings(patch)
+    if (seq === latest) set({ ...merged })
   }
+
+  const persistLayout = (): Promise<void> => save({ layout: get().layout })
 
   const patchLayout = (patch: Partial<LayoutSettings>): void => {
     set((s) => ({ layout: { ...s.layout, ...patch } }))
   }
 
-  // T-179 — every plain-value setting setter was this same optimistic-set-then-merge dance,
-  // byte-identical but for the one key. NOTE (pre-existing, not fixed here): the merge overwrites
-  // with whatever main returns from THIS patch, so a second `persistSetting` call that resolves
-  // while an earlier one is still in flight can have its optimistic set silently reverted by the
-  // earlier call's merge landing after it (last `setSettings` response wins, not last call).
+  // T-179 — every plain-value setting is set at once, then saved.
   const persistSetting = async (patch: Partial<AppSettings>): Promise<void> => {
     set(patch) // optimistic
-    const merged = await window.pomade.app.setSettings(patch)
-    set({ ...merged })
+    await save(patch)
   }
 
   return {
@@ -99,9 +108,11 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     hydrated: false,
 
     hydrate: async () => {
+      latest += 1
       try {
         const settings = await window.pomade.app.getSettings()
-        set({ ...settings, hydrated: true })
+        // Over the defaults, so a key the workspace left lacks is absent, not the last workspace's.
+        set({ ...DEFAULT_APP_SETTINGS, ...settings, hydrated: true })
       } catch {
         set({ hydrated: true }) // fall back to defaults if the read fails
       }
@@ -143,6 +154,13 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     // T-153 — per-surface font selections (font ids; see font-catalog.ts).
     setTerminalFont: (value) => persistSetting({ terminalFont: value }),
     setEditorRawFont: (value) => persistSetting({ editorRawFont: value }),
+    setSidePanelAcrossProjects: (value, shown) =>
+      persistSetting({ sidePanelAcrossProjects: value, ...(value === 'same' ? { sharedSidePanel: shown } : {}) }),
+    setSharedSidePanel: (key) => persistSetting({ sharedSidePanel: key }),
+    setAppPlacement: (appId, placement) => {
+      const { [appId]: _replaced, ...rest } = get().appPlacement
+      return persistSetting({ appPlacement: Object.keys(placement).length > 0 ? { ...rest, [appId]: placement } : rest })
+    },
 
     setProjectsPanelWidth: (width) => {
       patchLayout({ projectsPanelWidth: clamp(width, LAYOUT_LIMITS.projectsPanelMin, LAYOUT_LIMITS.projectsPanelMax) })

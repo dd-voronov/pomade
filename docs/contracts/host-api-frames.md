@@ -125,9 +125,19 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
 - **Strip model** (`modules/side-panels/strip-model.ts`, pure): built-in panels (`BUILTIN_PANELS`:
   Files, Git, Notices) first, then each available app's icons in manifest order; keys `'files'`,
   `'git'`, `'notices'`, `app:<appId>/<iconId>`. `ProjectState.sidePanel` stores the selection; a stored key that no
-  longer exists or is tab-only resolves to Files without rewriting it. App panels mount on first
+  longer exists or is tab-only resolves to Files without rewriting it. With `AppSettings.sidePanelAcrossProjects`
+  at `same` the selection is `AppSettings.sharedSidePanel` instead ([stores](./stores.md) `side-panel-store`). App panels mount on first
   show (or at launch for `startOnLaunch`, `HostedApp.launchPanel`) and are then hidden, never
   unmounted.
+- **Placement** (`modules/side-panels/app-placement.ts`, pure; `AppSettings.appPlacement`). `iconShown`: the
+  project's own entry, else the nearest group's up the group tree (`groupsOf`; none for the Workspace project
+  and ungrouped ones), else the default. `buildStrip` lists hidden icons too, so a shown panel of a hidden
+  icon stays; `visibleIcons` is what the strip draws. `iconAction`: `opens` over the manifest's action, `panel` and `both`
+  only for an icon whose manifest action has a panel. With `opens` at `tab` or `both` (`opensMainTab`) the
+  icon — and `openAppRoute` at an icon's route — opens the app's icon-less tab, and `tabViewRoute` takes a
+  click to the view `tabView` names unless the tab is inside it: a route is inside the view with the longest
+  route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the manifest dropped, or one whose
+  route is `""` is the main tab: focused as it is, a new one at `""`, never at the icon's own `route`. `inPlusMenu: false` leaves the app out of the new-tab menu.
 - **Badges.** `strip.setBadge` needs no capability; main checks the icon is in the **calling** app's
   manifest (`invalid-params` otherwise) and sends `apps:badge`. A badge is a mark on
   `strip:<key>` from source `app:<appId>` ([stores](./stores.md) §"marks-store"), cleared when the
@@ -321,7 +331,8 @@ app's id on the call, never a param.
   `pomade` the project is hydrated and switched to unless the call stays put, and
   `openLinkAt(url, place, projectId)` opens the browser tab there; for `default-browser` it goes to
   `app.openExternal` and no project moves. The outcome waits for the hand-over.
-- `panel.show` — in the active project: hydrates its side-panel selection, records `route` (when
+- `panel.show` — an icon the user set to open a tab (`appPlacement` `opens: 'tab'`) has no panel: `not-found`,
+  nothing changes. Else, in the active project: hydrates its side-panel selection, records `route` (when
   given) for the strip key `app:<appId>/<icon>` in `side-panels/app-panel-routes.ts#useAppPanelRoutes`
   (runtime only, per icon — one panel frame per icon), selects that key (`useSidePanelStore.select`)
   and expands a collapsed side panel — a strip-icon click minus its tab. `SidePanel`'s `AppPanel`

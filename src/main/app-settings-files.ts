@@ -41,7 +41,7 @@ function knownOnly(raw: unknown): Partial<AppSettings> {
  *  layout patch keeps its sibling fields and a stored layout gains fields added since. */
 export function mergeAppSettings(stored: unknown, patch: Partial<AppSettings> = {}): AppSettings {
   const base = knownOnly(stored)
-  return {
+  const merged: AppSettings = {
     ...DEFAULT_APP_SETTINGS,
     ...base,
     ...patch,
@@ -51,6 +51,7 @@ export function mergeAppSettings(stored: unknown, patch: Partial<AppSettings> = 
       ...(patch.layout ?? {})
     }
   }
+  return isRecord(merged.appPlacement) ? merged : { ...merged, appPlacement: {} }
 }
 
 /** The settings both files hold, read together: preferences from settings.json, view state from

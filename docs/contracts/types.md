@@ -236,6 +236,19 @@ interface AppSettings {
   assetsPlace: 'document' | 'subfolder' | 'folder'   // 'document' — where a file added to a markdown document is saved (shared/assets.ts)
   assetsFolder: string                      // '' — the folder of the place 'folder': workspace-relative ('.' = the workspace), absolute outside it
   afterClosingTab: 'previous' | 'origin'    // 'previous' — closing the tab in front shows the project's previous tab, or the place the tab took the user from
+  sidePanelAcrossProjects: 'per-project' | 'same'   // 'per-project' — each project shows its own panel, or all show sharedSidePanel
+  sharedSidePanel?: string                  // absent = Files — the strip key every project shows while 'same'
+  appPlacement: Record<string, AppPlacement>   // {} — by app id; an app without an entry has the defaults
+}
+interface AppPlacement {
+  icon?: {
+    default?: 'shown' | 'hidden'            // absent = 'shown'
+    groups?: Record<Id, 'shown' | 'hidden'>
+    projects?: Record<Id, 'shown' | 'hidden'>
+  }
+  opens?: 'panel' | 'tab' | 'both'          // absent = the manifest's strip action
+  tabView?: string                          // a HostedApp.tabViews id; absent = the main tab
+  inPlusMenu?: boolean                      // absent = true
 }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }
 // DEFAULT_LAYOUT_SETTINGS = 240 / 240 / false / false
@@ -247,12 +260,14 @@ One object over IPC, kept in the active workspace in two files (`main/app-settin
 - **Preferences** (`AppPreferences`) — every key not in `APP_VIEW_STATE_KEYS` — in
   `.pomade/settings.json`, git-tracked: they travel with the workspace.
 - **View state** (`AppViewState`) — `APP_VIEW_STATE_KEYS`: `layout`, `editorHeaderShowPath`,
-  `docHistoryFolded`, `compareChangesOnly`, what changes while working — in `.pomade/state/view.json`,
+  `docHistoryFolded`, `compareChangesOnly`, `sharedSidePanel`, what changes while working — in `.pomade/state/view.json`,
   gitignored, so resizing or folding never makes a commit.
 
 A missing file reads as the defaults; each file contributes only its own keys; unknown keys are
 dropped. `mergeAppSettings` spreads defaults ← stored ← patch and deep-merges `layout` alone, so a
-stored file picks up new defaults and a partial layout patch keeps sibling fields. The icon strip and
+stored file picks up new defaults and a partial layout patch keeps sibling fields; a stored
+`appPlacement` that is not an object reads as `{}`. How `appPlacement` is resolved:
+[host-api-frames](./host-api-frames.md) "Strip, panels, badges, routes". The icon strip and
 an expanded side panel take `stripWidth + fileTreeWidth`.
 
 `<userData>/app.json` is `{ workspaceRoot }`; it is read only for that key, and any other key in it

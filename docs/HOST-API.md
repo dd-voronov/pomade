@@ -86,6 +86,10 @@ hover and when selected, the tab strip's text colour in a tab. An SVG in one fix
 treated the same (the colour is replaced). Any other image — a raster, or an SVG with several
 colours, a gradient or an embedded image — is shown as it is and does not follow the state.
 
+`action` is the default: per workspace, the user may choose another for the app's icons (never a panel for an
+icon that has none), and may hide the icons in some projects. An icon the user set to open a tab opens the app's
+icon-less tab, at a view the user picked; a hidden icon changes nothing else for the app.
+
 A tab opened from an icon is one per icon per project: a second click focuses it. Its title is
 the icon's `title` (the app's `name` for a tab from the new-tab menu) and follows the manifest:
 a reinstall that renames the icon retitles the open tab, unless the user renamed it or the app
@@ -1704,7 +1708,8 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   panel expands when collapsed and shows the panel of `icon` in the active project — but never opens
   a tab, even for an icon with action `both`. `icon` names one of the app's strip icons with action
   `panel` or `both`; default the app's first such icon (§1). The app has none, or `icon` names none
-  of them (an unknown id, a `tab` icon) → `not-found`. A non-string `icon` or `route` →
+  of them (an unknown id, a `tab` icon) → `not-found`; so is a call when the user set the app's icon to
+  open a tab only. An icon the user hid in the project still shows its panel. A non-string `icon` or `route` →
   `invalid-params`. A refused call changes nothing.
 - `route`: the panel frame is at that route afterwards. A mounted panel frame gets `route.changed`
   (`host.info` answers the new route); a frame this call creates is welcomed at it. The route stays

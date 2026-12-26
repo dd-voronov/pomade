@@ -20,7 +20,7 @@ import { reposInScope, type RepoState } from '@shared/git-state'
 import { WORKSPACE_PROJECT_ID } from '@shared/types'
 import { Tooltip } from '../../../components/Tooltip'
 import { useAppSettingsStore } from '../../../stores/app-settings-store'
-import { useSidePanelStore } from '../../../stores/side-panel-store'
+import { useChosenPanel } from '../../../stores/side-panel-store'
 import { buildAllProjects, useWorkspaceStore } from '../../../stores/workspace-store'
 import { useGitStateStore, useGitStateSubscription } from '../git-state-store'
 import { useGitPanelStore } from './git-panel-store'
@@ -39,7 +39,7 @@ export function GitPanel(): React.JSX.Element {
   const projects = useWorkspaceStore((s) => s.projects)
   const collapsed = useAppSettingsStore((s) => s.layout.fileTreeCollapsed)
   const setCollapsed = useAppSettingsStore((s) => s.setFileTreeCollapsed)
-  const selected = useSidePanelStore((s) => s.selectedByProject[activeProjectId])
+  const selected = useChosenPanel(activeProjectId)
   const drilled = useGitPanelStore((s) => s.drillByProject[activeProjectId])
   const drill = useGitPanelStore((s) => s.drill)
   const visible = selected === GIT_PANEL && !collapsed

@@ -1,6 +1,6 @@
 // Pomade — E-029: the icon strip, the always-visible column of strip icons between the Projects
 // panel and the side panel. It holds the built-in panels (Files, Git, Notices) and every
-// available app's manifest `strip` icons. A click fills the side panel, opens (or focuses) a tab,
+// available app's manifest `strip` icons, less those the user hid in the active project (T-429). A click fills the side panel, opens (or focuses) a tab,
 // or both (`clickOutcome`); the main-area tab strip is never touched by an icon otherwise. While
 // the side panel is collapsed the strip also carries its expand button.
 
@@ -9,7 +9,7 @@ import { Tooltip } from '../../components/Tooltip'
 import { useStripMark, type Mark } from '../../stores/marks-store'
 import { AppIcon } from '../apps/AppIcon'
 import { backendLines, backendNeedsAttention } from '../apps/backend-status'
-import { openAppTab } from '../apps/open-app'
+import { openAppTab, openMainTab } from '../apps/open-app'
 import { BUILTIN_PANELS } from './builtin-panels'
 import { stripTestKey, useShownPanel } from './shown-panel'
 import { clickOutcome, type StripEntry } from './strip-model'
@@ -73,13 +73,14 @@ function StripButton({
 }
 
 export function IconStrip(): React.JSX.Element {
-  const { projectId, apps, strip, panel, collapsed, setCollapsed, select } = useShownPanel()
+  const { projectId, apps, icons, panel, collapsed, setCollapsed, select } = useShownPanel()
 
   const onIcon = (entry: StripEntry): void => {
     const outcome = clickOutcome(entry, collapsed)
     if (outcome.openTab && entry.kind === 'app') {
       const app = apps.find((a) => a.id === entry.appId)
-      if (app) openAppTab(projectId, app, entry.icon)
+      if (app && entry.mainTab) openMainTab(projectId, app)
+      else if (app) openAppTab(projectId, app, entry.icon)
     }
     if (outcome.select) select(projectId, entry.key)
     if (outcome.expand) void setCollapsed(false)
@@ -88,7 +89,7 @@ export function IconStrip(): React.JSX.Element {
   return (
     <nav className={styles.strip} aria-label="Icon strip" data-testid="icon-strip">
       <div className={styles.icons}>
-        {strip.map((e) => (
+        {icons.map((e) => (
           <StripButton
             key={e.key}
             entry={e}

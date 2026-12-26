@@ -25,7 +25,13 @@ describe('preferences and view state', () => {
     const s = mergeAppSettings(OLD)
     const prefs = preferencesOf(s) as Record<string, unknown>
     const view = viewStateOf(s) as Record<string, unknown>
-    expect(Object.keys(view).sort()).toEqual(['compareChangesOnly', 'docHistoryFolded', 'editorHeaderShowPath', 'layout'])
+    expect(Object.keys(view).sort()).toEqual([
+      'compareChangesOnly',
+      'docHistoryFolded',
+      'editorHeaderShowPath',
+      'layout',
+      'sharedSidePanel'
+    ])
     for (const k of Object.keys(view)) expect(prefs).not.toHaveProperty(k)
     expect({ ...prefs, ...view }).toEqual(s)
   })
@@ -54,6 +60,21 @@ describe('preferences and view state', () => {
   it('missing or unreadable files read as the defaults', () => {
     expect(readAppSettings(null, null)).toEqual(DEFAULT_APP_SETTINGS)
     expect(readAppSettings('garbage', [1, 2])).toEqual(DEFAULT_APP_SETTINGS)
+  })
+
+  it('T-429 — the shared side panel is view state, absent by default; the rest are preferences', () => {
+    const s = readAppSettings(
+      { sidePanelAcrossProjects: 'same', sharedSidePanel: 'files', appPlacement: { planner: { opens: 'tab' } } },
+      { sharedSidePanel: 'git', appPlacement: {} }
+    )
+    expect(s).toMatchObject({ sidePanelAcrossProjects: 'same', sharedSidePanel: 'git', appPlacement: { planner: { opens: 'tab' } } })
+    expect(readAppSettings({}, {}).sharedSidePanel).toBeUndefined()
+    expect(filesTouchedBy({ sharedSidePanel: 'git' })).toEqual({ preferences: false, viewState: true })
+    expect(filesTouchedBy({ appPlacement: {} })).toEqual({ preferences: true, viewState: false })
+  })
+
+  it.each([null, [], 'x'])('T-429 — an appPlacement that is no object (%j) reads as none', (appPlacement) => {
+    expect(readAppSettings({ appPlacement }, {}).appPlacement).toEqual({})
   })
 
   it('a patch touches only the file its keys live in', () => {

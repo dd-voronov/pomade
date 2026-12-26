@@ -3,6 +3,7 @@
 
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { AfterClosingTabRow } from './AfterClosingTabRow'
+import { SidePanelRow } from './SidePanelRow'
 import styles from './SettingsModal.module.css'
 
 export function MovingAroundRows(): React.JSX.Element {
@@ -12,6 +13,7 @@ export function MovingAroundRows(): React.JSX.Element {
   return (
     <>
       <p className={styles.sectionTitle}>Moving around</p>
+      <SidePanelRow />
       <AfterClosingTabRow />
       <label className={styles.checkRow}>
         <input

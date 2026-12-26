@@ -129,6 +129,7 @@ import { openAgentPageTab } from '../agent-pages/agent-page-tabs'
 import { serveHandOver } from '../agent-pages/hand-over'
 import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
+import { iconAction } from '../side-panels/app-placement'
 import { appStripKey } from '../side-panels/strip-model'
 import { setGroupRowCount } from '../projects-panel/group-rows'
 import { newProject, startRepository } from '../projects-panel/new-project'
@@ -511,6 +512,11 @@ export async function serveDelegated(
     case 'panel.show': {
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
+      // An icon the user set to open a tab has no panel to show.
+      const icon = app.strip.find((s) => s.id === call.params.icon)
+      if (icon && iconAction(icon.action, useAppSettingsStore.getState().appPlacement[app.id]?.opens) === 'tab') {
+        return notFound(`The user set ${app.name} to open in a tab: it has no side panel`)
+      }
       const projectId = useWorkspaceStore.getState().activeProjectId
       // The project's chosen panel loads first, so it cannot overwrite this selection.
       await useSidePanelStore.getState().hydrateProject(projectId)

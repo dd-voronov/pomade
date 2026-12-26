@@ -9,11 +9,13 @@
 import { nanoid } from 'nanoid'
 
 import type { AppTab, HostedApp, HostedTabKind, Id, Tab } from '@shared/types'
+import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { moveForTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { openTabInBackground } from '../agents/background-start'
+import { opensMainTab, tabViewRoute } from '../side-panels/app-placement'
 
 /** How far an opened tab comes in front: with its project; in its own project, whichever is in front;
  *  not at all (`tabs.openApp` `background`). */
@@ -62,6 +64,17 @@ export function openAppTab(projectId: Id, app: HostedApp, icon?: string, route?:
   }
   addTab(tab, bring)
   return tab.id
+}
+
+/** T-429 — what a click on a strip icon does when the user chose that it opens a tab: open or focus `app`'s
+ *  main tab, the icon-less one the new-tab menu opens, showing the chosen view (`AppPlacement.tabView`). */
+export function openMainTab(projectId: Id, app: HostedApp): void {
+  const open = useTabsStore
+    .getState()
+    .tabsFor(projectId)
+    .find((t): t is AppTab => t.kind === 'app' && t.appId === app.id && t.key === undefined && t.icon === undefined)
+  const placement = useAppSettingsStore.getState().appPlacement[app.id]
+  openAppTab(projectId, app, undefined, tabViewRoute(app, placement, open && recordedRoute(app, open)))
 }
 
 /** T-269 — the route an icon-less or icon tab renders now: its recorded route, else its icon's
@@ -189,7 +202,8 @@ export function iconForRoute(app: HostedApp, route: string): string | undefined 
 
 /** Open or focus `app`'s tab at `route` in `projectId` and bring the user there, as far as `bring` says:
  *  with `keyed`, that keyed tab (T-268); else the matching icon's
- *  tab, else the app's one icon-less tab — either navigated to `route` when its recorded route
+ *  tab, else the app's one icon-less tab — always that one when the user chose that the app's icon opens a
+ *  tab (T-429), as the icon does then — either navigated to `route` when its recorded route
  *  differs. */
 export function openAppRoute(
   app: HostedApp,
@@ -198,8 +212,9 @@ export function openAppRoute(
   keyed?: Omit<KeyedAppTabOpen, 'route'>,
   bring: BringTab = 'front'
 ): void {
+  const placement = useAppSettingsStore.getState().appPlacement[app.id]
   const tabId = keyed
     ? openKeyedAppTab(projectId, app, { ...keyed, route }, bring)
-    : openAppTab(projectId, app, iconForRoute(app, route), route, bring)
+    : openAppTab(projectId, app, opensMainTab(placement) ? undefined : iconForRoute(app, route), route, bring)
   if (bring === 'front') moveForTab(projectId)(tabId)
 }

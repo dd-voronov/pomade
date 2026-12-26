@@ -15,6 +15,7 @@ import { ROSTER_APP_ID } from 'pomade-kit/protocol'
 
 import type { AgentInfo, HostedApp, Project } from '@shared/types'
 import { useTabsStore } from '../../stores/tabs-store'
+import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { AppIcon } from '../apps/AppIcon'
 import { openAppRoute, openAppTab } from '../apps/open-app'
@@ -55,6 +56,8 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   const hosted = useAppsStore((s) => s.apps)
   // A disabled app is in Settings only.
   const apps = hosted.filter((a) => !a.disabled)
+  const placements = useAppSettingsStore((s) => s.appPlacement)
+  const menuApps = apps.filter((a) => placements[a.id]?.inPlusMenu !== false)
   const agentsApp = apps.find((a) => a.id === ROSTER_APP_ID && !a.unavailable)
 
   const openSessionHistory = (): void => {
@@ -232,10 +235,10 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
                 ) : undefined,
                 onSelect: () => launchAgent(agent)
               })),
-              // E-027 — installed and dev-linked apps, but the disabled ones. A broken one stays listed, disabled,
-              // with its reason on hover.
-              ...(apps.length > 0 ? [{ separator: true } satisfies MenuItem] : []),
-              ...apps.map<MenuItem>((app) => ({
+              // E-027 — installed and dev-linked apps, but the disabled ones and those the user took out of the
+              // menu (T-429). A broken one stays listed, disabled, with its reason on hover.
+              ...(menuApps.length > 0 ? [{ separator: true } satisfies MenuItem] : []),
+              ...menuApps.map<MenuItem>((app) => ({
                 label: <span className={styles.agentName}>{app.name}</span>,
                 glyph: <AppIcon appId={app.id} />,
                 testId: `tab-add-app-${app.id}`,

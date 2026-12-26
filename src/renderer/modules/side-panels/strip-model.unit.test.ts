@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { HostedApp, HostedStripIcon } from '@shared/types'
 import { appsWithStaleBadges } from '../../stores/apps-store'
-import { appStripKey, buildStrip, clickOutcome, FILES_PANEL, launchPanelKeys, resolvePanel, type StripEntry } from './strip-model'
+import { appStripKey, buildStrip, clickOutcome, FILES_PANEL, launchPanelKeys, resolvePanel, visibleIcons, type StripEntry } from './strip-model'
 
 function app(
   id: string,
@@ -70,12 +70,33 @@ describe('resolvePanel', () => {
   })
 })
 
+describe('placements', () => {
+  it("the user's choice replaces the action and makes the tab the app's main one; a panel turned to a tab gives way to Files", () => {
+    const strip = buildStrip(BUILTINS, [planner, runner], { planner: { opens: 'tab' }, runner: { opens: 'panel' } })
+    expect(strip.map((e) => [e.key, e.action, e.kind === 'app' && e.mainTab])).toEqual([
+      ['files', 'panel', false],
+      ['app:planner/planner', 'tab', true],
+      ['app:planner/board', 'tab', true],
+      ['app:runner/log', 'tab', false]
+    ])
+    expect(resolvePanel('app:planner/planner', strip)).toBe(FILES_PANEL)
+  })
+  it('a hidden icon is not drawn, and its panel still resolves', () => {
+    const placements = { planner: { icon: { groups: { work: 'hidden' } } } } as const
+    const strip = buildStrip(BUILTINS, [planner, runner], placements)
+    expect(visibleIcons(strip, placements, 'site', ['work']).map((e) => e.key)).toEqual(['files', 'app:runner/log'])
+    expect(visibleIcons(strip, placements, 'loose', [])).toEqual(strip)
+    expect(resolvePanel('app:planner/planner', strip)).toBe('app:planner/planner')
+  })
+})
+
 describe('clickOutcome', () => {
   const entry = (action: StripEntry['action']): StripEntry => ({
     kind: 'app',
     key: 'k',
     title: 't',
     action,
+    mainTab: false,
     appId: 'a',
     icon: 'i'
   })

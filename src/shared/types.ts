@@ -797,6 +797,33 @@ export interface AppSettings {
   // T-430 — what closing the tab in front shows: the previous tab of its project, or the place the tab
   // took the user from when it opened (renderer stores/show-tab.ts). A preference.
   afterClosingTab: 'previous' | 'origin'
+  // T-429 — the side panel when switching projects: each project shows the panel chosen in it, or every
+  // project shows `sharedSidePanel`. A preference.
+  sidePanelAcrossProjects: 'per-project' | 'same'
+  // T-429 — the strip key every project shows while `sidePanelAcrossProjects` is `same`; absent = Files.
+  // View state.
+  sharedSidePanel?: string
+  // T-429 — each app's place in Pomade, by app id; an app without an entry has the defaults. A preference.
+  appPlacement: Record<string, AppPlacement>
+}
+
+export type IconVisibility = 'shown' | 'hidden'
+
+/** T-429 — where one app is found in this workspace (`AppSettings.appPlacement`), as the user set it. */
+export interface AppPlacement {
+  /** Its strip icons: the project's own entry wins, then the nearest group's up the group tree, then `default`. */
+  icon?: {
+    /** Absent = `shown`. */
+    default?: IconVisibility
+    groups?: Record<Id, IconVisibility>
+    projects?: Record<Id, IconVisibility>
+  }
+  /** What a click on its icon opens; absent = the manifest's strip action. */
+  opens?: 'panel' | 'tab' | 'both'
+  /** The view (`HostedApp.tabViews` id) the tab its icon opens shows; absent = the main tab as it is. */
+  tabView?: string
+  /** Listed in the tab strip's + menu; absent = true. */
+  inPlusMenu?: boolean
 }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
@@ -831,7 +858,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   webLinksOpenIn: 'pomade',
   assetsPlace: 'document',
   assetsFolder: '',
-  afterClosingTab: 'previous'
+  afterClosingTab: 'previous',
+  sidePanelAcrossProjects: 'per-project',
+  // Named here although absent by default: the settings files read only the keys this object has.
+  sharedSidePanel: undefined,
+  appPlacement: {}
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now
@@ -1426,13 +1457,15 @@ export interface AppScopeFoldersChanged {
 // AppSettings is one object over IPC, kept in two workspace files. Preferences — what the user
 // sets on purpose — live in `.pomade/settings.json` (git-tracked, travels with the workspace).
 // View state — what changes while working: column widths and collapses, the editor header's
-// name/path click, Document history folds, the comparison tab's Changes only switch — lives in
+// name/path click, Document history folds, the comparison tab's Changes only switch, the side panel all
+// projects share — lives in
 // `.pomade/state/view.json` (gitignored), so resizing or folding never makes a commit.
 export const APP_VIEW_STATE_KEYS = [
   'layout',
   'editorHeaderShowPath',
   'docHistoryFolded',
-  'compareChangesOnly'
+  'compareChangesOnly',
+  'sharedSidePanel'
 ] as const satisfies ReadonlyArray<keyof AppSettings>
 export type AppViewStateKey = (typeof APP_VIEW_STATE_KEYS)[number]
 /** `.pomade/state/view.json`. */

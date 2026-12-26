@@ -12,7 +12,7 @@ import { Tooltip } from '../../components/Tooltip'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { useNoticesStore } from '../../stores/notices-store'
-import { useSidePanelStore } from '../../stores/side-panel-store'
+import { useChosenPanel } from '../../stores/side-panel-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { openNotice } from './NoticeToasts'
 import { CloseGlyph } from './notice-glyphs'
@@ -43,7 +43,7 @@ export function NoticesPanel(): React.JSX.Element {
   const apps = useAppsStore((s) => s.apps)
   const projects = useWorkspaceStore((s) => s.projects)
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
-  const shownPanel = useSidePanelStore((s) => s.selectedByProject[activeProjectId])
+  const shownPanel = useChosenPanel(activeProjectId)
   const collapsed = useAppSettingsStore((s) => s.layout.fileTreeCollapsed)
   const setCollapsed = useAppSettingsStore((s) => s.setFileTreeCollapsed)
   const visible = shownPanel === NOTICES_PANEL && !collapsed
