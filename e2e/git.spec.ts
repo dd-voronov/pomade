@@ -195,6 +195,7 @@ test.describe('workspace.json with legacy keys', () => {
     await expect(page.locator('[data-testid^="settings-nav-"]')).toHaveText([
       'General',
       'Apps',
+      'Quick actions',
       'Editor',
       'Terminal',
       'Browser',
