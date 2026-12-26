@@ -9,8 +9,8 @@ import type { AgentPageChanged } from '@shared/agent-pages'
 import type { AgentPageTab, Id, Tab } from '@shared/types'
 import { usePopupsStore } from '../../stores/popups-store'
 import { useScreenStore } from '../../stores/screen-store'
+import { moveForTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useWorkspaceStore } from '../../stores/workspace-store'
 import { openTabInBackground } from '../agents/background-start'
 
 interface PageRef {
@@ -31,15 +31,16 @@ export async function openAgentPageTab(
   await useTabsStore.getState().hydrateProject(projectId)
   const tabs = useTabsStore.getState()
   const open = tabs.tabsFor(projectId).find(isTabOf({ appId, key }))
+  const tabId = open?.id ?? nanoid()
   if (open) {
     if (!open.renamed && open.title !== title) tabs.updateTab(projectId, open.id, { title })
     if (bring === 'front') tabs.setActive(projectId, open.id)
   } else {
-    const tab: AgentPageTab = { id: nanoid(), projectId, kind: 'agent-page', appId, key, title }
+    const tab: AgentPageTab = { id: tabId, projectId, kind: 'agent-page', appId, key, title }
     if (bring === 'front') tabs.openTab(tab)
     else openTabInBackground(tab)
   }
-  if (bring === 'front') useWorkspaceStore.getState().setActiveProject(projectId)
+  if (bring === 'front') moveForTab(projectId)(tabId)
 }
 
 function follow({ appId, key, page }: AgentPageChanged): void {

@@ -48,7 +48,8 @@ Every store that owns a slice of `.pomade/state/<projectId>.json` builds one
 ```
 
 - `setActiveProject(id)` first takes an app's screen out of front (`screen-store.leave()`), the same
-  project included: a project shown is always in front.
+  project included: a project shown is always in front. Three callers' meanings: the user's own pick goes
+  through `pickProject`, a move by a tab through `stores/show-tab.ts` (below), anything else calls it directly.
 - Every config mutation persists via `workspace.saveConfig` at once. `hydrate` normalizes the group
   tree and writes a repaired tree back; the boot-time active project is the Workspace project until
   `workspace-ui-store`'s `lastActiveProjectId` restores.
@@ -101,6 +102,14 @@ registries and request-close family (below), `flush`; selectors `tabsFor`, `acti
 - **Close focus.** Closing the **active** tab activates the most recent surviving tab in the MRU
   stack, else its right neighbour (left when it was last). Closing an inactive tab never moves
   focus. `closeAllDocs` / `closeSavedDocs` focus the first survivor at or right of the old slot.
+- **Back to where a tab took the user from** (`AppSettings.afterClosingTab: 'origin'`; runtime only).
+  `stores/show-tab.ts` is the one way to bring a project in front for a tab: `moveForTab(projectId) → (tabId) => void`,
+  `showTab(projectId, tabId)`, `openTabIn(projectId, stayPut, open) → tabId`. A move from another project, or from an
+  app's screen, records that `Place { projectId, tabId?, screenId? }` for the tab in `stores/tab-origins.ts`. `closeTab` of the
+  tab in front (`tabInFront`) goes back there with no toast (`switchQuietly`; the toast of the way there goes); a place that is gone changes nothing, and a
+  project whose tab is gone comes back as it is. `noteOwnMove()` — the user picks a project (`pickProject`, a symlink's project) or a
+  group's row — forgets every place. `requestCloseMany` and its family, `closeAllDocs` / `closeSavedDocs`, Stop all terminals,
+  Exit all agents, `deleteProject`, and `requestClose` of a tab that is not its project's active one never go back.
 - **Reopen stack.** Every close through `closeTab` pushes `{ tab, index }` (cap `REOPEN_STACK_CAP`
   10); `closeAllDocs` / `closeSavedDocs` push their own victims; moves, preview replacement,
   reorders and the hydration prune do not. A reopened tab keeps its original id.

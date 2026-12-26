@@ -27,6 +27,7 @@ import {
 } from './project-state-persistence'
 import { useWorkspaceUiStore } from './workspace-ui-store'
 import { useScreenStore } from './screen-store'
+import { forgetTabOrigin } from './tab-origins'
 import { useAppSettingsStore } from './app-settings-store'
 import {
   normalizeGroupTree,
@@ -275,7 +276,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       //    Each close fires terminals-store's PTY reaper (kills the tab's live terminal/agent) and
       //    lands the tab on the reopen stack. OTHER projects' focus is untouched — closeTab only
       //    repoints the closing project's own active tab.
-      for (const tab of tabsStore.tabsFor(id)) tabsStore.closeTab(id, tab.id)
+      for (const tab of tabsStore.tabsFor(id)) {
+        forgetTabOrigin(tab.id) // T-430 — a deletion goes back nowhere
+        tabsStore.closeTab(id, tab.id)
+      }
       // 2. Sweep every per-project store entry for the gone project. tabs-store clears its maps and,
       //    by clearing the reopen stack while the project is STILL hydrated, lets the T-116 snapshot-
       //    forgetter delete each per-tab scrollback file before the hydration flag is retired;

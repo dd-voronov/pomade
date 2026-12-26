@@ -104,6 +104,7 @@ import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useScreenStore } from '../../stores/screen-store'
+import { openTabIn } from '../../stores/show-tab'
 import { servePopups } from './popup-calls'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
@@ -121,7 +122,7 @@ import { updateAppTab } from './app-tab-marks'
 import { openAppRoute, type BringTab } from './open-app'
 import { useOverlayStore } from './overlay-store'
 import { openAttachedTab } from '../terminal/open-attached'
-import { linkPlace, openLinkAt } from '../browser/web-links'
+import { linkPlace, openBrowserTab, openLinkAt } from '../browser/web-links'
 import { loadIcons } from './project-icons'
 import { buildProjectList } from './project-list'
 import { openAgentPageTab } from '../agent-pages/agent-page-tabs'
@@ -180,7 +181,8 @@ function targetProject(projectId: string | undefined, home: ProjectRef): Id | nu
 }
 
 /** Load `projectId`'s tabs, so a tab opened now is never replaced by hydration, and show the project
- *  — also over an app's screen — unless `stayPut`: the project or screen in front stays in front. */
+ *  — also over an app's screen — unless `stayPut`: the project or screen in front stays in front. A call
+ *  that opens a tab there goes through `openTabIn` (`show-tab.ts`). */
 async function showProject(projectId: Id, stayPut = false): Promise<void> {
   await useTabsStore.getState().hydrateProject(projectId)
   if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
@@ -405,10 +407,12 @@ export async function serveDelegated(
     case 'tabs.openFile': {
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId, stayPut)
-      const tabs = useTabsStore.getState()
-      const wasOpen = (tabs.tabsByProject[projectId] ?? []).some((t) => isDocTabOf(t, call.params.path))
-      const tabId = tabs.openDocByPath(projectId, call.params.path)
+      let wasOpen = false
+      const tabId = await openTabIn(projectId, stayPut, () => {
+        const tabs = useTabsStore.getState()
+        wasOpen = (tabs.tabsByProject[projectId] ?? []).some((t) => isDocTabOf(t, call.params.path))
+        return tabs.openDocByPath(projectId, call.params.path)
+      })
       // The tab in front takes the keyboard: a fresh one with its caret at the document's start, an
       // open one where its caret is — after the open overlay closes, if one is open.
       if (useWorkspaceStore.getState().activeProjectId === projectId) {
@@ -421,29 +425,29 @@ export async function serveDelegated(
     case 'tabs.openTerminal': {
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId, stayPut)
       const { cwd, command, title } = call.params
-      await useTerminalsStore.getState().newCommandTerminal(projectId, {
-        cwd,
-        startedByApp: call.appId,
-        ...(command !== undefined ? { command } : {}),
-        ...(title !== undefined ? { title } : {})
-      })
+      await openTabIn(projectId, stayPut, () =>
+        useTerminalsStore.getState().newCommandTerminal(projectId, {
+          cwd,
+          startedByApp: call.appId,
+          ...(command !== undefined ? { command } : {}),
+          ...(title !== undefined ? { title } : {})
+        })
+      )
       return { ok: true, value: {} }
     }
     case 'tabs.openAttached': {
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
-      await showProject(projectId, stayPut)
-      openAttachedTab(projectId, call.params.session, call.params.title)
+      await openTabIn(projectId, stayPut, () => openAttachedTab(projectId, call.params.session, call.params.title))
       return { ok: true, value: {} }
     }
     case 'tabs.openLink': {
       const projectId = targetProject(call.params.projectId, home)
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const place = linkPlace(call.params.url)
-      if (place === 'pomade') await showProject(projectId, stayPut)
-      await openLinkAt(call.params.url, place, projectId)
+      if (place === 'pomade') await openTabIn(projectId, stayPut, () => openBrowserTab(projectId, { url: call.params.url }))
+      else await openLinkAt(call.params.url, place)
       return { ok: true, value: {} }
     }
     case 'tabs.openApp': {

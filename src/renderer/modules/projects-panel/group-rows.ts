@@ -13,6 +13,7 @@ import type { AppCallOutcome, Group, HostedApp, Id } from '@shared/types'
 import { appBadgeSource, useAppsStore } from '../../stores/apps-store'
 import { combinedMark, groupRowTarget, useMarksStore, type Marks } from '../../stores/marks-store'
 import { screenFrameId, useScreenStore } from '../../stores/screen-store'
+import { noteOwnMove } from '../../stores/tab-origins'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 
 /** An available app that declares a group row. */
@@ -92,8 +93,9 @@ export function groupRowScreenId(app: GroupRowApp, groupId: Id): string {
   return screenFrameId(app.id, app.groupRow.screen, groupId)
 }
 
-/** A click on the row: the app's screen for the group comes in front, as it was left. */
+/** A click on the row, the user's own move: the app's screen for the group comes in front, as it was left. */
 export function openGroupRow(app: GroupRowApp, groupId: Id): void {
+  noteOwnMove()
   useScreenStore.getState().open(app.id, app.groupRow.screen, groupId, undefined)
 }
 

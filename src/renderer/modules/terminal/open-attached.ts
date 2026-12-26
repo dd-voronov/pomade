@@ -12,8 +12,8 @@ export function sameSession(a: SessionRef, b: SessionRef): boolean {
   return a.app === b.app && a.session === b.session
 }
 
-/** Open (or focus) the attached tab for `session` in `projectId`, right of the active tab. */
-export function openAttachedTab(projectId: Id, session: SessionRef, title?: string): void {
+/** Open (or focus) the attached tab for `session` in `projectId`, right of the active tab; answers its id. */
+export function openAttachedTab(projectId: Id, session: SessionRef, title?: string): Id {
   const tabs = useTabsStore.getState()
   const existing = tabs
     .tabsFor(projectId)
@@ -21,7 +21,7 @@ export function openAttachedTab(projectId: Id, session: SessionRef, title?: stri
   if (existing) {
     if (title !== undefined && title !== existing.title) tabs.updateTab(projectId, existing.id, { title, renamed: true })
     tabs.setActive(projectId, existing.id)
-    return
+    return existing.id
   }
   const tab: AttachedTab = {
     id: nanoid(),
@@ -32,4 +32,5 @@ export function openAttachedTab(projectId: Id, session: SessionRef, title?: stri
     ...(title !== undefined ? { renamed: true } : {})
   }
   tabs.openTab(tab)
+  return tab.id
 }

@@ -14,6 +14,8 @@ import { nanoid } from 'nanoid'
 import { createProjectStatePersistence } from './project-state-persistence'
 // T-185 — capture the visible pane's reading position at the save points (tab switch / close).
 import { captureViewport } from './viewport-capture'
+// T-430 — closing a tab may bring back the place it took the user from.
+import { holdTabOrigin, leaveClosingTab, releaseTabOrigin } from './tab-origins'
 
 // WAVE2C (editor) added DocTab — additive import for the setDocMeta action appended below.
 import type { ClosedTabEntry, DocTab, Id, ProjectState, Tab } from '@shared/types'
@@ -627,6 +629,8 @@ export const useTabsStore = create<TabsState>((set, get) => {
       // it is about to be pushed onto carries the up-to-date `viewport` (no-op for a background tab
       // with no visible pane — its tab already holds the position from when it was last visible).
       captureViewport(tabId)
+      // T-430 — before the tab leaves: then the tab next to it never comes in front on the way.
+      leaveClosingTab(projectId, tabId)
       set((s) => {
         const current = s.tabsByProject[projectId] ?? []
         const closingIdx = current.findIndex((t) => t.id === tabId)
@@ -1305,8 +1309,11 @@ export const useTabsStore = create<TabsState>((set, get) => {
       closeGuards.delete(tabId)
     },
     requestClose: (projectId, tabId) => {
+      // T-430 — a tab closed in the background moves nobody, though its question makes it active.
+      if (get().activeTabByProject[projectId] === tabId) releaseTabOrigin(tabId)
+      else holdTabOrigin(tabId)
       const guard = closeGuards.get(tabId)
-      if (guard) guard()
+      if (guard) guard(() => releaseTabOrigin(tabId))
       else get().closeTab(projectId, tabId)
     },
 
@@ -1365,9 +1372,12 @@ export const useTabsStore = create<TabsState>((set, get) => {
           return
         }
         const tabId = tabIds[i]
+        // T-430 — one of several: closing it goes back nowhere.
+        holdTabOrigin(tabId)
         const guard = closeGuards.get(tabId)
         if (guard) {
           guard((outcome) => {
+            releaseTabOrigin(tabId)
             if (outcome === 'cancel') return // abort: keep the cancelled tab focused, stop
             run(i + 1)
           })

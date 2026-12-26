@@ -42,6 +42,7 @@ import {
   type Project,
   type TerminalTab
 } from '@shared/types'
+import { openTabIn, showTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { reviveSessionTab, useTerminalsStore } from '../../stores/terminals-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
@@ -85,13 +86,6 @@ function findAgentTab(tabId: Id): { projectId: Id; tab: TerminalTab } | null {
   return null
 }
 
-/** Load `projectId`'s tabs, so a tab opened now is never replaced by hydration, and show the project
- *  — unless `stayPut`: the project in front stays in front. */
-async function showProject(projectId: Id, stayPut = false): Promise<void> {
-  await useTabsStore.getState().hydrateProject(projectId)
-  if (!stayPut) useWorkspaceStore.getState().setActiveProject(projectId)
-}
-
 /** An app's start of an agent its project does not offer: the refusal; else null. */
 function notOffered(project: Project, agentId: string, startedByApp: string | undefined): AppCallOutcome | null {
   if (startedByApp === undefined) return null
@@ -118,8 +112,8 @@ export function boundTab(agentId: string, sessionId: string): { tabId: Id; proje
  *  tabs key a tab is kept under (a group's, for a group's session). */
 export async function returnTab(tab: { tabId: Id; projectId: Id; groupId?: string }, background: boolean | undefined): Promise<AppCallOutcome> {
   if (!background && tab.groupId === undefined && groupOfTabsKey(tab.projectId) === null) {
-    await showProject(tab.projectId)
-    useTabsStore.getState().setActive(tab.projectId, tab.tabId)
+    await useTabsStore.getState().hydrateProject(tab.projectId)
+    showTab(tab.projectId, tab.tabId)
   }
   return { ok: true, value: { tabId: tab.tabId } }
 }
@@ -176,15 +170,16 @@ export async function resumeAgentSession(
   const choice = { ...(mode !== undefined ? { mode } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) }
   const revived = await reviveSessionTab(agentId, sessionId, choice)
   if (revived !== null) return returnTab(revived, background)
-  await showProject(project.id, stayPut || background)
-  const tabId = await useTerminalsStore.getState().startAgent(project, agent, sessionId, {
-    cwd: folder,
-    background,
-    ...choice,
-    ...(place !== undefined ? { place } : {}),
-    ...(startedByApp !== undefined ? { startedByApp } : {}),
-    ...(crewmate ? { crewmate } : {})
-  })
+  const tabId = await openTabIn(project.id, stayPut || background === true, () =>
+    useTerminalsStore.getState().startAgent(project, agent, sessionId, {
+      cwd: folder,
+      background,
+      ...choice,
+      ...(place !== undefined ? { place } : {}),
+      ...(startedByApp !== undefined ? { startedByApp } : {}),
+      ...(crewmate ? { crewmate } : {})
+    })
+  )
   return { ok: true, value: { tabId } }
 }
 
@@ -229,18 +224,19 @@ export async function launchAgentTab(
     return error('invalid-params', `The command of ${JSON.stringify(agentId)} (${agent.command}) names its own model; Codex takes one model flag`)
   }
   if (!agent.resolved) return error('not-found', `The command of ${JSON.stringify(agentId)} (${agent.command}) is not found`)
-  await showProject(project.id, stayPut || background)
-  const tabId = await useTerminalsStore.getState().startAgent(project, agent, undefined, {
-    cwd: folderOf(cwd, project),
-    background,
-    ...(place !== undefined ? { place } : {}),
-    ...(mode !== undefined ? { mode } : {}),
-    ...(model !== undefined ? { model } : {}),
-    ...(effort !== undefined ? { effort } : {}),
-    ...(prompt !== undefined ? { prompt } : {}),
-    ...(startedByApp !== undefined ? { startedByApp } : {}),
-    ...(crewmate ? { crewmate } : {})
-  })
+  const tabId = await openTabIn(project.id, stayPut || background === true, () =>
+    useTerminalsStore.getState().startAgent(project, agent, undefined, {
+      cwd: folderOf(cwd, project),
+      background,
+      ...(place !== undefined ? { place } : {}),
+      ...(mode !== undefined ? { mode } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {}),
+      ...(prompt !== undefined ? { prompt } : {}),
+      ...(startedByApp !== undefined ? { startedByApp } : {}),
+      ...(crewmate ? { crewmate } : {})
+    })
+  )
   return { ok: true, value: { tabId } }
 }
 
@@ -284,8 +280,8 @@ export async function serveAgentTabs(
       if (groupOfTabsKey(found.projectId) !== null) {
         return error('invalid-params', `Agent tab ${JSON.stringify(call.params.tabId)} is a group's session: it is in no tab strip`)
       }
-      await showProject(found.projectId)
-      useTabsStore.getState().setActive(found.projectId, found.tab.id)
+      await useTabsStore.getState().hydrateProject(found.projectId)
+      showTab(found.projectId, found.tab.id)
       return { ok: true, value: {} }
     }
     case 'agentTabs.launch': {

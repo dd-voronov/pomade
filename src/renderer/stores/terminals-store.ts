@@ -23,6 +23,7 @@ import {
   type TerminalTab
 } from '@shared/types'
 import { groupOfTabsKey, publicProjectId } from '@shared/group-sessions'
+import { forgetTabOrigin } from './tab-origins'
 import { useTabsStore } from './tabs-store'
 import { useWorkspaceStore } from './workspace-store'
 import { isTabInFront } from './tab-in-front'
@@ -214,6 +215,7 @@ async function killAllTerminals(projectId: Id): Promise<void> {
   for (const tab of tabsOf(projectId)) {
     if (tab.kind !== 'terminal') continue
     await window.pomade.pty.kill(tab.termId)
+    forgetTabOrigin(tab.id) // T-430 — closing several goes back nowhere
     tabsStore.closeTab(projectId, tab.id)
   }
   useToastStore.getState().push('Stopped all terminals')
@@ -223,6 +225,7 @@ async function exitLiveAgents(projectId: Id): Promise<void> {
   for (const tab of tabsOf(projectId)) {
     if (tab.kind !== 'agent' || tab.status !== 'live') continue
     const { termId } = tab
+    forgetTabOrigin(tab.id) // T-430 — closing several goes back nowhere
     closeOnExit.add(termId)
     await window.pomade.pty.sendExit(termId)
     // `/exit` quits the agent CLI but returns control to the host zsh (still alive).
@@ -486,14 +489,14 @@ export function isSessionUnsure(tabId: Id): boolean {
 interface TerminalsState {
   /** Open a plain interactive-zsh terminal at the project root. T-036: `opts.afterTabId`
    * inserts the new tab immediately right of that tab (Cmd+T) instead of appending. */
-  newTerminal: (project: Project, opts?: { afterTabId?: Id }) => Promise<void>
+  newTerminal: (project: Project, opts?: { afterTabId?: Id }) => Promise<Id>
   /** E-030 — a plain terminal in `cwd` (workspace-relative) that types and runs `command` once
    *  the shell is ready (Relaunch re-runs it). Opens right of the active tab; titled `title`,
    *  else the command, else the shell's numbered title. */
   newCommandTerminal: (
     projectId: Id,
     opts: { cwd: string; command?: string; title?: string; startedByApp?: string }
-  ) => Promise<void>
+  ) => Promise<Id>
   /** Start an agent (pty.create with the agent command); optionally resuming a session. E-033 —
    *  `opts.cwd` (workspace-relative; default the project's folder), a roster `mode` (default
    *  normal; a resume runs with no mode's args unless one is named), a `model` and an `effort` (T-395:
@@ -612,8 +615,9 @@ interface TerminalsState {
    *                last command pre-typed.
    *    • agent   — `--resume` via the roster + `resumeSessionId` + `validateSession`; on failure an
    *                honest dead pane, tab kept (exactly `reviveTab`'s markDead).
-   *  A no-op when the stack is empty. The reopened tab keeps its original id (the snapshot key). */
-  reopenClosedTab: (projectId: Id) => Promise<void>
+   *  A no-op when the stack is empty. The reopened tab keeps its original id (the snapshot key),
+   *  which is the answer; undefined when nothing was reopened. */
+  reopenClosedTab: (projectId: Id) => Promise<Id | undefined>
 }
 
 export const useTerminalsStore = create<TerminalsState>((set, get) => ({
@@ -641,6 +645,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       status: 'live'
     }
     useTabsStore.getState().openTab(tab, opts)
+    return tabId
   },
 
   newCommandTerminal: async (projectId, { cwd, command, title, startedByApp }) => {
@@ -667,6 +672,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
       ...(startedByApp ? { startedByApp } : {})
     }
     useTabsStore.getState().openTab(tab)
+    return tabId
   },
 
   startAgent: async (project, agent, resumeSessionId, opts = {}) => {
@@ -1100,7 +1106,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
     for (;;) {
       const stack = useTabsStore.getState().reopenStackFor(projectId)
       const entry = stack[stack.length - 1]
-      if (!entry) return
+      if (!entry) return undefined
       const tab = entry.tab
       if (tab.kind === 'doc' && typeof tab.path === 'string' && tab.path.startsWith('/')) {
         let exists = false
@@ -1127,7 +1133,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => ({
         pendingRevive.add(tab.id)
         await useTerminalsStore.getState().reviveProject(projectId)
       }
-      return
+      return tab.id
     }
   }
 }))

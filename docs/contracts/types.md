@@ -235,6 +235,7 @@ interface AppSettings {
   webLinksOpenIn: 'pomade' | 'default-browser'   // 'pomade' — where a web link opens; Cmd+Shift+click opens it in the other place
   assetsPlace: 'document' | 'subfolder' | 'folder'   // 'document' — where a file added to a markdown document is saved (shared/assets.ts)
   assetsFolder: string                      // '' — the folder of the place 'folder': workspace-relative ('.' = the workspace), absolute outside it
+  afterClosingTab: 'previous' | 'origin'    // 'previous' — closing the tab in front shows the project's previous tab, or the place the tab took the user from
 }
 interface LayoutSettings { projectsPanelWidth: number; fileTreeWidth: number; projectsPanelCollapsed: boolean; fileTreeCollapsed: boolean }
 // DEFAULT_LAYOUT_SETTINGS = 240 / 240 / false / false

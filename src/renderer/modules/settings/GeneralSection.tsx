@@ -16,6 +16,7 @@ import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { EDITOR_FONTS, TERMINAL_FONTS } from '../../font-catalog'
 import { ClearBrowserData } from '../browser/ClearBrowserData'
+import { AfterClosingTabRow } from './AfterClosingTabRow'
 import { AssetsPlaceRows } from './AssetsPlaceRows'
 import { CommandsPathRow } from './CommandsPathRow'
 import { LocalHistoryLimits } from './LocalHistoryLimits'
@@ -135,6 +136,7 @@ export function GeneralSection(): React.JSX.Element {
       <AssetsPlaceRows />
 
       <p className={`${styles.sectionTitle} ${styles.group}`}>Tabs</p>
+      <AfterClosingTabRow />
       <label className={styles.checkRow}>
         <input
           type="checkbox"

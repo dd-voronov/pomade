@@ -37,6 +37,7 @@ import { groupOfTabsKey } from '@shared/group-sessions'
 import { usePaneLendStore } from '../../stores/pane-lend-store'
 import { popupsLayoutOf, usePopupsStore } from '../../stores/popups-store'
 import { useScreenStore } from '../../stores/screen-store'
+import { showTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
@@ -196,8 +197,7 @@ function PopupBox({
       return
     }
     if (!tab) return
-    useWorkspaceStore.getState().setActiveProject(tab.projectId)
-    useTabsStore.getState().setActive(tab.projectId, tab.id)
+    showTab(tab.projectId, tab.id)
   }
 
   return (

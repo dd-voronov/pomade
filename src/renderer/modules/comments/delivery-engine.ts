@@ -26,6 +26,7 @@ import {
 import type { TerminalTab } from '@shared/types'
 import { useToastStore } from '../../hooks/useToast'
 import { useAgentLiveStore } from '../../stores/agent-live-store'
+import { showTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { cleanIpcError } from '../../lib/ipc-errors'
@@ -276,8 +277,7 @@ export function openSession(tabId: string): void {
     .flat()
     .find((t) => t.id === tabId)
   if (!tab) return
-  useWorkspaceStore.getState().setActiveProject(tab.projectId)
-  useTabsStore.getState().setActive(tab.projectId, tabId)
+  showTab(tab.projectId, tabId)
 }
 
 const inFront = (tab: AgentTabInfo): boolean =>

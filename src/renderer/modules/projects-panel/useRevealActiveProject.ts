@@ -1,9 +1,9 @@
 // Pomade — T-311: the Projects panel follows the active project. Pomade switches projects on its own
 // (a notice, an app opening a tab, an agent tab call, a symlink into another project); when the active
 // project changes by anything but the user's own pick (a row, a launcher, a created project, the
-// toast's Back), the panel reveals the row — unfolds the collapsed groups around it, scrolls it into
-// view and flashes it once — and a toast names the switch with
-// a "Back to <previous>" action. A pick only scrolls into view; so does the workspace's first active
+// toast's Back) or the return from a closed tab, the panel reveals the row — unfolds the collapsed
+// groups around it, scrolls it into view and flashes it once — and a toast names the switch with a
+// "Back to <previous>" action. A pick only scrolls into view; so does the workspace's first active
 // project at startup.
 //
 // Rows and launchers carry `data-project-row="<id>"`; their scroll box carries `data-reveal-scroll`.
@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type Id } from '@shared/types'
 import { useToastStore } from '../../hooks/useToast'
+import { noteOwnMove } from '../../stores/tab-origins'
 import { WORKSPACE_PROJECT, useWorkspaceStore } from '../../stores/workspace-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
 import { groupAncestry } from './reorder'
@@ -19,13 +20,28 @@ import { groupAncestry } from './reorder'
 /** How long a revealed row carries its flash — the CSS animation's length. */
 const FLASH_MS = 1200
 
-/** The project the user last picked, until the switch to it is seen. */
-let userPick: Id | null = null
+/** The tag of the toast that names a switch. */
+const SWITCH_TOAST = 'project-switch'
 
-/** Switch to `id` as the user's own pick: the panel scrolls to it but doesn't flash or toast. */
-export function pickProject(id: Id): void {
-  userPick = id
+/** The project last switched to quietly, until the switch to it is seen. */
+let quietSwitch: Id | null = null
+
+/** Switch to `id` with no flash and no toast: the panel only scrolls to it. */
+export function switchQuietly(id: Id): void {
+  quietSwitch = id
   useWorkspaceStore.getState().setActiveProject(id)
+}
+
+/** The switch the shown toast names is undone: the toast goes. */
+export function dropSwitchToast(): void {
+  const { toasts, dismiss } = useToastStore.getState()
+  for (const t of toasts) if (t.tag === SWITCH_TOAST) dismiss(t.id)
+}
+
+/** Switch to `id` as the user's own pick: quiet, and no tab goes back to a place from before it. */
+export function pickProject(id: Id): void {
+  noteOwnMove()
+  switchQuietly(id)
 }
 
 function projectName(id: Id): string {
@@ -69,13 +85,13 @@ export function useRevealActiveProject(activeProjectId: Id): Id | null {
   useEffect(() => {
     const prev = prevRef.current
     prevRef.current = activeProjectId
-    const picked = userPick === activeProjectId
-    userPick = null
+    const quiet = quietSwitch === activeProjectId
+    quietSwitch = null
     // Until the workspace has loaded and shown its first active project, nothing is a switch.
     const startup = !seenFirstRef.current
     seenFirstRef.current = hydrated
     scrollPendingRef.current = activeProjectId
-    if (picked || startup || prev === activeProjectId) {
+    if (quiet || startup || prev === activeProjectId) {
       setFlashProjectId(null)
       scrollPending(scrollPendingRef)
       return
@@ -92,7 +108,7 @@ export function useRevealActiveProject(activeProjectId: Id): Id | null {
     const prevExists = prev === WORKSPACE_PROJECT_ID || projects.some((p) => p.id === prev)
     if (prevExists) {
       useToastStore.getState().push(`Switched to ${projectName(activeProjectId)}`, 'info', {
-        tag: 'project-switch',
+        tag: SWITCH_TOAST,
         testId: 'project-switch-toast',
         action: {
           label: `Back to ${projectName(prev)}`,

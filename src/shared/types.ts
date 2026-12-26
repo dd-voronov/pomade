@@ -794,6 +794,9 @@ export interface AppSettings {
   // workspace, '' while none is chosen. Preferences.
   assetsPlace: AssetsPlace
   assetsFolder: string
+  // T-430 — what closing the tab in front shows: the previous tab of its project, or the place the tab
+  // took the user from when it opened (renderer stores/show-tab.ts). A preference.
+  afterClosingTab: 'previous' | 'origin'
 }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
@@ -827,7 +830,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   localHistoryPicturesCapMb: DEFAULT_LOCAL_HISTORY_CAP_MB,
   webLinksOpenIn: 'pomade',
   assetsPlace: 'document',
-  assetsFolder: ''
+  assetsFolder: '',
+  afterClosingTab: 'previous'
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now

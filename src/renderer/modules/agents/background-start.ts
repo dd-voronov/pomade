@@ -20,6 +20,7 @@ import type { Id, Tab, TerminalTab } from '@shared/types'
 
 import { useToastStore } from '../../hooks/useToast'
 import { useAgentLiveStore } from '../../stores/agent-live-store'
+import { showTab } from '../../stores/show-tab'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { inTurn } from './background-prompt'
@@ -82,10 +83,7 @@ export function tellPromptDropped(tab: TerminalTab): void {
           action: {
             label: 'Show tab',
             testId: 'prompt-dropped-show',
-            run: () => {
-              useWorkspaceStore.getState().setActiveProject(tab.projectId)
-              useTabsStore.getState().setActive(tab.projectId, tab.id)
-            }
+            run: () => showTab(tab.projectId, tab.id)
           }
         }
       : {})

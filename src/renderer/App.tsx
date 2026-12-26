@@ -30,6 +30,7 @@ import { AttachedTerminalPane } from './modules/terminal/AttachedTerminalPane'
 import { AppPane } from './modules/apps/AppPane'
 import { ScreenHost } from './modules/apps/ScreenHost'
 import { useScreenStore } from './stores/screen-store'
+import { moveForTab, startTabReturns } from './stores/show-tab'
 import { startPopups } from './stores/popups-store'
 import { AgentPagePane } from './modules/agent-pages/AgentPagePane'
 import { followAgentPages } from './modules/agent-pages/agent-page-tabs'
@@ -198,6 +199,8 @@ export function App(): React.JSX.Element {
   useEffect(() => startWindowVisible(), [])
   // An app's or a web page out of sight never has the keyboard.
   useEffect(() => startPageKeyboard(), [])
+  // T-430 — closing a tab goes back where it took the user from, when the setting says so.
+  useEffect(() => startTabReturns(), [])
   // E-033 — each agent's live state (from main), and `agentTab.changed` for the event bus.
   useEffect(() => startAgentLiveStates(noteTurnEnd), [])
   // T-068 — a turn that ended unseen, until the person looks at its tab.
@@ -244,11 +247,12 @@ export function App(): React.JSX.Element {
       const project = buildAllProjects(ws.projects).find((p) => p.id === ws.activeProjectId)
       if (!project) return
       // T-401 — the new terminal brings its project in front of an app's screen.
-      ws.setActiveProject(project.id)
+      const opened = moveForTab(project.id)
       const activeTabId = useTabsStore.getState().activeTabByProject[project.id]
       void useTerminalsStore
         .getState()
         .newTerminal(project, activeTabId ? { afterTabId: activeTabId } : undefined)
+        .then(opened)
     })
     // T-149 — Cmd+Shift+T reopens the active project's most-recently closed tab (undo-close).
     // A no-op when its reopen stack is empty (reopenClosedTab handles that internally).
@@ -256,8 +260,8 @@ export function App(): React.JSX.Element {
       const ws = useWorkspaceStore.getState()
       const pid = ws.activeProjectId
       // T-401 — the reopened tab brings its project in front of an app's screen.
-      ws.setActiveProject(pid)
-      void useTerminalsStore.getState().reopenClosedTab(pid)
+      const opened = moveForTab(pid)
+      void useTerminalsStore.getState().reopenClosedTab(pid).then(opened)
     })
     return () => {
       offClose()

@@ -16,6 +16,7 @@ import { nanoid } from 'nanoid'
 
 import type { LinkTarget, Tab } from '@shared/types'
 import { buildAllProjects, useWorkspaceStore } from '../../stores/workspace-store'
+import { noteOwnMove } from '../../stores/tab-origins'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useRevealStore } from '../../stores/reveal-store'
 import { useToast } from '../../hooks/useToast'
@@ -124,6 +125,8 @@ export function SymlinkPopover({
 
   const pickProject = (pid: string): void => {
     if (!target || target.targetRel === null) return
+    // The user's own choice of a project: no tab goes back to a place from before it.
+    noteOwnMove()
     // Switch first, then reveal — FileTree acts on the request once it is rooted at `pid`.
     setActiveProject(pid)
     reveal(target.targetRel, pid)
