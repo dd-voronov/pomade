@@ -17,7 +17,8 @@ import {
   type AppSettings,
   type LayoutSettings,
   type MarkdownDefaultMode,
-  type MarkdownFormatting
+  type MarkdownFormatting,
+  type QuickAction
 } from '@shared/types'
 
 function clamp(value: number, min: number, max: number): number {
@@ -68,6 +69,8 @@ interface AppSettingsState extends AppSettings {
   setSharedSidePanel: (key: string) => Promise<void>
   // T-429 — one app's place in Pomade, whole; an empty one removes its entry.
   setAppPlacement: (appId: string, placement: AppPlacement) => Promise<void>
+  // E-067 — the quick actions, whole and in order.
+  setQuickActions: (quickActions: QuickAction[]) => Promise<void>
   // E-007 (T-029) — live width setters (state only; persist via persistLayout at drag end).
   setProjectsPanelWidth: (width: number) => void
   setFileTreeWidth: (width: number) => void
@@ -157,6 +160,7 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     setSidePanelAcrossProjects: (value, shown) =>
       persistSetting({ sidePanelAcrossProjects: value, ...(value === 'same' ? { sharedSidePanel: shown } : {}) }),
     setSharedSidePanel: (key) => persistSetting({ sharedSidePanel: key }),
+    setQuickActions: (quickActions) => persistSetting({ quickActions }),
     setAppPlacement: (appId, placement) => {
       const { [appId]: _replaced, ...rest } = get().appPlacement
       return persistSetting({ appPlacement: Object.keys(placement).length > 0 ? { ...rest, [appId]: placement } : rest })

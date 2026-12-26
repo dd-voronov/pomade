@@ -807,19 +807,25 @@ export interface AppSettings {
   sharedSidePanel?: string
   // T-429 — each app's place in Pomade, by app id; an app without an entry has the defaults. A preference.
   appPlacement: Record<string, AppPlacement>
+  // E-067 — the user's quick actions, in the order the icon strip shows them below its line. A preference.
+  quickActions: QuickAction[]
 }
 
 export type IconVisibility = 'shown' | 'hidden'
 
+/** Where something of the icon strip shows: the project's own entry wins, then the nearest group's up the
+ *  group tree, then `default`. */
+export interface StripVisibility {
+  /** Absent = `shown`. */
+  default?: IconVisibility
+  groups?: Record<Id, IconVisibility>
+  projects?: Record<Id, IconVisibility>
+}
+
 /** T-429 — where one app is found in this workspace (`AppSettings.appPlacement`), as the user set it. */
 export interface AppPlacement {
-  /** Its strip icons: the project's own entry wins, then the nearest group's up the group tree, then `default`. */
-  icon?: {
-    /** Absent = `shown`. */
-    default?: IconVisibility
-    groups?: Record<Id, IconVisibility>
-    projects?: Record<Id, IconVisibility>
-  }
+  /** Its strip icons. */
+  icon?: StripVisibility
   /** What a click on its icon opens; absent = the manifest's strip action. */
   opens?: 'panel' | 'tab' | 'both'
   /** The view (`HostedApp.tabViews` id) the tab its icon opens shows; absent = the main tab as it is. */
@@ -827,6 +833,32 @@ export interface AppPlacement {
   /** Listed in the tab strip's + menu; absent = true. */
   inPlusMenu?: boolean
 }
+
+/** E-067 — a button below the line of the icon strip, as the user made it in Settings. A click acts in the
+ *  project in front. */
+export interface QuickAction {
+  id: Id
+  name: string
+  /** An emoji or a library icon (`lib:…`); absent = the icon of what it does. */
+  icon?: string
+  does: QuickActionDoes
+  /** Absent = shown everywhere. */
+  shown?: StripVisibility
+}
+
+/** What a quick action does, with the details set for it in Settings. A detail not chosen yet is `''`: the
+ *  action is unfinished (`isFinished`) and is not in the strip. */
+export type QuickActionDoes =
+  | { kind: 'terminal' }
+  | { kind: 'command'; command: string }
+  | { kind: 'agent'; agentId: string }
+  /** `path` is relative to the project's folder. */
+  | { kind: 'file'; path: string }
+  | { kind: 'web'; url: string }
+  /** `view`: a `tabViews` id; `'main'` = the app's default view. */
+  | { kind: 'app-page'; appId: string; view: string }
+  /** One the app's manifest offers (`quickActions`). `detail` is set only when that action asks for one. */
+  | { kind: 'app-action'; appId: string; action: string; detail?: { value: string; label: string } }
 
 export const DEFAULT_LOCAL_HISTORY_ALWAYS: string[] = ['.md', '.txt']
 export const DEFAULT_LOCAL_HISTORY_NEVER: string[] = ['.log', '.jsonl', '.ndjson']
@@ -864,7 +896,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   sidePanelAcrossProjects: 'per-project',
   // Named here although absent by default: the settings files read only the keys this object has.
   sharedSidePanel: undefined,
-  appPlacement: {}
+  appPlacement: {},
+  quickActions: []
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now

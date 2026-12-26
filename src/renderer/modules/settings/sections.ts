@@ -18,6 +18,7 @@ import { TerminalSection } from './TerminalSection'
 export type SettingsSectionId =
   | 'general'
   | 'apps'
+  | 'quickactions'
   | 'editor'
   | 'terminal'
   | 'browser'

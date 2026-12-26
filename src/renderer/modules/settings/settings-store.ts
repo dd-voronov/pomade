@@ -11,7 +11,9 @@ import { SETTINGS_SECTIONS, type SettingsSectionId } from './sections'
 interface SettingsUiState {
   open: boolean
   sectionId: SettingsSectionId
-  openSettings: (sectionId?: SettingsSectionId) => void
+  /** What the section opens unfolded: a quick action's id (`quickactions`). */
+  itemId: string | null
+  openSettings: (sectionId?: SettingsSectionId, itemId?: string) => void
   closeSettings: () => void
   setSection: (sectionId: SettingsSectionId) => void
 }
@@ -21,12 +23,14 @@ const DEFAULT_SECTION: SettingsSectionId = SETTINGS_SECTIONS[0].id
 export const useSettingsStore = create<SettingsUiState>((set) => ({
   open: false,
   sectionId: DEFAULT_SECTION,
-  openSettings: (sectionId) =>
+  itemId: null,
+  openSettings: (sectionId, itemId) =>
     set({
       open: true,
+      itemId: itemId ?? null,
       sectionId:
         sectionId && SETTINGS_SECTIONS.some((s) => s.id === sectionId) ? sectionId : DEFAULT_SECTION
     }),
   closeSettings: () => set({ open: false }),
-  setSection: (sectionId) => set({ sectionId })
+  setSection: (sectionId) => set({ sectionId, itemId: null })
 }))

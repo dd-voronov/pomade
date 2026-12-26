@@ -4,6 +4,7 @@
 // missing, unreadable or partial reads as the defaults for what it lacks; keys Pomade does not know
 // are dropped on read. config-store does the I/O.
 
+import { quickActionsFrom } from '@shared/quick-actions'
 import {
   APP_VIEW_STATE_KEYS,
   DEFAULT_APP_SETTINGS,
@@ -51,7 +52,11 @@ export function mergeAppSettings(stored: unknown, patch: Partial<AppSettings> = 
       ...(patch.layout ?? {})
     }
   }
-  return isRecord(merged.appPlacement) ? merged : { ...merged, appPlacement: {} }
+  return {
+    ...merged,
+    appPlacement: isRecord(merged.appPlacement) ? merged.appPlacement : {},
+    quickActions: quickActionsFrom(merged.quickActions)
+  }
 }
 
 /** The settings both files hold, read together: preferences from settings.json, view state from
