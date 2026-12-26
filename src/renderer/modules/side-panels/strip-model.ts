@@ -11,7 +11,7 @@ export const FILES_PANEL = 'files'
 
 /** One icon in the strip. Built-in panels (Files, later Git) come first, then each available
  *  app's icons in manifest order. `action` is what a click does, the user's choice over the manifest's;
- *  `mainTab`: the tab a click opens is the app's main tab, not the icon's own. */
+ *  `mainTab`: the tab a click opens is a main tab of the app, not the icon's own. */
 export type StripEntry =
   | { kind: 'builtin'; key: string; title: string; action: 'panel' }
   | { kind: 'app'; key: string; title: string; action: StripAction; mainTab: boolean; appId: string; icon: string }

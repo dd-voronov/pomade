@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { HostedApp, Tab } from '@shared/types'
-import { appTabRetitles, appTabTitle, iconForRoute, keyedAppTab, recordedRoute } from './open-app'
+import { appTabRetitles, appTabTitle, keyedAppTab } from './open-app'
 
 const app = {
   id: 'planner',
@@ -13,32 +13,6 @@ const app = {
     { id: 'log2', title: 'Log 2', action: 'tab', route: 'log', iconUrl: null }
   ]
 } as unknown as HostedApp
-
-describe('iconForRoute', () => {
-  it('is the first tab-opening icon whose route matches', () => {
-    expect(iconForRoute(app, 'board')).toBe('board')
-    expect(iconForRoute(app, 'log')).toBe('log')
-  })
-  it('never a panel-only icon, never a panelRoute', () => {
-    expect(iconForRoute(app, 'today')).toBeUndefined()
-    expect(iconForRoute(app, 'needs-you')).toBeUndefined()
-  })
-  it('none for other routes, "" included when no icon declares it', () => {
-    expect(iconForRoute(app, 'planner/today')).toBeUndefined()
-    expect(iconForRoute(app, '')).toBeUndefined()
-  })
-})
-
-describe('recordedRoute', () => {
-  it("T-269 — the tab's recorded route, else its icon's, else the default view", () => {
-    expect(recordedRoute(app, { icon: 'board', route: 'board/card/3' })).toBe('board/card/3')
-    expect(recordedRoute(app, { icon: 'board', route: '' })).toBe('')
-    expect(recordedRoute(app, { icon: 'board' })).toBe('board')
-    expect(recordedRoute(app, { route: 'card/1' })).toBe('card/1')
-    expect(recordedRoute(app, {})).toBe('')
-    expect(recordedRoute(app, { icon: 'gone' })).toBe('')
-  })
-})
 
 describe('appTabTitle', () => {
   it("is the icon's title, the app's name without an icon, null for an icon the manifest dropped", () => {
@@ -113,9 +87,9 @@ describe('keyedAppTab', () => {
   const t = (id: string, extra: Record<string, unknown>): Tab =>
     ({ id, projectId: 'p', kind: 'app', appId: 'runner', title: 'x', ...extra }) as unknown as Tab
 
-  it("T-268 — matches the app's tab with that key only: not another app's, not the icon-less or an icon's tab", () => {
+  it("T-268 — matches the app's tab with that key only: not another app's, not a main or an icon's tab", () => {
     const tabs = [
-      t('icon-less', { route: 'a' }),
+      t('main', { route: 'a' }),
       t('icon', { icon: 'a' }),
       t('other-app', { appId: 'planner', key: 'a' }),
       t('b', { key: 'b' }),

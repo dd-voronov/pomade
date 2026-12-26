@@ -31,9 +31,8 @@ Clicking a notice toast dismisses it and, when the notice is the project in fron
 action, runs the action; clicking a notice's row in the Notices panel always runs it. The actions:
 
 - **Open the app's tab** at a route — exactly what the app's own `tabs.openApp` (without a `key`)
-  does: the strip icon's tab for that route, else the app's plain tab (always the plain tab when the user set
-  the app's icon to open a tab, [side panels](./side-panels.md) "Where an icon shows and what it opens"),
-  navigated to the route when the tab's recorded route differs. It never reaches a keyed tab.
+  does: a tab that shows the route already comes in front, else the strip icon's tab for that route or a main tab
+  goes there ([app hosting](./app-hosting.md) "Which tab a page goes to").
 - **Open a page of the app** (`openPage`) — a tab, keyed or not, or a screen of the posting app, opened as the app's own
   `tabs.openApp` or `screen.open` would. It is checked against the app's manifest at the click; a page that cannot
   open says why in a toast. A tab without a project opens in the project the notice was posted from.

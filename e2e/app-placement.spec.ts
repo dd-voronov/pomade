@@ -2,7 +2,7 @@
 // T-429 e2e — what the icon strip and the + menu show and do, as the user set it. One side panel for all
 // projects (`sidePanelAcrossProjects`): a change anywhere — an icon, a reveal, an app's `panel.show`, a notice's
 // toast — is the change everywhere, and each project's own choice is back when it is turned off. An app's icon
-// hidden in a group (`appPlacement`): only the icon goes. An icon set to open a tab opens the + menu's tab.
+// hidden in a group (`appPlacement`): only the icon goes. An icon set to open a tab goes to the app's main tab.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
 import { firstAppWindow, launchApp } from './fixtures/app'
-import { activeTabOf, callIn, connectedFrame, HELLO_DIR, markOf, openHelloFromMenu, routeOf, tabsOf } from './fixtures/hello-app'
+import { activeTabOf, callIn, connectedFrame, HELLO_DIR, markOf, routeOf, tabsOf } from './fixtures/hello-app'
 import { readSettingsJson, readViewState } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
@@ -161,7 +161,7 @@ test.describe('T-429 — the icon strip and the + menu, by the user', () => {
     await setAcross('per-project')
   })
 
-  test('set to open a tab, the icon opens the + menu\'s tab, and its shown panel gives way to Files', async () => {
+  test('set to open a tab, the icon goes to the main tab, and its shown panel gives way to Files', async () => {
     await go('alpha')
     await icon(HELLO_PANEL).click()
     await expectPanel(HELLO_PANEL)
@@ -180,7 +180,6 @@ test.describe('T-429 — the icon strip and the + menu, by the user', () => {
     expect(tab.icon).toBeUndefined()
     expect(tab.route).toBeUndefined()
     expect(await routeOf(await connectedFrame(page.getByTestId(`app-pane-${tab.id}`).locator('iframe')))).toBe('')
-    await openHelloFromMenu(page)
     // A route that is an icon's own goes to the same tab too.
     expect(await callIn(panel, 'tabs.openApp', { route: 'board' })).toEqual({ ok: true, value: {} })
     await icon('app-hello-both').click()

@@ -82,8 +82,10 @@ from the checkout to manage the packaged one.
 
   The app sets what its icons do; you can choose otherwise ([below](#choose-where-an-app-shows)).
 
-- **From the + menu.** Pick the app's name: it opens the app's own tab, the **main tab** (its default view),
-  in the current project, or focuses it if the project already has one.
+- **From the + menu.** Pick the app's name: it opens a new tab of the app, a **main tab** on its default view,
+  in the current project. A number at the end of the line says how many tabs of the app the project already has.
+  To copy a tab with the page it is on, right-click it ▸ **Duplicate this tab**
+  ([tabs.md](./tabs.md#several-tabs-of-one-app)).
 
 An app tab belongs to the project it was opened in, like any tab. Its title is the icon's title (the app's
 name for a tab from the **+** menu) and follows the app when it updates; right-click the tab ▸
@@ -102,11 +104,11 @@ When an app opens a note for you, the note takes the keyboard: type at once. A n
 start of the note (below the frontmatter in the raw view); a note you already had open keeps its cursor.
 
 **More tabs from one app.** An app can open several tabs of its own, one per thing it shows — Runner's
-output of each run, say — next to its main tab. Each has its own title and icon from the app, never an
+output of each run, say — next to its main tabs. Each has its own title and icon from the app, never an
 icon in the strip, and opening the same thing again brings its tab forward (and moves it to the view the
 app asks for). The app can retitle such a tab and close it when what it showed is gone. Your **Rename
 tab** name always wins over the app's title. These tabs come back after a restart; the **+** menu never
-creates them, and a notice or app shortcut opens the app's main tab, not one of these.
+creates them, and a notice or app shortcut brings one in front only when it already shows the page asked for.
 
 ## Choose where an app shows
 
@@ -119,9 +121,9 @@ Open **Settings ▸ Apps** and click the app's line. These choices are saved in 
   inside an exception. The Workspace project and projects in no group are named one by one.
 - **Icon opens** — `Side panel`, `Tab` or `Side panel + tab`, as far as the app can. Until you choose here, the
   icon does what the app set, and a tab it opens is the icon's own. Once you choose a tab (in **Icon opens** or
-  **Tab**), the icon opens the same main tab as the **+** menu; if the app offers several views, **Tab** picks
-  the one a click shows, and a tab already inside that view stays as it is. Shortcuts, links and notices of the
-  app then go to the main tab too.
+  **Tab**), the icon goes to the main tab you used last, or opens one; if the app offers several views, **Tab** picks
+  the one a click shows, and a tab already inside that view comes in front as it is. Shortcuts, links and notices of the
+  app then go to the main tabs too.
 - **Show in the + menu** — untick it to leave the app out of the menu.
 
 **Hiding an icon does not switch the app off.** It keeps running: its shortcuts, links, notices and background

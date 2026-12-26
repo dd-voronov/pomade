@@ -237,8 +237,9 @@ function withAppSettings(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** Open or focus `app`'s own tab as `tabs.openApp` with `params` does, in `projectId` (checked). */
-async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id, bring: BringTab): Promise<void> {
+/** Open or focus `app`'s own tab as `tabs.openApp` with `params` does, in `projectId` (checked).
+ *  `callerTabId`: the tab whose frame asks. */
+async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id, bring: BringTab, callerTabId?: Id): Promise<void> {
   // The tab first, its project after it: the tab active there before never comes in front on the way.
   await showProject(projectId, true)
   const { route, key, title, kind } = params
@@ -249,7 +250,8 @@ async function openTabPage(app: HostedApp, params: OpenAppParams, projectId: Id,
     key === undefined
       ? undefined
       : { key, ...(title !== undefined ? { title } : {}), ...(kind !== undefined ? { kind } : {}) },
-    bring
+    bring,
+    callerTabId
   )
 }
 
@@ -260,7 +262,7 @@ function openScreenPage(app: HostedApp, { screen, key, route }: CheckedOpenScree
 
 /** Open a page of `app`, checked: what the app's own `tabs.openApp` or `screen.open` opens. A tab that names
  *  no project opens in `home`. */
-async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, bring: BringTab): Promise<AppCallOutcome> {
+async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, bring: BringTab, callerTabId?: Id): Promise<AppCallOutcome> {
   if ('screen' in page) {
     openScreenPage(app, page.screen)
     return { ok: true, value: {} }
@@ -269,7 +271,7 @@ async function openPage(app: HostedApp, page: CheckedAppPage, home: ProjectRef, 
   await workspaceLoaded()
   const projectId = targetProject(named, home)
   if (projectId === null) return notFound(`No project ${JSON.stringify(named)}`)
-  await openTabPage(app, page.tab, projectId, bring)
+  await openTabPage(app, page.tab, projectId, bring, callerTabId)
   return { ok: true, value: {} }
 }
 
@@ -463,7 +465,7 @@ export async function serveDelegated(
       if (projectId === null) return notFound(`No project ${JSON.stringify(call.params.projectId)}`)
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return appAway(call.appId)
-      await openTabPage(app, call.params, projectId, call.params.background ? 'background' : stayPut ? 'in-project' : 'front')
+      await openTabPage(app, call.params, projectId, call.params.background ? 'background' : stayPut ? 'in-project' : 'front', caller?.tabId)
       return { ok: true, value: {} }
     }
     case 'tabs.update': {
@@ -555,7 +557,7 @@ export async function serveDelegated(
       const app = useAppsStore.getState().apps.find((a) => a.id === appId)
       if (!app) return { ok: false, error: brokerErrors.notInstalled(appId) }
       if (app.unavailable) return { ok: false, error: brokerErrors.unavailable(appId, app.unavailable) }
-      return openPage(app, page, home, 'tab' in page && page.tab.projectId === undefined && caller.tabId !== undefined ? 'in-project' : 'front')
+      return openPage(app, page, home, 'tab' in page && page.tab.projectId === undefined && caller.tabId !== undefined ? 'in-project' : 'front', caller.tabId)
     }
     case 'browsers.take':
     case 'browsers.useSignIn': {

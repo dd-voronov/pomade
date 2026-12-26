@@ -35,8 +35,8 @@ export function iconAction(manifest: StripAction, opens: AppPlacement['opens']):
   return manifest
 }
 
-/** Whether the tab the app's icons open is its main tab — the icon-less one the + menu opens — and not a tab
- *  of the icon's own: so when the user chose that the icon opens a tab. */
+/** Whether the tab the app's icons open is one of its main tabs — as the + menu opens, without an icon or a
+ *  key — and not a tab of the icon's own: so when the user chose that the icon opens a tab. */
 export function opensMainTab(placement: AppPlacement | undefined): boolean {
   return placement?.opens === 'tab' || placement?.opens === 'both'
 }
@@ -45,8 +45,8 @@ function isInside(route: string, base: string): boolean {
   return route === base || (route.startsWith(base) && /[/?#]/.test(route[base.length]))
 }
 
-/** The route a click on the icon takes the app's main tab to, which is at `current` (undefined = not open):
- *  the chosen view's, unless the tab is already inside that view. Undefined = the main tab as it is, a new one
+/** The route a click on the icon takes a tab of the app to, which is at `current` (undefined = none is open):
+ *  the chosen view's, unless the tab is already inside that view. Undefined = the tab as it is, a new one
  *  at `""`: no view chosen, one the manifest dropped, or the default view under its name (route `""`). A route
  *  belongs to the view with the longest route that contains it. */
 export function tabViewRoute(

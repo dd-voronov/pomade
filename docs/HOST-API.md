@@ -87,8 +87,8 @@ treated the same (the colour is replaced). Any other image — a raster, or an S
 colours, a gradient or an embedded image — is shown as it is and does not follow the state.
 
 `action` is the default: per workspace, the user may choose another for the app's icons (never a panel for an
-icon that has none), and may hide the icons in some projects. An icon the user set to open a tab opens the app's
-icon-less tab, at a view the user picked; a hidden icon changes nothing else for the app.
+icon that has none), and may hide the icons in some projects. An icon the user set to open a tab goes to one of the
+app's main tabs (§4 "Own tab"), at a view the user picked; a hidden icon changes nothing else for the app.
 
 A tab opened from an icon is one per icon per project: a second click focuses it. Its title is
 the icon's `title` (the app's `name` for a tab from the new-tab menu) and follows the manifest:
@@ -538,7 +538,7 @@ field in the message.
   `"overlay"` (the app's overlay, §5) or `"screen"` (the app's screen, §4 `screen`) — or, over the socket, `"backend"` / `"command"`. `icon` is
   the strip icon the frame was opened for — absent for a tab opened from the new-tab menu.
   `route` is what to render: the icon's `route` on a tab, its `panelRoute` (else `route`) on a
-  panel, `""` without an icon — or the route an icon-less tab was opened or navigated at
+  panel, `""` without an icon — or the route a main tab was opened or navigated at
   (`tabs.openApp`, §4). One bundle serves every surface and picks its view from these; a tab
   navigated later gets `route.changed`.
 - `project` is the project the frame belongs to. A **tab** frame's is the project its tab lives in
@@ -1595,30 +1595,40 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 |---|---|---|
 | `route.changed` | `{ route }` | Pomade navigated this frame's tab to a new route |
 
-- Opens or focuses **the calling app's own tab** at `route` (default `""`) in `projectId` (a
+- Opens or focuses **a tab of the calling app** at `route` (default `""`) in `projectId` (a
   `ProjectRef.id`, the Workspace project included; default the frame's own project, the
   Workspace project for a backend or a command) and brings the user
   there — like `tabs.openFile`, but needing no capability: an app may always open itself — that project becomes active and the tab is focused
   (a tab frame's call with no `projectId` opens or focuses the tab in its own project without making that project active: §4 "tabs.open", "A frame's own project"). An unknown project id is
   `not-found`.
-- A route that a strip icon's tab renders (an icon with action `tab` or `both` whose `route`
-  equals it) is that icon's tab — one per icon per project, as when the icon is clicked. Any other
-  route is the app's **icon-less tab** (one per project, the one the new-tab menu opens), opened
-  at that route or navigated to it.
+- **Main tabs.** A tab with neither a strip icon nor a `key` is a **main tab**, and a project holds any
+  number of them: the new-tab menu opens a new one every time, at the default view, and the user can
+  duplicate any tab of an app ("Duplicate this tab": a main tab at the same recorded route, with the same title
+  and colour; it never takes the `key`, `kind` or icon). So an app's page may be on show in several tabs
+  at once, each a frame of its own: what a page needs, it reads from its `route`.
+- **Which tab a route goes to** (a call without `key`), among the app's tabs in the target project:
+  1. a tab whose recorded route is `route` — a main, an icon's or a keyed one — comes in front as it is;
+     of several, the one the user had in front last;
+  2. a route that a strip icon's own tab renders (an icon with action `tab` or `both` whose `route` equals it,
+     while the user has not set the app's icon to open a tab) is that icon's tab, one per icon per project:
+     navigated back to it, or opened;
+  3. else a main tab is navigated to `route`: the calling frame's own tab when it is one, else the main
+     tab the user had in front last;
+  4. with no main tab open, a new one opens at `route`, right of the active tab.
 - Navigating an open tab to a route that differs from the one Pomade records for it sends its
   frame `route.changed`; the frame stays loaded. The recorded route is the one Pomade last sent,
   or the one the app last reported (`tabs.setRoute`). `host.info` answers the current route, a reload opens at it, and the tab
   keeps it across Pomade restarts. `welcome.route` is always the route the frame was opened at.
 - The same target — app, route, optional project — is what a notice's click action names
   and an app shortcut with action `tab` opens: Pomade
-  opens it the same way. Neither carries `key`, `title` or `kind`: they always reach the icon-less
-  tab or an icon's tab, never a keyed tab (a notice's `openPage` does).
+  opens it the same way. Neither carries `key`, `title` or `kind`: they never open a keyed tab (a notice's
+  `openPage` does), and reach an open one only when it is at that route.
 - **Keyed tabs.** With `key` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`), the call opens a **keyed tab**:
   one per (app, key, project), whatever its route — an app opens as many as it needs ("Scraper ·
-  output" and "Deploy · output" beside its own tab). Not open → a new tab at `route`, right of the
+  output" and "Deploy · output" beside its main tabs). Not open → a new tab at `route`, right of the
   active tab, focused, its project made active. Open → focused; navigated to `route` when it differs
-  (`route.changed` to its frame, as for the icon-less tab); retitled when `title` is given. A route
-  never makes a keyed tab an icon's tab, and a call without `key` never reaches a keyed tab.
+  (`route.changed` to its frame, as for a main tab); retitled when `title` is given. A route
+  never makes a keyed tab an icon's tab, and a call without `key` never navigates a keyed tab.
 - `title` (trimmed, non-empty) is the tab's title exactly as given — Pomade adds nothing. Default:
   the kind's `title`, else the app's `name`. A title the app gave — even one equal to what the tab shows — stays until the app gives
   another; a tab the user renamed keeps the user's name. `kind` names one of the manifest's `tabKinds` (§1):
@@ -1648,10 +1658,10 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   front (an unread tab opened that way behind another project stays unread); the active one for a panel or an
   overlay; the Workspace project for a screen frame, a backend and a command.
 - `tabs.setRoute` (no capability): a tab frame tells Pomade the route it navigated to by itself (a
-  card closed). Pomade records it for its own tab — the icon-less tab, a keyed tab or an icon's tab
+  card closed). Pomade records it for its own tab — a main tab, a keyed tab or an icon's tab
   alike — and sends no `route.changed` back; from then on `host.info`, a reload and a restart use
-  it, and a later `tabs.openApp`, notice click or app shortcut to any other route — the one Pomade
-  last sent included — navigates the tab. An icon's tab clicked from its strip icon is only focused:
+  it, and a later `tabs.openApp`, notice click or app shortcut finds the tab at that route, no longer at
+  the one Pomade last sent. An app that navigates without telling is looked for where it no longer is. An icon's tab clicked from its strip icon is only focused:
   it stays where the app is. `route` must be a string (`""` = the default view).
 - `tabs.setTitle` (no capability): a tab frame retitles its own tab — any of the app's tabs, keyed
   or not — unless the user renamed it (then it answers `{}` and changes nothing); `title` trimmed,

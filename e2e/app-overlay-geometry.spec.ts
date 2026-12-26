@@ -423,7 +423,7 @@ test.describe('T-238 overlay moves, sizes, anchors', () => {
   test('closing returns focus to the frame that called overlay.open — the panel, while the tab frame held focus', async () => {
     // The Hello tab is the active tab and its panel is shown. The tab's frame has the keyboard; the
     // panel's button is pressed without taking it (a click whose mousedown is cancelled).
-    await openHelloFromMenu(page)
+    await page.getByTestId('tabstrip').getByText('Hello', { exact: true }).click()
     await expect(panelIframe()).toBeVisible()
     const tab = await connectedFrame(page.getByTestId('app-frame-hello'))
     const panel = await connectedFrame(panelIframe())

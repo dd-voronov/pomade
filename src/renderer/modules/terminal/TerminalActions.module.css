@@ -72,3 +72,11 @@
   font-weight: var(--fw-semibold);
   flex: none;
 }
+
+/* T-434 — how many tabs of the app are open, at the right end of its line in the "+" menu. */
+.openCount {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}

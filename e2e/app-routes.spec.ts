@@ -2,7 +2,7 @@
 // E-027 e2e — an app opens its own tab at a route (docs/HOST-API.md §4 `tabs.openApp`, event
 // `route.changed`). The hello fixture declares strip icons `panel` (panel), `tab` (route "tab")
 // and `both` (route "board"): a route an icon's tab renders opens that icon's tab; any other route
-// is the app's one icon-less tab, navigated in place. `projectId` opens it in another project and
+// goes to the app's main tab (no icon, no key), navigated in place. `projectId` opens it in another project and
 // brings the user there.
 
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
@@ -58,7 +58,7 @@ test.describe('E-027 tabs.openApp — the app opens its own tab at a route', () 
     expect(await welcomeOf(frame)).toEqual({ surface: 'tab', icon: 'both', route: 'board' })
   })
 
-  test('any other route opens the icon-less tab at that route', async () => {
+  test('any other route opens a main tab at that route', async () => {
     expect(await callIn(panel, 'tabs.openApp', { route: 'roadmap/T-001' })).toEqual({ ok: true, value: {} })
     await expect.poll(async () => (await appTabs(fixture.projects.alpha)).length).toBe(2)
     const tab = (await appTabs(fixture.projects.alpha)).find((t) => t.icon === undefined)!
@@ -91,12 +91,17 @@ test.describe('E-027 tabs.openApp — the app opens its own tab at a route', () 
     expect(await welcomeOf(reloaded)).toEqual({ surface: 'tab', route: 'roadmap/T-002' })
   })
 
-  test('the new-tab menu focuses the icon-less tab and leaves its route', async () => {
+  test('the new-tab menu opens another main tab at the default view, and leaves the open one', async () => {
+    const before = await appTabs(fixture.projects.alpha)
     await page.getByTestId('tabstrip').getByText('Hello board').click()
     await openHelloFromMenu(page)
-    const tab = (await appTabs(fixture.projects.alpha)).find((t) => t.icon === undefined)!
-    await expect.poll(() => activeTabOf(page, fixture.projects.alpha)).toBe(tab.id)
-    expect(tab.route).toBe('roadmap/T-002')
+    await expect.poll(async () => (await appTabs(fixture.projects.alpha)).length).toBe(before.length + 1)
+    const after = await appTabs(fixture.projects.alpha)
+    const opened = after.find((t) => !before.some((b) => b.id === t.id))!
+    expect(opened).toMatchObject({ title: 'Hello' })
+    expect([opened.icon, opened.route]).toEqual([undefined, undefined])
+    expect(await activeTabOf(page, fixture.projects.alpha)).toBe(opened.id)
+    expect(after).toEqual(expect.arrayContaining(before))
   })
 
   test('projectId opens the tab in that project and brings the user there', async () => {

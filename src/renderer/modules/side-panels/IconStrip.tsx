@@ -9,7 +9,7 @@ import { Tooltip } from '../../components/Tooltip'
 import { useStripMark, type Mark } from '../../stores/marks-store'
 import { AppIcon } from '../apps/AppIcon'
 import { backendLines, backendNeedsAttention } from '../apps/backend-status'
-import { openAppTab, openMainTab } from '../apps/open-app'
+import { openIconTab, openMainTab } from '../apps/open-app'
 import { BUILTIN_PANELS } from './builtin-panels'
 import { stripTestKey, useShownPanel } from './shown-panel'
 import { clickOutcome, type StripEntry } from './strip-model'
@@ -80,7 +80,7 @@ export function IconStrip(): React.JSX.Element {
     if (outcome.openTab && entry.kind === 'app') {
       const app = apps.find((a) => a.id === entry.appId)
       if (app && entry.mainTab) openMainTab(projectId, app)
-      else if (app) openAppTab(projectId, app, entry.icon)
+      else if (app) openIconTab(projectId, app, entry.icon)
     }
     if (outcome.select) select(projectId, entry.key)
     if (outcome.expand) void setCollapsed(false)

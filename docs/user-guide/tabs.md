@@ -24,7 +24,7 @@ joins the strip and the pane area reads **No tab selected.** — **Pick one in t
 | A terminal | **+** ▸ **New terminal**, or Cmd+T. |
 | A web page | **+** ▸ **New browser tab**: an empty tab with the address field ready to type in. Cmd+click a web link in a terminal or a document opens one too (Settings ▸ Browser). An `.html` file from the file tree opens as its page. See [browser.md](./browser.md). |
 | A coding agent | **+** ▸ the agent's name. Typing an agent's command (`claude`, `codex`, …) into a terminal also turns that terminal tab into an agent tab. |
-| An app | **+** ▸ the app's name, or its icon in the icon strip when the icon opens a tab. An app has one tab per project (per icon): opening it again goes to the open tab, which stays on the view it is on, unless you chose a view for the icon to show. **Settings ▸ Apps** sets what each icon opens and whether **+** lists the app ([apps.md](./apps.md)). A disabled app is not in **+**. |
+| An app | **+** ▸ the app's name, or its icon in the icon strip when the icon opens a tab. **+** opens a new tab every time, so you can have several pages of one app side by side; the number at the end of the app's line says how many of its tabs this project has. An icon, a link, a notice or a shortcut goes to a tab that is open ([below](#several-tabs-of-one-app)). **Settings ▸ Apps** sets what each icon opens and whether **+** lists the app ([apps.md](./apps.md)). A disabled app is not in **+**. |
 | A commit, a comparison, a branch | Click a row in the Git panel (History, Changes, In progress). A conflict tab opens when a pull, rebase or merge hits conflicts. See [git.md](./git.md). |
 
 An app can also open a file for you; that document tab is ready to type into ([editor.md](./editor.md) "Open a document"). An app can open tabs on its own too — an attached terminal for one of its running services, or extra tabs of its own for the things it shows (Runner's output of a run). Such an app tab has the title and icon the app gives it, and you can rename it like any other ([apps.md](./apps.md) "Open an app").
@@ -34,6 +34,21 @@ again; then they come back.
 
 A tab you open from another project's context (**Copy to another project**, **Move to another project**)
 lands at the **end** of that project's strip instead; see below.
+
+### Several tabs of one app
+
+Right-click an app's tab ▸ **Duplicate this tab** opens a second tab right of it, on the same page, with the
+same name and color. From then on each goes its own way.
+
+When something opens a page of an app — its icon, a shortcut, a link, a notice — Pomade looks at the app's tabs in
+that project:
+
+1. A tab that shows the page already comes in front. If there are several, the one you used last.
+2. Otherwise the tab of the app you used last goes to that page. A tab the app opened for one thing (Runner's output
+   of a run) is left alone, and an icon that opens its own tab keeps it.
+3. If no tab of the app is open, a new one opens.
+
+An icon with no view chosen in Settings ▸ Apps just brings the tab you used last in front, on the page it is on.
 
 ## Preview tabs and tabs that stay
 

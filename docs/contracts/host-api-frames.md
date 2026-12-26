@@ -134,21 +134,34 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   and ungrouped ones), else the default. `buildStrip` lists hidden icons too, so a shown panel of a hidden
   icon stays; `visibleIcons` is what the strip draws. `iconAction`: `opens` over the manifest's action, `panel` and `both`
   only for an icon whose manifest action has a panel. With `opens` at `tab` or `both` (`opensMainTab`) the
-  icon — and `openAppRoute` at an icon's route — opens the app's icon-less tab, and `tabViewRoute` takes a
-  click to the view `tabView` names unless the tab is inside it: a route is inside the view with the longest
-  route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the manifest dropped, or one whose
-  route is `""` is the main tab: focused as it is, a new one at `""`, never at the icon's own `route`. `inPlusMenu: false` leaves the app out of the new-tab menu.
+  icon — and `openAppRoute` at an icon's route — goes to the app's main tabs (`open-app.ts#openMainTab`). A click
+  goes to the view `tabView` names, by the rules of "Which tab" below, where a main or an icon's tab shows the
+  view while it is inside it (`tabViewRoute`) and a keyed one only at the view's own route: a route is inside the
+  view with the longest route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the manifest
+  dropped, or one whose route is `""`: the main tab used last is focused as it is, else a new one opens at `""`,
+  never at the icon's own `route`. `inPlusMenu: false` leaves the app out of the new-tab menu.
 - **Badges.** `strip.setBadge` needs no capability; main checks the icon is in the **calling** app's
   manifest (`invalid-params` otherwise) and sends `apps:badge`. A badge is a mark on
   `strip:<key>` from source `app:<appId>` ([stores](./stores.md) §"marks-store"), cleared when the
   app's revision changes, it goes unavailable or is removed.
 - **`tabs.openApp`** — delegated: target project (`projectId` else the caller's own, see "Delegated calls"; unknown → `not-found`),
-  then `open-app.ts#openAppRoute(app, route, projectId)`, the one way to open an app at a route: the
-  first `tab`/`both` icon with that route, else the icon-less tab (an existing one is navigated via
-  `updateTab({ route })`). The new-tab menu's `openAppTab(projectId, app, icon?)` keeps one tab per
-  (app, icon) per project; both skip keyed tabs. An app tab's title follows the manifest
+  then `open-app.ts#openAppRoute(app, route, projectId, keyed?, bring?, callerTabId?)`, the one way to open
+  an app at a route. A tab is navigated via `updateTab({ route })`. An app tab's title follows the manifest
   (`appTabTitle`, `startAppTabTitles`) until the user renames it (`AppTab.renamed`) or the app titles
   it (`AppTab.appTitled`).
+- **Which tab** (T-434) — `modules/apps/which-app-tab.ts`, pure, on the project's tabs, its active tab and its
+  activation stack ([stores](./stores.md) `activationHistoryByProject`). A main tab has neither `icon` nor `key`.
+  `tabForPage(app, { route, shows?, icon?, callerTabId? }, open)`: a tab of any kind at the page
+  (`recordedRoute` equal, or `shows`), of several the one used last → `navigate: false`; else, with `icon` (the
+  first `tab`/`both` icon with that route, `iconForRoute`; none when `opensMainTab`), that icon's tab; else the
+  calling tab when it is a main tab, else the main tab used last → `navigate: true`; null → a new tab.
+  `usedLast`: the active tab, else the latest in the stack, else the last in the strip — the stack is not saved,
+  so after a restart the saved active tab counts.
+- **Openings with no page** — `openNewAppTab` (the new-tab menu): always a new main tab. `openIconTab` (an icon
+  with its own tab): one per icon and project, focused as it is. `duplicateAppTab(projectId, app, tab)` (the tab
+  menu's "Duplicate this tab", `onDuplicateApp`): a main tab right of `tab`, active, with its `recordedRoute`, title
+  and colour; `renamed` is copied, and a title other than the app's name is `appTitled`, so no manifest replaces it.
+  The new-tab menu's count is `tabsOfApp(tabs, appId).length`, every kind of tab included.
 - **Keyed tabs** (T-268) — main checks `tabs.openApp` params with the kit's `checkOpenAppParams`
   against the calling app's `tabKinds` (`host-api-core.ts#parseOpenAppParams`; `title`/`kind` need
   `key`, unknown kind → `invalid-params`). With `key`, `openAppRoute(app, route, projectId, { key,
@@ -158,8 +171,7 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   focus. `AppPane` passes `key`/`kind` in the `AppFrameRequest`; main's `openFrame` puts them on the
   session's `FrameTarget`, so `welcome` and `host.info` carry them. The tab strip's `AppIcon` takes
   `tabKind`: `HostedApp.tabKinds[kind].iconUrl` (the kind's image, else the app's), else the app's.
-- **How far a tab comes in front** (T-415) — `BringTab`, the last argument of `openAppRoute`, `openAppTab` and
-  `openKeyedAppTab`: `front` (tab and project), `in-project` (a tab frame's call without `projectId`: active in
+- **How far a tab comes in front** (T-415) — `BringTab`, the `bring` argument of `openAppRoute` and `openKeyedAppTab`: `front` (tab and project), `in-project` (a tab frame's call without `projectId`: active in
   its project, which stays where it is; the unread dot stays while that project is behind) or `background`
   (`params.background`: neither; a new tab goes through `background-start.ts#openTabInBackground`). The tab is
   made active before its project, so the tab active there before never comes in front.
@@ -191,10 +203,8 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   `target.route` (so `host.info` answers it) and delegates. The renderer finds the caller's tab,
   calls `CallerFrame.atRoute(route)` — the bridge's `atRoute` sets its frame request's route and its
   posted `route` — then `updateTab({ route })`; the bridge's `setRoute` from `AppPane` then finds the
-  frame already there and posts no `route.changed`. `openAppTab(projectId, app, icon?, route?)`
-  navigates an open icon-less or icon tab when `route` is given and differs from `recordedRoute`
-  (its `AppTab.route`, else its icon's route, else `""`); a strip icon click and the new-tab menu
-  pass no route (a plain focus). `openAppRoute` passes the route for an icon tab too. `AppPane`
+  frame already there and posts no `route.changed`. `recordedRoute` is a tab's `AppTab.route`, else its
+  icon's route, else `""`. `AppPane`
   passes an icon tab's `route` in its `AppFrameRequest` when it has one; main's `openFrame` lets it
   override the icon's route.
 

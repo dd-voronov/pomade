@@ -31,6 +31,8 @@ export interface MenuItem {
 
   // ── action / submenu row ──
   label?: React.ReactNode
+  /** The item's accessible name when the label alone does not say it (a count in `trailing`). */
+  ariaLabel?: string
   /** Leading glyph (kebab arrows, color swatch, …); rendered in the fixed 16px glyph slot. */
   glyph?: React.ReactNode
   /** Trailing content flush-right (a status badge). A submenu row's chevron overrides it. */
@@ -235,6 +237,7 @@ function itemButton(
       className={`${styles.menuItem}${item.danger ? ` ${styles.menuItemDanger}` : ''}${
         item.itemClassName ? ` ${item.itemClassName}` : ''
       }`}
+      aria-label={item.ariaLabel}
       data-testid={item.testId}
       disabled={item.disabled && !soft}
       aria-disabled={item.disabled || undefined}

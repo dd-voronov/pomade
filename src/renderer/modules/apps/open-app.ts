@@ -1,10 +1,10 @@
-// Pomade — E-027: open a hosted app in a project. An app already open in that project for the
-// same strip icon (or, from the new-tab menu, with none) is focused instead of opening a second
-// frame: one tab per (app, icon) per project. `openAppRoute` is the one entry point for opening
-// an app at a route — `tabs.openApp`, an app shortcut, and later a notice's click action.
+// Pomade — E-027: open a hosted app in a project. The new-tab menu opens a new tab every time
+// (`openNewAppTab`), "Duplicate this tab" a copy of one (`duplicateAppTab`); everything else goes to an open
+// tab first, by the rules of `which-app-tab.ts`. `openAppRoute` is the one entry point for opening an app at
+// a route — `tabs.openApp`, an app shortcut, a notice's click action.
 // T-244 — an app tab's title follows its manifest (`startAppTabTitles`) until the user renames it.
 // T-268 — keyed tabs (`openKeyedAppTab`): one per (app, key, project), each at its own route, titled
-// by the app or by its app tab kind, never matched by a route or an icon.
+// by the app or by its app tab kind.
 
 import { nanoid } from 'nanoid'
 
@@ -16,6 +16,7 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
 import { openTabInBackground } from '../agents/background-start'
 import { opensMainTab, tabViewRoute } from '../side-panels/app-placement'
+import { iconForRoute, lastMainTab, recordedRoute, tabForPage, type PageTarget, type TabsInUse } from './which-app-tab'
 
 /** How far an opened tab comes in front: with its project; in its own project, whichever is in front;
  *  not at all (`tabs.openApp` `background`). */
@@ -38,55 +39,94 @@ function addTab(tab: AppTab, bring: BringTab): void {
   else useTabsStore.getState().openTab(tab)
 }
 
-/** Open (or focus) `app`'s tab in `projectId`; `icon` = the strip icon it is opened for, whose
- *  title the tab takes. `route` navigates an open tab whose recorded route differs (T-269: an icon's
- *  tab too, once the app moved it with `tabs.setRoute`); without it — a strip icon click, the
- *  new-tab menu — an open tab is only focused and stays where the app is. Answers the tab's id. */
-export function openAppTab(projectId: Id, app: HostedApp, icon?: string, route?: string, bring: BringTab = 'front'): Id {
-  const tabs = useTabsStore.getState()
-  const existing = tabs
-    .tabsFor(projectId)
-    .find((t): t is AppTab => t.kind === 'app' && t.appId === app.id && t.key === undefined && t.icon === icon)
-  if (existing) {
-    if (route !== undefined && recordedRoute(app, existing) !== route) tabs.updateTab(projectId, existing.id, { route })
-    bringTab(projectId, existing, bring)
-    return existing.id
-  }
-  const title = appTabTitle(app, { icon }) ?? app.name
+function tabsInUse(projectId: Id): TabsInUse {
+  const s = useTabsStore.getState()
+  return { tabs: s.tabsFor(projectId), activeId: s.activeTabByProject[projectId], history: s.activationHistoryByProject[projectId] ?? [] }
+}
+
+/** Open a new tab of `app`: the icon's own with `icon`, else a main tab, at `route` (`""` = the default
+ *  view; an icon's own tab opens at its icon's). Answers the tab's id. */
+function addAppTab(projectId: Id, app: HostedApp, { icon, route }: { icon?: string; route?: string }, bring: BringTab): Id {
   const tab: AppTab = {
     id: nanoid(),
     projectId,
     kind: 'app',
     appId: app.id,
-    ...(icon !== undefined ? { icon } : {}),
-    ...(icon === undefined && route ? { route } : {}),
-    title
+    ...(icon !== undefined ? { icon } : route ? { route } : {}),
+    title: appTabTitle(app, { icon }) ?? app.name
   }
   addTab(tab, bring)
   return tab.id
 }
 
-/** T-429 — what a click on a strip icon does when the user chose that it opens a tab: open or focus `app`'s
- *  main tab, the icon-less one the new-tab menu opens, showing the chosen view (`AppPlacement.tabView`). */
-export function openMainTab(projectId: Id, app: HostedApp): void {
-  const open = useTabsStore
-    .getState()
-    .tabsFor(projectId)
-    .find((t): t is AppTab => t.kind === 'app' && t.appId === app.id && t.key === undefined && t.icon === undefined)
-  const placement = useAppSettingsStore.getState().appPlacement[app.id]
-  openAppTab(projectId, app, undefined, tabViewRoute(app, placement, open && recordedRoute(app, open)))
+/** Bring `app`'s tab for a page in front, navigating it there when needed, or open one. */
+function openPageTab(projectId: Id, app: HostedApp, page: PageTarget, bring: BringTab): Id {
+  const target = tabForPage(app, page, tabsInUse(projectId))
+  if (!target) return addAppTab(projectId, app, page, bring)
+  if (target.navigate) useTabsStore.getState().updateTab(projectId, target.tab.id, { route: page.route })
+  bringTab(projectId, target.tab, bring)
+  return target.tab.id
 }
 
-/** T-269 — the route an icon-less or icon tab renders now: its recorded route, else its icon's
- *  (the icon-less tab's: ""). */
-export function recordedRoute(app: HostedApp, tab: Pick<AppTab, 'icon' | 'route'>): string {
-  if (tab.route !== undefined) return tab.route
-  return tab.icon === undefined ? '' : (app.strip.find((s) => s.id === tab.icon)?.route ?? '')
+/** The new-tab menu: a new main tab of `app` at its default view, whatever is open. */
+export function openNewAppTab(projectId: Id, app: HostedApp): Id {
+  return addAppTab(projectId, app, {}, 'front')
+}
+
+/** A click on a strip icon that opens its own tab: the one open for it is focused and stays where the app
+ *  is, else it opens. */
+export function openIconTab(projectId: Id, app: HostedApp, icon: string): Id {
+  const own = useTabsStore
+    .getState()
+    .tabsFor(projectId)
+    .find((t): t is AppTab => t.kind === 'app' && t.appId === app.id && t.key === undefined && t.icon === icon)
+  if (!own) return addAppTab(projectId, app, { icon }, 'front')
+  bringTab(projectId, own, 'front')
+  return own.id
+}
+
+/** T-429 — a click on a strip icon the user set to open a tab. With a view chosen (`AppPlacement.tabView`)
+ *  it goes where that page goes; a tab anywhere inside the view shows it, a keyed one only at the view's own
+ *  route (it stands for one thing, a session of the list the view shows). Without one, the main tab used
+ *  last comes in front as it is. */
+export function openMainTab(projectId: Id, app: HostedApp): Id {
+  const placement = useAppSettingsStore.getState().appPlacement[app.id]
+  const route = tabViewRoute(app, placement, undefined)
+  if (route !== undefined) {
+    const shows = (tab: AppTab): boolean => {
+      const at = recordedRoute(app, tab)
+      return tab.key !== undefined ? at === route : tabViewRoute(app, placement, at) === undefined
+    }
+    return openPageTab(projectId, app, { route, shows }, 'front')
+  }
+  const last = lastMainTab(app.id, tabsInUse(projectId))
+  if (!last) return addAppTab(projectId, app, {}, 'front')
+  bringTab(projectId, last, 'front')
+  return last.id
+}
+
+/** T-434 — "Duplicate this tab": a main tab right of `tab`, in front, at the page `tab` shows, with its
+ *  title and colour. It takes neither the key nor the icon, so those stay one tab's; a title that is not
+ *  the app's name is kept as the app's own, else the manifest's would replace it. */
+export function duplicateAppTab(projectId: Id, app: HostedApp, tab: AppTab): Id {
+  const route = recordedRoute(app, tab)
+  const copy: AppTab = {
+    id: nanoid(),
+    projectId,
+    kind: 'app',
+    appId: app.id,
+    ...(route ? { route } : {}),
+    title: tab.title,
+    ...(tab.color !== undefined ? { color: tab.color } : {}),
+    ...(tab.renamed ? { renamed: true } : tab.appTitled || tab.title !== app.name ? { appTitled: true } : {})
+  }
+  useTabsStore.getState().openTab(copy, { afterTabId: tab.id })
+  return copy.id
 }
 
 /** The title an app tab takes from the manifest: its strip icon's title; a keyed tab's kind's
- *  title, else the app's name (a kind the manifest dropped included); the app's name for the
- *  icon-less tab. Null when the manifest no longer declares the icon (the tab keeps its title). */
+ *  title, else the app's name (a kind the manifest dropped included); the app's name for a
+ *  main tab. Null when the manifest no longer declares the icon (the tab keeps its title). */
 export function appTabTitle(app: HostedApp, tab: Pick<AppTab, 'icon' | 'key' | 'tabKind'>): string | null {
   if (tab.key !== undefined) return tabKindOf(app, tab.tabKind)?.title ?? app.name
   if (tab.icon === undefined) return app.name
@@ -109,7 +149,7 @@ export interface KeyedAppTabOpen {
 }
 
 /** T-268 — the keyed tab for (`appId`, `key`) among one project's tabs: a keyed tab is one per
- *  (app, key, project); other tabs of the app (icon-less, icons) never match. */
+ *  (app, key, project); other tabs of the app (main, icons) never match. */
 export function keyedAppTab(projectTabs: readonly Tab[], appId: string, key: string): AppTab | undefined {
   return projectTabs.find((t): t is AppTab => t.kind === 'app' && t.appId === appId && t.key === key)
 }
@@ -194,27 +234,22 @@ export function startAppTabTitles(): () => void {
   }
 }
 
-/** The strip icon whose tab already renders `route` (an icon with action `tab` or `both`), if any:
- *  opening the app at that route is opening that icon's tab. */
-export function iconForRoute(app: HostedApp, route: string): string | undefined {
-  return app.strip.find((s) => s.action !== 'panel' && s.route === route)?.id
-}
-
 /** Open or focus `app`'s tab at `route` in `projectId` and bring the user there, as far as `bring` says:
- *  with `keyed`, that keyed tab (T-268); else the matching icon's
- *  tab, else the app's one icon-less tab — always that one when the user chose that the app's icon opens a
- *  tab (T-429), as the icon does then — either navigated to `route` when its recorded route
- *  differs. */
+ *  with `keyed`, that keyed tab (T-268); else by `tabForPage`, where a route an icon's own tab renders is
+ *  that icon's, unless the user chose that the app's icon opens a tab (T-429). `callerTabId`: the tab whose
+ *  frame asks. */
 export function openAppRoute(
   app: HostedApp,
   route: string,
   projectId: Id,
   keyed?: Omit<KeyedAppTabOpen, 'route'>,
-  bring: BringTab = 'front'
+  bring: BringTab = 'front',
+  callerTabId?: Id
 ): void {
   const placement = useAppSettingsStore.getState().appPlacement[app.id]
+  const icon = opensMainTab(placement) ? undefined : iconForRoute(app, route)
   const tabId = keyed
     ? openKeyedAppTab(projectId, app, { ...keyed, route }, bring)
-    : openAppTab(projectId, app, opensMainTab(placement) ? undefined : iconForRoute(app, route), route, bring)
+    : openPageTab(projectId, app, { route, icon, callerTabId }, bring)
   if (bring === 'front') moveForTab(projectId)(tabId)
 }

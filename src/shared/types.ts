@@ -272,26 +272,28 @@ export interface AppTab extends TabBase {
   kind: 'app'
   appId: string
   // E-029 — the strip icon this tab was opened for (its route and tab icon come from the
-  // manifest); absent for a tab opened from the new-tab menu (the app's default view).
+  // manifest). Absent, with no `key` either, for a main tab: one the new-tab menu opened, a duplicate, a
+  // page with no tab of its own. A project holds any number of them.
   icon?: string
   // Same user tint and "mark unread" flag every tab kind carries (T-046 / T-061 semantics).
   color?: TabColor
   attention?: boolean
   // E-027 — the route the tab renders, set when the app opened it at a route (`tabs.openApp`, an
   // app shortcut, a notice) or navigated to one by itself (T-269 `tabs.setRoute`); absent = "" (the
-  // app's default view) for the icon-less tab, the icon's route for an icon tab.
+  // app's default view) for a main tab, the icon's route for an icon tab.
   route?: string
   // T-244 — true once the user names the tab: its title no longer follows the manifest (the
   // strip icon's title, or the app's name) nor the app (a keyed tab's `tabs.setTitle`).
   renamed?: boolean
   // T-268 — a keyed tab (`tabs.openApp` with `key`): one per (app, key, project). It renders
-  // `route` and carries no `icon`; absent for the icon-less tab and icon tabs.
+  // `route` and carries no `icon`; absent for main tabs and icon tabs.
   key?: string
   // T-268 — a keyed tab's app tab kind (a manifest `tabKinds` id): its icon and default title.
   // Kept when the manifest drops the kind (the tab then shows the app's icon and name).
   tabKind?: string
   // T-268 — a keyed tab's title came from the app (`title`, `tabs.setTitle`): it no longer follows
-  // the manifest (its kind's title, the app's name).
+  // the manifest (its kind's title, the app's name). Also set on a duplicate that took such a title, or
+  // an icon's or a kind's, from the tab it copies.
   appTitled?: boolean
   // T-415 — a keyed tab its app keeps out of its project's unread count (`tabs.update` `quiet`): the
   // tab still shows its dot.
@@ -1215,7 +1217,7 @@ export interface AppBadge {
 export interface AppFrameRequest {
   surface: Surface
   icon?: string
-  /** E-027 — the route the frame opens at, over the icon's (an icon-less tab's `AppTab.route`). */
+  /** E-027 — the route the frame opens at, over the icon's (a main tab's `AppTab.route`). */
   route?: string
   /** T-268 — a keyed tab's key and app tab kind (`AppTab.key` / `.tabKind`), for its `welcome`;
    *  T-401 — a screen frame's key. */

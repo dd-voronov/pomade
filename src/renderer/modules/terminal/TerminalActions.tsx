@@ -18,7 +18,8 @@ import { useTabsStore } from '../../stores/tabs-store'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useAppsStore } from '../../stores/apps-store'
 import { AppIcon } from '../apps/AppIcon'
-import { openAppRoute, openAppTab } from '../apps/open-app'
+import { openAppRoute, openNewAppTab } from '../apps/open-app'
+import { tabsOfApp } from '../apps/which-app-tab'
 import { openBrowserTab } from '../browser/web-links'
 import { useTerminalsStore } from '../../stores/terminals-store'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
@@ -58,6 +59,9 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
   const apps = hosted.filter((a) => !a.disabled)
   const placements = useAppSettingsStore((s) => s.appPlacement)
   const menuApps = apps.filter((a) => placements[a.id]?.inPlusMenu !== false)
+  // T-434 — how many tabs of each app the project has. Read only while the menu is open: the strip's other
+  // tab changes do not render this cluster.
+  const openTabs = useTabsStore((s) => (addAnchor ? s.tabsByProject[project.id] : undefined))
   const agentsApp = apps.find((a) => a.id === ROSTER_APP_ID && !a.unavailable)
 
   const openSessionHistory = (): void => {
@@ -101,7 +105,7 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
 
   const openApp = (app: HostedApp): void => {
     setAddAnchor(null)
-    openAppTab(project.id, app)
+    openNewAppTab(project.id, app)
   }
 
   const launchAgent = (agent: AgentInfo): void => {
@@ -238,14 +242,27 @@ export function TerminalActions({ project }: { project: Project }): React.JSX.El
               // E-027 — installed and dev-linked apps, but the disabled ones and those the user took out of the
               // menu (T-429). A broken one stays listed, disabled, with its reason on hover.
               ...(menuApps.length > 0 ? [{ separator: true } satisfies MenuItem] : []),
-              ...menuApps.map<MenuItem>((app) => ({
-                label: <span className={styles.agentName}>{app.name}</span>,
-                glyph: <AppIcon appId={app.id} />,
-                testId: `tab-add-app-${app.id}`,
-                disabled: !!app.unavailable,
-                tooltip: app.unavailable ? [app.unavailable] : undefined,
-                onSelect: () => openApp(app)
-              }))
+              ...menuApps.map<MenuItem>((app) => {
+                const count = tabsOfApp(openTabs ?? [], app.id).length
+                return {
+                  label: <span className={styles.agentName}>{app.name}</span>,
+                  ...(count > 0
+                    ? {
+                        ariaLabel: `${app.name}, ${count} open`,
+                        trailing: (
+                          <span className={styles.openCount} data-testid={`tab-add-app-count-${app.id}`}>
+                            {count}
+                          </span>
+                        )
+                      }
+                    : {}),
+                  glyph: <AppIcon appId={app.id} />,
+                  testId: `tab-add-app-${app.id}`,
+                  disabled: !!app.unavailable,
+                  tooltip: app.unavailable ? [app.unavailable] : undefined,
+                  onSelect: () => openApp(app)
+                }
+              })
             ]}
           />
         )}

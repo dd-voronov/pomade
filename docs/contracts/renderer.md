@@ -178,7 +178,8 @@ targets (drop = `moveTabToProject`).
 ## Overlays
 
 - `components/ContextMenu.tsx` is the one renderer-built menu (no native menus): items, submenus,
-  keyboard navigation, clamping. Over a page it needs `takesFocus`, or the page gets Escape. `components/Popover.tsx` is the one anchored popover;
+  keyboard navigation, clamping. An item's `ariaLabel` is its accessible name when its label alone does not say
+  it (a count in `trailing`). Over a page it needs `takesFocus`, or the page gets Escape. `components/Popover.tsx` is the one anchored popover;
   `components/Modal.tsx` is the window-level dialog (Esc closes only the topmost open one, so a
   confirm over Settings closes alone; `bare` = the children fill it, with no header), `components/DialogShell.tsx` the pane-scoped one; `components/Tooltip.tsx` the one tooltip box.
 - Every pointer-positioned overlay clamps through `hooks/use-clamped-position.ts`

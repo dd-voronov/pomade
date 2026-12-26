@@ -46,10 +46,10 @@ Each kind (`TabKind`) has its own left icon:
 - **agent** — a terminal running an AI agent; agent glyph. A terminal upgrades to an agent tab
   when you type a roster agent's command, and downgrades back when the agent exits (`/exit`) —
   the tab is the same, only its kind and title change.
-- **app** — a hosted app ([app hosting](../core/app-hosting.md)); the app's icon. One tab per
-  (app, strip icon) per project, plus a keyed tab per thing the app shows: opening it again focuses it. An
-  icon the user set to open a tab (Settings ▸ Apps ▸ **Icon opens**) opens the app's main tab, the one the
-  "+" menu opens.
+- **app** — a hosted app ([app hosting](../core/app-hosting.md)); the app's icon. Any number
+  of main tabs per project (the "+" menu opens a new one every time), one tab per strip icon that opens its
+  own, and a keyed tab per thing the app shows. Which one an opening goes to: app hosting, "Opening an app at a
+  route".
 - **attached** — a session an app's keeper holds ([attached terminals](../terminal/attached-terminals.md));
   the terminal glyph, titled `<title> · <owner app>`. Only apps open it; there is no menu entry.
 - **commit** — a commit's details ([commit details](../git/commit-details.md)); a commit glyph.
@@ -201,6 +201,9 @@ it unread, without clearing its dot). Items:
 - **Mark unread** — sets the red dot on any kind, even the active tab.
 - **Reload** (app tabs) — loads that tab's frame again: a fresh welcome; tab, route, key and project
   stay. Disabled with `The app is not available.` when the app is missing.
+- **Duplicate this tab** (app tabs) — a main tab right of this one, in front, at the same recorded route with the
+  same title and color; never its key or strip icon ([app hosting](../core/app-hosting.md) "Main tabs"). Disabled
+  as **Reload** is.
 - **Rename document** (doc) / **Rename tab** (every other kind but browser, which has none) — same inline rename as
   double-click. On a version tab **Rename document** is disabled, with the tooltip `A version can't
   be renamed — rename the document from its own tab.` (`menu-tab-rename-doc-tooltip`).

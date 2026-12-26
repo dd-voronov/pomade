@@ -35,6 +35,7 @@ import { FileIcon, TerminalIcon, AgentIcon, SymlinkGlyph } from '../modules/file
 import { SymlinkPopover } from '../modules/filetree/SymlinkPopover'
 import { AppIcon } from '../modules/apps/AppIcon'
 import { tabFrameOwner, useFrameReloads } from '../modules/apps/frame-reloads'
+import { duplicateAppTab } from '../modules/apps/open-app'
 import { useAppsStore } from '../stores/apps-store'
 import { useOwnerName } from '../modules/terminal/owner-name'
 import { BranchTabIcon, CommitIcon, CompareIcon, ConflictIcon } from '../modules/git/icons'
@@ -763,6 +764,9 @@ export function TabStrip(): React.JSX.Element {
           onCopyToProject={(pid) => copyToProject(menuTab, pid)}
           onRevealInFinder={() => revealInFinder(menuTab)}
           onReloadApp={menuAppAvailable ? () => reloadFrame(tabFrameOwner(menuTab.id)) : undefined}
+          onDuplicateApp={
+            menuTab.kind === 'app' && menuAppAvailable ? () => duplicateAppTab(activeProjectId, menuApp, menuTab) : undefined
+          }
           onShowDetails={() => setDetailsTabId(menuTab.id)}
         />
       )}

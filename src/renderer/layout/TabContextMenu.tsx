@@ -39,6 +39,8 @@ export interface TabContextMenuProps {
   onRevealInFinder: () => void
   // T-216 — "Reload" (app tabs): load the tab's frame again. Undefined while the app is not available.
   onReloadApp: (() => void) | undefined
+  // T-434 — "Duplicate this tab" (app tabs). Undefined while the app is not available.
+  onDuplicateApp: (() => void) | undefined
   // T-150 — "Show tab details" (all kinds): open the raw-persisted-JSON admin/debug popup.
   onShowDetails: () => void
 }
@@ -104,6 +106,15 @@ export function TabContextMenu(props: TabContextMenuProps): React.JSX.Element {
             ...(props.onReloadApp
               ? {}
               : { disabled: true, tooltip: ['The app is not available.'], tooltipTestId: 'menu-tab-reload-tooltip' })
+          } satisfies MenuItem,
+          // T-434 — a second tab at the page this one shows, right of it.
+          {
+            label: 'Duplicate this tab',
+            testId: 'menu-tab-duplicate',
+            onSelect: () => props.onDuplicateApp?.(),
+            ...(props.onDuplicateApp
+              ? {}
+              : { disabled: true, tooltip: ['The app is not available.'], tooltipTestId: 'menu-tab-duplicate-tooltip' })
           } satisfies MenuItem
         ]
       : []),

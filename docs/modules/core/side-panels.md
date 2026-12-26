@@ -43,9 +43,9 @@ the other two actions, and for an app with a backend the "Background: …" lines
 corner while the backend is stopped or restarting. An icon wears its manifest image, else the app's icon, else the generic
 app glyph. A tab opened from an icon takes the icon's title and image, and keeps the icon id
 (`AppTab.icon`), so a second click focuses it instead of opening another (an icon the user set to open a tab
-opens the app's main tab instead, below) — only focuses: when the app moved that tab
+goes to the app's main tabs instead, below) — only focuses: when the app moved that tab
 to another route itself (`tabs.setRoute`) the click leaves it there ([app hosting](./app-hosting.md)
-"Opening an app at a route"); a tab opened from the
+"Opening an app at a route"); each tab opened from the
 new-tab menu is a separate tab (no icon, the app's default view). A keyed tab an app opens for
 itself belongs to no strip icon: it shows its app tab kind's image (`HostedApp.tabKinds`), else the app's.
 
@@ -59,8 +59,8 @@ an `.svg` with at most one paint colour and no gradient, pattern or embedded ima
 it as `iconTint`. Any other image — a raster, a multi-colour SVG — is shown as it is, untinted,
 because a mask would flatten it into a single-colour silhouette.
 
-**Tab titles follow the manifest.** An app tab's title is its icon's title (the app's name for an
-icon-less tab, its kind's title else the app's name for a keyed tab) until the user renames the tab
+**Tab titles follow the manifest.** An app tab's title is its icon's title (the app's name for a
+main tab, its kind's title else the app's name for a keyed tab) until the user renames the tab
 (`AppTab.renamed`) or, for a tab the app titled itself (`title`, `tabs.setTitle`; `AppTab.appTitled`),
 for good. A reinstall or relink that
 renames an icon, or the app, retitles its open tabs in every project, restored ones included
@@ -88,14 +88,17 @@ tab. The tooltip and the selected look follow. A shown panel whose icon is set t
 `panel.show` for it is `not-found`.
 
 **Which tab.** With `opens` unset, an icon's tab is its own (title and image of the icon). With `opens` at `tab`
-or `both` it is the app's **main tab** — the icon-less tab the + menu opens, so the two never make two — and
-every open of the app without a `key` (shortcuts, links, notices, `tabs.openApp`) goes there too. A tab opened
-from the icon before the choice stays open.
+or `both` it is one of the app's **main tabs** — those without an icon or a key, which the + menu opens — and
+every open of the app without a `key` (shortcuts, links, notices, `tabs.openApp`) goes to them too, by the rules
+in [app hosting](./app-hosting.md) "Which tab a page goes to". A tab opened from the icon before the choice
+stays open.
 
-**Which view** (`tabViewRoute`). With the main tab, `tabView` names one of the app's manifest `tabViews`: a
-click takes the tab to the view's route, unless the tab is inside that view already — a route belongs to the
-view with the longest route that equals it or is followed in it by `/`, `?` or `#`. No `tabView`, one the
-manifest dropped, or a view whose route is `""` only focuses the main tab (a new one opens at `""`).
+**Which view** (`openMainTab`, `tabViewRoute`). With the main tabs, `tabView` names one of the app's manifest
+`tabViews`. A click brings in front a tab that is inside that view already, as it is — of several, the one used
+last — else it takes the main tab used last to the view's route, or opens one there. A route belongs to the view
+with the longest route that equals it or is followed in it by `/`, `?` or `#`; a keyed tab, which stands for one
+thing, counts only at the view's own route. With no `tabView`, one the manifest dropped, or a view whose route is
+`""`, a click only focuses the main tab used last (a new one opens at `""`).
 
 `inPlusMenu: false` leaves the app out of the new-tab (**+**) menu.
 

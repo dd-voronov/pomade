@@ -14,10 +14,10 @@ kind: reference
 `bin/pomade`, `scripts/bundle-apps.mjs`, `src/renderer/modules/apps/` (`delegated-calls.ts` serves the calls that need the window), `src/renderer/modules/side-panels/app-panel-routes.ts`, `src/renderer/stores/apps-store.ts`, `src/renderer/stores/screen-store.ts` (apps' screens; `modules/apps/ScreenHost.tsx` shows them), `src/renderer/stores/popups-store.ts` + `modules/apps/PopupLayer.tsx` + `modules/apps/popup-calls.ts` (popups over a screen), `src/renderer/stores/pane-lend-store.ts` ·
 **unit:** `src/cli/pomade-next-start.unit.test.ts`, `src/shared/app-manifest.unit.test.ts`, `src/main/host-api-core.unit.test.ts`, `src/main/app-install-core.unit.test.ts`, `src/main/bundled-apps-core.unit.test.ts` (the plan and the outside-the-workspace notice),
 `src/main/app-icon-tint.unit.test.ts`, `src/main/app-registry.unit.test.ts`, `src/cli/pomade-removal.unit.test.ts`, `src/cli/app-skills.unit.test.ts` (skills: the summary lines; install links nothing), `src/cli/pomade-path.unit.test.ts`, `src/cli/projects.unit.test.ts`,
-`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
+`src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `open-app-tabs.unit.test.ts` and `which-app-tab.unit.test.ts` (which tab an opening goes to), `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-next-start.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts` ·
+`app-keyed-tabs.spec.ts`, `app-several-tabs.spec.ts` (main tabs side by side), `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts` ·
 **Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
@@ -192,32 +192,44 @@ and removing the app; each app sees only its own.
 
 An app can open its own tab: "Open in full tab" from its panel, a chooser that opens a
 project's board. It names a route and, optionally, a project; Pomade switches to that project
-and focuses the tab (a tab frame naming no project opens it in its own project, without a switch). If one of the app's strip icons opens a tab on exactly that route, that
-icon's tab is used — the same tab a click on the icon gives. Any other route — and every route, when the user set
-the app's icon to open a tab ([side panels](./side-panels.md) "Where an icon shows and what it opens") — goes to
-the app's one plain tab in the project (the tab the new-tab menu opens): it opens at the route, or, when
-it is already open, it is navigated there in place — the app keeps running and is told the new
-route (`route.changed`). Choosing the app from the new-tab menu focuses that plain tab when the
-project has one, else opens it. A notice's click action (E-032) and an app shortcut with action
-`tab` open an app at a route through the same path; neither carries a key, so they reach the plain
-tab or an icon's tab, never a keyed one.
+and focuses the tab (a tab frame naming no project opens it in its own project, without a switch). A notice's
+click action (E-032) and an app shortcut with action `tab` open an app at a route through the same path.
+
+**Main tabs.** An app tab with neither a strip icon nor a key is a main tab; a project holds any number of them.
+The new-tab menu opens a new one every time, at the default view, right of the active tab; the app's line there
+says how many tabs of the app the project has, icon and keyed ones included (nothing at none). **Duplicate
+this tab** in the tab menu opens a main tab beside any app tab, at the same page.
+
+**Which tab a page goes to** (`which-app-tab.ts`), without a key, in the target project:
+
+1. A tab that shows the page already (its recorded route equals it; icon and keyed tabs count) comes in front.
+   Of several, the one used last.
+2. A page that one of the app's strip icons opens in a tab of its own is that icon's tab — unless the user set
+   the app's icon to open a tab ([side panels](./side-panels.md) "Where an icon shows and what it opens").
+3. Else a main tab is navigated there in place — the app keeps running and is told the new route
+   (`route.changed`): the calling tab when a main tab's own frame asks, else the main tab used last.
+4. With no main tab open, a new one opens at the page.
+
+In the background the same tab is chosen and nothing comes in front. "Used last" is the active tab, else the
+latest in the project's activation order, else the last in the strip. That order lives as long as the run; the
+active tab is saved, so after a restart it is the one used last.
 
 **The tab's route.** Every app tab records the route it renders (`AppTab.route`; absent = the
-icon's route, or `""` for the plain tab) and keeps it across restarts. The recorded route moves when
+icon's route, or `""` for a main tab) and keeps it across restarts. The recorded route moves when
 Pomade navigates the tab and when the app reports that it navigated by itself (`tabs.setRoute`,
 tab frames only): then Pomade records it, answers `host.info` with it and opens a reload there, and
-sends no `route.changed` back. A later open at any other route — the one Pomade last sent included —
-navigates the tab again. A click on an icon's strip icon, like the new-tab menu, names no route and
-only focuses the open tab, wherever the app moved it — unless the user picked a tab view for the icon,
-which takes the plain tab to that view.
+sends no `route.changed` back. A later open finds the tab at that route, no longer at the one Pomade last
+sent. A click on a strip icon names no route and only focuses the open tab, wherever the app moved it —
+unless the user picked a tab view for the icon, which is a page like any other.
 
 **Tab views.** A manifest may list views its icon's tab may open (`tabViews`: `id`, `title`, `route`;
 [HOST-API](../../HOST-API.md) §1); the user picks one in Settings ▸ Apps.
 
 **Keyed tabs.** `tabs.openApp` with a `key` opens a keyed tab: one per (app, key, project), whatever
-its route, so an app opens as many as it needs (a run's output beside its own tab). A new one opens
+its route, so an app opens as many as it needs (a run's output beside its main tab). A new one opens
 right of the active tab; an open one is focused, navigated when its route differs and retitled when
-a `title` is given. The tab has no strip icon and is never found by route or by icon. Its title is
+a `title` is given. The tab has no strip icon; a page asked for without a key brings it in front when it is at
+that page and never navigates it. Its title is
 the app's `title` as given, else its **kind's** title, else the app's name (`kind` names an entry of
 the manifest's `tabKinds`, which also gives the tab its image, else the app's icon). The frame
 learns `key` and `kind` in its `welcome` and from `host.info`, and may retitle (`tabs.setTitle`) or
