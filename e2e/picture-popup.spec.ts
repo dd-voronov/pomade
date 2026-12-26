@@ -239,7 +239,7 @@ for (const mode of ['live', 'rendered'] as const) {
     }
     await expectQuiet(async () => expect(await active()).toMatchObject({ dirty: false }), 500)
     await page.keyboard.press('Meta+s')
-    expect(await fs.readFile(abs(file), 'utf8')).toBe(text)
+    await expect.poll(() => fs.readFile(abs(file), 'utf8')).toBe(text)
     // An edit beside them leaves them as they are.
     await editable().getByText('The end.').click()
     await page.keyboard.press('Meta+ArrowRight')

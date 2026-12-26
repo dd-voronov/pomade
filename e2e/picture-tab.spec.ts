@@ -113,7 +113,7 @@ test('every type of picture opens as one from the file tree; a HEIC keeps the pa
     await open(`types/one.${ext}`, size)
     // Never enlarged, whatever the room.
     await expect(zoom()).toHaveText('Fit')
-    expect(await width(), ext).toBe(Number(size.split(' ')[0]))
+    await expect.poll(width, { message: ext }).toBe(Number(size.split(' ')[0]))
   }
   await treeNode('types/photo.heic').click()
   await expect(vis('editor-refusal')).toBeVisible()
