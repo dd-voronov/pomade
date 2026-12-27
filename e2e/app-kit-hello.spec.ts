@@ -209,13 +209,15 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
     try {
       // The Mac's appearance reaches the frames as dark…
       await expect.poll(() => tab.locator('html').evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
-      // …yet each one is light like Pomade: its theme, Pomade's --bg and --text, light native controls.
+      // …yet each one is light like Pomade: its theme, Pomade's --text, light native controls.
       for (const frame of [tab, panel]) {
         await expect(frame.locator('html')).toHaveAttribute('data-theme', 'light')
         await expect(frame.locator('html')).toHaveCSS('color-scheme', 'light')
-        await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(250, 251, 252)')
         await expect(frame.locator('body')).toHaveCSS('color', 'rgb(31, 41, 51)')
       }
+      // The tab paints its page; the panel leaves it to Pomade's own background.
+      await expect(tab.locator('body')).toHaveCSS('background-color', 'rgb(250, 251, 252)')
+      await expect(panel.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await saveShot(SHOTS, page, 'kit-hello-dark-mac.png')
 
       // Pomade turns dark: every frame follows; back again.

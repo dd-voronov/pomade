@@ -18,7 +18,21 @@
       "action": "panel"
     }
   ],
+  "tabViews": [
+    {
+      "id": "about",
+      "title": "About",
+      "route": "about",
+      "tab": {
+        "key": "about",
+        "kind": "about"
+      }
+    }
+  ],
   "tabKinds": {
+    "about": {
+      "title": "About Hello"
+    },
     "output": {
       "title": "Output",
       "icon": "output.svg"
@@ -38,7 +52,8 @@
       "title": "Quick note",
       "key": "Cmd+Shift+J",
       "action": "overlay",
-      "route": "note"
+      "route": "note",
+      "height": 120
     }
   ],
   "skills": [
@@ -57,7 +72,30 @@
     ]
   },
   "api": [
-    "status"
+    "status",
+    "tickerStatus",
+    "greetings",
+    "greet"
+  ],
+  "quickActions": [
+    {
+      "id": "note",
+      "title": "Create a quick note",
+      "action": "overlay",
+      "route": "note",
+      "height": 120
+    },
+    {
+      "id": "greet",
+      "title": "Greet the project",
+      "icon": "greet.svg",
+      "detail": {
+        "title": "Greeting",
+        "choices": "greetings"
+      },
+      "action": "run",
+      "method": "greet"
+    }
   ],
   "backend": {
     "entry": "backend/main.mjs",

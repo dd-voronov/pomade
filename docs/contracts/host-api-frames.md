@@ -113,10 +113,14 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   packaged app, `POMADE_USER_DATA` overrides.
   App-shipped skills (`AppSkill { name, path }`) are checked for `SKILL.md` and reported as paths;
   nothing is linked anywhere.
-- Theme: `main/theme.ts#pomadeTheme()`, the base (`'light' | 'dark'`) of the theme in the app settings,
-  feeds every `welcome.theme`; `theme.changed` is published when the base changes, so not between two
-  themes of one base. `scripts/kit-tokens.mjs` generates the kit's `tokens.css` from
-  `src/renderer/tokens.css`; a unit test fails while the pinned kit's copy differs.
+- Theme: `main/theme.ts#toldTheme()`, `{ theme, themeInfo }` — the base (`'light' | 'dark'`) and the id, name,
+  base and colour tokens of the theme in the app settings — feeds every `welcome` and is the payload of
+  `theme.changed`, published on every change of the theme. `scripts/kit-tokens.mjs` generates the kit's
+  `tokens.css` from `src/renderer/tokens.css` and, for its dark set, Diamond dark of `src/shared/themes.ts`;
+  a unit test fails while the pinned kit's copy differs.
+- A loading frame: `modules/apps/frame-loading.ts` holds `data-loading` on the `<iframe>` (opacity 0) until
+  the page's `drawn`, or its `hello` when that promises none, or 2 s after its `load` or `hello`, whichever
+  came first. A `panel` frame's element has no background: the side panel's shows through an unpainted page.
 
 ## Strip, panels, badges, routes
 

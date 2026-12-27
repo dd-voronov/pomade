@@ -61,7 +61,7 @@ import type {
 import { appManifest, appStablePath, backendManifest, findApp, listApps, refreshApps } from './app-registry'
 import { getAppState, setAppState } from './app-state'
 import { configStore, onWorkspaceTeardown, pomadeStartId, pomadeVersion } from './config-store'
-import { pomadeTheme } from './theme'
+import { toldTheme } from './theme'
 import { holdAppWatch, releaseAppWatch, tapWorkspaceChanges, type RawWorkspaceChange } from './fs-watch'
 import {
   classifyChanges,
@@ -892,7 +892,7 @@ function openFrame(
     wc.on('render-process-gone', dropAll)
     wc.once('destroyed', dropAll)
   }
-  return { status: 'welcome', pomadeVersion: pomadeVersion(), hostApi: HOST_API_VERSION, target, theme: pomadeTheme() }
+  return { status: 'welcome', pomadeVersion: pomadeVersion(), hostApi: HOST_API_VERSION, target, ...toldTheme() }
 }
 
 export function registerHostApi(ipc: IpcMain): void {

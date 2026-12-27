@@ -383,9 +383,8 @@ the workspace".
 
 VS Code-inspired ergonomics (Projects panel → icon strip → side panel → tabbed main area), **14 themes**
 (light and dark) over one layout. Tokens are CSS variables. `src/renderer/tokens.css` holds the
-sizes, fonts and spacing, and the colours of the default theme, Diamond light (the kit's `tokens.css` is
-generated from it); `src/shared/themes.ts` holds each theme's few seed colours and works out every colour
-token from them:
+sizes, fonts and spacing, and the colours of the default theme, Diamond light; `src/shared/themes.ts` holds each theme's few seed colours and works out every colour
+token from them (the kit's `tokens.css` is generated from the two: Diamond light and Diamond dark):
 
 - Diamond light: `--accent: #4FB8D8` · `--accent-soft: #EAF6FA` · selection and badge tints from the accent
 - Background `#FAFBFC`, panel `#F1F4F6`, borders `#E2E8EC`, text `#1F2933` / `#5A6B7A`
@@ -393,4 +392,4 @@ token from them:
   catalog (`font-catalog.ts`), default SF Mono. 13 px base, compact density.
 - The theme is the app setting `theme` (this Mac's view state). The preload puts its tokens on the root
   element before the page is parsed, `renderer/theme.ts` when it changes; `main/theme.ts` gives the window
-  its colour and tells apps the theme's base, `light` or `dark`.
+  its colour and tells apps the theme: its base, `light` or `dark`, its id, name and colours.

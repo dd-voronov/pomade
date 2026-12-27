@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, accessSync, constants, chmodSync, write, statSync, readdirSync, fstatSync, closeSync, mkdirSync, renameSync, appendFileSync, unlinkSync, readFileSync, rmSync, createWriteStream, writeFileSync } from "node:fs";
+import { existsSync, fstatSync, closeSync, rmSync, openSync, constants, accessSync, chmodSync, write, statSync, readdirSync, mkdirSync, renameSync, appendFileSync, unlinkSync, readFileSync, createWriteStream, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { userInfo, constants as constants$1 } from "node:os";
 import { dirname, join, basename } from "node:path";
@@ -62,6 +62,7 @@ function isSessionId(v) {
 }
 const SESSION_ACTION_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const SESSION_ACTIONS_MAX = 4;
+const SESSION_STATUS_MAX_LENGTH = 40;
 const MIN_COLS = 2;
 const MIN_ROWS = 1;
 const MAX_COLS = 1e3;
@@ -87,6 +88,12 @@ function checkActions(raw, field = "actions") {
 }
 function checkTitle(v, field) {
   if (typeof v !== "string" || v.trim() === "" || v.length > 200) return { ok: false, message: `"${field}" must be 1–200 characters` };
+  return { ok: true, value: v.trim() };
+}
+function checkStatus(v, field = "status") {
+  if (typeof v !== "string" || /[\r\n]/.test(v) || v.trim() === "" || v.trim().length > SESSION_STATUS_MAX_LENGTH) {
+    return { ok: false, message: `"${field}" must be one line of 1–${SESSION_STATUS_MAX_LENGTH} characters` };
+  }
   return { ok: true, value: v.trim() };
 }
 function checkSpawnSpec(raw) {
@@ -139,6 +146,11 @@ function checkSpawnSpec(raw) {
     const actions = checkActions(raw.actions);
     if (!actions.ok) return actions;
     spec.actions = actions.value;
+  }
+  if (raw.status !== void 0) {
+    const status = checkStatus(raw.status);
+    if (!status.ok) return status;
+    spec.status = status.value;
   }
   return { ok: true, value: spec };
 }
@@ -245,6 +257,14 @@ function parseKeeperRequest(raw) {
         if (!a.ok) return bad(a.message);
         m.actions = a.value;
       }
+      if (raw.status !== void 0) {
+        if (raw.status === null) m.status = null;
+        else {
+          const st = checkStatus(raw.status);
+          if (!st.ok) return bad(st.message);
+          m.status = st.value;
+        }
+      }
       return { ok: true, value: m };
     }
     case "forget": {
@@ -301,13 +321,49 @@ function loginShell(env) {
   return "/bin/zsh";
 }
 const SHIM = `status_file=$1
-shift
-trap ':' INT TERM QUIT HUP
+lifeline=$2
+shift 2
 exec 3>&2 2>/dev/null
+watcher=
+if [ -p "$lifeline" ]; then
+  trap '' INT TERM QUIT HUP
+  (
+    exec 5<>"$lifeline" 6<"$lifeline" 5>&-
+    read -r _ <&6
+    /bin/ps -A -o pid=,ppid=,pgid= | while read -r pid ppid pgid; do
+      if [ "$ppid" = "$$" ] && [ "$pgid" != "$$" ]; then kill -HUP "$pid"; fi
+    done
+    kill -HUP 0
+  ) </dev/null >/dev/null 3>&- &
+  watcher=$!
+fi
+trap ':' INT TERM QUIT HUP
 "$@" 2>&3 3>&-
 code=$?
 echo "$code" > "$status_file"
+if [ -n "$watcher" ]; then
+  kill -KILL "$watcher"
+  wait "$watcher"
+fi
 exit "$code"`;
+function createLifeline(path) {
+  rmSync(path, { force: true });
+  execFileSync("/usr/bin/mkfifo", ["-m", "600", path], { stdio: "ignore" });
+  return openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
+}
+function adoptLifeline(fd) {
+  try {
+    return fstatSync(fd).isFIFO() ? fd : null;
+  } catch {
+    return null;
+  }
+}
+function releaseLifeline(fd) {
+  try {
+    closeSync(fd);
+  } catch {
+  }
+}
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const LINE = /^\s*(\d+)\s+(\d+)\s+\w{3} (\w{3})\s+(\d{1,2}) (\d\d):(\d\d):(\d\d) (\d{4})\s*$/;
 function processStamps(pids) {
@@ -693,6 +749,7 @@ async function runKeeper(options = {}) {
   const exitProcess = options.exit ?? ((code) => process.exit(code));
   mkdirSync(join(stateDir, "status"), { recursive: true });
   mkdirSync(join(stateDir, "sessions"), { recursive: true });
+  mkdirSync(join(stateDir, "lifelines"), { recursive: true });
   const logFile = join(stateDir, "keeper.log");
   const log = options.log ?? ((line) => {
     try {
@@ -738,6 +795,19 @@ async function runKeeper(options = {}) {
   const flushing = /* @__PURE__ */ new Set();
   const statusFile = (id) => join(stateDir, "status", id);
   const recordFile = (id) => join(stateDir, "sessions", `${id}.json`);
+  const lifelineFile = (id) => join(stateDir, "lifelines", id);
+  const newLifeline = (id) => {
+    try {
+      return createLifeline(lifelineFile(id));
+    } catch (err) {
+      log(`lifeline ${id}: ${err.message}`);
+      return null;
+    }
+  };
+  const dropLifeline = (id, fd) => {
+    if (fd !== null) releaseLifeline(fd);
+    rmSync(lifelineFile(id), { force: true });
+  };
   const writeRecord = (s) => {
     const rec = {
       id: s.id,
@@ -748,6 +818,7 @@ async function runKeeper(options = {}) {
       spawnedWithin: s.spawnedWithin,
       startedAt: s.startedAt,
       actions: s.actions,
+      status: s.status,
       exit: s.exit
     };
     const file = recordFile(s.id);
@@ -786,7 +857,8 @@ async function runKeeper(options = {}) {
     state: s.exit ? "exited" : "running",
     exit: s.exit,
     clients: s.viewers.size,
-    actions: s.actions
+    actions: s.actions,
+    status: s.exit ? null : s.status
   });
   const sendOutput = (c, s, att, data, seq) => {
     if (att.lagging) return;
@@ -841,6 +913,7 @@ async function runKeeper(options = {}) {
       ...fields,
       screen: new Screen(cols, rows, scrollback),
       hold,
+      lifeline: null,
       seq: 0,
       ring: [],
       ringLen: 0,
@@ -895,12 +968,15 @@ async function runKeeper(options = {}) {
     s.killTimer = null;
     s.hold?.close();
     s.hold = null;
+    dropLifeline(s.id, s.lifeline);
+    s.lifeline = null;
     const stream = s.logStream;
     s.logStream = null;
     const announce = () => {
       if (s.exit) return;
       s.ending = null;
       s.exit = exit;
+      s.status = null;
       log(`session ${s.id} ended: ${exit.reason} (code ${exit.code}, signal ${exit.signal}); PTYs open: ${openPtyCount()}`);
       if (sessions.get(s.id) === s) writeRecord(s);
       for (const c of audience(s)) send(c, { type: "exit", session: s.id, exit });
@@ -922,13 +998,20 @@ async function runKeeper(options = {}) {
     let program = spec.command !== void 0 ? [loginShell(env), "-l", "-c", spec.command] : [...spec.argv ?? []];
     if (spec.background) program = ["/usr/sbin/taskpolicy", "-b", ...program];
     rmSync(statusFile(id), { force: true });
+    const lifeline = newLifeline(id);
     const spawnFrom = Date.now();
-    const pty = spawnPty("/bin/sh", ["-c", SHIM, "pomade-keeper", statusFile(id), ...program], {
-      cols,
-      rows,
-      cwd: spec.cwd,
-      env: sessionEnv(env, spec.env)
-    });
+    let pty;
+    try {
+      pty = spawnPty("/bin/sh", ["-c", SHIM, "pomade-keeper", statusFile(id), lifeline === null ? "" : lifelineFile(id), ...program], {
+        cols,
+        rows,
+        cwd: spec.cwd,
+        env: sessionEnv(env, spec.env)
+      });
+    } catch (err) {
+      dropLifeline(id, lifeline);
+      throw err;
+    }
     const spawnedWithin = [spawnFrom, Date.now()];
     const startedAt = Math.max(Date.now(), (previous?.startedAt ?? 0) + 1);
     const s = newSession(
@@ -941,6 +1024,7 @@ async function runKeeper(options = {}) {
         spawnedWithin,
         startedAt,
         actions: spec.actions ?? [],
+        status: spec.status ?? null,
         exit: null,
         log: spec.log ?? null
       },
@@ -948,6 +1032,7 @@ async function runKeeper(options = {}) {
       rows,
       pty.hold
     );
+    s.lifeline = lifeline;
     pty.onData((d) => onOutput(s, d));
     pty.onExit((exitCode, sig) => {
       const fromShim = readStatus(id);
@@ -968,6 +1053,7 @@ async function runKeeper(options = {}) {
         spawnedWithin: rec.spawnedWithin ?? null,
         startedAt: rec.startedAt,
         actions: rec.actions,
+        status: rec.exit ? null : rec.status ?? null,
         exit: rec.exit,
         log: rec.log
       },
@@ -975,6 +1061,8 @@ async function runKeeper(options = {}) {
       rec.rows,
       pty?.hold ?? null
     );
+    if (pty) s.lifeline = typeof rec.lifelineIndex === "number" ? adoptLifeline(rec.lifelineIndex) : null;
+    else dropLifeline(rec.id, null);
     s.seq = rec.seq;
     s.ring = rec.ring ? [rec.ring] : [];
     s.ringLen = rec.ring.length;
@@ -1129,6 +1217,7 @@ async function runKeeper(options = {}) {
         if (!s) return fail(c, m.rid, "unknown-session", `no session ${m.session}`);
         if (m.title !== void 0) s.title = m.title;
         if (m.actions !== void 0) s.actions = m.actions;
+        if (m.status !== void 0 && !s.exit) s.status = m.status;
         writeRecord(s);
         broadcastInfo(s);
         return send(c, { type: "result", rid: m.rid, value: info(s) });
@@ -1216,7 +1305,7 @@ async function runKeeper(options = {}) {
     const recs = [...sessions.values()].map((s) => {
       const ended = endedDuringHandoff.get(s);
       const held = !s.exit && !ended && s.hold ? s.hold : null;
-      if (held) fds.push(held.fd);
+      const inherit = (fd) => 2 + fds.push(fd);
       return {
         id: s.id,
         title: s.title,
@@ -1228,6 +1317,7 @@ async function runKeeper(options = {}) {
         cols: s.screen.cols,
         rows: s.screen.rows,
         actions: s.actions,
+        status: s.status,
         exit: s.exit ?? s.ending ?? (ended ? exitOf(s, ended.code, ended.signal) : null),
         seq: s.seq,
         ring: ringText(s),
@@ -1235,7 +1325,8 @@ async function runKeeper(options = {}) {
         lastCtrlC: s.lastCtrlC,
         stopReason: s.stopReason,
         log: s.log,
-        fdIndex: held ? 2 + fds.length : null
+        fdIndex: held ? inherit(held.fd) : null,
+        lifelineIndex: held && s.lifeline !== null ? inherit(s.lifeline) : null
       };
     });
     const file = join(stateDir, `handoff-${Date.now()}.json`);
@@ -1268,8 +1359,12 @@ async function runKeeper(options = {}) {
       await new Promise((r) => setTimeout(r, 25));
     }
     if (ready) {
-      log(`update: pid ${child.pid} took ${fds.length} sessions; exiting`);
-      for (const s of sessions.values()) s.hold?.close();
+      log(`update: pid ${child.pid} took ${recs.filter((r) => r.fdIndex !== null).length} sessions; exiting`);
+      for (const s of sessions.values()) {
+        s.hold?.close();
+        if (s.lifeline !== null) releaseLifeline(s.lifeline);
+        s.lifeline = null;
+      }
       child.unref();
       exitProcess(0);
       return;
@@ -1300,6 +1395,7 @@ async function runKeeper(options = {}) {
     rmSync(handoffFile, { force: true });
     log(`adopted ${h.sessions.length} sessions from pid ${h.from}`);
   } else {
+    for (const name of readdirSync(join(stateDir, "lifelines"))) rmSync(lifelineFile(name), { force: true });
     const lost = [];
     for (const name of readdirSync(join(stateDir, "sessions"))) {
       if (!name.endsWith(".json")) continue;
@@ -1311,13 +1407,13 @@ async function runKeeper(options = {}) {
         continue;
       }
       if (basename(name, ".json") !== rec.id) continue;
-      if (rec.exit) sessions.set(rec.id, newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, log: null }, 80, 24, null));
+      if (rec.exit) sessions.set(rec.id, newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, status: null, log: null }, 80, 24, null));
       else lost.push(rec);
     }
     const stamps = processStamps(lost.flatMap((r) => r.pid ? [r.pid] : []));
     for (const rec of lost) {
       const killed = rec.pid !== null && stamps.has(rec.pid) && killLeftover(rec, stamps.get(rec.pid));
-      const s = newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, log: null }, 80, 24, null);
+      const s = newSession({ ...rec, spawnedWithin: rec.spawnedWithin ?? null, status: null, log: null }, 80, 24, null);
       s.exit = { code: readStatus(rec.id), signal: killed ? "SIGKILL" : null, reason: "lost-in-keeper-crash", at: Date.now() };
       writeRecord(s);
       log(`session ${rec.id} was lost when the previous keeper ended`);
@@ -1342,6 +1438,8 @@ async function runKeeper(options = {}) {
       rmSync(socketPath, { force: true });
       for (const s of sessions.values()) {
         if (!s.exit && s.hold) s.hold.kill("SIGKILL");
+        if (s.lifeline !== null) dropLifeline(s.id, s.lifeline);
+        s.lifeline = null;
         s.screen.dispose();
       }
       if (readKeeperFile(keeperFile)?.pid === process.pid) rmSync(keeperFile, { force: true });

@@ -574,12 +574,17 @@ field in the message.
 
 ```ts
 // app → host, first message
-{ channel: "pomade", type: "hello", hostApi: 0 }
+{ channel: "pomade", type: "hello", hostApi: 0, drawn: true /* a page that will send `drawn` */ }
 
 // host → app, success
 { channel: "pomade", type: "welcome", hostApi: 0, pomadeVersion: "0.3.0",
   appId: "pomade-planner", surface: "panel", icon: "board", route: "needs-you",
-  project: ProjectRef, theme: "light" }
+  project: ProjectRef, theme: "dark",
+  themeInfo: { id: "neon-club", name: "Neon club", base: "dark",
+               tokens: { "--bg": "#120b1f", "--text": "#f1e9ff", … } } }
+
+// app → host, once the page has painted after the welcome (§5 "Theme and design tokens")
+{ channel: "pomade", type: "drawn" }
 
 // host → app, refusal (the app shows a "needs a newer Pomade" / "needs an update" state;
 // `unauthorized` only over the socket, §3 "Socket")
@@ -608,8 +613,14 @@ field in the message.
   A backend or command's is the active one too (§3 "Socket").
 - `theme` is Pomade's theme, `"light" | "dark"` — the one Pomade's own window shows, never the
   Mac's appearance. Pomade has several themes (Settings ▸ Appearance), each of them light or dark, and
-  `theme` tells which of the two. Every frame gets
-  `theme.changed` when it changes (§4 `events`); a backend or command gets it when it subscribes.
+  `theme` tells which of the two.
+- `themeInfo` is that theme itself: its `id`, its `name` as Settings shows it, its `base` (always equal
+  to `theme`) and its `tokens` — every colour token of `pomade-kit/tokens.css` by CSS variable name, each
+  a plain CSS value (no `var()`), so an app needs no release for a theme it has never seen. Ids and the
+  set of tokens may grow. A Pomade that sends no `themeInfo` has only the base to say; an app on a kit
+  that does not know the field ignores it.
+- Every frame, shown or hidden, gets `theme.changed` on each change of the theme (§4 `events`), also when
+  the base stays as it was (one dark theme after another); a backend or command gets it when it subscribes.
   How an app follows it: §5 "Theme and design tokens".
 - Version 0 requires an exact match: an app speaking a newer version than the host gets
   `needs-newer-pomade`, an older one `app-too-old`. A `hello` whose `hostApi` is not an integer
@@ -2213,7 +2224,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `project.removed` | `ProjectRef` — the project as it was | a project left the workspace (the user removed it); its id is never used again. When it was the active project, `project.changed` to the Workspace project follows |
 | `project.opened` | `ProjectRef` | a project — or the Workspace project — became active for the first time since the workspace loaded; the one active at launch counts as opened right after `pomade.ready` |
 | `project.changed` | `ProjectRef` | (§4 `project.read`) every frame gets it without subscribing |
-| `theme.changed` | `{ theme: "light" \| "dark" }` | Pomade's theme changed (§3 `welcome.theme`); every frame gets it without subscribing |
+| `theme.changed` | `{ theme: "light" \| "dark", themeInfo: ThemeInfo }` | Pomade's theme changed (§3 `welcome.theme`, `welcome.themeInfo`), `theme` perhaps the same as before; every frame gets it without subscribing |
 | `project.updated` | `{ project: ProjectInfo, changes: ProjectChange[] }` | a project's group or group path, its visible agents, its icon, or the app's own settings for it changed; a `settings` change is delivered **only to the app whose settings changed** |
 | `agentTab.exited` | `AgentTabExited` | an agent process in a Pomade tab ended, whatever ended it |
 | `agentTab.changed` | `{ tab: AgentTabInfo, changes: AgentTabChange[], session?: AgentTabSessionChange }` | an agent tab joined or left the list, or its session, title, state, project or `seen` changed (§4 `agentTabs`) |
@@ -2651,11 +2662,28 @@ is light.
   sizes — as CSS custom properties (`--bg`, `--text`, `--accent`, `--border`, `--space-2`, …) on
   `:root`, with `color-scheme`. It is generated from Pomade's own tokens (`src/renderer/tokens.css`,
   by `scripts/kit-tokens.mjs`), never copied by hand; Pomade's unit tests fail while the pinned
-  kit's copy differs. A theme is keyed by `data-theme` on the root element; the kit's tokens
-  hold one, light (`:root`), so an app that is told `"dark"` brings its own dark values.
-- `pomade-kit/sdk` `followTheme(host)` puts `welcome.theme` on the frame's root (`<html
-  data-theme="light">`) and follows each `theme.changed`; `applyTheme("light")` does it once (an
-  app outside Pomade). `host.theme.get()` / `host.theme.onChange(cb)` give the theme itself.
+  kit's copy differs. It holds two sets of colours, Diamond light (`:root`) and Diamond dark
+  (`:root[data-theme="dark"]`, from `src/shared/themes.ts`): what an app shows outside Pomade, and in a
+  Pomade that sends no `themeInfo`.
+- `pomade-kit/sdk` `followTheme(host)` puts the theme on the frame's root and follows each
+  `theme.changed`: the base as `data-theme` (`<html data-theme="dark">`), the theme's own colours and its
+  `color-scheme` on the root's style, over the kit's. Nothing of the theme before is left there.
+  `applyTheme("light")` does it once (an app outside Pomade). `host.theme.get()` is the base,
+  `host.theme.info()` the theme with its colours (`null` when Pomade sent none), and
+  `host.theme.onChange(cb)` gives both, for what an app draws itself, such as a canvas.
+- What an app shows, then: the colours Pomade sent; without them its own dark or light, by the base;
+  with no dark of its own, its light look in every theme — whole and readable, its page,
+  native controls and scrollbars light, on a page Chromium paints white where the app paints none.
+- **No flash while a frame loads.** Pomade shows a frame once its page has the theme; until then the
+  surface under it shows. The kit's `connect()` says in `hello` that it will tell, and sends `drawn` in the
+  second animation frame after the welcome: call `followTheme` as soon as `connect()` answers. A page whose
+  `hello` promises nothing is shown at its `hello`, and any page two seconds after it has loaded or said
+  `hello`, whichever came first.
+- **A side panel shows through.** Behind a `panel` frame lies the side panel's own background. It shows where
+  the app paints nothing: no background on `html`, on `body` or on an element that fills the page
+  (`:root[data-surface="panel"] body { background: none }`, with `welcome.surface` put on the root by the app),
+  and only while the root's `color-scheme` is Pomade's, which `followTheme` sees to: Chromium paints an opaque
+  page behind a frame of the other scheme. A tab, an overlay and a screen are solid: there the app paints its page.
 
 ## 6. Standalone and the fake host
 
@@ -2679,7 +2707,7 @@ opens (mounted as a frame at its route, sized by `overlay.resize`, closed by Esc
 outside, focus back to the opener), the side panel the app brings forward (`panel.show`, recorded in
 `fake.panelShows`: a mounted panel frame of that icon is shown and gets the route change, the app's
 other panel frames are hidden, a panel frame attached later opens at the route), file deletes (heard by watches), badges, the app state, Pomade's theme (`theme`
-option, `setTheme` → `theme.changed`) — speaking the same
+option, `setTheme` → `theme.changed`: the base alone or a whole `ThemeInfo`) — speaking the same
 messages, so the same app code runs against Pomade and against the fake host.
 
 Its socket side (`pomade-kit/fake-host/node`) serves the same in-memory host on a Unix socket with

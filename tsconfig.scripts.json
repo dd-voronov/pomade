@@ -9,6 +9,7 @@
     "allowJs": true,
     "strict": false,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
   "include": ["scripts/**/*.mjs", "src/shared/**/*"]

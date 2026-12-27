@@ -47,6 +47,10 @@ type PlainToken =
   | '--warning-soft'
   | '--warning-tint-strong'
   | '--ok'
+  | '--ok-soft'
+  | '--danger-text'
+  | '--warning-text'
+  | '--ok-text'
   | '--git-modified'
   | '--git-new'
   | '--git-conflict'
@@ -302,6 +306,11 @@ function plainTokens({ base, seed }: ThemeDef): Record<PlainToken, string> {
   const whiteLabel = contrast('#ffffff', accent) >= READABLE
   const property = lift(mix('#4a86dc', accent, 0.8), surfaces, base, READABLE)
   const asText = (status: string): string => lift(status, surfaces, base, READABLE)
+  const dangerSoft = mix(danger, raised, dark ? 0.18 : 0.12)
+  const warningSoft = mix(warning, raised, dark ? 0.18 : 0.14)
+  const okSoft = mix(ok, raised, dark ? 0.18 : 0.13)
+  // Also on its own soft fill: a badge, a banner.
+  const statusText = (status: string, soft: string): string => lift(status, [...surfaces, soft], base, READABLE)
   return {
     '--accent': accent,
     // Away from its label, so the label reads better, never worse.
@@ -326,11 +335,15 @@ function plainTokens({ base, seed }: ThemeDef): Record<PlainToken, string> {
     '--active-bg': alpha(text, dark ? 0.11 : 0.07),
     '--overlay': dark ? 'rgba(0, 0, 0, 0.5)' : alpha(text, 0.28),
     '--danger': danger,
-    '--danger-soft': mix(danger, raised, dark ? 0.18 : 0.12),
+    '--danger-soft': dangerSoft,
+    '--danger-text': statusText(danger, dangerSoft),
     '--warning': warning,
-    '--warning-soft': mix(warning, raised, dark ? 0.18 : 0.14),
+    '--warning-soft': warningSoft,
+    '--warning-text': statusText(warning, warningSoft),
     '--warning-tint-strong': alpha(warning, dark ? 0.36 : 0.28),
     '--ok': ok,
+    '--ok-soft': okSoft,
+    '--ok-text': statusText(ok, okSoft),
     '--git-modified': asText(warning),
     '--git-new': asText(ok),
     '--git-conflict': asText(danger),
@@ -391,6 +404,10 @@ const DIAMOND_LIGHT: ThemeTokens = {
   '--warning-soft': 'rgba(217, 138, 31, 0.14)',
   '--warning-tint-strong': 'rgba(217, 138, 31, 0.28)',
   '--ok': '#2f9e6f',
+  '--ok-soft': '#e4f2ec',
+  '--danger-text': '#ba4151',
+  '--warning-text': '#986116',
+  '--ok-text': '#247a55',
   '--git-modified': '#a5660f',
   '--git-new': '#23845a',
   '--git-conflict': '#c0374b',

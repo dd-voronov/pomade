@@ -35,7 +35,7 @@ export function AppearanceSection(): React.JSX.Element {
         ))}
       </div>
       <p className={`${modal.hint} ${styles.hint}`}>
-        Pomade changes at once, on this Mac only. Its apps turn light or dark with it, as far as each one can.
+        Pomade changes at once, on this Mac only. An app takes the theme&rsquo;s colours too; one that does not know them yet turns light or dark, or stays as it is.
       </p>
     </div>
   )

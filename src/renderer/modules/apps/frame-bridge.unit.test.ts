@@ -75,7 +75,7 @@ describe('FrameBridge — a tab navigated while its frame handshakes', () => {
     bridge.handleMessage({ source: frame, data: { channel: 'pomade', type: 'hello', hostApi: 0 } } as unknown as MessageEvent)
     await vi.waitFor(() => expect(welcome).not.toBe(null))
     bridge.setRoute('roadmap/T-002')
-    welcome!({ status: 'welcome', pomadeVersion: '1.0.0', hostApi: 0, target: { surface: 'tab', route: 'roadmap/T-001' }, theme: 'light' })
+    welcome!({ status: 'welcome', pomadeVersion: '1.0.0', hostApi: 0, target: { surface: 'tab', route: 'roadmap/T-001' }, theme: 'light', themeInfo: { id: 'diamond-light', name: 'Diamond light', base: 'light', tokens: { '--bg': '#fafbfc' } } })
 
     await vi.waitFor(() => expect(posted.map((m) => m.type)).toEqual(['welcome', 'event']))
     expect(posted[0]).toMatchObject({ type: 'welcome', route: 'roadmap/T-001' })

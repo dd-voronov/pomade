@@ -1,0 +1,9 @@
+{
+  "id": "hello-older",
+  "name": "Hello older",
+  "version": "0.1.0",
+  "hostApi": 0,
+  "capabilities": ["project.read", "project.write", "files.read", "files.write", "tabs.open", "git.read"],
+  "strip": [{ "id": "hello", "title": "Hello older", "action": "panel" }],
+  "tabKinds": { "output": { "title": "Output", "icon": "output.svg" } }
+}

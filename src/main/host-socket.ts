@@ -52,7 +52,7 @@ import type { AppCallOutcome, AppDelegatedCall, AppDelegatedServe } from '@share
 import { ensureAppKey, keysMatch, readAppKey } from './app-keys'
 import { appManifest, appsScanned, broadcastApps, knownAppIds, onAppsChanged } from './app-registry'
 import { configStore, pomadeStartId, pomadeVersion } from './config-store'
-import { pomadeTheme } from './theme'
+import { toldTheme } from './theme'
 import { call, closeSession, openSession, type SessionSink } from './host-api'
 import { callFromPlatform, dropSession, respond as brokerRespond } from './app-broker'
 import { negotiate } from './host-api-core'
@@ -275,7 +275,7 @@ async function onHello(
     surface: auth.role,
     route: '',
     project: activeProject,
-    theme: pomadeTheme()
+    ...toldTheme()
   })
 }
 

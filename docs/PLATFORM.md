@@ -219,7 +219,7 @@ user).
 | `pomade-git` | git operations as a command, with Pomade closed, returning a structured result (done / skipped / failed + reason, steps, commit hash), on whole repos and on branches and worktrees (make, rebase, merge, remove, list); the results and Runner's `jobs.forRepo` are contract in `pomade-kit/protocol` | platform | Runner | pomade:E-042 | built |
 | `dashboard-widgets` | apps contributing widgets to a project's dashboard | platform | Git, Planner, Runner, Agents | later | not built |
 | `sdk` | Host API client, types, fake host | `pomade-kit` | every app | pomade-kit:E-001 | built |
-| `design-tokens` | Pomade's design tokens for apps (`pomade-kit/tokens.css`, generated from Pomade's `tokens.css`) and Pomade's theme on an app's root (`followTheme`) | `pomade-kit` (source: platform `tokens.css`) | every app | pomade:T-246, pomade-kit:E-001 | built |
+| `design-tokens` | Pomade's design tokens for apps (`pomade-kit/tokens.css`, generated from Pomade's `tokens.css` and `themes.ts`) and Pomade's theme with its colours on an app's root (`followTheme`) | `pomade-kit` (source: platform `tokens.css`, `themes.ts`) | every app | pomade:T-246, pomade:T-441, pomade-kit:E-001 | built |
 | `frontmatter-write` | field-only frontmatter writes: every byte outside the edited key unchanged | `pomade-kit` | editor, Board, Planner | pomade-kit:E-002 | built |
 | `schedule-format` | one agent-writable recurrence format and next-occurrence engine: fixed dates, intervals within hours, weekday filters, once-at, "N after completion", lead time | `pomade-kit` | Planner, Runner | pomade-kit:E-003 | built |
 | `date-phrases` | `fri`, `tomorrow`, `+3d`, `nov 20`, `tonight 23:00` → a date | `pomade-kit` | Planner, editor, Runner | pomade-kit:E-004 | built |

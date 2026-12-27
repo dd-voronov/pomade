@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 const HOST_API_VERSION = 0;
 const CHANNEL = "pomade";
 const CLIENT_ROLES = ["backend", "command"];
+const CLIENT_KINDS = ["frame", ...CLIENT_ROLES, "pomade"];
 const THEMES = ["light", "dark"];
 function isTheme(v) {
   return THEMES.includes(v);
@@ -59,8 +60,30 @@ function nonJsonAt(v, path, depth, seen) {
 function isJsonValue(v) {
   return nonJsonAt(v, "", 0, /* @__PURE__ */ new Set()) === null;
 }
+function normalizeWorkspacePath(path) {
+  if (path.startsWith("/")) return { ok: false };
+  const out = [];
+  for (const seg of path.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      if (out.length === 0) return { ok: false };
+      out.pop();
+      continue;
+    }
+    out.push(seg);
+  }
+  return { ok: true, path: out.join("/") };
+}
+const POMADE_FOLDER = ".pomade";
+function isPomadeFolderPath(path) {
+  const first = path.split("/", 1)[0] ?? "";
+  return first.toLowerCase() === POMADE_FOLDER;
+}
+function pomadeFolderMessage(path) {
+  return `${JSON.stringify(path)} is inside the workspace's ${POMADE_FOLDER} folder, which apps cannot use`;
+}
 const GIT_FILE_STATUSES = ["modified", "new", "conflict", "renamed", "deleted"];
-function isObj$2(v) {
+function isObj$3(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function isCount(v) {
@@ -70,10 +93,163 @@ function isNullableString(v) {
   return v === null || typeof v === "string";
 }
 function isGitFileChange(v) {
-  return isObj$2(v) && typeof v.path === "string" && GIT_FILE_STATUSES.includes(v.status) && (v.from === void 0 || v.status === "renamed" && typeof v.from === "string") && (v.dir === void 0 || v.dir === true);
+  return isObj$3(v) && typeof v.path === "string" && GIT_FILE_STATUSES.includes(v.status) && (v.from === void 0 || v.status === "renamed" && typeof v.from === "string") && (v.dir === void 0 || v.dir === true);
 }
 function isGitRepoState(v) {
-  return isObj$2(v) && typeof v.name === "string" && typeof v.root === "string" && typeof v.absPath === "string" && isNullableString(v.remoteUrl) && isNullableString(v.branch) && isNullableString(v.upstream) && isCount(v.ahead) && isCount(v.behind) && typeof v.hasCommits === "boolean" && Array.isArray(v.changes) && v.changes.every(isGitFileChange) && (v.error === void 0 || typeof v.error === "string");
+  return isObj$3(v) && typeof v.name === "string" && typeof v.root === "string" && typeof v.absPath === "string" && isNullableString(v.remoteUrl) && isNullableString(v.branch) && isNullableString(v.upstream) && isCount(v.ahead) && isCount(v.behind) && typeof v.hasCommits === "boolean" && Array.isArray(v.changes) && v.changes.every(isGitFileChange) && (v.error === void 0 || typeof v.error === "string");
+}
+const APP_TAB_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+function checkTabTitle(title) {
+  return typeof title === "string" && title.trim() !== "" ? null : '"title" must be a non-empty string';
+}
+function checkOpenAppShape(params) {
+  const p = params === void 0 || params === null ? {} : params;
+  if (typeof p !== "object" || Array.isArray(p)) return { ok: false, message: "params must be an object" };
+  const o = p;
+  if (o.route !== void 0 && typeof o.route !== "string") return { ok: false, message: '"route" must be a string' };
+  if (o.projectId !== void 0 && typeof o.projectId !== "string") return { ok: false, message: '"projectId" must be a project id' };
+  if (o.key !== void 0 && (typeof o.key !== "string" || !APP_TAB_KEY_RE.test(o.key))) {
+    return { ok: false, message: `"key" must match ${APP_TAB_KEY_RE.source}` };
+  }
+  if (o.title !== void 0) {
+    const bad = checkTabTitle(o.title);
+    if (bad) return { ok: false, message: bad };
+    if (o.key === void 0) return { ok: false, message: '"title" needs "key": only a keyed tab takes an app title' };
+  }
+  if (o.kind !== void 0) {
+    if (typeof o.kind !== "string") return { ok: false, message: '"kind" must be a tab kind id' };
+    if (o.key === void 0) return { ok: false, message: '"kind" needs "key": only a keyed tab has a kind' };
+  }
+  if (o.background !== void 0 && typeof o.background !== "boolean") return { ok: false, message: '"background" must be true or false' };
+  return {
+    ok: true,
+    value: {
+      route: o.route ?? "",
+      ...o.projectId !== void 0 ? { projectId: o.projectId } : {},
+      ...o.key !== void 0 ? { key: o.key } : {},
+      ...o.title !== void 0 ? { title: o.title.trim() } : {},
+      ...o.kind !== void 0 ? { kind: o.kind } : {},
+      ...o.background === true ? { background: true } : {}
+    }
+  };
+}
+const AGENT_TAB_STATES = ["working", "needs-you", "idle", "exited"];
+const AGENT_TAB_TITLE_SOURCES = ["default", "user", "app"];
+const AGENT_TAB_CHANGES = ["opened", "closed", "session", "title", "state", "project", "seen"];
+const AGENT_TAB_SESSION_CAUSES = ["first", "clear", "fork", "resume", "unknown"];
+function isObj$2(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
+function isAgentTabInfo(v) {
+  return isObj$2(v) && typeof v.tabId === "string" && typeof v.projectId === "string" && (v.groupId === void 0 || typeof v.groupId === "string") && typeof v.agentId === "string" && (v.cwd === null || typeof v.cwd === "string") && (v.launchedAt === null || typeof v.launchedAt === "string" && ISO_RE.test(v.launchedAt)) && (v.sessionId === null || typeof v.sessionId === "string") && typeof v.title === "string" && AGENT_TAB_TITLE_SOURCES.includes(v.titleSource) && typeof v.unnamed === "boolean" && AGENT_TAB_STATES.includes(v.state) && (v.seen === void 0 || typeof v.seen === "boolean");
+}
+function pickAgentTabInfo(v) {
+  return {
+    tabId: v.tabId,
+    projectId: v.projectId,
+    ...v.groupId !== void 0 ? { groupId: v.groupId } : {},
+    agentId: v.agentId,
+    cwd: v.cwd,
+    launchedAt: v.launchedAt,
+    sessionId: v.sessionId,
+    title: v.title,
+    titleSource: v.titleSource,
+    unnamed: v.unnamed,
+    state: v.state,
+    ...v.seen !== void 0 ? { seen: v.seen } : {}
+  };
+}
+function isAgentTabSessionChange(v) {
+  return isObj$2(v) && AGENT_TAB_SESSION_CAUSES.includes(v.cause) && (v.previousSessionId === null || typeof v.previousSessionId === "string");
+}
+function isAgentTabChanged(v) {
+  return isObj$2(v) && isAgentTabInfo(v.tab) && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every((c) => AGENT_TAB_CHANGES.includes(c)) && (v.session === void 0 || v.changes.includes("session") && isAgentTabSessionChange(v.session));
+}
+function isAgentTabPromptDropped(v) {
+  return isObj$2(v) && typeof v.tabId === "string" && typeof v.projectId === "string" && typeof v.agentId === "string";
+}
+function pickAgentTabChanged(v) {
+  return {
+    tab: pickAgentTabInfo(v.tab),
+    changes: [...v.changes],
+    ...v.session !== void 0 ? { session: { cause: v.session.cause, previousSessionId: v.session.previousSessionId } } : {}
+  };
+}
+function isObj$1(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+const BROWSER_CONTROLS = ["waiting", "taking", "user"];
+const BROWSER_STOPS = ["user", "agent", "app", "idle", "gone"];
+const isText = (v) => typeof v === "string";
+const isKey = (v) => isText(v) && APP_TAB_KEY_RE.test(v);
+function pickHandle(v) {
+  return isObj$1(v) && isText(v.session) && v.session !== "" && typeof v.generation === "number" && Number.isInteger(v.generation) ? { session: v.session, generation: v.generation } : null;
+}
+function parseBrowserFact(v) {
+  if (!isObj$1(v) || !isKey(v.key) || !isText(v.site) || !isText(v.url)) return null;
+  const handle = pickHandle(v.handle);
+  if (handle === null) return null;
+  const base = { key: v.key, handle, site: v.site, url: v.url };
+  if (v.state === "stopped") {
+    const stopped = BROWSER_STOPS.find((s) => s === v.stopped);
+    if (stopped === void 0 || !isText(v.at)) return null;
+    return { state: "stopped", ...base, stopped, at: v.at, ...v.quit === true ? { quit: true } : {} };
+  }
+  if (v.state !== "open" || !isText(v.title) || typeof v.watched !== "boolean") return null;
+  const fact = { state: "open", ...base, title: v.title, watched: v.watched };
+  if (v.pages !== void 0) {
+    if (!Array.isArray(v.pages) || !v.pages.every((p) => isObj$1(p) && isText(p.site) && isText(p.title)) || typeof v.page !== "number") return null;
+    fact.pages = v.pages.map(({ site, title }) => ({ site, title }));
+    fact.page = v.page;
+  }
+  if (isText(v.did)) fact.did = v.did;
+  if (v.control !== void 0) {
+    const control = BROWSER_CONTROLS.find((c) => c === v.control);
+    if (control === void 0) return null;
+    fact.control = control;
+  }
+  if (v.request !== void 0) {
+    if (!isObj$1(v.request) || !isText(v.request.reason) || !isText(v.request.after)) return null;
+    fact.request = { reason: v.request.reason, after: v.request.after, ...v.request.signIn === true ? { signIn: true } : {} };
+  }
+  if (v.offer !== void 0) {
+    if (!isObj$1(v.offer) || !isText(v.offer.site)) return null;
+    fact.offer = { site: v.offer.site, ...v.offer.failed === true ? { failed: true } : {} };
+  }
+  return fact;
+}
+function parseBrowserChanged(v) {
+  if (!isObj$1(v) || !isKey(v.key)) return null;
+  if (v.browser === null) return { key: v.key, browser: null };
+  const browser = parseBrowserFact(v.browser);
+  return browser !== null && browser.key === v.key ? { key: v.key, browser } : null;
+}
+const wakeBase = (v) => isObj$1(v) && isText(v.id) && v.id !== "" && isKey(v.key) ? v : null;
+function parseBrowserReturned(v) {
+  const o = wakeBase(v);
+  const handle = pickHandle(o?.handle);
+  if (o === null || handle === null || !isText(o.site)) return null;
+  return {
+    id: o.id,
+    key: o.key,
+    handle,
+    site: o.site,
+    ...isText(o.after) ? { after: o.after } : {},
+    ...o.saved === true ? { saved: true } : {},
+    ...isText(o.kept) ? { kept: o.kept } : {},
+    ...o.cancelled === true ? { cancelled: true } : {}
+  };
+}
+function parseBrowserSlotFree(v) {
+  const o = wakeBase(v);
+  return o === null ? null : { id: o.id, key: o.key };
+}
+function parseBrowserUnanswered(v) {
+  const o = wakeBase(v);
+  const handle = pickHandle(o?.handle);
+  if (o === null || handle === null || !isText(o.site) || !isText(o.url)) return null;
+  return { id: o.id, key: o.key, handle, site: o.site, url: o.url };
 }
 const SOCKET_PATH_MAX_BYTES = 103;
 const SOCKET_MESSAGE_MAX_BYTES = 16 * 1024 * 1024;
@@ -164,6 +340,25 @@ function parseHostRecord(text) {
   if (typeof env !== "object" || env === null || !Object.values(env).every((v) => typeof v === "string")) return null;
   return { socket: r.socket, launch: { argv: [...argv], env: { ...env } } };
 }
+const SCREEN_KEY_RE = /^[A-Za-z0-9_-][A-Za-z0-9._:-]{0,127}$/;
+function checkOpenScreenShape(params) {
+  const p = params === void 0 || params === null ? {} : params;
+  if (typeof p !== "object" || Array.isArray(p)) return { ok: false, message: "params must be an object" };
+  const o = p;
+  if (o.screen !== void 0 && typeof o.screen !== "string") return { ok: false, message: '"screen" must be a screen id' };
+  if (o.key !== void 0 && (typeof o.key !== "string" || !SCREEN_KEY_RE.test(o.key))) {
+    return { ok: false, message: `"key" must match ${SCREEN_KEY_RE.source}` };
+  }
+  if (o.route !== void 0 && typeof o.route !== "string") return { ok: false, message: '"route" must be a string' };
+  return {
+    ok: true,
+    value: {
+      ...o.screen !== void 0 ? { screen: o.screen } : {},
+      ...o.key !== void 0 ? { key: o.key } : {},
+      ...o.route !== void 0 ? { route: o.route } : {}
+    }
+  };
+}
 const APP_ID_RE = /^[a-z][a-z0-9-]{1,63}$/;
 const PLATFORM_EVENTS = [
   "pomade.ready",
@@ -176,10 +371,18 @@ const PLATFORM_EVENTS = [
   "theme.changed",
   "agentTab.exited",
   "agentTab.changed",
-  "attachedTab.action"
+  "agentTab.promptDropped",
+  "attachedTab.action",
+  "power.sleep",
+  "power.wake",
+  "app.backend",
+  "browsers.changed",
+  "browsers.returned",
+  "browsers.slotFree",
+  "browsers.unanswered"
 ];
 const AGENT_EXIT_REASONS = ["exit", "crash", "tab-closed", "quit"];
-const PROJECT_CHANGES = ["group", "agents", "settings"];
+const PROJECT_CHANGES = ["group", "agents", "settings", "icon"];
 const EVENT_NAME_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/;
 const EVENT_NAME_MAX_LENGTH = 64;
 function isPlatformEventName(name) {
@@ -225,7 +428,7 @@ function isExit(v) {
   return obj(v) && (v.code === null || typeof v.code === "number") && (v.signal === null || typeof v.signal === "string") && EXIT_REASONS.includes(v.reason) && typeof v.at === "number";
 }
 function isInfo(v) {
-  return obj(v) && isSessionId(v.id) && typeof v.title === "string" && typeof v.command === "string" && typeof v.cwd === "string" && (v.pid === null || typeof v.pid === "number") && typeof v.startedAt === "number" && typeof v.cols === "number" && typeof v.rows === "number" && (v.state === "running" || v.state === "exited") && (v.exit === null || isExit(v.exit)) && typeof v.clients === "number" && Array.isArray(v.actions);
+  return obj(v) && isSessionId(v.id) && typeof v.title === "string" && typeof v.command === "string" && typeof v.cwd === "string" && (v.pid === null || typeof v.pid === "number") && typeof v.startedAt === "number" && typeof v.cols === "number" && typeof v.rows === "number" && (v.state === "running" || v.state === "exited") && (v.exit === null || isExit(v.exit)) && typeof v.clients === "number" && Array.isArray(v.actions) && (v.status === void 0 || v.status === null || typeof v.status === "string");
 }
 function parseKeeperMessage(raw) {
   if (!obj(raw) || typeof raw.type !== "string") return null;
@@ -257,46 +460,145 @@ function parseKeeperMessage(raw) {
       return null;
   }
 }
-const AGENT_TAB_STATES = ["working", "needs-you", "idle", "exited"];
-const AGENT_TAB_TITLE_SOURCES = ["default", "user", "app"];
-const AGENT_TAB_CHANGES = ["opened", "closed", "session", "title", "state", "project"];
-const AGENT_TAB_SESSION_CAUSES = ["first", "clear", "fork", "resume", "unknown"];
-function isObj$1(v) {
+const APP_BACKEND_STATES = ["started", "stopped"];
+function isAppBackendPayload(v) {
+  return isObj$1(v) && typeof v.app === "string" && APP_ID_RE.test(v.app) && APP_BACKEND_STATES.includes(v.state);
+}
+function checkAppPage(page) {
+  if (typeof page !== "object" || page === null || Array.isArray(page)) return { ok: false, message: "a page must be an object" };
+  const { tab, screen } = page;
+  if (tab === void 0 === (screen === void 0)) {
+    return { ok: false, message: 'a page must have exactly one of "tab" and "screen"' };
+  }
+  if (tab !== void 0) {
+    const r2 = tab === null ? NOT_AN_OBJECT : checkOpenAppShape(tab);
+    if (!r2.ok) return { ok: false, message: `"tab": ${r2.message}` };
+    const { background: _background, ...opened } = r2.value;
+    return { ok: true, value: { tab: opened } };
+  }
+  const r = screen === null ? NOT_AN_OBJECT : checkOpenScreenShape(screen);
+  return r.ok ? { ok: true, value: { screen: r.value } } : { ok: false, message: `"screen": ${r.message}` };
+}
+const NOT_AN_OBJECT = { ok: false, message: "params must be an object" };
+const POPUP_CARD_KEY_RE = APP_TAB_KEY_RE;
+const POPUP_LABEL_MAX = 24;
+const no = (code, message) => ({ ok: false, error: { code, message } });
+function isObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
-function isAgentTabInfo(v) {
-  return isObj$1(v) && typeof v.tabId === "string" && typeof v.projectId === "string" && typeof v.agentId === "string" && (v.cwd === null || typeof v.cwd === "string") && (v.launchedAt === null || typeof v.launchedAt === "string" && ISO_RE.test(v.launchedAt)) && (v.sessionId === null || typeof v.sessionId === "string") && typeof v.title === "string" && AGENT_TAB_TITLE_SOURCES.includes(v.titleSource) && typeof v.unnamed === "boolean" && AGENT_TAB_STATES.includes(v.state);
+function checkPopupItem(v, name) {
+  if (!isObject(v)) return no("invalid-params", `"${name}" must be an object`);
+  if (v.kind === "terminal") {
+    if (typeof v.tabId !== "string" || v.tabId === "") return no("invalid-params", `"${name}.tabId" must be a tab id`);
+    return { ok: true, value: { kind: "terminal", tabId: v.tabId } };
+  }
+  if (v.kind === "file") {
+    if (typeof v.path !== "string") return no("invalid-params", `"${name}.path" must be a workspace-relative path`);
+    const n = normalizeWorkspacePath(v.path);
+    if (!n.ok) return no("outside-workspace", `${JSON.stringify(v.path)} is outside the workspace`);
+    if (n.path === "") return no("io-error", `"${name}.path" names the workspace folder, not a file`);
+    if (isPomadeFolderPath(n.path)) return no("capability-denied", pomadeFolderMessage(n.path));
+    return { ok: true, value: { kind: "file", path: n.path } };
+  }
+  if (v.kind === "view") {
+    if (typeof v.key !== "string" || !POPUP_CARD_KEY_RE.test(v.key)) {
+      return no("invalid-params", `"${name}.key" must match ${POPUP_CARD_KEY_RE.source}`);
+    }
+    if (typeof v.title !== "string" || v.title.trim() === "") return no("invalid-params", `"${name}.title" must be a non-empty string`);
+    const value = { kind: "view", key: v.key, title: v.title.trim() };
+    if (v.label !== void 0) {
+      const label = typeof v.label === "string" ? v.label.trim() : "";
+      if (label === "" || label.length > POPUP_LABEL_MAX) {
+        return no("invalid-params", `"${name}.label" must be a non-empty string of at most ${POPUP_LABEL_MAX} characters`);
+      }
+      value.label = label;
+    }
+    if (v.page !== void 0) {
+      const page = checkAppPage(v.page);
+      if (!page.ok) return no("invalid-params", `"${name}.page": ${page.message}`);
+      value.page = page.value;
+    }
+    return { ok: true, value };
+  }
+  if (v.kind === "browser") {
+    if (typeof v.key !== "string" || !POPUP_CARD_KEY_RE.test(v.key)) {
+      return no("invalid-params", `"${name}.key" must match ${POPUP_CARD_KEY_RE.source}`);
+    }
+    return { ok: true, value: { kind: "browser", key: v.key } };
+  }
+  return no("invalid-params", `"${name}.kind" must be "terminal", "file", "view" or "browser"`);
 }
-function pickAgentTabInfo(v) {
+function checkPopupMain(v, name) {
+  if (isObject(v) && v.kind === "card") {
+    if (typeof v.key !== "string" || !POPUP_CARD_KEY_RE.test(v.key)) {
+      return no("invalid-params", `"${name}.key" must match ${POPUP_CARD_KEY_RE.source}`);
+    }
+    return { ok: true, value: { kind: "card", key: v.key } };
+  }
+  if (isObject(v) && v.kind !== "terminal" && v.kind !== "file" && v.kind !== "view" && v.kind !== "browser") {
+    return no("invalid-params", `"${name}.kind" must be "card", "terminal", "file", "view" or "browser"`);
+  }
+  return checkPopupItem(v, name);
+}
+function isRect(v) {
+  return isObject(v) && ["left", "top", "width", "height"].every((k) => typeof v[k] === "number" && Number.isFinite(v[k]));
+}
+function copyRect({ left, top, width, height }) {
+  return { left, top, width, height };
+}
+function parseViews(v) {
+  if (v === void 0) return [];
+  if (!Array.isArray(v)) return null;
+  const out = [];
+  for (const entry of v) {
+    if (!isObject(entry) || typeof entry.key !== "string" || !isRect(entry.rect)) return null;
+    out.push({ key: entry.key, rect: copyRect(entry.rect) });
+  }
+  return out;
+}
+function parsePopupsState(v) {
+  if (!isObject(v)) return null;
+  const main = v.main === null ? null : checkPopupMain(v.main, "main");
+  if (main !== null && !main.ok) return null;
+  if (!Array.isArray(v.beside)) return null;
+  const beside = [];
+  for (const b of v.beside) {
+    const c = checkPopupItem(b, "beside");
+    if (!c.ok) return null;
+    beside.push(c.value);
+  }
+  if (typeof v.open !== "number" || !Number.isInteger(v.open) || v.open < -1 || v.open >= beside.length) return null;
+  if (typeof v.swapped !== "boolean") return null;
+  if (v.expanded !== null && v.expanded !== "main" && v.expanded !== "beside") return null;
+  if (v.card !== null && !isRect(v.card)) return null;
+  const views = parseViews(v.views);
+  if (views === null) return null;
   return {
-    tabId: v.tabId,
-    projectId: v.projectId,
-    agentId: v.agentId,
-    cwd: v.cwd,
-    launchedAt: v.launchedAt,
-    sessionId: v.sessionId,
-    title: v.title,
-    titleSource: v.titleSource,
-    unnamed: v.unnamed,
-    state: v.state
+    main: main === null ? null : main.value,
+    beside,
+    open: v.open,
+    swapped: v.swapped,
+    expanded: v.expanded,
+    card: v.card === null ? null : copyRect(v.card),
+    views
   };
 }
-function isAgentTabSessionChange(v) {
-  return isObj$1(v) && AGENT_TAB_SESSION_CAUSES.includes(v.cause) && (v.previousSessionId === null || typeof v.previousSessionId === "string");
-}
-function isAgentTabChanged(v) {
-  return isObj$1(v) && isAgentTabInfo(v.tab) && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every((c) => AGENT_TAB_CHANGES.includes(c)) && (v.session === void 0 || v.changes.includes("session") && isAgentTabSessionChange(v.session));
-}
-function pickAgentTabChanged(v) {
-  return {
-    tab: pickAgentTabInfo(v.tab),
-    changes: [...v.changes],
-    ...v.session !== void 0 ? { session: { cause: v.session.cause, previousSessionId: v.session.previousSessionId } } : {}
-  };
+const TOKEN_NAME = /^--[A-Za-z][\w-]*$/;
+function pickThemeInfo(v, theme) {
+  if (typeof v !== "object" || v === null) return void 0;
+  const { id, name, base, tokens } = v;
+  if (typeof id !== "string" || id === "" || typeof name !== "string" || !isTheme(base) || base !== theme) return void 0;
+  if (typeof tokens !== "object" || tokens === null || Array.isArray(tokens)) return void 0;
+  const entries = Object.entries(tokens);
+  if (entries.length === 0 || !entries.every(([key, value]) => TOKEN_NAME.test(key) && typeof value === "string" && value !== "")) return void 0;
+  return { id, name, base, tokens: Object.fromEntries(entries) };
 }
 function isObj(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function withThemeInfo(v, theme) {
+  const themeInfo = pickThemeInfo(v, theme);
+  return themeInfo ? { themeInfo } : {};
 }
 function isPomadeMessage(v) {
   return isObj(v) && v.channel === CHANNEL && typeof v.type === "string";
@@ -305,7 +607,7 @@ function isErrorCode(v) {
   return typeof v === "string" && ERROR_CODES.includes(v);
 }
 function isSurface(v) {
-  return v === "tab" || v === "panel" || v === "overlay" || v === "backend" || v === "command";
+  return v === "tab" || v === "panel" || v === "overlay" || v === "screen" || v === "backend" || v === "command";
 }
 function isProjectRef(v) {
   return isObj(v) && typeof v.id === "string" && (v.kind === "project" || v.kind === "workspace") && typeof v.name === "string" && typeof v.root === "string";
@@ -313,10 +615,19 @@ function isProjectRef(v) {
 function isStringArray(v) {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
+function isProjectIcon(v) {
+  if (!isObj(v)) return false;
+  if (v.kind === "emoji") return typeof v.text === "string" && v.text !== "";
+  return v.kind === "picture" && typeof v.url === "string" && v.url !== "" && typeof v.tint === "boolean";
+}
+function pickProjectIcon(icon) {
+  if (icon === null) return null;
+  return icon.kind === "emoji" ? { kind: "emoji", text: icon.text } : { kind: "picture", url: icon.url, tint: icon.tint };
+}
 function isProjectInfo(v) {
   if (!isProjectRef(v) || v.kind !== "project") return false;
   const o = v;
-  return (o.groupId === null || typeof o.groupId === "string") && isStringArray(o.groupPath);
+  return (o.groupId === null || typeof o.groupId === "string") && isStringArray(o.groupPath) && (o.icon === void 0 || o.icon === null || isProjectIcon(o.icon));
 }
 function isProjectUpdated(v) {
   return isObj(v) && isProjectInfo(v.project) && Array.isArray(v.changes) && v.changes.length > 0 && new Set(v.changes).size === v.changes.length && v.changes.every((c) => PROJECT_CHANGES.includes(c));
@@ -326,12 +637,16 @@ function isFileChange(v) {
   if (v.kind === "rename") return typeof v.oldPath === "string";
   return (v.kind === "create" || v.kind === "change" || v.kind === "delete") && v.oldPath === void 0;
 }
+function withClientKind(v) {
+  const client = CLIENT_KINDS.find((kind) => kind === v);
+  return client === void 0 ? {} : { client };
+}
 function parseHostMessage(v) {
   if (!isPomadeMessage(v)) return null;
   const m = v;
   switch (m.type) {
     case "welcome":
-      return typeof m.hostApi === "number" && typeof m.pomadeVersion === "string" && typeof m.appId === "string" && isSurface(m.surface) && (m.icon === void 0 || typeof m.icon === "string") && typeof m.route === "string" && (m.key === void 0 || typeof m.key === "string") && (m.kind === void 0 || typeof m.kind === "string") && isProjectRef(m.project) && (m.theme === void 0 || isTheme(m.theme)) ? {
+      return typeof m.hostApi === "number" && typeof m.pomadeVersion === "string" && typeof m.appId === "string" && isSurface(m.surface) && (m.icon === void 0 || typeof m.icon === "string") && typeof m.route === "string" && (m.key === void 0 || typeof m.key === "string") && (m.kind === void 0 || typeof m.kind === "string") && (m.screen === void 0 || typeof m.screen === "string") && isProjectRef(m.project) && (m.theme === void 0 || isTheme(m.theme)) ? {
         channel: CHANNEL,
         type: "welcome",
         hostApi: m.hostApi,
@@ -342,12 +657,23 @@ function parseHostMessage(v) {
         route: m.route,
         ...typeof m.key === "string" ? { key: m.key } : {},
         ...typeof m.kind === "string" ? { kind: m.kind } : {},
+        ...typeof m.screen === "string" ? { screen: m.screen } : {},
         project: m.project,
         // A Pomade that names no theme has only its light one.
-        theme: m.theme ?? "light"
+        theme: m.theme ?? "light",
+        ...withThemeInfo(m.themeInfo, m.theme ?? "light")
       } : null;
     case "request":
-      return typeof m.id === "string" && typeof m.from === "string" && typeof m.method === "string" && isJsonValue(m.params) ? { channel: CHANNEL, type: "request", id: m.id, from: m.from, method: m.method, params: m.params } : null;
+      return typeof m.id === "string" && typeof m.from === "string" && typeof m.method === "string" && isJsonValue(m.params) ? {
+        channel: CHANNEL,
+        type: "request",
+        id: m.id,
+        from: m.from,
+        // A kind this kit does not know (a newer Pomade's) is left out, as one that is not said.
+        ...withClientKind(m.client),
+        method: m.method,
+        params: m.params
+      } : null;
     case "reject":
       return (m.reason === "needs-newer-pomade" || m.reason === "app-too-old" || m.reason === "unauthorized") && typeof m.hostApi === "number" ? { channel: CHANNEL, type: "reject", reason: m.reason, hostApi: m.hostApi } : null;
     case "result": {
@@ -382,6 +708,13 @@ function parseHostMessage(v) {
       if (m.name === "route.changed" && isObj(m.payload) && typeof m.payload.route === "string") {
         return { channel: CHANNEL, type: "event", name: "route.changed", payload: { route: m.payload.route } };
       }
+      if (m.name === "visibility.changed" && isObj(m.payload) && typeof m.payload.visible === "boolean") {
+        return { channel: CHANNEL, type: "event", name: "visibility.changed", payload: { visible: m.payload.visible } };
+      }
+      if (m.name === "popups.changed") {
+        const payload = parsePopupsState(m.payload);
+        return payload ? { channel: CHANNEL, type: "event", name: "popups.changed", payload } : null;
+      }
       if (m.name === "git.changed" && isObj(m.payload) && typeof m.payload.watchId === "string" && Array.isArray(m.payload.repos) && m.payload.repos.every(isGitRepoState)) {
         return { channel: CHANNEL, type: "event", name: "git.changed", payload: { watchId: m.payload.watchId, repos: m.payload.repos } };
       }
@@ -404,7 +737,7 @@ function parseBusEvent(name, payload) {
   }
   switch (bus.name) {
     case "pomade.ready":
-      return isObj(payload) ? { channel: CHANNEL, type: "event", name: bus.name, payload: {} } : null;
+      return isObj(payload) && typeof payload.startId === "string" ? { channel: CHANNEL, type: "event", name: bus.name, payload: { startId: payload.startId } } : null;
     case "project.created":
     case "project.removed":
     case "project.opened":
@@ -412,17 +745,20 @@ function parseBusEvent(name, payload) {
     case "project.changed":
       return isProjectRef(payload) ? { channel: CHANNEL, type: "event", name: bus.name, payload } : null;
     case "theme.changed":
-      return isObj(payload) && isTheme(payload.theme) ? { channel: CHANNEL, type: "event", name: bus.name, payload: { theme: payload.theme } } : null;
+      return isObj(payload) && isTheme(payload.theme) ? { channel: CHANNEL, type: "event", name: bus.name, payload: { theme: payload.theme, ...withThemeInfo(payload.themeInfo, payload.theme) } } : null;
     case "project.renamed":
       return isObj(payload) && isProjectRef(payload.project) && isProjectRef(payload.previous) ? { channel: CHANNEL, type: "event", name: bus.name, payload: { project: payload.project, previous: payload.previous } } : null;
     case "project.updated": {
       if (!isProjectUpdated(payload)) return null;
-      const { id, kind, name: name2, root, groupId, groupPath } = payload.project;
+      const { id, kind, name: name2, root, groupId, groupPath, icon } = payload.project;
       return {
         channel: CHANNEL,
         type: "event",
         name: bus.name,
-        payload: { project: { id, kind, name: name2, root, groupId, groupPath: [...groupPath] }, changes: [...payload.changes] }
+        payload: {
+          project: { id, kind, name: name2, root, groupId, groupPath: [...groupPath], ...icon !== void 0 ? { icon: pickProjectIcon(icon) } : {} },
+          changes: [...payload.changes]
+        }
       };
     }
     case "agentTab.exited":
@@ -440,6 +776,34 @@ function parseBusEvent(name, payload) {
       } : null;
     case "agentTab.changed":
       return isAgentTabChanged(payload) ? { channel: CHANNEL, type: "event", name: bus.name, payload: pickAgentTabChanged(payload) } : null;
+    case "agentTab.promptDropped":
+      return isAgentTabPromptDropped(payload) ? {
+        channel: CHANNEL,
+        type: "event",
+        name: bus.name,
+        payload: { tabId: payload.tabId, projectId: payload.projectId, agentId: payload.agentId }
+      } : null;
+    case "power.sleep":
+    case "power.wake":
+      return isObj(payload) ? { channel: CHANNEL, type: "event", name: bus.name, payload: {} } : null;
+    case "app.backend":
+      return isAppBackendPayload(payload) ? { channel: CHANNEL, type: "event", name: bus.name, payload: { app: payload.app, state: payload.state } } : null;
+    case "browsers.changed": {
+      const p = parseBrowserChanged(payload);
+      return p && { channel: CHANNEL, type: "event", name: bus.name, payload: p };
+    }
+    case "browsers.returned": {
+      const p = parseBrowserReturned(payload);
+      return p && { channel: CHANNEL, type: "event", name: bus.name, payload: p };
+    }
+    case "browsers.slotFree": {
+      const p = parseBrowserSlotFree(payload);
+      return p && { channel: CHANNEL, type: "event", name: bus.name, payload: p };
+    }
+    case "browsers.unanswered": {
+      const p = parseBrowserUnanswered(payload);
+      return p && { channel: CHANNEL, type: "event", name: bus.name, payload: p };
+    }
     case "attachedTab.action": {
       if (!isObj(payload) || typeof payload.action !== "string" || typeof payload.projectId !== "string") return null;
       const ref = checkSessionRef(payload.session);
@@ -470,6 +834,9 @@ class HostError extends Error {
     this.code = code;
   }
 }
+function withViews(state) {
+  return { ...state, views: state.views ?? [] };
+}
 function createClient(transport, welcome, onClose) {
   let nextId = 1;
   let closed = false;
@@ -478,9 +845,12 @@ function createClient(transport, welcome, onClose) {
   const projectListeners = /* @__PURE__ */ new Set();
   const stateListeners = /* @__PURE__ */ new Set();
   const routeListeners = /* @__PURE__ */ new Set();
+  const visibilityListeners = /* @__PURE__ */ new Set();
+  const popupListeners = /* @__PURE__ */ new Set();
   let unheardRoute = null;
   const themeListeners = /* @__PURE__ */ new Set();
   let theme = welcome.theme;
+  let themeInfo = welcome.themeInfo ?? null;
   const gitWatches = /* @__PURE__ */ new Map();
   const busHandlers = /* @__PURE__ */ new Map();
   const busSubscriptions = /* @__PURE__ */ new Map();
@@ -500,7 +870,7 @@ function createClient(transport, welcome, onClose) {
       return;
     }
     try {
-      respond(msg.id, { ok: true, value: await handler(msg.params, { from: msg.from }) });
+      respond(msg.id, { ok: true, value: await handler(msg.params, { from: msg.from, ...msg.client !== void 0 ? { client: msg.client } : {} }) });
     } catch (err) {
       if (err instanceof HostError) respond(msg.id, { ok: false, code: err.code, message: err.message });
       else respond(msg.id, { ok: false, code: "app-error", message: err instanceof Error ? err.message : String(err) });
@@ -531,9 +901,16 @@ function createClient(transport, welcome, onClose) {
           if (routeListeners.size === 0) unheardRoute = msg.payload.route;
           for (const cb of [...routeListeners]) cb(msg.payload.route);
           break;
+        case "visibility.changed":
+          for (const cb of [...visibilityListeners]) cb(msg.payload.visible);
+          break;
+        case "popups.changed":
+          for (const cb of [...popupListeners]) cb(msg.payload);
+          break;
         case "theme.changed":
           theme = msg.payload.theme;
-          for (const cb of [...themeListeners]) cb(theme);
+          themeInfo = msg.payload.themeInfo ?? null;
+          for (const cb of [...themeListeners]) cb(theme, themeInfo);
           break;
         case "git.changed":
           gitWatches.get(msg.payload.watchId)?.(msg.payload.repos);
@@ -574,6 +951,8 @@ function createClient(transport, welcome, onClose) {
     subscriberListeners.clear();
     stateListeners.clear();
     routeListeners.clear();
+    visibilityListeners.clear();
+    popupListeners.clear();
     themeListeners.clear();
     const error = new Error("pomade-kit: client is closed");
     for (const p of pending.values()) p.reject(error);
@@ -606,7 +985,8 @@ function createClient(transport, welcome, onClose) {
       },
       async activate(projectId) {
         await call("project.activate", { projectId });
-      }
+      },
+      create: (params) => call("project.create", params)
     },
     files: {
       readFolder: (params) => call("files.readFolder", params),
@@ -652,11 +1032,33 @@ function createClient(transport, welcome, onClose) {
         await call("files.reveal", params);
       },
       pickFolder: (params = {}) => call("files.pickFolder", params),
-      pickFile: (params = {}) => call("files.pickFile", params)
+      pickFile: (params = {}) => call("files.pickFile", params),
+      async findByName(params) {
+        const { results } = await call("files.findByName", params);
+        return results;
+      }
     },
     strip: {
       async setBadge(params) {
         await call("strip.setBadge", params);
+      }
+    },
+    groupRow: {
+      async setCount(params) {
+        await call("groupRow.setCount", params);
+      }
+    },
+    work: {
+      async report(params) {
+        await call("work.report", params);
+      }
+    },
+    power: {
+      async hold(params) {
+        await call("power.hold", params);
+      },
+      async release() {
+        await call("power.release", {});
       }
     },
     tabs: {
@@ -666,11 +1068,17 @@ function createClient(transport, welcome, onClose) {
       async openAttached(params) {
         await call("tabs.openAttached", params);
       },
+      async openLink(params) {
+        await call("tabs.openLink", params);
+      },
       async openTerminal(params) {
         await call("tabs.openTerminal", params);
       },
       async openApp(params = {}) {
         await call("tabs.openApp", params);
+      },
+      async openBrowser(params) {
+        await call("tabs.openBrowser", params);
       },
       async setRoute(route) {
         unheardRoute = null;
@@ -678,6 +1086,9 @@ function createClient(transport, welcome, onClose) {
       },
       async setTitle(title) {
         await call("tabs.setTitle", { title });
+      },
+      async update(params) {
+        await call("tabs.update", params);
       },
       async close() {
         await call("tabs.close", {});
@@ -714,6 +1125,34 @@ function createClient(transport, welcome, onClose) {
         await call("panel.show", params);
       }
     },
+    screen: {
+      async open(params = {}) {
+        await call("screen.open", params);
+      },
+      async close() {
+        await call("screen.close", {});
+      }
+    },
+    popups: {
+      get: async () => withViews(await call("popups.get", {})),
+      open: async (params) => withViews(await call("popups.open", params)),
+      close: async (params = {}) => withViews(await call("popups.close", params)),
+      arrange: async (params) => withViews(await call("popups.arrange", params)),
+      forget: async (params) => withViews(await call("popups.forget", params)),
+      onChange(callback) {
+        popupListeners.add(callback);
+        return () => {
+          popupListeners.delete(callback);
+        };
+      }
+    },
+    pictures: {
+      async show(params) {
+        const restore = rememberFocus();
+        await call("pictures.show", params);
+        restore();
+      }
+    },
     apps: {
       async call(app, method, params, options = {}) {
         const value = await call("apps.call", {
@@ -723,6 +1162,9 @@ function createClient(transport, welcome, onClose) {
           ...options.timeoutMs !== void 0 ? { timeoutMs: options.timeoutMs } : {}
         });
         return value;
+      },
+      async open(app, page) {
+        await call("apps.open", { app, page });
       }
     },
     agents: {
@@ -739,7 +1181,32 @@ function createClient(transport, welcome, onClose) {
         await call("agentTabs.focus", { tabId });
       },
       launch: (params) => call("agentTabs.launch", params),
-      resume: (params) => call("agentTabs.resume", params)
+      resume: (params) => call("agentTabs.resume", params),
+      sendText: (params) => call("agentTabs.sendText", params),
+      close: (tabId, options = {}) => call("agentTabs.close", { ...options, tabId }),
+      interrupt: (tabId) => call("agentTabs.interrupt", { tabId })
+    },
+    browsers: {
+      run: (params) => call("browsers.run", params),
+      request: (params) => call("browsers.request", params),
+      async turn(key, running) {
+        await call("browsers.turn", { key, running });
+      },
+      async stop(key) {
+        await call("browsers.stop", { key });
+      },
+      async close(key) {
+        await call("browsers.close", { key });
+      },
+      async heard(ids) {
+        await call("browsers.heard", { ids });
+      },
+      list: () => call("browsers.list", {}),
+      async get(key) {
+        return (await call("browsers.get", { key })).browser;
+      },
+      take: (key, handle) => call("browsers.take", { key, handle }),
+      useSignIn: (params) => call("browsers.useSignIn", params)
     },
     api: {
       serve(handlers) {
@@ -749,6 +1216,7 @@ function createClient(transport, welcome, onClose) {
     },
     theme: {
       get: () => theme,
+      info: () => themeInfo,
       onChange(callback) {
         themeListeners.add(callback);
         return () => themeListeners.delete(callback);
@@ -760,6 +1228,10 @@ function createClient(transport, welcome, onClose) {
       unheardRoute = null;
       if (unheard !== null && !closed) callback(unheard);
       return () => routeListeners.delete(callback);
+    },
+    onVisibilityChange(callback) {
+      visibilityListeners.add(callback);
+      return () => visibilityListeners.delete(callback);
     },
     git: {
       getState: (params = {}) => call("git.getState", params),
@@ -835,6 +1307,9 @@ function createClient(transport, welcome, onClose) {
     notices: {
       async post(notice) {
         await call("notices.post", notice);
+      },
+      async withdraw(params) {
+        await call("notices.withdraw", params);
       }
     },
     close: dispose,
@@ -1220,6 +1695,10 @@ const SESSION = "ticker";
 const TICKER = `i=0; while :; do i=$((i+1)); printf 'tick %d  %s\\n' "$i" "$(date +%H:%M:%S)"; if read -t 1 line; then echo "you typed: $line"; fi; done`;
 const socketPath = process.env.POMADE_KEEPER_SOCKET;
 const appId = process.env.POMADE_APP_ID;
+const GREETINGS = [
+  { value: "hello", label: "Hello" },
+  { value: "good-morning", label: "Good morning" }
+];
 async function owner() {
   const key = readFileSync(process.env.POMADE_APP_KEY_FILE, "utf8").trim();
   const r = await connectKeeper({ socketPath, app: appId, role: "owner", key });
@@ -1269,7 +1748,26 @@ stayConnected(
   {
     async onConnect(host) {
       await host.api.serve({
-        status: async () => ({ pid: process.pid, ticker: await tickerState() })
+        status: async () => ({ pid: process.pid, ticker: await tickerState() }),
+        tickerStatus: async ({ status }) => {
+          const k = await owner();
+          try {
+            await k.update(SESSION, { status: status ?? null });
+            return {};
+          } finally {
+            k.close();
+          }
+        },
+        greetings: async () => GREETINGS,
+        // The answer's message is what Pomade shows; an error's message is shown as given.
+        greet: async ({ projectId, detail }) => {
+          const greeting = GREETINGS.find((g) => g.value === detail);
+          if (!greeting) throw new Error("This greeting is gone. Choose another in Settings.");
+          const { projects } = await host.project.list();
+          const name = projects.find((p) => p.id === projectId)?.name ?? "Workspace";
+          await host.events.publish("greeted", { from: "backend", greeting: detail });
+          return { message: `${greeting.label}, ${name}` };
+        }
       });
       await host.events.subscribe("attachedTab.action", (payload) => {
         if (payload.session.app === appId && payload.session.session === SESSION && payload.action === "restart") {

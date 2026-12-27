@@ -16,6 +16,7 @@ import { useSettingsStore } from '../settings/settings-store'
 import { onPopupsChanged } from '../../stores/popups-store'
 import type { PaneProps } from '../../panes/registry'
 import { FrameBridge } from './frame-bridge'
+import { startFrameLoading, type FrameLoading } from './frame-loading'
 import { focusAppFrame, frameLoaded, pageVisibleChanged } from './page-keyboard'
 import { watchFrameVisible } from './frame-visible'
 import { frameKey, tabFrameOwner, useFrameReloads } from './frame-reloads'
@@ -54,6 +55,7 @@ export function AppFrame({
 }): React.JSX.Element {
   const ref = useRef<HTMLIFrameElement | null>(null)
   const bridgeRef = useRef<FrameBridge | null>(null)
+  const loadingRef = useRef<FrameLoading | null>(null)
   const { surface, icon, route, key, kind, screen } = request
   // The route a NEW bridge opens at; a route change on a live frame is a navigation, not a new frame.
   const routeRef = useRef(route)
@@ -67,6 +69,8 @@ export function AppFrame({
     const iframe = ref.current
     if (!iframe) return
     const initialRoute = routeRef.current
+    const loading = startFrameLoading(iframe)
+    loadingRef.current = loading
     const bridge = new FrameBridge(
       iframe,
       app.id,
@@ -83,7 +87,8 @@ export function AppFrame({
       // A screen frame belongs to no project: it acts in the Workspace project (PLATFORM rule 9).
       () => (surface === 'screen' ? WORKSPACE_PROJECT_ID : tabId === undefined ? undefined : projectOfTab(tabId)),
       tabId,
-      screenId
+      screenId,
+      loading
     )
     bridgeRef.current = bridge
     let heard = false
@@ -106,6 +111,7 @@ export function AppFrame({
       offPopups()
       window.removeEventListener('message', onMessage)
       bridge.dispose()
+      loading.dispose()
       bridgeRef.current = null
     }
   }, [app.id, surface, icon, key, kind, screen, tabId, screenId])
@@ -121,7 +127,7 @@ export function AppFrame({
   return (
     <iframe
       ref={ref}
-      className={styles.frame}
+      className={`${styles.frame} ${surface === 'panel' ? styles.panelFrame : ''}`}
       src={app.entryUrl ?? undefined}
       title={app.name}
       data-testid={testId}
@@ -134,7 +140,10 @@ export function AppFrame({
       // Reading stays denied: only clipboard-write is delegated to the cross-origin frame, so its
       // clipboard-read is blocked by the permissions policy.
       allow="clipboard-write"
-      onLoad={(e) => frameLoaded(e.currentTarget)}
+      onLoad={(e) => {
+        frameLoaded(e.currentTarget)
+        loadingRef.current?.loaded()
+      }}
     />
   )
 }

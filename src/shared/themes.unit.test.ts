@@ -40,6 +40,14 @@ describe('the themes', () => {
     }
   })
 
+  it("Diamond light's status texts read 4.5:1 on every surface", () => {
+    const t = themeTokens('diamond-light')
+    for (const text of ['--danger-text', '--warning-text', '--ok-text'] as const) {
+      for (const bg of ['--bg', '--panel', '--panel-raised'] as const) expect(contrast(t[text], t[bg]), `${text} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(t['--ok-text'], t['--ok-soft'])).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('works a theme out as the agreed drawing does', () => {
     expect(themeTokens('neon-club')).toMatchObject({
       '--border-strong': '#4a4357',
@@ -69,6 +77,12 @@ describe.each(each.filter(([, id]) => id !== 'diamond-light'))('%s reads', (_nam
     }
     for (const name of ['--syntax-property', '--syntax-type', '--syntax-function'] as const) {
       expect(on(name, ...surfaces), name).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('a status as text 4.5:1 on every surface and on its own soft fill', () => {
+    for (const status of ['danger', 'warning', 'ok'] as const) {
+      expect(on(`--${status}-text`, ...surfaces, `--${status}-soft`), status).toBeGreaterThanOrEqual(4.5)
     }
   })
 

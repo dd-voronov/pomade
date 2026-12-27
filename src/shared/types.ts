@@ -31,7 +31,8 @@ import type {
   SessionRef,
   StripIcon,
   Surface,
-  Theme
+  Theme,
+  ThemeInfo
 } from 'pomade-kit/protocol'
 import type { AssetsPlace } from './assets'
 import type { CompareSource } from './compare'
@@ -1295,7 +1296,7 @@ export interface AppFrameRequest {
 
 /** `apps.openFrame` — the host's answer to a frame's `hello` (§3). */
 export type AppFrameOpen =
-  | { status: 'welcome'; pomadeVersion: string; hostApi: number; target: FrameTarget; theme: Theme }
+  | { status: 'welcome'; pomadeVersion: string; hostApi: number; target: FrameTarget; theme: Theme; themeInfo: ThemeInfo }
   | { status: 'reject'; reason: RejectReason; hostApi: number }
   | { status: 'unavailable'; reason: string }
 

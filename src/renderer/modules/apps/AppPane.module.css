@@ -16,6 +16,17 @@
   background: var(--panel-raised);
 }
 
+/* The side panel shows through where the app's page is unpainted (HOST-API §5). */
+.panelFrame {
+  background: none;
+}
+
+/* The page has not drawn in the theme yet (`frame-loading.ts`). Opacity: a frame that is hidden any other way
+   can't take the keyboard, or draws nothing. */
+.frame[data-loading] {
+  opacity: 0;
+}
+
 /* ── "App unavailable" ── */
 
 .unavailable {

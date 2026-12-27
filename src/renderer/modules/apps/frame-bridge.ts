@@ -15,6 +15,7 @@
 //           with its result when it has one by then, else `not-ready`. Before the new `welcome`
 //           the frame's document has no calls of its own, so a late answer can never meet the id
 //           of a call a reloaded document made; a frame that is gone (disposed) is answered nothing.
+//   drawn → the frame is shown (`frame-loading.ts`)
 //   key   → a synthetic keydown on the <iframe> element, so Pomade's window-level shortcuts run
 //           as if the key had been pressed in Pomade; a plain Escape from an overlay frame
 //           closes the overlay instead. A chord main runs (`MAIN_SHORTCUTS`: the menu
@@ -42,6 +43,7 @@ import {
 import { MAIN_SHORTCUTS } from '@shared/app-manifest'
 import type { AppApiRequest, AppBusEvent, AppCallOutcome, AppFilesChanged, AppFrameRequest, AppStateChanged, Id } from '@shared/types'
 import { serveDelegated } from './delegated-calls'
+import type { FrameLoading } from './frame-loading'
 import { isFrameShown, isFrameVisible } from './frame-visible'
 import { onGitChanged } from './git-calls'
 import { projectRefOf } from './project-ref'
@@ -121,7 +123,9 @@ export class FrameBridge {
     /** T-268 — a tab frame's tab: what `tabs.setTitle` / `tabs.close` act on. */
     private readonly tabId?: Id,
     /** T-401 — a screen frame's id: what `screen.close` acts on. */
-    private readonly screenId?: string
+    private readonly screenId?: string,
+    /** T-441 — keeps the frame out of sight until its page has the theme. */
+    private readonly loading?: FrameLoading
   ) {}
 
   private post(msg: HostToAppMessage): void {
@@ -136,12 +140,14 @@ export class FrameBridge {
     if (!msg) return
     if (msg.type === 'hello') {
       const hostApi = msg.hostApi
+      this.loading?.hello(msg.drawn === true)
       // A failed handshake leaves the frame without a session (its calls answer `not-ready`);
       // it never stalls the handshakes and calls queued after it.
       this.handshake = this.handshake
         .then(() => this.open(hostApi))
         .catch((err: unknown) => console.error('[apps] handshake failed', err))
-    } else if (msg.type === 'call') this.onCall(msg)
+    } else if (msg.type === 'drawn') this.loading?.shown()
+    else if (msg.type === 'call') this.onCall(msg)
     else if (msg.type === 'response') this.onResponse(msg)
     else if (this.request.surface === 'overlay' && isOverlayEscape(msg)) this.onClose()
     else if (isForwardedKey(msg)) this.onKey(msg)
@@ -163,6 +169,7 @@ export class FrameBridge {
     this.endPendingCalls()
     if (res.status === 'reject') {
       this.post({ channel: 'pomade', type: 'reject', reason: res.reason, hostApi: res.hostApi })
+      this.loading?.shown() // it hears no theme: what it says about the refusal is to be seen
       return
     }
     if (res.status === 'unavailable') return // the pane shows "App unavailable"
@@ -204,7 +211,8 @@ export class FrameBridge {
       appId: this.appId,
       ...res.target,
       project: this.welcomeProject(active),
-      theme: res.theme
+      theme: res.theme,
+      themeInfo: res.themeInfo
     })
     // The tab was navigated while the handshake was on its way: the frame was welcomed at the route it asked for.
     const route = this.request.route

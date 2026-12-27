@@ -1,11 +1,12 @@
 // Pomade — the theme in use, main's side. The setting (`AppSettings.theme`) decides it; from here come
 // the window's own colour, the theme the preload paints the first frame with, and what apps are told
-// (docs/HOST-API.md §3 `welcome.theme`, §4 `theme.changed`): the theme's base, `light` or `dark`.
+// (docs/HOST-API.md §3 `welcome.theme`, §4 `theme.changed`): the theme's base, `light` or `dark`, and the
+// theme itself with its colours.
 // Every app frame's welcome carries it, and each change reaches every frame (and every socket client
 // that subscribed) as `theme.changed`.
 
 import type { IpcMain } from 'electron'
-import type { Theme } from 'pomade-kit/protocol'
+import type { Theme, ThemeInfo } from 'pomade-kit/protocol'
 
 import { CH } from '@shared/ipc-api'
 import { DEFAULT_THEME_ID, themeDef, themeTokens, type ThemeId } from '@shared/themes'
@@ -15,9 +16,10 @@ import { appWindows } from './windows'
 
 let current: ThemeId = DEFAULT_THEME_ID
 
-/** What apps are told: whether Pomade's theme is light or dark. */
-export function pomadeTheme(): Theme {
-  return themeDef(current).base
+/** What apps are told: whether Pomade's theme is light or dark, which one it is, and its colours. */
+export function toldTheme(): { theme: Theme; themeInfo: ThemeInfo } {
+  const { id, name, base } = themeDef(current)
+  return { theme: base, themeInfo: { id, name, base, tokens: { ...themeTokens(id) } } }
 }
 
 /** The window's own colour, seen before the page paints and at the edges of a resize. */
@@ -27,10 +29,9 @@ export function windowColour(): string {
 
 function setPomadeTheme(id: ThemeId): void {
   if (id === current) return
-  const told = pomadeTheme()
   current = id
   for (const win of appWindows()) if (!win.isDestroyed()) win.setBackgroundColor(windowColour())
-  if (pomadeTheme() !== told) publishPlatformEvent('theme.changed', { theme: pomadeTheme() })
+  publishPlatformEvent('theme.changed', toldTheme())
 }
 
 /** Follow the setting: every save of it, and the next workspace's on a switch. */
