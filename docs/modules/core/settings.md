@@ -68,6 +68,9 @@ Three groups under small headings.
   in the Git panel / a commit tab / a branch tab, reuses one preview tab (title in italics), replaced
   by the next single click until the tab is used (clicked into, edited, another tab selected). Off:
   every click opens its own tab. (`previewTabMode`; [preview tabs](../tabs/preview-tabs.md))
+- **First mate line always visible** (`setting-group-rows-always-visible`) — off by default. On: a folded
+  top-level group keeps its apps' group rows under its header. (`groupRowsAlwaysVisible`;
+  [groups and projects](../projects/groups-and-projects.md) "Apps' group rows")
 
 **Startup**
 

@@ -43,7 +43,7 @@ into view, with no flash and no toast.
 
 1. Click **+** in the Projects panel header (or a group's **+** ▸ **New project**, which preselects that group).
 2. In **New project**, type a **Name** and choose the **Project source**:
-   - **From existing folder** — pick or type the **Root folder**, a folder inside your workspace. A folder
+   - **From existing folder** — pick or type the **Root folder**, a folder inside your workspace, or `.` for the whole workspace. A folder
      that does not exist yet is created for you.
    - **New from template** — pick a **Template folder** to copy and a **Parent folder**; the copy
      `<parent>/<name>` becomes the project's folder. Pomade refuses if that folder already exists.
@@ -103,6 +103,10 @@ app's screen for that group. To hide it in one group, open the group's **⋮** m
 **First mate**, **Except in** lists the groups where the row is hidden; **Add exception…** adds one, **×**
 brings the row back. Sub-groups, Ungrouped and the Workspace have no such row. While the app is disabled
 ([apps.md](./apps.md) "Turn an app off") its rows are gone, and your choices are kept.
+
+Collapsing a group hides its first mate row too. To keep the row in sight, turn on **Settings ▸ General ▸
+Moving around ▸ First mate line always visible**: only the projects and sub-groups fold away. A row you hid in
+a group stays hidden.
 
 ## Reorder and move
 

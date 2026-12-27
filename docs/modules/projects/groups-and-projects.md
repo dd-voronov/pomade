@@ -101,8 +101,12 @@ both show a change at once. A disabled app has no row and no menu item; `hiddenA
 rows stand in the apps' order. The numbers are marks from the app (`row:group-app:<groupId>/<appId>`),
 cleared when the app reloads and when a group stops being top-level.
 
-A **folded** top-level group with group rows shows two numbers: the rows' numbers — a hidden row's too —
-in the red bubble, and the rest of its unread count (below) as a small `+N` (10px, semibold,
+Folding a group hides its group rows with its projects. With **First mate line always visible** on
+(Settings ▸ General ▸ Moving around; `groupRowsAlwaysVisible`, off by default) they stay under the folded
+header, except those hidden for the group. A project dropped on them goes to the end of that group.
+
+A **folded** top-level group with group rows shows two numbers: the numbers of the rows not on screen —
+hidden rows' among them — in the red bubble, and the rest of its unread count (below) as a small `+N` (10px, semibold,
 `--text-muted`) at the bubble's upper right corner, its top 6px above the bubble's. With no row number
 the rest alone is a grey pill (`--active-bg`); with neither, nothing. Without an app that declares a
 group row a folded group shows its unread count as below.
@@ -116,7 +120,9 @@ counter; a click activates it. The kebab (`More actions`): `Move up`, `Move down
 **New project** (header `+`, a group's `+` ▸ `New project`, or the tree's **Start new project from
 here**) opens `New project`. The **Project source** is an explicit choice:
 
-- **From existing folder** — `Root folder`, a workspace-relative folder (path picker or typed). A
+- **From existing folder** — `Root folder`, a workspace-relative folder (path picker or typed); `.` is the
+  workspace folder itself, stored as `''`. Such a project holds every file of the workspace and stays an
+  ordinary project beside the Workspace project. A
   folder that does not exist yet is created on Create.
 - **New from template** — `Template folder` (a workspace folder to copy), `Parent folder` (default
   `Projects` when it exists); the copy `<parent>/<name>` becomes the root. Create is refused with
@@ -276,4 +282,4 @@ workspace's collapsed groups.
 
 - The collapsed rail draws no group rows; their numbers show only in the expanded panel.
 
-Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190, T-405.
+Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190, T-405, T-439, T-440.

@@ -54,6 +54,9 @@ replaces it. The tab becomes a normal tab as soon as you use it — click into i
 another tab. In the Git panel, right-click a row ▸ `Open in a new tab` to open one that stays. Off: every
 click opens its own tab.
 
+**First mate line always visible** — off by default. On, collapsing a group in the Projects panel hides its
+projects and sub-groups but keeps its **First mate** row in place, unless you hid the row in that group.
+
 ### Startup
 
 **Confirm workspace on startup** — off by default. On, every launch shows "Continue in this workspace?"
