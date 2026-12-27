@@ -36,7 +36,7 @@ interface Group {
 }
 interface Project {
   id: Id; name: string; groupId?: Id
-  rootPath: string     // workspace-relative, '' = workspace root; never a leading slash
+  rootPath: string     // workspace-relative, canonical: '' = workspace root; no leading slash, no `.` segment
   area?: string; description?: string; image?: string; icon?: string
   visibleAgents: string[]  // agent ids; ['*'] = all, [] = none
   order: number; highlighted?: boolean; color?: TabColor
@@ -57,7 +57,12 @@ interface AgentOverrides { commands: Record<string, string>; hidden: string[] } 
   `EMPTY_WORKSPACE_CONFIG` is the no-workspace value.
   A project record that holds the old key `coverImage` is read through
   `main/project-upgrade.ts#upgradeProject`: its value becomes `image` unless `image` is already set,
-  and the next save writes `image` only.
+  and the next save writes `image` only. Its `rootPath` is read canonical (`canonicalRelPath`), so
+  nothing past the read meets `.` or `./sub`; the next save writes the canonical form. The two that
+  read the file without Pomade — `pomade projects` (`cli/projects.ts`) and `pomade-git`
+  (`git-core/branch-command.ts`) — do the same.
+  A project rooted at `''` is an ordinary project: the Workspace project is told by its id
+  (`WORKSPACE_PROJECT_ID`), never by its root.
 - Icons: `icon` holds an emoji glyph or a library id prefixed `lib:` (`lib:si-youtube`). Render
   precedence: `icon` → uploaded `image` (a workspace-relative path, usually a
   copy under `.pomade/assets/<16 hex>.<ext>`) → default glyph.
@@ -65,8 +70,9 @@ interface AgentOverrides { commands: Record<string, string>; hidden: string[] } 
   (`modules/projects-panel/reorder.ts`, run on hydrate and workspace switch) repairs a dangling parent, a
   cycle or an over-deep chain and writes the result back via `workspace.saveConfig`.
 - `normalizeWorkspaceRelPath(input)` (`shared/paths.ts`) is the one normalizer for a hand-typed
-  workspace-relative path: trims, treats `\` as `/`, collapses repeated slashes, drops leading and
-  trailing slashes (`''` = the workspace root).
+  workspace-relative path: trims, treats `\` as `/`, then `canonicalRelPath(path)` — drops `.`
+  segments and leading, trailing and repeated slashes (`''` = the workspace root; `..` stays). A
+  stored path takes `canonicalRelPath` alone, so a folder name is never altered.
 
 ## Per-project state — `.pomade/state/<projectId>.json` (gitignored, machine-local)
 
@@ -174,7 +180,7 @@ absolute; the renderer's `useProjectScopeFolders(projectId)` in `stores/project-
 in-scope mounts' paths plus `appliedAppScopePaths(folders, apps)` — the app scope folders whose app is
 hosted and available (`HostedApp.unavailable === null`)). A path under the root or an in-scope folder is `in-project`; otherwise a
 leading `/` is `outside-workspace`, anything else `outside-project`. `projectRoot === ''` (the
-Workspace project) makes every relative path `in-project`; a folder `''` (the workspace root) covers
+Workspace project, or a project at the workspace root) makes every relative path `in-project`; a folder `''` (the workspace root) covers
 every relative path. `classifyScope` is the single source for the tab, header and root-diamond scope
 marks; `scopeRelativePath` gives the header's short path — from the root, or `<folder name>/…` from
 the deepest in-scope folder — and `null` outside the scope.

@@ -97,7 +97,7 @@ src/
 │   ├── types.ts             # every cross-process type (contracts/types.md)
 │   ├── ipc-api.ts           # CH / EV channel names, PomadeApi, ChannelMap
 │   ├── app-manifest.ts      # Pomade's manifest wrapper over pomade-kit, user-data app layout, POMADE_SHORTCUTS
-│   ├── paths.ts             # normalizeWorkspaceRelPath, classifyScope
+│   ├── paths.ts             # normalizeWorkspaceRelPath, canonicalRelPath, classifyScope
 │   ├── ignore-names.ts      # walk ignore lists (watcher, indexes, repo discovery)
 │   ├── settle.ts            # a watch's settle: re-check after a trigger until nothing new
 │   ├── change-batch.ts      # a watcher's batch of changed paths: quiet window with a maximum wait

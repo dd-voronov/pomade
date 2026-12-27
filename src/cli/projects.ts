@@ -7,6 +7,8 @@ import { isAbsolute, join } from 'node:path'
 
 import { HOME_FILES } from 'pomade-kit/protocol'
 
+import { canonicalRelPath } from '../shared/paths.ts'
+
 /** Where the workspace keeps its projects (main/config-store.ts writes it). */
 export const WORKSPACE_FILE = join('.pomade', 'workspace.json')
 /** Pomade's own record in its user data: the open workspace (`workspaceRoot`). */
@@ -59,7 +61,8 @@ export async function readProjects(root: string): Promise<ListedProject[]> {
   for (const p of list) {
     const { id, name, rootPath } = (p ?? {}) as { id?: unknown; name?: unknown; rootPath?: unknown }
     if (typeof id !== 'string' || id === '' || typeof name !== 'string' || typeof rootPath !== 'string') continue
-    out.push({ id, name, root: rootPath, path: rootPath === '' ? root : join(root, rootPath) })
+    const rel = canonicalRelPath(rootPath)
+    out.push({ id, name, root: rel, path: rel === '' ? root : join(root, rel) })
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }

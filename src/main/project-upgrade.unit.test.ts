@@ -29,4 +29,18 @@ describe('upgradeProject', () => {
   it('leaves a project with no image alone', () => {
     expect(upgradeProject(base)).toEqual(base)
   })
+
+  it.each([
+    ['.', ''],
+    ['./', ''],
+    ['', ''],
+    ['./sub', 'sub'],
+    ['sub', 'sub']
+  ])('reads the folder %j as %j', (stored, rootPath) => {
+    expect(upgradeProject({ ...base, rootPath: stored })).toEqual({ ...base, rootPath })
+  })
+
+  it('reads the folder and the old image key of one project', () => {
+    expect(upgradeProject({ ...base, rootPath: '.', coverImage: 'a.png' } as Project)).toEqual({ ...base, rootPath: '', image: 'a.png' })
+  })
 })

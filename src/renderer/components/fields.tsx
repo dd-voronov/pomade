@@ -78,7 +78,8 @@ export function PathPicker({
       const rel = onBrowse
         ? await onBrowse()
         : await window.pomade.fs.pickPath({ directory, image, defaultRel: value || undefined })
-      if (rel !== null) onChange(rel)
+      // The workspace root comes back as '': shown as `.`, so the field does not read as empty.
+      if (rel !== null) onChange(directory && rel === '' ? '.' : rel)
     } catch (err) {
       toast(cleanIpcError(err), 'error')
     }

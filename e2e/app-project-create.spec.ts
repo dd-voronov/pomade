@@ -127,7 +127,7 @@ test.describe('T-407 project.create', () => {
   test('an existing folder: added as it is, ungrouped, no repository unless asked; asked, one is started', async () => {
     await write(join(fx.workspaceRoot, 'Notes/plain.md'), 'plain\n')
     await write(join(fx.workspaceRoot, 'Papers/draft.md'), 'draft\n')
-    const plain = await callIn(frame, 'project.create', { name: 'Notes', folder: { existing: 'Notes' } })
+    const plain = await callIn(frame, 'project.create', { name: 'Notes', folder: { existing: './Notes/' } })
     expect(plain.ok, JSON.stringify(plain)).toBe(true)
     expect(await exists(join(fx.workspaceRoot, 'Notes/.git'))).toBe(false)
     const notes = (plain.value as { project: { id: string } }).project.id

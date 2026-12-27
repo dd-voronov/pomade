@@ -71,7 +71,9 @@ export function ProjectModal({
   const [groupId, setGroupId] = useState<string>(project?.groupId ?? defaultGroupId ?? '')
   // T-182 — on create, `initialRootPath` seeds the field (file-tree "Start new project from here");
   // editing shows the project's current root, editable.
-  const [rootPath, setRootPath] = useState(project?.rootPath ?? initialRootPath ?? '')
+  // The workspace root (stored as '') shows as `.`; an empty field means no folder chosen yet.
+  const seedRoot = project?.rootPath ?? initialRootPath
+  const [rootPath, setRootPath] = useState(seedRoot === '' ? '.' : (seedRoot ?? ''))
   // T-031 — the create shape is an explicit, mutually exclusive choice. Editing has no choice
   // (it shows the Root folder field), so this state is only consulted on create.
   // T-182 — `initialCreateMode` preselects it on mount (still defaults to 'existing').
@@ -120,9 +122,9 @@ export function ProjectModal({
     if (!canSave || busy) return
     setBusy(true)
     try {
-      // T-064 — normalize the hand-typed root so a leading '/' (and stray trailing/repeated
-      // slashes) can't produce a workspace-relative rootPath that the file tree treats as an
-      // escape (empty tree) while reveal-in-finder still resolves it.
+      // T-064 — normalize the hand-typed root: a leading '/' would read as an escape in the file
+      // tree (empty tree) while reveal-in-finder still resolves it, and a `.` would match no path
+      // when a file is compared with the project's folder.
       let finalRoot = normalizeWorkspaceRelPath(rootPath)
       if (usingTemplate) {
         finalRoot = joinRel(normalizeWorkspaceRelPath(parentDir), name.trim())

@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ancestorsWithin,
+  canonicalRelPath,
   classifyScope,
   normalizeWorkspaceRelPath,
   scopeFolderOf,
@@ -28,11 +29,36 @@ describe('normalizeWorkspaceRelPath', () => {
     ['only whitespace → workspace root', '   ', ''],
     // Edge case not previously exercised: a lone leading slash with nothing else must not survive
     // as a stray '/' after the leading-slash strip runs before the trailing-slash strip.
-    ['single slash → workspace root (not a stray "/")', '/', '']
+    ['single slash → workspace root (not a stray "/")', '/', ''],
+    ['"." → workspace root', '.', ''],
+    ['"./" → workspace root', './', ''],
+    ['"." with whitespace around → workspace root', ' . ', ''],
+    ['"/." → workspace root', '/.', ''],
+    ['"./sub" → sub', './sub', 'sub'],
+    ['a "." segment inside or at the end is dropped', 'sub/./dir/.', 'sub/dir'],
+    ['".\\sub" → sub', '.\\sub', 'sub'],
+    ['a dot folder keeps its name', './.config/x', '.config/x'],
+    ['".." segments stay', '../sub/..', '../sub/..']
   ]
 
   it.each(cases)('%s', (_name, input, expected) => {
     expect(normalizeWorkspaceRelPath(input)).toBe(expected)
+  })
+})
+
+describe('canonicalRelPath', () => {
+  const cases: [name: string, input: string, expected: string][] = [
+    ['"." → workspace root', '.', ''],
+    ['"./" → workspace root', './', ''],
+    ['the workspace root unchanged', '', ''],
+    ['"./sub" → sub', './sub', 'sub'],
+    ['slashes tidied', '/sub//dir/', 'sub/dir'],
+    ['".." segments stay', 'a/../b', 'a/../b'],
+    ['a name with spaces and a backslash is kept', './ my\\folder ', ' my\\folder ']
+  ]
+
+  it.each(cases)('%s', (_name, input, expected) => {
+    expect(canonicalRelPath(input)).toBe(expected)
   })
 })
 

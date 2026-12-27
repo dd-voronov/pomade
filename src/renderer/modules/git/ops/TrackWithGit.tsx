@@ -24,10 +24,11 @@ export interface TrackWithGit {
 export function useTrackWithGit(mode: 'existing' | 'template', rootPath: string, enabled: boolean): TrackWithGit {
   const [info, setInfo] = useState<FolderGitInfo | null>(null)
   const [touched, setTouched] = useState<boolean | null>(null)
-  const root = normalizeWorkspaceRelPath(rootPath)
+  // An empty field names no folder yet; `.` names the workspace root, whose canonical form is ''.
+  const root = rootPath.trim() === '' ? null : normalizeWorkspaceRelPath(rootPath)
 
   useEffect(() => {
-    if (!enabled || mode !== 'existing' || !root) {
+    if (!enabled || mode !== 'existing' || root === null) {
       setInfo(null)
       return
     }

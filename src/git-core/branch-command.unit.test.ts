@@ -47,7 +47,8 @@ interface Fixture {
 }
 
 let n = 0
-/** A workspace with one project, `Projects/quizlab`, whose folder is the repo: main with one commit. */
+/** A workspace with one project, `Projects/quizlab`, whose folder is the repo: main with one commit. The
+ *  file holds the folder as a hand-typed `./Projects/quizlab`, which reads as the same project. */
 async function fixture(): Promise<Fixture> {
   const root = join(scratch, `f${++n}`)
   const ws = join(root, 'ws')
@@ -59,7 +60,7 @@ async function fixture(): Promise<Fixture> {
   git(repo, 'init', '-q', '-b', 'main')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'start')
-  await write(join(ws, '.pomade', 'workspace.json'), JSON.stringify({ groups: [], projects: [{ id: 'p', rootPath: 'Projects/quizlab' }] }))
+  await write(join(ws, '.pomade', 'workspace.json'), JSON.stringify({ groups: [], projects: [{ id: 'p', rootPath: './Projects/quizlab' }] }))
   await write(join(home, 'workspace'), `${ws}\n`)
   return { root, ws, repo, userData: join(root, 'ud'), home }
 }

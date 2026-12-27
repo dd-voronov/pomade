@@ -17,6 +17,7 @@ import type { GitBranchEntry, GitBranchList, GitBranchOp, GitBranchResult, GitBr
 import { parseWorktrees, squashMessage, type InProgressRow } from '@shared/git-branches'
 import type { GitBlock, GitFailure, GitOpResult } from '@shared/git-ops'
 import { joinRel, type RepoState } from '@shared/git-state'
+import { canonicalRelPath } from '@shared/paths'
 
 import { isAtOrBelow } from './agent-processes'
 import {
@@ -96,7 +97,7 @@ async function projectRootsOf(workspace: string | null): Promise<string[]> {
   if (workspace === null) return []
   try {
     const config = JSON.parse(await fs.readFile(join(workspace, '.pomade', 'workspace.json'), 'utf8')) as { projects?: { rootPath?: unknown }[] }
-    return (config.projects ?? []).map((p) => p.rootPath).filter((p): p is string => typeof p === 'string')
+    return (config.projects ?? []).map((p) => p.rootPath).filter((p): p is string => typeof p === 'string').map(canonicalRelPath)
   } catch {
     return []
   }

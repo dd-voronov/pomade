@@ -59,6 +59,17 @@ describe('readProjects', () => {
     ])
   })
 
+  it('a stored "." is the workspace root, "./sub" is sub', async () => {
+    writeProjects([
+      { id: 'p-dot', name: 'Dot', rootPath: '.' },
+      { id: 'p-sub', name: 'Sub', rootPath: './Projects/sub' }
+    ])
+    expect(await readProjects(ws)).toEqual([
+      { id: 'p-dot', name: 'Dot', root: '', path: ws },
+      { id: 'p-sub', name: 'Sub', root: 'Projects/sub', path: join(ws, 'Projects/sub') }
+    ])
+  })
+
   it('throws on a file that is not JSON', async () => {
     mkdirSync(join(ws, '.pomade'), { recursive: true })
     writeFileSync(join(ws, '.pomade', 'workspace.json'), '{ nope')

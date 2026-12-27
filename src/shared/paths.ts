@@ -1,6 +1,16 @@
 // Pomade — shared path helpers. Project/workspace paths are ALWAYS stored workspace-relative
 // (never absolute); the main process joins them onto the workspace root.
 
+/** The one spelling of a workspace-relative path: no `.` segments (`.` and `./` are the workspace
+ *  root, `''`), no leading, trailing or repeated slashes. `..` segments stay as they are. Nothing else
+ *  changes, so it is safe on a stored path, whose folder names may hold spaces or backslashes. */
+export function canonicalRelPath(path: string): string {
+  return path
+    .split('/')
+    .filter((s) => s !== '' && s !== '.')
+    .join('/')
+}
+
 /**
  * Normalize a hand-typed workspace-relative path (T-064).
  *
@@ -12,20 +22,13 @@
  *
  * - trims surrounding whitespace
  * - tolerates backslashes (treats them as separators)
- * - collapses repeated slashes
- * - drops leading slash(es): a typed absolute-looking path is interpreted relative to the root
- * - strips trailing slash(es)
+ * - puts it in its canonical form (`canonicalRelPath`): a typed absolute-looking path is
+ *   interpreted relative to the root, `./sub` is `sub`
  *
- * Returns '' for input that is empty or only slashes/whitespace (i.e. the workspace root).
+ * Returns '' for the workspace root: input that is empty, `.`, or only slashes/whitespace.
  */
 export function normalizeWorkspaceRelPath(input: string): string {
-  return input
-    .trim()
-    .replace(/\\/g, '/') // tolerate backslashes as separators
-    .replace(/\/+/g, '/') // collapse repeated slashes (handles "//", "a//b")
-    .replace(/^\/+/, '') // drop leading slash(es) → interpret as workspace-relative
-    .replace(/\/+$/, '') // drop trailing slash(es)
-    .trim()
+  return canonicalRelPath(input.trim().replace(/\\/g, '/')).trim()
 }
 
 /**
