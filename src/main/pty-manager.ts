@@ -39,6 +39,8 @@ import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
 import { safeBroadcast, setShuttingDown } from './windows'
 import { publishPlatformEvent } from './event-bus'
 import { openDevices, releaseSpawnLeftovers } from './pty-spawn-leftovers'
+import { TerminalThemeTalk } from './terminal-theme'
+import { onPomadeThemeChanged, pomadeTheme, terminalColours } from './theme'
 import { parseResumeId } from '@shared/agent-resume'
 
 // Keep the last ~200KB of output per terminal so a re-attaching xterm repaints scrollback.
@@ -326,6 +328,8 @@ interface Term {
   sentAnsweredAt: number | null
   // T-382 — while a message is being submitted: the input that waits for it, in order.
   held: string[] | null
+  // T-445 — answers what its programs ask about the theme, and tells the one that asked of a change.
+  themeTalk: TerminalThemeTalk
 }
 
 /** T-382 — the foreground process group of the terminal the process `pid` runs in; null = not known. */
@@ -336,6 +340,16 @@ function foregroundGroup(pid: number): Promise<number | null> {
       resolve(Number.isInteger(group) && group > 0 ? group : null)
     })
   })
+}
+
+/** Whether any process of the group is left. One that may not be signalled (`sudo`) is there. */
+function groupRuns(group: number): boolean {
+  try {
+    process.kill(-group, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
 }
 
 /** T-382 — the longest wait for the scanner to parse what a terminal has written. */
@@ -354,6 +368,9 @@ class PtyManager {
     // window closing with no uniquely-attributable id surfaces as `pty:session-unbound`.
     sessionWatcher.setEmitter((payload) => this.broadcast(EV.ptySessionId, payload))
     sessionWatcher.setUnboundEmitter((payload) => this.broadcast(EV.ptySessionUnbound, payload))
+    onPomadeThemeChanged((baseChanged) => {
+      for (const term of this.terms.values()) void term.themeTalk.themeChanged(baseChanged)
+    })
   }
 
   /** Resolve a (possibly workspace-relative) cwd to an absolute directory.
@@ -767,7 +784,22 @@ class PtyManager {
       typedAt: 0,
       sentAt: 0,
       sentAnsweredAt: null,
-      held: null
+      held: null,
+      // Its writes are no input of the user's: they neither wait for a message being submitted nor count
+      // as typing.
+      themeTalk: new TerminalThemeTalk(
+        {
+          write: (data) => {
+            if (term.alive) pty.write(data)
+          },
+          frontGroup: async () => {
+            const group = await foregroundGroup(pty.pid)
+            return group === pty.pid ? null : group
+          },
+          groupRuns
+        },
+        () => ({ base: pomadeTheme(), colours: terminalColours() })
+      )
     }
     this.terms.set(termId, term)
 
@@ -896,6 +928,7 @@ class PtyManager {
         // T-115 — the shell is at a prompt for the FIRST time: the startup chain is done and zle is
         // about to read a command line, so this is the moment to pre-type the restored text.
         sendPresetInput()
+        void term.themeTalk.atPrompt()
         // The shell drew a fresh prompt → nothing running in the foreground → idle (T-044).
         setBusy(false)
         const exec = pendingExec
@@ -943,6 +976,8 @@ class PtyManager {
       if (term.buffer.length > RING_MAX) {
         term.buffer = term.buffer.slice(term.buffer.length - RING_MAX)
       }
+      // Ahead of the view, which answers the program's other questions once it has the data.
+      term.themeTalk.push(data)
       this.broadcast(EV.ptyData, { termId, data })
       // (T-113's `sessionWatcher.noteOutput` correlation call is GONE — E-025: pty output is
       // not a user signal (TUIs stream constantly), so it plays no part in attribution.)
@@ -959,6 +994,7 @@ class PtyManager {
 
     pty.onExit(({ exitCode }) => {
       term.alive = false
+      term.themeTalk.end()
       // T-116 — land the last scrollback of a shell that died on its own (`exit`, a crash): the
       // TAB survives as a dead pane and keeps its id, so its next Relaunch/revive still replays
       // this. A REQUESTED kill writes nothing: a closing tab is about to have its snapshot

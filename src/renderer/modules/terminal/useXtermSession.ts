@@ -26,6 +26,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import '@xterm/xterm/css/xterm.css'
 
+import { mainAnswered } from '@shared/terminal-theme'
 import type { TerminalTab } from '@shared/types'
 import { fontStackFor } from '../../font-catalog'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -442,8 +443,10 @@ function attachPtyForwarding(
   // feeding a reply storm into a live shell, and the alternative (telling the two apart) is
   // exactly what xterm's data event cannot do. The T-123 signals (`onKey`/`paste`) are NOT
   // suppressed — they are not pty writes.
+  //
+  // What main answers itself (the theme's colours) is dropped here, or the program would hear it twice.
   const onInput = xterm.onData((d) => {
-    if (paintGate.painting) return
+    if (paintGate.painting || mainAnswered(d)) return
     void window.pomade.pty.write(termId, d)
   })
   return () => onInput.dispose()

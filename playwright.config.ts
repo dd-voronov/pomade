@@ -153,6 +153,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-outside-workspace',
   'terminal-pty-release',
   'terminal-render',
+  'terminal-theme-reports',
   'terminal-wheel-reports',
   'terminals',
   'themes',

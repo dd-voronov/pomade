@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/terminals-and-agents.md
 audience: users
-holds: how to work with terminals and coding agents in Pomade — opening them, the agents Pomade knows, unread tabs, copy/paste, links, session history and resuming, what apps can do with agent tabs (start in the background, send a message), restart behavior, attached terminals, shortcuts
+holds: how to work with terminals and coding agents in Pomade — opening them, the agents Pomade knows, unread tabs, copy/paste, links, session history and resuming, what apps can do with agent tabs (start in the background, send a message), restart behavior, attached terminals, agents that follow the theme, shortcuts
 kind: reference
 ---
 
@@ -133,6 +133,22 @@ repositories with a failed git operation (9+ when more). Collapsed groups and th
 The dot clears when you switch to the tab, or type or paste into it. Clicking or scrolling inside the
 tab does not clear it. The tab you are looking at never gets a dot. **Mark unread** in the tab's
 right-click menu puts the dot back by hand.
+
+## Let Claude Code follow the theme
+
+Terminals take Pomade's theme at once. Claude Code draws in colors of its own, dark or light, and follows
+Pomade when its theme is **Auto (match terminal)**:
+
+- In Claude Code, run `/theme` and pick **Auto (match terminal)**. Or put `"theme": "auto"` in its
+  `settings.json`: `~/.claude/settings.json`, or the one in the agent's own configuration folder.
+- New sessions then start in the right colors, and running ones change with Pomade's theme, no restart
+  needed. An agent with its own configuration folder has its own setting: choose Auto in each.
+
+Pomade never changes an agent's settings. With **Dark mode** or **Light mode** picked there, Claude Code keeps
+it whatever Pomade's theme is. In an [attached terminal](#attached-terminals), Auto does not follow Pomade:
+pick Dark or Light there.
+
+Other programs that ask the terminal for its colors get the right answer too.
 
 ## Copy, paste and selection
 

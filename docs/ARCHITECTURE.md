@@ -131,6 +131,7 @@ src/
 │   ├── perf-log.ts · perf-log-core.ts   # the performance log and profile capture (Apps/Pomade/perf)
 │   ├── pty-pressure.ts · pty-pressure-core.ts   # the Mac's PTYs in use; the Workspace notice when they run low
 │   ├── pty-manager.ts       # PTYs, zsh shim markers, busy/cwd/exec/attention, scrollback snapshots
+│   ├── terminal-theme.ts    # what a terminal's programs ask about the theme, and the report of its change
 │   ├── pty-spawn-leftovers.ts # closes the PTY fds node-pty's macOS spawn leaves open
 │   ├── session-watcher.ts · codex-rollout.ts   # prompt-gated session attribution; a Codex rollout's identity
 │   ├── agent-service.ts · agent-check-core.ts  # roster, session scan, command check
@@ -392,5 +393,6 @@ token from them (the kit's `tokens.css` is generated from the two: Diamond light
   catalog (`font-catalog.ts`), default SF Mono. 13 px base, compact density.
 - The theme is the app setting `theme` (this Mac's view state). The preload puts its tokens on the root
   element before the page is parsed, `renderer/theme.ts` when it changes; `main/theme.ts` gives the window
-  its colour and tells apps the theme: its base, `light` or `dark`, its id, name and colours. Themes can take
-  turns by themselves: `main/theme-rotation.ts` owns the clock ([ipc-app](contracts/ipc-app.md)).
+  its colour, tells apps the theme (its base, `light` or `dark`, its id, name and colours) and answers the
+  programs in terminals. Themes can take turns by themselves: `main/theme-rotation.ts` owns the clock
+  ([ipc-app](contracts/ipc-app.md)).

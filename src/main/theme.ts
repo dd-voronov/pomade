@@ -12,10 +12,16 @@ import { CH } from '@shared/ipc-api'
 import { DEFAULT_THEME_ID, themeDef, themeTokens, type ThemeId } from '@shared/themes'
 import { configStore, onAppSettingsChanged, onWorkspaceReady } from './config-store'
 import { publishPlatformEvent } from './event-bus'
+import type { TerminalColours } from './terminal-theme'
 import { takeThemeTurn } from './theme-rotation'
 import { appWindows } from './windows'
 
 let current: ThemeId = DEFAULT_THEME_ID
+
+/** Whether the theme in use is light or dark. */
+export function pomadeTheme(): Theme {
+  return themeDef(current).base
+}
 
 /** What apps are told: whether Pomade's theme is light or dark, which one it is, and its colours. */
 export function toldTheme(): { theme: Theme; themeInfo: ThemeInfo } {
@@ -28,11 +34,27 @@ export function windowColour(): string {
   return themeTokens(current)['--bg']
 }
 
+/** What a terminal shows its text, background and cursor in (the view's own: `buildTheme` in
+ *  `useXtermSession.ts`). */
+export function terminalColours(): TerminalColours {
+  const tokens = themeTokens(current)
+  return [tokens['--text'], tokens['--panel-raised'], tokens['--accent']]
+}
+
+const listeners = new Set<(baseChanged: boolean) => void>()
+
+/** Hear each change of the theme in main; `baseChanged` when light turned dark or back. */
+export function onPomadeThemeChanged(listener: (baseChanged: boolean) => void): void {
+  listeners.add(listener)
+}
+
 function setPomadeTheme(id: ThemeId): void {
   if (id === current) return
+  const before = pomadeTheme()
   current = id
   for (const win of appWindows()) if (!win.isDestroyed()) win.setBackgroundColor(windowColour())
   publishPlatformEvent('theme.changed', toldTheme())
+  for (const listener of listeners) listener(themeDef(id).base !== before)
 }
 
 /** Follow the setting: every save of it, and the next workspace's on a switch. */
