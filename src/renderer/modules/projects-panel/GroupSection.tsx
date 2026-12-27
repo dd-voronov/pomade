@@ -226,12 +226,15 @@ export function GroupSection({
           />
         </span>
       </div>
-      {/* T-140 — a collapsed group hides its child projects AND sub-groups; only the header row
-          stays. Nested sub-groups keep their own independent collapse state, restored when the
-          parent expands again (their ids persist regardless of ancestor collapse). */}
+      {/* T-440 — the apps' rows fold away with the group unless the setting keeps them under its header. */}
+      {takesGroupRows(group) && (!collapsed || ctx.groupRowsAlwaysVisible) && (
+        <GroupRows group={group} folded={collapsed} ctx={ctx} />
+      )}
+      {/* T-140 — a collapsed group hides its child projects AND sub-groups. Nested sub-groups keep
+          their own independent collapse state, restored when the parent expands again (their ids
+          persist regardless of ancestor collapse). */}
       {!collapsed && (
         <>
-          {takesGroupRows(group) && <GroupRows group={group} ctx={ctx} />}
           {members.length > 0 ? (
             <ul className={styles.list} data-testid={`group-list-${group.id}`}>
               {members.map((p) => (

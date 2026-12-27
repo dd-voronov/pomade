@@ -26,14 +26,16 @@ const TOP = 40 // the Workspace row above the first section is not a drop row
 const GAP = 8
 const PROJECT = 32
 const EMPTY = 24
+const APP_ROWS = 36
 const END = 100
 const INDENT = 16
 const WIDTH = 240
 const headerH = (depth: number): number => (depth === 1 ? 40 : 24)
 
 /** Lay the tree out the way the panel renders it: per section a gap, the header, then — when
- *  expanded — its projects (or `No projects`), then its child sections; the end zone last. */
-function layoutOf(tree: PanelTree, collapsed: string[] = []): PanelLayout {
+ *  expanded — its projects (or `No projects`), then its child sections; a collapsed group named in
+ *  `lined` has apps' rows under its header; the end zone last. */
+function layoutOf(tree: PanelTree, collapsed: string[] = [], lined: string[] = []): PanelLayout {
   const rows: LayoutRow[] = []
   const sections: PanelLayout['sections'] = {}
   let y = TOP
@@ -56,6 +58,7 @@ function layoutOf(tree: PanelTree, collapsed: string[] = []): PanelLayout {
       const depth = groupDepth(tree.groups, id)
       push('gap', id, GAP, depth)
       push('group', id, headerH(depth), depth)
+      if (collapsed.includes(id) && lined.includes(id)) push('group-rows', id, APP_ROWS, depth)
       if (!collapsed.includes(id)) {
         const members = membersOf(id)
         const kids = childGroups(tree.groups, id)
@@ -132,6 +135,22 @@ describe('resolveDrop — project dragged', () => {
       kind: 'project-into',
       groupId: 'B',
       first: false
+    })
+  })
+
+  it("a folded group's app rows are part of it, down to their last pixel", () => {
+    const lined = layoutOf(tree, ['B'], ['B'])
+    const r = row(lined, 'group-rows', 'B')
+    const h = row(lined, 'group', 'B')
+    for (const y of [r.top, r.bottom - 0.5]) {
+      expect(resolveDrop(lined, tree, P('u1'), y)).toEqual({
+        drop: { kind: 'project-into', groupId: 'B', first: false },
+        indicator: { kind: 'box', top: h.top, bottom: h.bottom, left: h.left, right: h.right, first: false }
+      })
+    }
+    expect(resolveDrop(lined, tree, G('A'), r.bottom - 0.5)?.drop).toEqual({
+      kind: 'group',
+      target: { kind: 'before-section', groupId: 'C' }
     })
   })
 

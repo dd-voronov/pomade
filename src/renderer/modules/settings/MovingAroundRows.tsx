@@ -9,6 +9,8 @@ import styles from './SettingsModal.module.css'
 export function MovingAroundRows(): React.JSX.Element {
   const previewTabMode = useAppSettingsStore((s) => s.previewTabMode)
   const setPreviewTabMode = useAppSettingsStore((s) => s.setPreviewTabMode)
+  const groupRowsAlwaysVisible = useAppSettingsStore((s) => s.groupRowsAlwaysVisible)
+  const setGroupRowsAlwaysVisible = useAppSettingsStore((s) => s.setGroupRowsAlwaysVisible)
 
   return (
     <>
@@ -29,6 +31,19 @@ export function MovingAroundRows(): React.JSX.Element {
         one <em>preview</em> tab, its title in italics — the next single click replaces it. The tab
         stays once you use it: click into it, edit, or switch to another tab. Right-click a Git row ▸
         Open in a new tab to open one that stays. Off: every click opens its own tab.
+      </p>
+      <label className={styles.checkRow}>
+        <input
+          type="checkbox"
+          data-testid="setting-group-rows-always-visible"
+          checked={groupRowsAlwaysVisible}
+          onChange={(e) => void setGroupRowsAlwaysVisible(e.target.checked)}
+        />
+        <span>First mate line always visible</span>
+      </label>
+      <p className={styles.hint}>
+        When on, folding a group in the Projects panel hides its projects and sub-groups, and its First
+        mate line stays under the group’s header. Off (default): the line folds away with them.
       </p>
     </>
   )

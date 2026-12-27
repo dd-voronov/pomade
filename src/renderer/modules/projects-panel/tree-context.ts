@@ -36,6 +36,8 @@ export interface ProjectsPanelCtx {
   groupRowApps: GroupRowApp[]
   /** T-405 — the numbers on the group rows, `groupId → appId → count`. */
   groupRowCounts: Record<Id, Record<string, number>>
+  /** T-440 — a folded group keeps its group rows under its header. */
+  groupRowsAlwaysVisible: boolean
   /** T-405 — the app screen frame in front (`screen-store.ts`), or null: its group row is drawn active. */
   shownScreenId: string | null
   /** T-311 — the project whose row flashes after Pomade switched to it, or null. */

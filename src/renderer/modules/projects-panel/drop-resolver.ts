@@ -9,13 +9,13 @@
 //
 // Project drag: a project row splits at its midpoint into before / after it; a group header (and
 // the Ungrouped header) takes the project into that group — appended, or first when the pointer is
-// in the header's bottom band; a group's `No projects` takes it into that group; the zone below
-// everything takes it to Ungrouped.
+// in the header's bottom band; a group's `No projects`, and the apps' rows under a folded group's
+// header, take it into that group; the zone below everything takes it to Ungrouped.
 //
 // Group drag (a real group, or the Ungrouped pseudo-group): a gap strip places it before the
 // section that strip opens; a header whose group may take it as a child splits into before (top
 // band) / into (centre) / into as first child (bottom band); anywhere else — a header that can't
-// take it, a project row, `No projects` — places it before or after the innermost section around
+// take it, a project row, `No projects`, a folded group's app rows — places it before or after the innermost section around
 // the pointer where it may stand as a sibling, whichever boundary of that section is nearer. Over
 // its own subtree that section is the dragged group itself, so the slot is the place it already
 // holds.
@@ -37,11 +37,12 @@ export type DragItem = { kind: 'project' | 'group' | 'ungrouped'; id: string }
 
 /**
  * One measured row of the list, in display order. `id` is the group id for `gap` / `group` /
- * `empty` (`UNGROUPED_ID` for the Ungrouped gap), the project id for `project`; `ungrouped` is the
- * Ungrouped header, `end` the zone below everything.
+ * `empty` / `group-rows` (`UNGROUPED_ID` for the Ungrouped gap), the project id for `project`;
+ * `group-rows` is the apps' rows under a folded group's header, `ungrouped` the Ungrouped header,
+ * `end` the zone below everything.
  */
 export interface LayoutRow {
-  kind: 'gap' | 'group' | 'ungrouped' | 'project' | 'empty' | 'end'
+  kind: 'gap' | 'group' | 'group-rows' | 'ungrouped' | 'project' | 'empty' | 'end'
   id: string
   top: number
   bottom: number
@@ -142,7 +143,8 @@ function resolveProject(layout: PanelLayout, tree: PanelTree, y: number): Resolv
       const first = groupHeaderZone(y - row.top, row.bottom - row.top, true) === 'into-first'
       return { drop: { kind: 'project-into', groupId: row.id, first }, indicator: boxOf(layout, row, first) }
     }
-    case 'empty': {
+    case 'empty':
+    case 'group-rows': {
       const header = headerRow('group', row.id) ?? row
       return {
         drop: { kind: 'project-into', groupId: row.id, first: false },
@@ -284,6 +286,7 @@ function resolveGroup(
       return nearestBoundary(chainFrom(row.id))
     }
     case 'empty':
+    case 'group-rows':
       return nearestBoundary(chainFrom(row.id))
     case 'ungrouped':
       return nearestBoundary([UNGROUPED_ID])

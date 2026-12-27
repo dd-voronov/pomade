@@ -144,7 +144,8 @@ interface Mark { count: number; urgent: boolean; waiting?: boolean; quiet?: bool
   on `row:project:<id>` and the `row:repo:<root>` marks of the repos it holds — never one replacing
   another.
 - A group row's count is its own mark (`projects-panel/group-rows.ts`); a folded top-level group shows
-  the sum of its rows' marks (hidden rows' included) apart from the sum of its subtree's project rows.
+  the sum of the marks of the rows it does not show (hidden rows' among them) apart from the sum of its
+  subtree's project rows.
 
 ## The closed-Pomade queue
 

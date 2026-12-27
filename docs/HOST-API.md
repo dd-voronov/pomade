@@ -1853,10 +1853,14 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - **The group's menu** (`⋮`) shows or hides each app's row in that group (`Hide first mate` / `Show first
   mate`), kept with the group in the workspace config. Hiding changes nothing else: the projects move up
   by the space the row takes, and the row's number still counts when the group is folded.
-- **A folded group** shows the rows' numbers — hidden rows' included — in its red bubble, and the rest of
-  its unread count (§"Unread counters" of the Projects panel: its projects', sub-groups' included) as a
-  small `+N` at the bubble's upper right corner; with no row number, the rest is a grey pill. A group
-  without a row (an app with no `groupRow` installed, a sub-group) shows its unread count as before.
+- **Folding a group** hides its rows with its projects. With the user's setting **First mate line always
+  visible** on (Settings ▸ General; it holds for every app's row) they stay under the folded header, unless
+  hidden for the group.
+- **A folded group** shows the numbers of the rows it does not show — hidden rows' among them — in its
+  red bubble, and the rest of its unread count (§"Unread counters" of the Projects panel: its projects',
+  sub-groups' included) as a small `+N` at the bubble's upper right corner; with no row number, the rest
+  is a grey pill. A group without a row (an app with no `groupRow` installed, a sub-group) shows its
+  unread count as before.
 - `groupRow.setCount` sets the number on the calling app's row in `groupId`, a top-level group's id
   (`project.list` `groups`, `parentId: null`); `count: 0` clears it. From any of the app's frames, shown
   or hidden, and from its backend or a command over the socket. An app without a `groupRow` → `not-found`;

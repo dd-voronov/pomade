@@ -7,6 +7,9 @@
 // or shows the row, which moves the projects up by the space the row takes and changes nothing else.
 // A folded group shows the rows' numbers in the red bubble — a hidden row's too — and the rest as a small
 // "+N" at its corner; alone, the rest is a grey pill. Groups added, renamed and removed update live.
+// T-440 — with Settings ▸ General ▸ "First mate line always visible" on, a folded group keeps the row
+// under its header: the header counts only what is not on screen, a drag over the row is over its group,
+// and the setting survives a restart. Off (default), folding hides the row.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
 
 import { promises as fs } from 'node:fs'
@@ -110,6 +113,16 @@ test.describe('T-405 an app group row', () => {
     await expect(item).toContainText(label)
     await item.click()
   }
+
+  async function setRowsStay(on: boolean): Promise<void> {
+    await page.getByTestId('projects-panel-settings').click()
+    await page.getByTestId('setting-group-rows-always-visible').setChecked(on)
+    await page.getByTestId('modal-close').click()
+  }
+
+  const savedSetting = async (): Promise<unknown> =>
+    (JSON.parse(await fs.readFile(join(fixture.workspaceRoot, '.pomade/settings.json'), 'utf8')) as Record<string, unknown>)
+      .groupRowsAlwaysVisible
 
   async function savedGroups(): Promise<{ id: string; hiddenAppRows?: string[] }[]> {
     const text = await fs.readFile(join(fixture.workspaceRoot, '.pomade/workspace.json'), 'utf8')
@@ -294,5 +307,136 @@ test.describe('T-405 an app group row', () => {
     await page.evaluate((id) => window.__pomadeStores.useWorkspaceStore.getState().deleteGroup(id), added)
     await expect(page.getByTestId(`group-header-${added}`)).toHaveCount(0)
     expect(await callIn(tab, 'groupRow.setCount', { groupId: added, count: 1 })).toMatchObject({ ok: false, error: { code: 'not-found' } })
+  })
+
+  test('"First mate line always visible" is off by default: folding hides the row. On, it stays under the folded header', async () => {
+    const project = page.getByTestId(`project-${fixture.projects.alpha}`)
+    const fold = () => page.getByTestId(`group-name-${POM}`).click()
+    const expanded = page.getByTestId(`group-collapse-${POM}`)
+
+    await fold()
+    await expect(expanded).toHaveAttribute('aria-expanded', 'false')
+    await expect(rows(POM)).toHaveCount(0)
+
+    await page.getByTestId('projects-panel-settings').click()
+    const setting = page.getByTestId('setting-group-rows-always-visible')
+    await expect(setting).not.toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'First mate line always visible' })).toBeVisible()
+    await saveShot(SHOTS, page, '07-setting.png')
+    await setting.check()
+    await expect.poll(savedSetting).toBe(true)
+    await page.getByTestId('modal-close').click()
+
+    // At once: the row is under the folded header, the projects and the sub-group stay hidden.
+    await expect(row(POM)).toBeVisible()
+    await expect(expanded).toHaveAttribute('aria-expanded', 'false')
+    await expect(project).toHaveCount(0)
+    await expect(page.getByTestId(`group-header-${TOOLS}`)).toHaveCount(0)
+    const header = await box(`group-header-${POM}`)
+    const line = await box(`group-row-${POM}-hello`)
+    expect(line.y).toBe(header.y + header.height - 8)
+    // The next section starts below the line, clear of it.
+    const next = await box(`group-header-${JOBS}`)
+    const lines = await box(`group-rows-${POM}`)
+    expect(next.y).toBeGreaterThanOrEqual(lines.y + lines.height + 5)
+
+    await fold()
+    await expect(project).toBeVisible()
+    await expect(row(POM)).toBeVisible()
+    await fold()
+    await expect(project).toHaveCount(0)
+    await expect(row(POM)).toBeVisible()
+
+    // A click on the line opens the app's screen, and the group stays folded.
+    await row(POM).click()
+    await expect(page.getByTestId('screen-host')).toHaveAttribute('data-shown', `hello/crew/${POM}`)
+    await expect(row(POM)).toHaveAttribute('data-active', 'true')
+    await expect(expanded).toHaveAttribute('aria-expanded', 'false')
+    // From the keyboard too: the line under a folded header is a button like any other.
+    await row(JOBS).click()
+    await row(POM).press('Enter')
+    await expect(page.getByTestId('screen-host')).toHaveAttribute('data-shown', `hello/crew/${POM}`)
+
+    await setRowsStay(false)
+    await expect(rows(POM)).toHaveCount(0)
+    await setRowsStay(true)
+    await expect(row(POM)).toBeVisible()
+  })
+
+  test('folded with its row, the header counts only what is not on screen; a hidden row stays hidden', async () => {
+    expect(await callIn(tab, 'groupRow.setCount', { groupId: POM, count: 4 })).toEqual({ ok: true, value: {} })
+    await page.mouse.move(1, 1)
+    // The row carries its own number; the header has the two unread tabs of the projects alone.
+    await expect(page.getByTestId(`group-row-count-${POM}-hello`)).toHaveText('4')
+    await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveCount(0)
+    await expect(page.getByTestId(`group-attention-${POM}`)).toHaveText('2')
+    await saveShot(SHOTS, projectsPanel(), '08-folded-with-row.png')
+
+    // Hidden for the group, folded and unfolded: no row, and its number is in the header again.
+    await toggleRowFromMenu(POM, 'Hide first mate')
+    await page.mouse.move(1, 1)
+    await expect(rows(POM)).toHaveCount(0)
+    await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveText('4')
+    await expect(page.getByTestId(`group-attention-${POM}`)).toHaveText('+2')
+    await expect(page.getByTestId(`group-folded-count-${POM}`)).toHaveAttribute('title', '4 on First mate, 2 others')
+    await setFolded(POM, false)
+    await expect(page.getByTestId(`project-${fixture.projects.alpha}`)).toBeVisible()
+    await expect(rows(POM)).toHaveCount(0)
+    await setFolded(POM, true)
+    await toggleRowFromMenu(POM, 'Show first mate')
+    await expect(row(POM)).toBeVisible()
+    await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveCount(0)
+  })
+
+  test('a project dragged anywhere over the row of a folded group goes into that group', async () => {
+    const beta = page.getByTestId(`project-${fixture.projects.beta}`)
+    const groupOfBeta = () =>
+      page.evaluate((id) => window.__pomadeStores.useWorkspaceStore.getState().projects.find((p) => p.id === id)?.groupId, fixture.projects.beta)
+    const data = await page.evaluateHandle(() => new DataTransfer())
+    await beta.dispatchEvent('dragstart', { dataTransfer: data })
+    const line = await box(`group-rows-${POM}`)
+    const fire = (type: string) =>
+      page.evaluate(
+        ({ t, x, y, d }) => {
+          const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: d }
+          document.elementFromPoint(x, y)?.dispatchEvent(new DragEvent(t, init))
+        },
+        // Its last pixel row: nearer the next group's header than its own.
+        { t: type, x: line.x + line.width / 2, y: line.y + line.height - 1, d: data }
+      )
+    await fire('dragover')
+    const header = await box(`group-header-${POM}`)
+    const indicator = page.getByTestId('projects-panel-drop-indicator')
+    await expect(indicator).toHaveAttribute('data-kind', 'into')
+    expect(present(await indicator.boundingBox(), 'indicator').y).toBe(header.y)
+    await fire('drop')
+    await expect.poll(groupOfBeta).toBe(POM)
+    await expect(beta).toHaveCount(0)
+    await page.evaluate(
+      ({ id, groupId }) => window.__pomadeStores.useWorkspaceStore.getState().updateProject(id, { groupId }),
+      { id: fixture.projects.beta, groupId: JOBS }
+    )
+    await expect(beta).toBeVisible()
+  })
+
+  test('the setting survives a restart', async () => {
+    await app.close()
+    app = await launchApp(fixture, { POMADE_DEV_APPS: appDir })
+    page = await firstAppWindow(app)
+    await expect(page.getByTestId('app-shell')).toBeVisible()
+    await setFolded(POM, true)
+    await expect(row(POM)).toBeVisible()
+    await expect(page.getByTestId(`project-${fixture.projects.alpha}`)).toHaveCount(0)
+    await page.getByTestId('projects-panel-settings').click()
+    await expect(page.getByTestId('setting-group-rows-always-visible')).toBeChecked()
+    await page.getByTestId('modal-close').click()
+    expect(await savedSetting()).toBe(true)
+
+    // Two folded groups in a row, the second with a coloured header.
+    await setFolded(JOBS, true)
+    await page.evaluate((id) => window.__pomadeStores.useWorkspaceStore.getState().updateGroup(id, { color: 'teal' }), JOBS)
+    await expect(row(JOBS)).toBeVisible()
+    await page.mouse.move(1, 1)
+    await saveShot(SHOTS, projectsPanel(), '09-two-folded.png')
   })
 })

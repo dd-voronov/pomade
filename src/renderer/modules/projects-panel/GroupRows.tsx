@@ -1,23 +1,43 @@
 // Pomade — T-405: the apps' rows first in a top-level group (`group-rows.ts`) — Crew's first mate —
 // and the folded group's two numbers. A row is the app's icon and title in bold accent text with a
 // line under the rows, its number in the red counter, and an accent border while its screen is in
-// front; a click opens the app's screen for the group. A folded group with rows shows the rows'
-// numbers in its red bubble and the rest of its unread count as a small "+N" at the bubble's upper
-// right corner (alone, the rest is a quiet grey pill).
+// front; a click opens the app's screen for the group. A folded group shows the numbers of the rows
+// it does not show in its red bubble and the rest of its unread count as a small "+N" at the bubble's
+// upper right corner (alone, the rest is a quiet grey pill).
 
 import type { Group } from '@shared/types'
 import { AppIcon } from '../apps/AppIcon'
 import { AttentionCounter } from './projects-panel-parts'
-import { groupRowScreenId, openGroupRow } from './group-rows'
+import { groupRowScreenId, openGroupRow, type GroupRowApp } from './group-rows'
 import type { ProjectsPanelCtx } from './tree-context'
 import styles from './ProjectsPanel.module.css'
 
-export function GroupRows({ group, ctx }: { group: Group; ctx: ProjectsPanelCtx }): React.JSX.Element | null {
+/** The apps whose row `group` shows: those not hidden for it. */
+function shownRowApps(group: Group, ctx: ProjectsPanelCtx): GroupRowApp[] {
   const hidden = group.hiddenAppRows ?? []
-  const rows = ctx.groupRowApps.filter((a) => !hidden.includes(a.id))
+  return ctx.groupRowApps.filter((a) => !hidden.includes(a.id))
+}
+
+export function GroupRows({
+  group,
+  folded,
+  ctx
+}: {
+  group: Group
+  folded: boolean
+  ctx: ProjectsPanelCtx
+}): React.JSX.Element | null {
+  const rows = shownRowApps(group, ctx)
   if (rows.length === 0) return null
   return (
-    <div className={styles.groupRows} data-testid={`group-rows-${group.id}`}>
+    // Under a folded header the rows are all that shows of the group below it: a drag over them is
+    // over this group. Above an expanded group's projects they are no drop row of their own.
+    <div
+      className={styles.groupRows}
+      data-testid={`group-rows-${group.id}`}
+      data-dnd-row={folded ? 'group-rows' : undefined}
+      data-dnd-id={folded ? group.id : undefined}
+    >
       {rows.map((app) => {
         const active = ctx.shownScreenId === groupRowScreenId(app, group.id)
         return (
@@ -46,7 +66,8 @@ export function GroupRows({ group, ctx }: { group: Group; ctx: ProjectsPanelCtx 
 }
 
 /** A folded group's numbers. Without group rows: the subtree's unread count, as ever. With them: the
- *  rows' numbers (hidden rows' included) in red, the rest beside them. */
+ *  numbers of the rows not on screen in red (every row's, or the hidden rows' alone while a folded
+ *  group keeps its rows), the rest beside them. */
 export function FoldedGroupCount({
   group,
   rest,
@@ -59,7 +80,9 @@ export function FoldedGroupCount({
   const withRows = ctx.groupRowApps.length > 0 && group.parentId === undefined
   if (!withRows) return <AttentionCounter count={rest} testId={`group-attention-${group.id}`} />
   const byApp = ctx.groupRowCounts[group.id] ?? {}
-  const rows = ctx.groupRowApps.reduce((sum, a) => sum + (byApp[a.id] ?? 0), 0)
+  const onScreen = ctx.groupRowsAlwaysVisible ? shownRowApps(group, ctx) : []
+  const counted = ctx.groupRowApps.filter((a) => !onScreen.includes(a))
+  const rows = counted.reduce((sum, a) => sum + (byApp[a.id] ?? 0), 0)
   if (rows === 0 && rest === 0) return null
   if (rows === 0) {
     return (
@@ -72,7 +95,7 @@ export function FoldedGroupCount({
     <span
       className={styles.foldedCount}
       data-testid={`group-folded-count-${group.id}`}
-      title={rest > 0 ? `${rows} on ${titles(ctx)}, ${rest} others` : undefined}
+      title={rest > 0 ? `${rows} on ${counted.map((a) => a.groupRow.title).join(', ')}, ${rest} others` : undefined}
     >
       <AttentionCounter count={rows} testId={`group-row-attention-${group.id}`} />
       {rest > 0 && (
@@ -82,8 +105,4 @@ export function FoldedGroupCount({
       )}
     </span>
   )
-}
-
-function titles(ctx: ProjectsPanelCtx): string {
-  return ctx.groupRowApps.map((a) => a.groupRow.title).join(', ')
 }

@@ -71,6 +71,8 @@ interface AppSettingsState extends AppSettings {
   setAppPlacement: (appId: string, placement: AppPlacement) => Promise<void>
   // E-067 — the quick actions, whole and in order.
   setQuickActions: (quickActions: QuickAction[]) => Promise<void>
+  // T-440 — whether a folded group keeps its apps' group rows.
+  setGroupRowsAlwaysVisible: (value: boolean) => Promise<void>
   // E-007 (T-029) — live width setters (state only; persist via persistLayout at drag end).
   setProjectsPanelWidth: (width: number) => void
   setFileTreeWidth: (width: number) => void
@@ -161,6 +163,7 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
       persistSetting({ sidePanelAcrossProjects: value, ...(value === 'same' ? { sharedSidePanel: shown } : {}) }),
     setSharedSidePanel: (key) => persistSetting({ sharedSidePanel: key }),
     setQuickActions: (quickActions) => persistSetting({ quickActions }),
+    setGroupRowsAlwaysVisible: (value) => persistSetting({ groupRowsAlwaysVisible: value }),
     setAppPlacement: (appId, placement) => {
       const { [appId]: _replaced, ...rest } = get().appPlacement
       return persistSetting({ appPlacement: Object.keys(placement).length > 0 ? { ...rest, [appId]: placement } : rest })

@@ -812,6 +812,9 @@ export interface AppSettings {
   appPlacement: Record<string, AppPlacement>
   // E-067 — the user's quick actions, in the order the icon strip shows them below its line. A preference.
   quickActions: QuickAction[]
+  // T-440 — a folded top-level group keeps its apps' group rows (Crew's first mate) under its header. OFF
+  // (default): folding a group hides them with its projects. A preference.
+  groupRowsAlwaysVisible: boolean
 }
 
 export type IconVisibility = 'shown' | 'hidden'
@@ -900,7 +903,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // Named here although absent by default: the settings files read only the keys this object has.
   sharedSidePanel: undefined,
   appPlacement: {},
-  quickActions: []
+  quickActions: [],
+  groupRowsAlwaysVisible: false
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now

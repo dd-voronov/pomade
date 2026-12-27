@@ -3,7 +3,8 @@
 // Projects panel; a click opens the app's screen keyed by the group's id (`screen-store.ts`). The
 // number on the row is a mark (`marks-store.ts`, target `row:group-app:<groupId>/<appId>`, source
 // `app:<appId>`), so it clears with the app's badges when its frames reload. A folded group shows the
-// rows' numbers — hidden rows' too — in its red bubble and the rest of its unread count beside it.
+// numbers of the rows it does not show — hidden rows' among them — in its red bubble and the rest of its
+// unread count beside it.
 
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'

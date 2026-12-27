@@ -174,6 +174,7 @@ export function ProjectsPanel(): React.JSX.Element {
   // that stops taking rows (removed, or moved under another) drops its numbers, so none comes back stale.
   const groupRowApps = useGroupRowApps()
   const groupRowCounts = useGroupRowCounts(groups, groupRowApps)
+  const groupRowsAlwaysVisible = useAppSettingsStore((s) => s.groupRowsAlwaysVisible)
   useEffect(() => {
     const { marks } = useMarksStore.getState()
     const next = withoutStaleGroupRows(marks, groups)
@@ -296,6 +297,7 @@ export function ProjectsPanel(): React.JSX.Element {
     groupAttentionCounts,
     groupRowApps,
     groupRowCounts,
+    groupRowsAlwaysVisible,
     shownScreenId,
     flashProjectId,
     setActiveProject: pickProject,

@@ -246,6 +246,7 @@ interface AppSettings {
   sharedSidePanel?: string                  // absent = Files — the strip key every project shows while 'same'
   appPlacement: Record<string, AppPlacement>   // {} — by app id; an app without an entry has the defaults
   quickActions: QuickAction[]               // [] — the icon strip's own buttons, in the order it shows them
+  groupRowsAlwaysVisible: boolean           // false — a folded top-level group keeps its apps' group rows
 }
 interface AppPlacement {
   icon?: StripVisibility
