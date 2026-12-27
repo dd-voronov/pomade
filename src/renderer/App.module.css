@@ -2,7 +2,6 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg);
 }
 
 .titlebar {
@@ -11,7 +10,7 @@
   justify-content: center;
   height: var(--titlebar-h);
   min-height: var(--titlebar-h);
-  background: var(--panel);
+  background: var(--panel-veil);
   border-bottom: 1px solid var(--border);
   /* macOS hiddenInset: make the whole bar a drag region (buttons opt out). */
   -webkit-app-region: drag;

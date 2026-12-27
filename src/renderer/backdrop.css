@@ -1,0 +1,52 @@
+/* Pomade — the backdrop: what is drawn behind the side areas (the title bar, the Projects panel, the icon
+   strip, the side panel, the tab strip). The page has one (index.html, there before any script runs) and
+   so has each small preview in Settings. What to draw comes as CSS variables and as `data-background`, the
+   names of the layers that are on, both set on the page's root or on the preview (shared/themes.ts). */
+
+/* A side area's own colour, over the backdrop: enough of it left for text to stand on. */
+[data-background] {
+  --panel-veil: color-mix(in srgb, var(--panel) 52%, transparent);
+  --bg-veil: color-mix(in srgb, var(--bg) 66%, transparent);
+}
+[data-background=''] {
+  --panel-veil: var(--panel);
+  --bg-veil: var(--bg);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.backdrop::before,
+.backdrop::after {
+  position: absolute;
+  inset: 0;
+}
+
+:root[data-background~='gradient'] > body > .backdrop::before,
+[data-background~='gradient'] > .backdrop::before {
+  content: '';
+  background: var(--backdrop-gradient);
+}
+
+:root[data-background~='texture'] > body > .backdrop::after,
+[data-background~='texture'] > .backdrop::after {
+  content: '';
+  background: var(--backdrop-texture);
+  opacity: var(--backdrop-texture-opacity);
+  mask: var(--backdrop-texture-mask);
+}
+
+/* The desktop, blurred by macOS, comes through the window itself (main/window-look.ts). */
+:root[data-background~='see-through'] > body {
+  background: transparent;
+}
+:root[data-background~='see-through'] > body > .backdrop,
+[data-background~='see-through'] > .backdrop {
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
+}

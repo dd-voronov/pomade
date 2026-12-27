@@ -10,7 +10,7 @@
   width: var(--strip-w);
   min-width: var(--strip-w);
   height: 100%;
-  background: var(--panel);
+  background: var(--panel-veil);
   border-right: 1px solid var(--border);
 }
 
@@ -281,6 +281,6 @@
 }
 
 .appSlot {
-  background: var(--bg);
+  background: var(--bg-veil);
   border-right: 1px solid var(--border);
 }

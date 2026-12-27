@@ -20,6 +20,7 @@ import {
   type MarkdownFormatting,
   type QuickAction
 } from '@shared/types'
+import { defaultBackground, withBackground, type ThemeBackground } from '@shared/theme-backgrounds'
 import { localDay, type ThemeRotation } from '@shared/theme-rotation'
 import type { ThemeId } from '@shared/themes'
 
@@ -80,6 +81,11 @@ interface AppSettingsState extends AppSettings {
   setThemeRotation: (value: ThemeRotation) => Promise<void>
   // Take the theme main changed by itself when its turn came.
   readTheme: () => Promise<void>
+  // What is drawn behind the side areas in one theme; the theme's default is not stored.
+  setThemeBackground: (theme: ThemeId, background: ThemeBackground) => Promise<void>
+  // Back to the default background: one theme's, or every theme's.
+  resetThemeBackground: (theme: ThemeId) => Promise<void>
+  resetAllThemeBackgrounds: () => Promise<void>
   // E-007 (T-029) — live width setters (state only; persist via persistLayout at drag end).
   setProjectsPanelWidth: (width: number) => void
   setFileTreeWidth: (width: number) => void
@@ -179,6 +185,10 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
       const { theme, themeRotation } = await window.pomade.app.getSettings()
       if (seq === latest) set({ theme, themeRotation })
     },
+    setThemeBackground: (theme, background) =>
+      persistSetting({ themeBackgrounds: withBackground(get().themeBackgrounds, theme, background) }),
+    resetThemeBackground: (theme) => get().setThemeBackground(theme, defaultBackground(theme)),
+    resetAllThemeBackgrounds: () => persistSetting({ themeBackgrounds: {} }),
     setAppPlacement: (appId, placement) => {
       const { [appId]: _replaced, ...rest } = get().appPlacement
       return persistSetting({ appPlacement: Object.keys(placement).length > 0 ? { ...rest, [appId]: placement } : rest })

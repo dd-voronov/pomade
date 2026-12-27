@@ -115,7 +115,7 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   nothing is linked anywhere.
 - Theme: `main/theme.ts#toldTheme()`, `{ theme, themeInfo }` — the base (`'light' | 'dark'`) and the id, name,
   base and colour tokens of the theme in the app settings — feeds every `welcome` and is the payload of
-  `theme.changed`, published on every change of the theme. `scripts/kit-tokens.mjs` generates the kit's
+  `theme.changed`, published on every change of the theme or its background (`tokensInUse`). `scripts/kit-tokens.mjs` generates the kit's
   `tokens.css` from `src/renderer/tokens.css` and, for its dark set, Diamond dark of `src/shared/themes.ts`;
   a unit test fails while the pinned kit's copy differs.
 - A loading frame: `modules/apps/frame-loading.ts` holds `data-loading` on the `<iframe>` (opacity 0) until

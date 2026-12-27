@@ -10,7 +10,7 @@
   width: var(--filetree-w);
   min-width: var(--filetree-w);
   height: 100%;
-  background: var(--bg);
+  background: var(--bg-veil);
   border-right: 1px solid var(--border);
 }
 

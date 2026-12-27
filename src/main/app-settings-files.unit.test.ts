@@ -32,6 +32,7 @@ describe('preferences and view state', () => {
       'layout',
       'sharedSidePanel',
       'theme',
+      'themeBackgrounds',
       'themeRotation'
     ])
     for (const k of Object.keys(view)) expect(prefs).not.toHaveProperty(k)

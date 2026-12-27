@@ -329,7 +329,7 @@ test('hovering an active uncolored row flips the kebab slab overlay to the hover
 
   const rowActions = page.getByTestId(`project-menu-${P_GAMMA}`).locator('..')
   const overlayImage = (): Promise<string> =>
-    rowActions.evaluate((el) => getComputedStyle(el).backgroundImage)
+    rowActions.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
 
   // At rest (active, not hovered): the slab overlay is the near-white active fill.
   await expect.poll(overlayImage).toContain('251, 252, 253') // --row-active-bg #fbfcfd

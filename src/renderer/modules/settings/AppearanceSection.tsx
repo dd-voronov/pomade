@@ -1,5 +1,5 @@
 // Pomade — Settings ▸ Appearance: the theme picker, one card per theme with a small drawing of Pomade in
-// that theme's own colours, where a click changes the theme at once; and the pages its buttons open.
+// that theme's own colours and background, where a click changes the theme at once; and the pages its buttons open.
 
 import { useLayoutEffect, useRef, useState } from 'react'
 

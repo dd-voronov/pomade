@@ -620,7 +620,8 @@ field in the message.
   set of tokens may grow. A Pomade that sends no `themeInfo` has only the base to say; an app on a kit
   that does not know the field ignores it.
 - Every frame, shown or hidden, gets `theme.changed` on each change of the theme (§4 `events`), also when
-  the base stays as it was (one dark theme after another); a backend or command gets it when it subscribes.
+  the base stays as it was (one dark theme after another), and when only the background the user gave the
+  theme changed, which its muted and faint text follow; a backend or command gets it when it subscribes.
   How an app follows it: §5 "Theme and design tokens".
 - Version 0 requires an exact match: an app speaking a newer version than the host gets
   `needs-newer-pomade`, an older one `app-too-old`. A `hello` whose `hostApi` is not an integer

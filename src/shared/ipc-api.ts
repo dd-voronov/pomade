@@ -83,7 +83,7 @@ import type { ConflictFile, RebaseState } from './git-conflict'
 import type { BranchDetails, InProgress, InProgressRequest } from './git-branches'
 import type { FolderGitInfo, GitOpPreview, GitOpRequest, GitOpResult, GitOpRun, InitRepoResult } from './git-ops'
 import type { RevisionFile } from './compare'
-import type { ThemeId } from './themes'
+import type { ThemeSettings } from './themes'
 import type { PictureRestore, PictureRestored, PictureVersion, PictureVersionRef } from './pictures'
 
 // T-166 — the structured result of `fs.write`. A plain write always resolves `{ ok: true }`;
@@ -362,7 +362,7 @@ export const CH = {
     confirmQuit: 'app.confirmQuit',
     windowVisible: 'app.windowVisible',
     windowFocused: 'app.windowFocused',
-    // The theme in use, asked synchronously by the preload alone (`env.theme`).
+    // The theme in use and the themes' backgrounds, asked synchronously by the preload alone (`env.look`).
     themeNow: 'app.themeNow'
   },
   // E-027 — app hosting: the app list and the host side of the Host API (docs/HOST-API.md). The
@@ -1477,8 +1477,8 @@ export interface PomadeApi {
     /** The user's home directory (absolute), used to render `~`-relative paths for out-of-project
      *  docs in the editor header. Empty string only if the OS reports no home. */
     home: string
-    /** The theme in use when the page loaded, already on its root element. */
-    theme: ThemeId
+    /** The theme in use and the themes' backgrounds when the page loaded, already on its root element. */
+    look: ThemeSettings
   }
 }
 

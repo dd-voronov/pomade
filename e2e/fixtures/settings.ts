@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { expect, type Page } from '@playwright/test'
 
+import type { ThemeBackground } from '../../src/shared/theme-backgrounds'
 import type { ThemeId } from '../../src/shared/themes'
 
 async function readObject(path: string): Promise<Record<string, unknown>> {
@@ -32,4 +33,12 @@ export const readViewState = (workspaceRoot: string): Promise<Record<string, unk
 export async function setTheme(page: Page, theme: ThemeId): Promise<void> {
   await page.evaluate((id) => window.__pomadeStores.useAppSettingsStore.getState().setTheme(id), theme)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+}
+
+/** Change what is drawn behind the side areas in one theme; answers once Pomade has it. */
+export async function setThemeBackground(page: Page, theme: ThemeId, background: ThemeBackground): Promise<void> {
+  await page.evaluate(
+    ([id, value]) => window.__pomadeStores.useAppSettingsStore.getState().setThemeBackground(id, value),
+    [theme, background] as const
+  )
 }

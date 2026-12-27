@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 import { CH, EV } from '@shared/ipc-api'
-import type { ThemeId } from '@shared/themes'
+import type { ThemeSettings } from '@shared/themes'
 import { createCopiedFiles } from './copied-files'
 import { paintFirstFrame } from './first-frame'
 import type { ChannelMap, PomadeApi, QuitRequest } from '@shared/ipc-api'
@@ -161,8 +161,8 @@ function onAgentPageFrame(watchId: string, cb: (frame: AgentPageFrame) => void):
 }
 
 // Asked of main on every load, a reload included, and on the page before it draws anything.
-const theme = ipcRenderer.sendSync(CH.app.themeNow) as ThemeId
-paintFirstFrame(theme)
+const look = ipcRenderer.sendSync(CH.app.themeNow) as ThemeSettings
+paintFirstFrame(look)
 
 const copied = createCopiedFiles()
 const writeClipboard = invoke(CH.app.clipboardWrite)
@@ -585,7 +585,7 @@ const api: PomadeApi = {
   // T-101 (E-021) — synchronous env snapshot (no IPC): the home dir, for `~`-relative header paths.
   env: {
     home: homedir(),
-    theme
+    look
   }
 }
 

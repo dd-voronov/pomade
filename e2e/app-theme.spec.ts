@@ -12,10 +12,12 @@ import { join, resolve } from 'node:path'
 
 import { expect, test, type ElectronApplication, type FrameLocator, type Locator, type Page } from '@playwright/test'
 
-import { contrast, themeDef, themeTokens, type ColourToken, type ThemeId } from '../src/shared/themes'
+import { contrast } from '../src/shared/colour'
+import { defaultBackground, plainBackground } from '../src/shared/theme-backgrounds'
+import { themeDef, themeTokens, type ColourToken, type ThemeId } from '../src/shared/themes'
 import { launchAppPage } from './fixtures/app'
 import { pixelAt, pixelOf } from './fixtures/pixels'
-import { setTheme } from './fixtures/settings'
+import { setTheme, setThemeBackground } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
@@ -105,6 +107,15 @@ test('a change reaches a shown and a hidden frame, with every colour; none of th
     await setTheme(page, theme)
     for (const frame of frames) await expectTheme(frame, theme)
   }
+  // Only its background: the theme stays, and the faded text that follows the background reaches the frames.
+  await setTheme(page, 'neon-club')
+  const plain = plainBackground(defaultBackground('neon-club'))
+  const muted = themeTokens('neon-club', plain)['--text-muted']
+  expect(muted).not.toBe(themeTokens('neon-club')['--text-muted'])
+  await setThemeBackground(page, 'neon-club', plain)
+  for (const frame of frames) await expect.poll(async () => (await onRoot(frame))['--text-muted']).toBe(muted)
+  await setThemeBackground(page, 'neon-club', defaultBackground('neon-club'))
+  for (const frame of frames) await expectTheme(frame, 'neon-club')
   await expect(page.getByTestId(PANEL)).toBeHidden()
 })
 
@@ -139,20 +150,28 @@ test('in the side panel what Pomade draws behind the frame shows through, light 
   await page.getByTestId('strip-app-hello-hello').click()
   const panel = page.getByTestId(PANEL)
   await expect(panel).toBeVisible()
+  const tab = page.locator(`[data-testid="${TAB}"]:visible`)
   const [x, y] = await emptySpot(panel)
+  const [tabX, tabY] = await emptySpot(tab)
   for (const theme of ['diamond-light', 'diamond-dark', 'neon-club'] as const) {
     await setTheme(page, theme)
-    await expectTheme(frameOf(PANEL), theme)
+    await setThemeBackground(page, theme, plainBackground(defaultBackground(theme)))
     await expect.poll(() => pixelAt(page, x, y)).toBe(rgb(theme, '--bg'))
+    // The theme's gradient, drawn behind all of the window, reaches the panel and not the tab.
+    await setThemeBackground(page, theme, { ...plainBackground(defaultBackground(theme)), gradient: true, strength: 'stronger' })
+    await expect.poll(() => pixelAt(page, x, y)).not.toBe(rgb(theme, '--bg'))
+    expect(await pixelAt(page, tabX, tabY)).toBe(rgb(theme, '--bg'))
+    await setThemeBackground(page, theme, defaultBackground(theme))
+    await expectTheme(frameOf(PANEL), theme)
     await saveShot(SHOTS, page, `hello-${theme}`)
     await saveShot(SHOTS, panel, `hello-panel-${theme}`)
-    await saveShot(SHOTS, page.locator(`[data-testid="${TAB}"]:visible`), `hello-tab-${theme}`)
+    await saveShot(SHOTS, tab, `hello-tab-${theme}`)
     // Something of Pomade's own behind the frame.
     await panel.evaluate((el) => (el.parentElement!.style.background = 'rgb(255, 0, 255)'))
     await expect.poll(() => pixelAt(page, x, y)).toBe('rgb(255, 0, 255)')
     await panel.evaluate((el) => (el.parentElement!.style.background = ''))
   }
-  await expect(page.locator(`[data-testid="${TAB}"]:visible`).contentFrame().locator('body')).toHaveCSS('background-color', rgb('neon-club', '--bg'))
+  await expect(tab.contentFrame().locator('body')).toHaveCSS('background-color', rgb('neon-club', '--bg'))
 })
 
 test('an app on an older kit hears light or dark only; without a dark set it stays light and readable', async () => {

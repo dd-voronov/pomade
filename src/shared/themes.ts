@@ -5,6 +5,13 @@
 // `tokens.css` holds the values of the default theme, Diamond light, and stays the source of all that is
 // not a colour (type, spacing, sizes, stacking, motion). Its colours are here once more, value for value
 // (`themes.unit.test.ts` compares the two): the other themes are worked out, that one is given.
+//
+// What is drawn behind the side areas (theme-backgrounds.ts, backdrop.ts) counts too: faded text corrects
+// itself to it, so a theme's tokens are asked for with its background.
+
+import { backdropVariables, backgroundAttribute, strongestUnder } from './backdrop'
+import { alpha, contrast, mix } from './colour'
+import { backgroundOf, defaultBackground, isPlain, sameBackground, type ThemeBackground, type ThemeBackgrounds } from './theme-backgrounds'
 
 /** Whether a theme is light or dark: native controls, and apps that know no more than this, follow it. */
 export type ThemeBase = 'light' | 'dark'
@@ -250,32 +257,6 @@ export function themeIdFrom(raw: unknown): ThemeId {
 
 // ─── Colour arithmetic ────────────────────────────────────────────────────────
 
-const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-
-/** `share` of `a` over `b`. */
-function mix(a: string, b: string, share: number): string {
-  const under = channels(b)
-  return `#${channels(a)
-    .map((v, i) => Math.round(v * share + under[i] * (1 - share)).toString(16).padStart(2, '0'))
-    .join('')}`
-}
-
-const alpha = (hex: string, a: number): string => `rgba(${channels(hex).join(', ')}, ${a})`
-
-function luminance(hex: string): number {
-  const [r, g, b] = channels(hex).map((v) => {
-    const c = v / 255
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/** WCAG contrast of two `#rrggbb` colours, 1 to 21. */
-export function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((p, q) => q - p)
-  return (light + 0.05) / (dark + 0.05)
-}
-
 /** The weakest `text` that still reads on `bg` with a contrast of `want`. */
 function fade(text: string, bg: string, want: number): string {
   let share = 0.3
@@ -293,6 +274,13 @@ function lift(colour: string, bgs: readonly string[], base: ThemeBase, want: num
 
 /** Text on what it stands on: WCAG AA. */
 const READABLE = 4.5
+
+/** `faded` taken towards the full text colour until it reads with `want` on `under`. */
+function correct(faded: string, text: string, under: string, want: number): string {
+  let colour = faded
+  for (let step = 0; step < 20 && contrast(colour, under) < want; step++) colour = mix(colour, text, 0.8)
+  return colour
+}
 
 function plainTokens({ base, seed }: ThemeDef): Record<PlainToken, string> {
   const dark = base === 'dark'
@@ -454,16 +442,62 @@ const DIAMOND_LIGHT: ThemeTokens = {
 }
 
 const worked = new Map<ThemeId, ThemeTokens>([['diamond-light', DIAMOND_LIGHT]])
+const corrected = new Map<string, ThemeTokens>()
 
-/** Every colour token of a theme. The same object each time. */
-export function themeTokens(id: ThemeId): ThemeTokens {
-  let tokens = worked.get(id)
+/** The colours of git names and counts, which stand on the side areas themselves. */
+const GIT_TEXT = ['--git-modified', '--git-new', '--git-conflict', '--git-deleted', '--git-renamed'] as const
+
+/** Every colour token of a theme over a background, the theme's default unless another is given: muted and
+ *  faint text and git's colours read at the background's strongest point. The same object each time. */
+export function themeTokens(id: ThemeId, background: ThemeBackground = defaultBackground(id)): ThemeTokens {
+  const theme = themeDef(id)
+  let plain = worked.get(id)
+  if (!plain) {
+    plain = { ...plainTokens(theme), ...hueTokens(theme) }
+    worked.set(id, plain)
+  }
+  if (isPlain(background)) return plain
+  const under = strongestUnder(theme, background)
+  const key = `${id} ${under}`
+  let tokens = corrected.get(key)
   if (!tokens) {
-    const theme = themeDef(id)
-    tokens = { ...plainTokens(theme), ...hueTokens(theme) }
-    worked.set(id, tokens)
+    const git = Object.fromEntries(GIT_TEXT.map((name) => [name, lift(plain[name], [under], theme.base, READABLE)]))
+    tokens = {
+      ...plain,
+      ...git,
+      '--text-muted': correct(plain['--text-muted'], theme.seed.text, under, 4.6),
+      '--text-faint': correct(plain['--text-faint'], theme.seed.text, under, 3)
+    }
+    corrected.set(key, tokens)
   }
   return tokens
+}
+
+/** The two app settings that decide what Pomade looks like. */
+export interface ThemeSettings {
+  theme: ThemeId
+  themeBackgrounds: ThemeBackgrounds
+}
+
+/** The background of the theme in use. */
+export function backgroundInUse({ theme, themeBackgrounds }: ThemeSettings): ThemeBackground {
+  return backgroundOf(theme, themeBackgrounds)
+}
+
+/** Whether both look the same: the same theme in use over the same background. */
+export function sameTheme(a: ThemeSettings, b: ThemeSettings): boolean {
+  return a.theme === b.theme && sameBackground(backgroundInUse(a), backgroundInUse(b))
+}
+
+/** The colour tokens in use. */
+export function tokensInUse(settings: ThemeSettings): ThemeTokens {
+  return themeTokens(settings.theme, backgroundInUse(settings))
+}
+
+/** All a theme sets on the element it is put on, a page's root or a preview: its tokens and the drawing
+ *  behind the side areas as CSS variables, and `data-background`, the layers that are on. */
+export function themeVariables(id: ThemeId, background: ThemeBackground): Record<string, string> {
+  return { ...themeTokens(id, background), ...backdropVariables(themeDef(id), background) }
 }
 
 /** The part of an `HTMLElement` a theme is put on (the preload is compiled without the DOM's types). */
@@ -472,10 +506,11 @@ export interface ThemeRoot {
   setAttribute(name: string, value: string): void
 }
 
-/** Put a theme on a page's root element: its tokens, `color-scheme` for native controls, and its id as
- *  `data-theme`. */
-export function putTheme(root: ThemeRoot, id: ThemeId): void {
-  for (const [name, value] of Object.entries(themeTokens(id))) root.style.setProperty(name, value)
+/** Put a theme on a page's root element: its tokens and its backdrop, `color-scheme` for native controls,
+ *  its id as `data-theme` and the background's layers as `data-background`. */
+export function putTheme(root: ThemeRoot, id: ThemeId, background: ThemeBackground): void {
+  for (const [name, value] of Object.entries(themeVariables(id, background))) root.style.setProperty(name, value)
   root.style.setProperty('color-scheme', themeDef(id).base)
   root.setAttribute('data-theme', id)
+  root.setAttribute('data-background', backgroundAttribute(background))
 }

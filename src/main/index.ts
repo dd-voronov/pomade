@@ -35,7 +35,7 @@ import { appWindows, focusedOrFirstWindow, safeBroadcast } from './windows'
 import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
 import { registerEventBus } from './event-bus'
-import { readTheme, registerTheme, windowColour } from './theme'
+import { readTheme, registerTheme, windowLookNow } from './theme'
 import { registerThemeRotation, takeThemeTurn } from './theme-rotation'
 import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
@@ -241,7 +241,7 @@ function createWindow(ownerAsked = false): void {
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: windowColour(),
+    ...windowLookNow(),
     titleBarStyle: 'hiddenInset',
     show: false,
     // Never the key window, and out of the Windows/Linux taskbar (T-078).
@@ -520,7 +520,7 @@ function registerServices(): void {
   registerHostApi(ipcMain)
   // E-031 — the event bus (events.*).
   registerEventBus(ipcMain)
-  // The theme: the setting, the window's colour, what apps are told.
+  // The theme: the settings, the look of the window, what apps are told.
   registerTheme(ipcMain)
   registerThemeRotation(() => windowFocused())
   // E-032 — the closed-Pomade notice queue (notices.*).

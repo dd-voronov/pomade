@@ -249,6 +249,7 @@ interface AppSettings {
   groupRowsAlwaysVisible: boolean           // false — a folded top-level group keeps its apps' group rows
   theme: ThemeId                            // 'diamond-light' — Pomade's theme (shared/themes.ts); an id no theme has reads as the default
   themeRotation: ThemeRotation              // off; every 2 weeks, as listed, all themes — themes take turns (shared/theme-rotation.ts)
+  themeBackgrounds: ThemeBackgrounds        // {} — what is drawn behind the side areas, for the themes whose background differs from their default
 }
 interface ThemeRotation {
   on: boolean
@@ -256,6 +257,11 @@ interface ThemeRotation {
   order: 'listed' | 'random'
   themes: ThemeId[]                         // those that take part, in the order of THEMES
   since: string                             // the local day the theme in use started its turn, 'YYYY-MM-DD'; '' = not known
+}
+type ThemeBackgrounds = Partial<Record<ThemeId, ThemeBackground>>   // shared/theme-backgrounds.ts, with the defaults
+interface ThemeBackground {
+  gradient: boolean; texture: boolean; seeThrough: boolean
+  strength: 'subtle' | 'stronger'           // of the gradient and the texture
 }
 interface AppPlacement {
   icon?: StripVisibility
@@ -292,7 +298,7 @@ One object over IPC, kept in the active workspace in two files (`main/app-settin
 - **Preferences** (`AppPreferences`) — every key not in `APP_VIEW_STATE_KEYS` — in
   `.pomade/settings.json`, git-tracked: they travel with the workspace.
 - **View state** (`AppViewState`) — `APP_VIEW_STATE_KEYS`: `layout`, `editorHeaderShowPath`,
-  `docHistoryFolded`, `compareChangesOnly`, `sharedSidePanel`, what changes while working, and `theme`, `themeRotation` — in `.pomade/state/view.json`,
+  `docHistoryFolded`, `compareChangesOnly`, `sharedSidePanel`, what changes while working, and `theme`, `themeRotation`, `themeBackgrounds` — in `.pomade/state/view.json`,
   gitignored, so resizing or folding never makes a commit.
 
 A missing file reads as the defaults; each file contributes only its own keys; unknown keys are
@@ -300,7 +306,8 @@ dropped. `mergeAppSettings` spreads defaults ← stored ← patch and deep-merge
 stored file picks up new defaults and a partial layout patch keeps sibling fields; a stored
 `appPlacement` that is not an object reads as `{}`, and `quickActions` reads without the entries that are no
 quick action (`shared/quick-actions.ts#quickActionsFrom`). `themeRotation` is mended field by field
-(`themeRotationFrom`); left with fewer than two themes that exist, it is off. What a quick action does:
+(`themeRotationFrom`); left with fewer than two themes that exist, it is off. `themeBackgrounds` reads without the
+themes there are not, and with a missing or wrong field as the theme's default has it (`backgroundsFrom`). What a quick action does:
 [side panels](../modules/core/side-panels.md) "Quick actions". How `appPlacement` is resolved:
 [host-api-frames](./host-api-frames.md) "Strip, panels, badges, routes". The icon strip and
 an expanded side panel take `stripWidth + fileTreeWidth`.

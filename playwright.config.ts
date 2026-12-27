@@ -156,6 +156,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-theme-reports',
   'terminal-wheel-reports',
   'terminals',
+  'theme-backgrounds',
   'themes',
   'web-links'
 ]

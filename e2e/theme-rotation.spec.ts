@@ -10,15 +10,18 @@ import { promises as fs } from 'node:fs'
 
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 
+import { defaultBackground, type ThemeBackground } from '../src/shared/theme-backgrounds'
 import { DEFAULT_THEME_ROTATION, localDay, type ThemeRotation } from '../src/shared/theme-rotation'
 import { THEMES, themeTokens } from '../src/shared/themes'
 import { launchAppPage, relaunchApp } from './fixtures/app'
-import { readSettingsJson, readViewState, setTheme, viewStatePath } from './fixtures/settings'
+import { readSettingsJson, readViewState, setTheme, setThemeBackground, viewStatePath } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
 
 const SHOTS = shotsDir(__filename)
 const LONG_AGO = '2020-01-01'
+/** No theme that takes its turn here has it by default. */
+const TEXTURE_ALONE: ThemeBackground = { ...defaultBackground('emerald-light'), gradient: false, texture: true }
 
 let fixture: Fixture
 let app: ElectronApplication
@@ -176,10 +179,13 @@ test('the next theme waits while the window is away and comes when it is back, o
   await page.getByTestId('modal-close').click()
 })
 
-test('waking in front of the user changes it too', async () => {
+test('waking in front of the user changes it too; the theme comes with the background the user gave it', async () => {
+  await expect(html()).toHaveAttribute('data-background', 'gradient texture')
+  await setThemeBackground(page, 'emerald-light', TEXTURE_ALONE)
   await endTurn()
   await app.evaluate(({ powerMonitor }) => void powerMonitor.emit('resume'))
   await expect(html()).toHaveAttribute('data-theme', 'emerald-light')
+  await expect(html()).toHaveAttribute('data-background', 'texture')
 })
 
 test('a theme picked by hand starts a new turn', async () => {
@@ -201,10 +207,12 @@ test('a theme picked by hand starts a new turn', async () => {
 })
 
 test('after days closed the next theme is there from the first frame; a hand-edited file does no harm', async () => {
+  await setThemeBackground(page, 'rose-pine-dawn', TEXTURE_ALONE)
   await endTurn()
   ;({ app, page } = await relaunchApp(app, fixture))
   await expect(html()).toHaveAttribute('data-theme', 'rose-pine-dawn')
-  expect(await page.evaluate(() => window.pomade.env.theme)).toBe('rose-pine-dawn')
+  await expect(html()).toHaveAttribute('data-background', 'texture')
+  expect(await page.evaluate(() => window.pomade.env.look.theme)).toBe('rose-pine-dawn')
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBackgroundColor().toLowerCase())).toBe(
     themeTokens('rose-pine-dawn')['--bg']
   )

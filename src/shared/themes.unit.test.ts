@@ -3,7 +3,21 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { contrast, DEFAULT_THEME_ID, putTheme, themeDef, themeIdFrom, THEMES, themeTokens, type ColourToken } from './themes'
+import { backdropVariables, strongestUnder } from './backdrop'
+import { contrast, mix } from './colour'
+import { defaultBackground, plainBackground, type ThemeBackground } from './theme-backgrounds'
+import {
+  DEFAULT_THEME_ID,
+  putTheme,
+  themeDef,
+  themeIdFrom,
+  THEMES,
+  themeTokens,
+  sameTheme,
+  tokensInUse,
+  type ColourToken,
+  type ThemeId
+} from './themes'
 
 /** The declarations of tokens.css, a value that is one `var()` followed to what it names. */
 function tokensCss(): Map<string, string> {
@@ -17,6 +31,8 @@ function tokensCss(): Map<string, string> {
 }
 
 const COLOURS = new Map([...tokensCss()].filter(([, v]) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(v)))
+/** A theme with nothing drawn behind it. */
+const plain = (id: ThemeId): ThemeBackground => plainBackground(defaultBackground(id))
 const each = THEMES.map((t) => [t.name, t.id] as const)
 
 describe('the themes', () => {
@@ -49,24 +65,49 @@ describe('the themes', () => {
   })
 
   it('works a theme out as the agreed drawing does', () => {
-    expect(themeTokens('neon-club')).toMatchObject({
+    expect(themeTokens('neon-club', plain('neon-club'))).toMatchObject({
       '--border-strong': '#4a4357',
       '--text-muted': '#958ca3',
       '--badge-fg': '#ff4fb0',
       '--selection': 'rgba(255, 79, 176, 0.26)'
     })
-    expect(themeTokens('day-club')).toMatchObject({
+    expect(themeTokens('day-club', plain('day-club'))).toMatchObject({
       '--border-strong': '#cdc6d5',
       '--text-muted': '#665778',
       '--badge-fg': '#c41d8a',
       '--accent-contrast': '#ffffff'
     })
   })
+
+  it('a theme is asked for with its background, its default unless another is given; the same object each time', () => {
+    const { gradient, ...rest } = defaultBackground('neon-club')
+    expect(themeTokens('neon-club')).toBe(themeTokens('neon-club', { ...rest, gradient }))
+    expect(themeTokens('neon-club')['--text-muted']).not.toBe(themeTokens('neon-club', plain('neon-club'))['--text-muted'])
+    const themeBackgrounds = { 'neon-club': plain('neon-club') }
+    expect(tokensInUse({ theme: 'neon-club', themeBackgrounds })).toBe(themeTokens('neon-club', plain('neon-club')))
+    expect(tokensInUse({ theme: 'espresso', themeBackgrounds })).toBe(themeTokens('espresso'))
+  })
+
+  it('two settings look the same when the theme in use and its background are the same', () => {
+    const paper = { theme: 'paper', themeBackgrounds: {} } as const
+    expect(sameTheme(paper, { theme: 'paper', themeBackgrounds: { chalk: plain('chalk'), paper: { ...defaultBackground('paper') } } })).toBe(true)
+    expect(sameTheme(paper, { theme: 'paper', themeBackgrounds: { paper: plain('paper') } })).toBe(false)
+    expect(sameTheme(paper, { theme: 'chalk', themeBackgrounds: {} })).toBe(false)
+  })
+
+  it("only muted and faint text and git's colours change with the background", () => {
+    for (const { id } of THEMES) {
+      const over = themeTokens(id, { gradient: true, texture: true, seeThrough: true, strength: 'stronger' })
+      const flat = themeTokens(id, plain(id))
+      const changed = (Object.keys(flat) as ColourToken[]).filter((name) => over[name] !== flat[name])
+      expect(changed.filter((name) => !/^--(text-(muted|faint)|git-\w+)$/.test(name)), id).toEqual([])
+    }
+  })
 })
 
 // Diamond light is given, not worked out: its muted text and labels are as they are.
 describe.each(each.filter(([, id]) => id !== 'diamond-light'))('%s reads', (_name, id) => {
-  const t = themeTokens(id)
+  const t = themeTokens(id, plain(id))
   const on = (text: ColourToken, ...under: ColourToken[]): number => Math.min(...under.map((bg) => contrast(t[text], t[bg])))
   const surfaces = ['--bg', '--panel', '--panel-raised'] as const
 
@@ -98,6 +139,26 @@ describe.each(each.filter(([, id]) => id !== 'diamond-light'))('%s reads', (_nam
   })
 })
 
+describe.each(each)('%s reads on its side areas', (_name, id) => {
+  it.each(['subtle', 'stronger'] as const)('muted text 4.5:1, faint 3:1 over the gradient at its strongest, %s', (strength) => {
+    const background: ThemeBackground = { gradient: true, texture: true, seeThrough: false, strength }
+    const t = themeTokens(id, background)
+    const theme = themeDef(id)
+    const { seed } = theme
+    const light = mix(seed.accent, seed.bg, strength === 'subtle' ? 0.26 : 0.5)
+    // The panel and the side panel, as much of each as backdrop.css leaves over the drawing.
+    const panel = strongestUnder(theme, background)
+    expect(panel).toBe(mix(seed.panel, light, 0.52))
+    for (const under of [panel, mix(seed.bg, light, 0.66), seed.panel, seed.bg, seed.raised]) {
+      expect(contrast(t['--text-muted'], under), under).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t['--text'], under), under).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(t['--text-faint'], panel)).toBeGreaterThanOrEqual(3)
+    const git = ['--git-modified', '--git-new', '--git-conflict', '--git-deleted', '--git-renamed'] as const
+    for (const name of git) expect(contrast(t[name], panel), name).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('themeIdFrom', () => {
   it.each([undefined, null, 7, '', 'midnight', 'toString', {}])('reads %j as the default', (raw) => {
     expect(themeIdFrom(raw)).toBe('diamond-light')
@@ -108,13 +169,18 @@ describe('themeIdFrom', () => {
   })
 })
 
-it('putTheme puts the tokens, the color-scheme and the id on the root', () => {
+it('putTheme puts the tokens, the backdrop, the color-scheme, the id and the layers on the root', () => {
   const style: Record<string, string> = {}
   const attributes: Record<string, string> = {}
   putTheme(
     { style: { setProperty: (k, v) => void (style[k] = v) }, setAttribute: (k, v) => void (attributes[k] = v) },
-    'espresso'
+    'espresso',
+    defaultBackground('espresso')
   )
-  expect(style).toEqual({ ...themeTokens('espresso'), 'color-scheme': 'dark' })
-  expect(attributes).toEqual({ 'data-theme': 'espresso' })
+  expect(style).toEqual({
+    ...themeTokens('espresso'),
+    ...backdropVariables(themeDef('espresso'), defaultBackground('espresso')),
+    'color-scheme': 'dark'
+  })
+  expect(attributes).toEqual({ 'data-theme': 'espresso', 'data-background': 'gradient texture' })
 })

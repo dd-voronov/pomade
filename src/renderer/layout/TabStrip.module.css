@@ -3,7 +3,7 @@
   align-items: stretch;
   height: var(--tabstrip-h);
   min-height: var(--tabstrip-h);
-  background: var(--panel);
+  background: var(--panel-veil);
   border-bottom: 1px solid var(--border);
 }
 

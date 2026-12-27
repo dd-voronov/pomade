@@ -146,6 +146,7 @@ src/
 │   ├── host-api.ts · host-api-core.ts · host-api-data.ts · host-api-data-core.ts · host-api-fs.ts
 │   │                        # Host API sessions, gate, methods; pure decisions; data methods; fs error mapping
 │   ├── app-state.ts · theme.ts · theme-rotation.ts   # apps' state files; the theme apps are told; themes take turns
+│   ├── window-look.ts       # the window's colour, or its see-through material
 │   ├── host-socket.ts · app-keys.ts · app-broker.ts   # the socket; per-app keys; app-to-app calls
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
 │   ├── app-stop-order.ts · work-reports.ts   # which backend stops first and how long all may take; the agents apps report at work
@@ -176,7 +177,7 @@ src/
 │   └── projects.ts          #   `pomade projects`, Pomade running or closed
 ├── preload/index.ts         # exposes window.pomade (invoke / makeEvent / makeTermEvent helpers)
 └── renderer/
-    ├── App.tsx · main.tsx · tokens.css · global.css   # shell, boot, design tokens
+    ├── App.tsx · main.tsx · tokens.css · global.css · backdrop.css   # shell, boot, design tokens, what is drawn behind the side areas
     ├── layout/              # PaneHost, TabStrip (+ tab and strip menus, tab details), ColumnDivider, QuitConfirm, WorkspacePicker
     ├── panes/registry.ts    # pane component per tab kind
     ├── components/          # shared primitives: ContextMenu, FindPanel, Popover, Modal, DialogShell, ConfirmDialog, CheckToggle, Tooltip, ScopeMark, fields
@@ -393,6 +394,20 @@ token from them (the kit's `tokens.css` is generated from the two: Diamond light
   catalog (`font-catalog.ts`), default SF Mono. 13 px base, compact density.
 - The theme is the app setting `theme` (this Mac's view state). The preload puts its tokens on the root
   element before the page is parsed, `renderer/theme.ts` when it changes; `main/theme.ts` gives the window
-  its colour, tells apps the theme (its base, `light` or `dark`, its id, name and colours) and answers the
+  its look, tells apps the theme (its base, `light` or `dark`, its id, name and colours) and answers the
   programs in terminals. Themes can take turns by themselves: `main/theme-rotation.ts` owns the clock
   ([ipc-app](contracts/ipc-app.md)).
+- **Backgrounds.** Each theme has a gradient, a texture and see-through, each on or off, and a strength
+  (`shared/theme-backgrounds.ts`: the defaults, and the app setting `themeBackgrounds` with what differs
+  from them). They are drawn behind the side areas: the title bar, the Projects panel, the icon strip, the
+  side panel and the tab strip. Everything else is opaque.
+  - One element, `.backdrop`, draws them (`renderer/backdrop.css`): the page's stands in `index.html`, each
+    theme preview has its own. `shared/backdrop.ts` makes the drawing, all of it in code, as CSS variables:
+    in pixels from the bottom left corner, never stretched with the window. `putTheme` sets them with the
+    tokens, so the first frame has them.
+  - A side area's own colour is `--panel-veil` or `--bg-veil`, never `--panel` or `--bg`: part of the
+    backdrop shows through it. With no layer on, a veil is the plain colour.
+  - `themeTokens(id, background)` gives a theme's colours over a background: muted and faint text and git's
+    colours correct themselves to its strongest point. `tokensInUse(settings)` gives the ones in use.
+  - See-through is macOS's window material: `main/window-look.ts` puts it on the live window, with a clear
+    window colour, only while the theme in use has it. A test window stays opaque.

@@ -10,6 +10,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+import { defaultBackground, plainBackground } from '@shared/theme-backgrounds'
 import { themeTokens } from '@shared/themes'
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -57,10 +58,10 @@ describe('kit-tokens', () => {
     )
   })
 
-  it('ends with the dark set: every colour of Diamond dark, and dark native controls', () => {
+  it('ends with the dark set: every colour of Diamond dark over a plain ground, and dark native controls', () => {
     const rule = /\n:root\[data-theme="dark"\] \{\n([^}]*)\}\n$/.exec(print())![1]
     const set = Object.fromEntries(rule.trim().split('\n').map((line) => /^\s*([\w-]+): (.*);$/.exec(line)!.slice(1)))
-    expect(set).toEqual({ 'color-scheme': 'dark', ...themeTokens('diamond-dark') })
+    expect(set).toEqual({ 'color-scheme': 'dark', ...themeTokens('diamond-dark', plainBackground(defaultBackground('diamond-dark'))) })
   })
 
   it.each([

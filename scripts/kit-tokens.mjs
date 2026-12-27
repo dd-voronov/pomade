@@ -12,10 +12,17 @@
 // stray text fails the run.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { registerHooks } from 'node:module'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { themeTokens } from '../src/shared/themes.ts'
+// Pomade's own files name each other without an extension, for its bundler; Node wants one.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(/^\.{1,2}\/[\w/-]+$/.test(specifier) && context.parentURL?.endsWith('.ts') ? `${specifier}.ts` : specifier, context)
+})
+const { themeTokens } = await import('../src/shared/themes.ts')
+const { defaultBackground, plainBackground } = await import('../src/shared/theme-backgrounds.ts')
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SOURCE = join(ROOT, 'src/renderer/tokens.css')
@@ -29,9 +36,11 @@ const HEADER = `/* Pomade's design tokens (pomade-kit/tokens.css). Generated fro
    that and, inside Pomade, writes the theme's own colours over these. */
 `
 
-/** The rule of the dark set: every colour of Diamond dark. */
+/** The rule of the dark set: every colour of Diamond dark with nothing drawn behind it, as an app has it outside
+ *  Pomade. */
 function darkRule() {
-  const decls = Object.entries({ 'color-scheme': 'dark', ...themeTokens('diamond-dark') })
+  const plain = plainBackground(defaultBackground('diamond-dark'))
+  const decls = Object.entries({ 'color-scheme': 'dark', ...themeTokens('diamond-dark', plain) })
   return `:root[data-theme="dark"] {\n${decls.map(([name, value]) => `  ${name}: ${value};`).join('\n')}\n}\n`
 }
 

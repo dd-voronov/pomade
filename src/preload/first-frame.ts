@@ -3,7 +3,7 @@
 // element, so the theme is put on it as it appears (a mutation observer's callback comes before the
 // next paint).
 
-import { putTheme, type ThemeId, type ThemeRoot } from '@shared/themes'
+import { backgroundInUse, putTheme, type ThemeRoot, type ThemeSettings } from '@shared/themes'
 
 /** What this file uses of the DOM, whose types the preload is compiled without. */
 interface PageGlobals {
@@ -11,11 +11,11 @@ interface PageGlobals {
   MutationObserver: new (cb: () => void) => { observe(node: unknown, options: { childList: true }): void; disconnect(): void }
 }
 
-export function paintFirstFrame(theme: ThemeId): void {
+export function paintFirstFrame(look: ThemeSettings): void {
   const { document, MutationObserver } = globalThis as unknown as PageGlobals
   const paint = (): boolean => {
     if (!document.documentElement) return false
-    putTheme(document.documentElement, theme)
+    putTheme(document.documentElement, look.theme, backgroundInUse(look))
     return true
   }
   if (paint()) return

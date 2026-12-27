@@ -2,7 +2,7 @@
 // (ProjectsPanel · IconStrip · SidePanel · main[TabStrip + PaneHost]), with apps' screens (T-401)
 // laid over everything beside the Projects panel.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { LAYOUT_LIMITS, WORKSPACE_PROJECT_ID } from '@shared/types'
 import { groupTabsKey } from '@shared/group-sessions'
@@ -137,8 +137,10 @@ export function App(): React.JSX.Element {
   const effectiveProjectsPanel = projectsPanelCollapsed ? LAYOUT_LIMITS.railWidth : projectsPanelWidth
   const effectiveFileTree = LAYOUT_LIMITS.stripWidth + (fileTreeCollapsed ? 0 : fileTreeWidth)
 
+  // Whether main has answered which workspace is open: until then the window shows its backdrop alone.
+  const [answered, setAnswered] = useState(false)
   useEffect(() => {
-    void hydrate()
+    void hydrate().finally(() => setAnswered(true))
     void hydrateSettings()
     void hydrateApps()
   }, [hydrate, hydrateSettings, hydrateApps])
@@ -326,7 +328,7 @@ export function App(): React.JSX.Element {
   if (root === null) {
     return (
       <>
-        <WorkspacePicker />
+        {answered && <WorkspacePicker />}
         {/* T-098 — mounted in the picker branch too: main blocks the quit as soon as the page
             has loaded, so a window with no answering dialog would be unquittable. */}
         <QuitConfirm />

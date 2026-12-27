@@ -4,7 +4,7 @@
   width: var(--sidebar-w);
   min-width: var(--sidebar-w);
   height: 100%;
-  background: var(--panel);
+  background: var(--panel-veil);
   border-right: 1px solid var(--border);
   overflow: hidden;
 }
@@ -33,7 +33,7 @@
   min-width: var(--sidebar-w);
   height: 100%;
   padding-top: var(--space-2);
-  background: var(--panel);
+  background: var(--panel-veil);
   border-right: 1px solid var(--border);
 }
 
@@ -400,12 +400,24 @@
   align-items: center;
   gap: 0;
   padding-left: var(--space-2);
-  /* The fade slab must MATCH the row's live background (round-6 kebab fix): the row
-     paints translucent/solid overlays over --panel, so the same overlay is composited
-     above an opaque panel fade via --row-actions-overlay (unset = plain panel). */
-  background:
-    linear-gradient(90deg, transparent, var(--row-actions-overlay, transparent) 24%),
-    linear-gradient(90deg, transparent, var(--panel) 24%);
+  isolation: isolate;
+}
+
+/* The fade slab must MATCH the row's live background (round-6 kebab fix): what the row stands on,
+   opaque, under the row's own overlay (--row-actions-overlay; unset = none). An uncoloured row stands
+   on the panel over the backdrop, whose gradient lies where the window's own does (`fixed`). */
+.rowActions::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--row-actions-overlay, transparent) 0 0),
+    linear-gradient(var(--panel-veil) 0 0),
+    var(--backdrop-gradient);
+  background-attachment: scroll, scroll, fixed, fixed;
+  mask: linear-gradient(90deg, transparent, #000 24%);
 }
 
 .projectRow:hover .rowActions,
@@ -476,14 +488,13 @@
   background: linear-gradient(0deg, var(--hover-bg), var(--hover-bg)), var(--row-fill);
 }
 
-/* Colored rows: the kebab fade slab fades into the TINT (base layer --row-fill instead of --panel),
+/* Colored rows: the kebab fade slab fades into the TINT (base layer --row-fill instead of the panel),
    so it matches the row at rest, when active, and on hover (the --hover-bg overlay rule above then
    layers on top exactly as it does over the row). */
-.projectRow:has(> .item[data-color]) .rowActions,
-.groupHeader[data-color] > .rowActions {
-  background:
-    linear-gradient(90deg, transparent, var(--row-actions-overlay, transparent) 24%),
-    linear-gradient(90deg, transparent, var(--row-fill) 24%);
+.projectRow:has(> .item[data-color]) .rowActions::before,
+.groupHeader[data-color] > .rowActions::before {
+  background-color: var(--row-fill);
+  background-image: linear-gradient(var(--row-actions-overlay, transparent) 0 0);
 }
 
 /* T-190 — "Change color" submenu swatches (mirror TabStrip's ctxSwatch): a 14px ringed circle;

@@ -1,10 +1,12 @@
 // Pomade — a small drawing of Pomade in one theme's colours, whatever theme is in use: the Projects panel,
-// the icon strip, the file tree, a document and a terminal. The theme's tokens are set on the drawing
+// the icon strip, the file tree, a document and a terminal, over the same backdrop as the window's. The theme's tokens are set on the drawing
 // itself, so its CSS reads them as the app's reads the app's.
 
 import { memo } from 'react'
 
-import { themeDef, themeTokens, type ThemeId } from '@shared/themes'
+import { backgroundAttribute } from '@shared/backdrop'
+import type { ThemeBackground } from '@shared/theme-backgrounds'
+import { themeDef, themeVariables, type ThemeId } from '@shared/themes'
 import styles from './ThemePreview.module.css'
 
 const ICONS = {
@@ -42,11 +44,24 @@ const FILES: { name: string; icon: 'folder' | 'file'; git?: { letter: string; co
   { name: 'README.md', icon: 'file' }
 ]
 
-export const ThemePreview = memo(function ThemePreview({ theme }: { theme: ThemeId }): React.JSX.Element {
-  const vars = { ...themeTokens(theme), colorScheme: themeDef(theme).base } as React.CSSProperties
+export const ThemePreview = memo(function ThemePreview({
+  theme,
+  background
+}: {
+  theme: ThemeId
+  background: ThemeBackground
+}): React.JSX.Element {
+  const vars = { ...themeVariables(theme, background), colorScheme: themeDef(theme).base } as React.CSSProperties
   return (
     <span className={styles.frame} aria-hidden="true">
-      <span className={styles.window} style={vars} data-testid={`theme-preview-${theme}`}>
+      <span
+        className={styles.window}
+        style={vars}
+        data-background={backgroundAttribute(background)}
+        data-testid={`theme-preview-${theme}`}
+      >
+        {background.seeThrough && <span className={styles.desktop} />}
+        <span className="backdrop" />
         <span className={styles.titlebar}>
           <i />
           <i />
