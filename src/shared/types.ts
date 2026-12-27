@@ -39,6 +39,7 @@ import type { CompareSource } from './compare'
 import type { SessionChoice } from './doc-comments'
 import type { DocVersion } from './doc-version'
 import { DEFAULT_LOCAL_HISTORY_CAP_MB } from './local-history'
+import { DEFAULT_THEME_ROTATION, type ThemeRotation } from './theme-rotation'
 import { DEFAULT_THEME_ID, type ThemeId } from './themes'
 
 export type Id = string // nanoid
@@ -820,6 +821,8 @@ export interface AppSettings {
   // The theme (Settings ▸ Appearance), one of shared/themes.ts `THEMES`; an unknown id reads as the
   // default. This Mac's: view state.
   theme: ThemeId
+  // Themes take turns by themselves (Settings ▸ Appearance ▸ Rotate). This Mac's, as the theme is.
+  themeRotation: ThemeRotation
 }
 
 export type IconVisibility = 'shown' | 'hidden'
@@ -910,7 +913,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   appPlacement: {},
   quickActions: [],
   groupRowsAlwaysVisible: false,
-  theme: DEFAULT_THEME_ID
+  theme: DEFAULT_THEME_ID,
+  themeRotation: DEFAULT_THEME_ROTATION
 }
 
 // (E-011's CLAUDE_NOTIF_ARGS / CODEX_NOTIF_ARGS lived here until P-018: the pty now
@@ -1524,7 +1528,7 @@ export interface AppScopeFoldersChanged {
 // sets on purpose — live in `.pomade/settings.json` (git-tracked, travels with the workspace).
 // View state — what changes while working: column widths and collapses, the editor header's
 // name/path click, Document history folds, the comparison tab's Changes only switch, the side panel all
-// projects share — and what is this Mac's own, the theme, live in
+// projects share — and what is this Mac's own, the theme and its turns, live in
 // `.pomade/state/view.json` (gitignored), so resizing or folding never makes a commit.
 export const APP_VIEW_STATE_KEYS = [
   'layout',
@@ -1532,7 +1536,8 @@ export const APP_VIEW_STATE_KEYS = [
   'docHistoryFolded',
   'compareChangesOnly',
   'sharedSidePanel',
-  'theme'
+  'theme',
+  'themeRotation'
 ] as const satisfies ReadonlyArray<keyof AppSettings>
 export type AppViewStateKey = (typeof APP_VIEW_STATE_KEYS)[number]
 /** `.pomade/state/view.json`. */

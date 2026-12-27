@@ -12,6 +12,7 @@ import { CH } from '@shared/ipc-api'
 import { DEFAULT_THEME_ID, themeDef, themeTokens, type ThemeId } from '@shared/themes'
 import { configStore, onAppSettingsChanged, onWorkspaceReady } from './config-store'
 import { publishPlatformEvent } from './event-bus'
+import { takeThemeTurn } from './theme-rotation'
 import { appWindows } from './windows'
 
 let current: ThemeId = DEFAULT_THEME_ID
@@ -44,7 +45,9 @@ export function registerTheme(ipc: IpcMain): void {
   })
 }
 
-/** Take the theme from the settings files; awaited before the first window is made. */
+/** Take the theme from the settings files, the next one if its turn has come; awaited before the first
+ *  window is made. */
 export async function readTheme(): Promise<void> {
+  await takeThemeTurn()
   setPomadeTheme((await configStore.getAppSettings()).theme)
 }

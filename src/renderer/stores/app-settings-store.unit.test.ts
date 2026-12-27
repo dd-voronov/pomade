@@ -55,6 +55,32 @@ describe('overlapping saves', () => {
   })
 })
 
+describe('the theme', () => {
+  const on = { ...DEFAULT_APP_SETTINGS.themeRotation, on: true, since: '2026-03-10' }
+
+  it('picked by hand starts a new turn and keeps the choices', () => {
+    vi.useFakeTimers({ now: new Date(2026, 2, 12, 15) })
+    useAppSettingsStore.setState({ themeRotation: on })
+    void settings().setTheme('paper')
+    expect(onDisk).toMatchObject({ theme: 'paper', themeRotation: { ...on, since: '2026-03-12' } })
+    vi.useRealTimers()
+  })
+
+  it('changed by main is taken; one picked after that was asked for stays', async () => {
+    onDisk = { ...onDisk, theme: 'chalk', themeRotation: on }
+    const read = settings().readTheme()
+    answers[0]()
+    await read
+    expect(settings()).toMatchObject({ theme: 'chalk', themeRotation: on })
+
+    const again = settings().readTheme()
+    void settings().setTheme('paper')
+    answers[1]()
+    await again
+    expect(settings().theme).toBe('paper')
+  })
+})
+
 describe('setAppPlacement', () => {
   it("replaces the app's entry; an empty one removes it", () => {
     void settings().setAppPlacement('planner', { opens: 'tab', inPlusMenu: false })

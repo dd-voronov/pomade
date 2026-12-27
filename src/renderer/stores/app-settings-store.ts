@@ -20,6 +20,7 @@ import {
   type MarkdownFormatting,
   type QuickAction
 } from '@shared/types'
+import { localDay, type ThemeRotation } from '@shared/theme-rotation'
 import type { ThemeId } from '@shared/themes'
 
 function clamp(value: number, min: number, max: number): number {
@@ -74,8 +75,11 @@ interface AppSettingsState extends AppSettings {
   setQuickActions: (quickActions: QuickAction[]) => Promise<void>
   // T-440 — whether a folded group keeps its apps' group rows.
   setGroupRowsAlwaysVisible: (value: boolean) => Promise<void>
-  // The theme; `theme.ts` puts it on the page.
+  // The theme, picked by hand: a new turn starts with it. `theme.ts` puts it on the page.
   setTheme: (value: ThemeId) => Promise<void>
+  setThemeRotation: (value: ThemeRotation) => Promise<void>
+  // Take the theme main changed by itself when its turn came.
+  readTheme: () => Promise<void>
   // E-007 (T-029) — live width setters (state only; persist via persistLayout at drag end).
   setProjectsPanelWidth: (width: number) => void
   setFileTreeWidth: (width: number) => void
@@ -167,7 +171,14 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => {
     setSharedSidePanel: (key) => persistSetting({ sharedSidePanel: key }),
     setQuickActions: (quickActions) => persistSetting({ quickActions }),
     setGroupRowsAlwaysVisible: (value) => persistSetting({ groupRowsAlwaysVisible: value }),
-    setTheme: (value) => persistSetting({ theme: value }),
+    setTheme: (value) =>
+      persistSetting({ theme: value, themeRotation: { ...get().themeRotation, since: localDay(new Date()) } }),
+    setThemeRotation: (value) => persistSetting({ themeRotation: value }),
+    readTheme: async () => {
+      const seq = ++latest
+      const { theme, themeRotation } = await window.pomade.app.getSettings()
+      if (seq === latest) set({ theme, themeRotation })
+    },
     setAppPlacement: (appId, placement) => {
       const { [appId]: _replaced, ...rest } = get().appPlacement
       return persistSetting({ appPlacement: Object.keys(placement).length > 0 ? { ...rest, [appId]: placement } : rest })

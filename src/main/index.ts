@@ -36,6 +36,7 @@ import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
 import { registerEventBus } from './event-bus'
 import { readTheme, registerTheme, windowColour } from './theme'
+import { registerThemeRotation, takeThemeTurn } from './theme-rotation'
 import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
 import { closeHostSocketToNewClients, registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
@@ -271,6 +272,7 @@ function createWindow(ownerAsked = false): void {
     focused: unobtrusive || win.isFocused(),
     changed: (focused) => {
       if (!win.isDestroyed()) win.webContents.send(EV.windowFocused, focused)
+      if (focused) void takeThemeTurn()
     }
   })
 
@@ -520,6 +522,7 @@ function registerServices(): void {
   registerEventBus(ipcMain)
   // The theme: the setting, the window's colour, what apps are told.
   registerTheme(ipcMain)
+  registerThemeRotation(() => windowFocused())
   // E-032 — the closed-Pomade notice queue (notices.*).
   registerNoticeQueue(ipcMain)
   // E-028: the Host API socket (backends, commands) and its window half.

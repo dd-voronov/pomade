@@ -1,0 +1,27 @@
+/* Settings ▸ Appearance ▸ Rotate. */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) 28px;
+  padding: 14px var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+}
+
+.end {
+  margin-left: auto;
+}
+
+.takingPart {
+  margin-top: 18px;
+}

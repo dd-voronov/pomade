@@ -1,0 +1,41 @@
+.frame {
+  display: inline-flex;
+  width: max-content;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+}
+
+.choice {
+  /* With the frame's edge as high as a button beside it. */
+  min-height: calc(var(--hit-target) - 2px);
+  padding: 0 var(--space-3);
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.choice:first-child {
+  border-left: none;
+  border-radius: 3px 0 0 3px;
+}
+.choice:last-child {
+  border-radius: 0 3px 3px 0;
+}
+.choice:hover {
+  background: var(--hover-bg);
+}
+.choice[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: var(--fw-semibold);
+}
+/* Over the neighbour's edge. */
+.choice:focus-visible {
+  position: relative;
+}

@@ -31,7 +31,8 @@ describe('preferences and view state', () => {
       'editorHeaderShowPath',
       'layout',
       'sharedSidePanel',
-      'theme'
+      'theme',
+      'themeRotation'
     ])
     for (const k of Object.keys(view)) expect(prefs).not.toHaveProperty(k)
     expect({ ...prefs, ...view }).toEqual(s)
@@ -83,6 +84,14 @@ describe('preferences and view state', () => {
     expect(readAppSettings({ theme: 'espresso' }, { theme: 'neon-club' }).theme).toBe('neon-club')
     expect(readAppSettings({}, { theme: 'midnight' }).theme).toBe('diamond-light')
     expect(filesTouchedBy({ theme: 'paper' })).toEqual({ preferences: false, viewState: true })
+  })
+
+  it("the themes' turns are this Mac's too, and a broken entry reads as the default", () => {
+    const themeRotation = { ...DEFAULT_APP_SETTINGS.themeRotation, on: true, since: '2026-03-10' }
+    expect(readAppSettings({ themeRotation }, {}).themeRotation).toEqual(DEFAULT_APP_SETTINGS.themeRotation)
+    expect(readAppSettings({}, { themeRotation }).themeRotation).toEqual(themeRotation)
+    expect(readAppSettings({}, { themeRotation: 'daily' }).themeRotation).toEqual(DEFAULT_APP_SETTINGS.themeRotation)
+    expect(filesTouchedBy({ themeRotation })).toEqual({ preferences: false, viewState: true })
   })
 
   it('a patch touches only the file its keys live in', () => {

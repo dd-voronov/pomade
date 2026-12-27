@@ -19,6 +19,7 @@ export function startTheme(): void {
     showAtOnce(theme)
     for (const listener of [...listeners]) listener()
   })
+  window.pomade.app.onSettingsChanged(() => void useAppSettingsStore.getState().readTheme())
 }
 
 /** All of the page in one frame: controls that fade between their states would lag behind the rest. */

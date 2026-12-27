@@ -144,7 +144,7 @@ src/
 │   ├── app-quick-actions.ts            # the calls behind an app's quick actions
 │   ├── host-api.ts · host-api-core.ts · host-api-data.ts · host-api-data-core.ts · host-api-fs.ts
 │   │                        # Host API sessions, gate, methods; pure decisions; data methods; fs error mapping
-│   ├── app-state.ts · theme.ts                 # apps' state files; the theme apps are told
+│   ├── app-state.ts · theme.ts · theme-rotation.ts   # apps' state files; the theme apps are told; themes take turns
 │   ├── host-socket.ts · app-keys.ts · app-broker.ts   # the socket; per-app keys; app-to-app calls
 │   ├── app-backends.ts · app-launchd.ts · app-launchd-core.ts   # with-Pomade and always-on backends
 │   ├── app-stop-order.ts · work-reports.ts   # which backend stops first and how long all may take; the agents apps report at work
@@ -392,4 +392,5 @@ token from them (the kit's `tokens.css` is generated from the two: Diamond light
   catalog (`font-catalog.ts`), default SF Mono. 13 px base, compact density.
 - The theme is the app setting `theme` (this Mac's view state). The preload puts its tokens on the root
   element before the page is parsed, `renderer/theme.ts` when it changes; `main/theme.ts` gives the window
-  its colour and tells apps the theme: its base, `light` or `dark`, its id, name and colours.
+  its colour and tells apps the theme: its base, `light` or `dark`, its id, name and colours. Themes can take
+  turns by themselves: `main/theme-rotation.ts` owns the clock ([ipc-app](contracts/ipc-app.md)).

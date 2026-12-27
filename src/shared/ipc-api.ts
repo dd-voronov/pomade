@@ -568,6 +568,8 @@ export const EV = {
   // TerminalPane re-fits and fully repaints the visible xterm from its buffer: a renderer
   // that spent hours rAF-throttled can otherwise show stale rows until the next write.
   appWake: 'app:wake',
+  // Main changed the app settings by itself (a theme took its turn): no payload.
+  appSettingsChanged: 'app:settings-changed',
   // T-098 — main asks the focused window to confirm a quit: {liveTerms, liveTermIds} (see
   // QuitRequest). Raised for EVERY quit path — Cmd+Q, app-menu Quit, the red traffic light,
   // Cmd+Shift+W — and re-sent on each further attempt while the dialogs are open (main keeps
@@ -931,6 +933,8 @@ export interface PomadeApi {
      *  and repaints the visible xterm so a throttled wake never shows stale rows. Returns
      *  unsubscribe. */
     onWake(cb: () => void): () => void
+    /** Main changed the app settings by itself; `getSettings` has them. Returns unsubscribe. */
+    onSettingsChanged(cb: () => void): () => void
     /** T-083 — spell context of the most recent right-click (empty word = none). Returns
      *  unsubscribe. */
     onSpellContext(cb: (ctx: { misspelledWord: string; suggestions: string[] }) => void): () => void

@@ -244,8 +244,17 @@ class ConfigStore {
   }
 
   async setAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    return (await this.updateAppSettings(() => patch))!
+  }
+
+  /** Save what `change` makes of the settings as they are on disk, with no other save in between; null when
+   *  it returns null, and nothing is written. */
+  async updateAppSettings(change: (now: AppSettings) => Partial<AppSettings> | null): Promise<AppSettings | null> {
     const merged = await this.serialSettings(async () => {
-      const next = mergeAppSettings(await this.readSettingsFiles(), patch)
+      const now = await this.readSettingsFiles()
+      const patch = change(now)
+      if (!patch) return null
+      const next = mergeAppSettings(now, patch)
       if (this.root) {
         const touched = filesTouchedBy(patch)
         if (touched.preferences) await writeConfigJson(this.settingsPath(), preferencesOf(next))
@@ -253,6 +262,7 @@ class ConfigStore {
       }
       return next
     })
+    if (!merged) return null
     for (const fn of appSettingsListeners) {
       try {
         fn(merged)

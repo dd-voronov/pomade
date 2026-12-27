@@ -174,7 +174,8 @@
 .btn:hover:not(:disabled) {
   background: var(--hover-bg);
 }
-.btn:disabled {
+.btn:disabled,
+.btnPrimary:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -184,7 +185,7 @@
   background: var(--accent);
   color: var(--accent-contrast);
 }
-.btnPrimary:hover {
+.btnPrimary:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }

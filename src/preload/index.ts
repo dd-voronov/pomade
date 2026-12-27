@@ -319,6 +319,7 @@ const api: PomadeApi = {
     onEditorFind: makeEvent(EV.editorFind),
     // T-081 — sleep-resume / screen-unlock from powerMonitor.
     onWake: makeEvent(EV.appWake),
+    onSettingsChanged: makeEvent(EV.appSettingsChanged),
     // T-083 — spell context of the most recent right-click + native spellchecker actions.
     onSpellContext: makeEvent<[ctx: { misspelledWord: string; suggestions: string[] }]>(
       EV.spellContext

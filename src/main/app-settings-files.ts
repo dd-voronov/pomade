@@ -14,6 +14,7 @@ import {
   type AppViewState,
   type AppViewStateKey
 } from '@shared/types'
+import { themeRotationFrom } from '@shared/theme-rotation'
 import { themeIdFrom } from '@shared/themes'
 import { upgradeLayout } from './layout-settings'
 
@@ -57,7 +58,8 @@ export function mergeAppSettings(stored: unknown, patch: Partial<AppSettings> = 
     ...merged,
     appPlacement: isRecord(merged.appPlacement) ? merged.appPlacement : {},
     quickActions: quickActionsFrom(merged.quickActions),
-    theme: themeIdFrom(merged.theme)
+    theme: themeIdFrom(merged.theme),
+    themeRotation: themeRotationFrom(merged.themeRotation)
   }
 }
 

@@ -94,7 +94,16 @@ flushAck(): void                       // send on 'app.flushed'
   `.pomade/state/view.json` (view state), read fresh on every call; `setSettings` merge-patches,
   writes only the file(s) its patch touches and returns the merged settings (`mergeAppSettings`,
   [types](./types.md) §"App settings"). Calls are serialized in main. With no workspace: the
-  defaults, and `setSettings` writes nothing.
+  defaults, and `setSettings` writes nothing. Main changes them by itself in one case, a theme that takes
+  its turn (below); `app:settings-changed` then tells the window to read them again.
+- **Themes take turns** (`main/theme-rotation.ts`; when and which: `shared/theme-rotation.ts#turnNow`, pure). Main
+  owns the clock: it reads, decides and saves in one step of the settings queue (`configStore.updateAppSettings`),
+  and at start the next theme is saved before the window is made. It looks at start, on a workspace switch, when
+  the window gets the focus, and while it has the focus once a minute and when the Mac wakes or is unlocked. A turn
+  starts on a local calendar day (`since`) and ends one, seven or fourteen days or a calendar month later, at 04:00
+  local time. However late that is noticed, one theme comes and has a whole turn from that day. Picking a theme
+  (`setTheme`) and Apply start a turn too. A `since` that is no day, or lies past tomorrow (the clock was ahead),
+  becomes today and the theme stays.
 - `clipboardRead` / `clipboardWrite` — Electron's main-process clipboard (no renderer permission
   prompt). `clipboardWrite` resolves after the OS write lands. Under `NODE_ENV=test` the clipboard is
   a per-process in-memory string.
@@ -130,6 +139,7 @@ flushAck(): void                       // send on 'app.flushed'
 | `app:window-visible` | `boolean` | `onWindowVisible(cb)` | the window became visible, or hidden |
 | `app:window-focused` | `boolean` | `onWindowFocused(cb)` | the window got the focus, or lost it |
 | `app:wake` | — | `onWake(cb)` | `powerMonitor` `resume` and `unlock-screen` |
+| `app:settings-changed` | — | `onSettingsChanged(cb)` | main changed the app settings by itself: a theme took its turn |
 | `app:spell-context` | `{ misspelledWord, suggestions }` (≤ 5) | `onSpellContext(cb)` | every right-click (`webContents` `context-menu`); empty word = none |
 | `app:open-settings` | — | `onOpenSettings(cb)` | menu `menu-settings`, Cmd+, |
 | `app:change-workspace` | — | `onChangeWorkspace(cb)` | menu `menu-change-workspace` |

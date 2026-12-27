@@ -103,7 +103,7 @@ test('Pomade opens in Diamond light; Appearance shows the 14 themes four to a li
   await page.getByTestId('projects-panel-settings').click()
   await expect(page.locator('[data-testid^="settings-nav-"]').nth(1)).toHaveText('Appearance')
   await page.getByTestId('settings-nav-appearance').click()
-  await expect(page.locator('[data-testid="settings-appearance"] button')).toHaveText(
+  await expect(page.locator('[data-testid="settings-appearance"] [role="group"] button')).toHaveText(
     THEMES.map((t) => new RegExp(`${t.name}${t.id === 'diamond-light' ? 'On' : ''}$`))
   )
   await expect(page.locator('[data-testid="settings-appearance"] [aria-pressed="true"]')).toHaveCount(1)
