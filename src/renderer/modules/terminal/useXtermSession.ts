@@ -34,7 +34,8 @@ import { computeRowLinks, type CellPos } from './term-link-rows'
 import { optionArrowSequence } from './option-arrows'
 import { openWebLink } from '../browser/web-links'
 import { activateResolved, type LinkContext } from './term-link-open'
-import { trackTerminal, untrackTerminal } from '../perf/live-terminals'
+import { eachTerminal, trackTerminal, untrackTerminal } from '../perf/live-terminals'
+import { onThemeShown } from '../../theme'
 import { attachWheelReportScaling } from './wheel-reports'
 import { attachProgramCopy, copyableText } from './program-copy'
 
@@ -64,7 +65,8 @@ export interface PickerState {
   line?: number
 }
 
-export function buildTheme(): Record<string, string> {
+/** xterm's colours, from the tokens on the page now. */
+function buildTheme(): Record<string, string> {
   return {
     background: cssVar('--panel-raised') || '#ffffff',
     foreground: cssVar('--text') || '#1f2933',
@@ -75,9 +77,20 @@ export function buildTheme(): Record<string, string> {
     // scrollbars' thumb (global.css) — the border token at rest, darker hovered and dragged.
     scrollbarSliderBackground: cssVar('--border-strong') || '#cdd6dc',
     scrollbarSliderHoverBackground: cssVar('--text-faint') || '#cdd6dc',
-    scrollbarSliderActiveBackground: cssVar('--text-faint') || '#cdd6dc'
+    scrollbarSliderActiveBackground: cssVar('--text-faint') || '#cdd6dc',
+    // The line xterm draws beside the scrollbar (white by default): not to be seen in any theme.
+    overviewRulerBorder: cssVar('--panel-raised') || '#ffffff'
   }
 }
+
+// xterm takes its colours once: on a change of the theme every live terminal gets new ones — hidden, lent
+// to a popup or attached to an app's session alike. Its text, scrollback and running program stay.
+onThemeShown(() => {
+  const theme = buildTheme()
+  eachTerminal((xterm) => {
+    xterm.options.theme = theme
+  })
+})
 
 /** T-116/T-128 — the shared attach-paint gate. `painting` is true while the restore paint is being
  *  PARSED; the pty-write forward is suppressed (attachPtyForwarding) and live data is queued
@@ -686,7 +699,7 @@ export function createTerminal(terminalFont: string): { xterm: Terminal; fit: Fi
   // T-351 — a program with mouse reporting on (an agent TUI) gets MOUSE_WHEEL_REPORT_FACTOR times
   // xterm's wheel reports; xterm's own scrolling is untouched (wheel-reports.ts).
   attachWheelReportScaling(xterm)
-  // T-334 — counted by the performance log until its owner disposes it (`untrackTerminal`).
+  // T-334 — counted by the performance log, and recoloured with the theme, until its owner disposes it (`untrackTerminal`).
   trackTerminal(xterm)
   return { xterm, fit }
 }

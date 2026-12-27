@@ -1,33 +1,49 @@
-// Pomade — T-246: Pomade's theme, the one source apps are told about (docs/HOST-API.md §3
-// `welcome.theme`, §4 `theme.changed`). Pomade has its light theme only (`src/renderer/tokens.css`),
-// so the theme is "light"; a theme setting would drive `setPomadeTheme`. Every app frame's welcome
-// carries the theme, and each change reaches every frame (and every socket client that
-// subscribed) as `theme.changed`.
+// Pomade — the theme in use, main's side. The setting (`AppSettings.theme`) decides it; from here come
+// the window's own colour, the theme the preload paints the first frame with, and what apps are told
+// (docs/HOST-API.md §3 `welcome.theme`, §4 `theme.changed`): the theme's base, `light` or `dark`.
+// Every app frame's welcome carries it, and each change reaches every frame (and every socket client
+// that subscribed) as `theme.changed`.
 
+import type { IpcMain } from 'electron'
 import type { Theme } from 'pomade-kit/protocol'
 
+import { CH } from '@shared/ipc-api'
+import { DEFAULT_THEME_ID, themeDef, themeTokens, type ThemeId } from '@shared/themes'
+import { configStore, onAppSettingsChanged, onWorkspaceReady } from './config-store'
 import { publishPlatformEvent } from './event-bus'
+import { appWindows } from './windows'
 
-let current: Theme = 'light'
+let current: ThemeId = DEFAULT_THEME_ID
 
-/** Pomade's theme now. */
+/** What apps are told: whether Pomade's theme is light or dark. */
 export function pomadeTheme(): Theme {
-  return current
+  return themeDef(current).base
 }
 
-/** Change Pomade's theme; `theme.changed` goes out when it changes. */
-export function setPomadeTheme(theme: Theme): void {
-  if (theme === current) return
-  current = theme
-  publishPlatformEvent('theme.changed', { theme })
+/** The window's own colour, seen before the page paints and at the edges of a resize. */
+export function windowColour(): string {
+  return themeTokens(current)['--bg']
 }
 
-/** Testing hook (NODE_ENV=test only, docs/contracts/test-hooks.md): `globalThis.__pomadeTheme`
- *  sets the theme source as a theme setting would, so a spec can watch app frames follow it. */
-export function registerThemeTestHook(): void {
-  if (process.env.NODE_ENV !== 'test') return
-  ;(globalThis as { __pomadeTheme?: { set(theme: Theme): void; get(): Theme } }).__pomadeTheme = {
-    set: setPomadeTheme,
-    get: pomadeTheme
-  }
+function setPomadeTheme(id: ThemeId): void {
+  if (id === current) return
+  const told = pomadeTheme()
+  current = id
+  for (const win of appWindows()) if (!win.isDestroyed()) win.setBackgroundColor(windowColour())
+  if (pomadeTheme() !== told) publishPlatformEvent('theme.changed', { theme: pomadeTheme() })
+}
+
+/** Follow the setting: every save of it, and the next workspace's on a switch. */
+export function registerTheme(ipc: IpcMain): void {
+  onAppSettingsChanged((settings) => setPomadeTheme(settings.theme))
+  onWorkspaceReady(() => void readTheme())
+  // Synchronous: the preload needs the theme before the page's first paint (preload/index.ts).
+  ipc.on(CH.app.themeNow, (event) => {
+    event.returnValue = current
+  })
+}
+
+/** Take the theme from the settings files; awaited before the first window is made. */
+export async function readTheme(): Promise<void> {
+  setPomadeTheme((await configStore.getAppSettings()).theme)
 }

@@ -64,7 +64,7 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
   for status 0, 130 or unknown, else `crash` (the shim prints `pomade:status;$?` first in precmd);
   the pty exits with the agent running → `crash`; `kill` of a live term → `tab-closed` (before the
   kill); `killAll` (quit, workspace switch) → `quit`. `sessionId` = the session the term owns, else
-  null. `theme.changed` from `setPomadeTheme`. `attachedTab.action` to the owning app only
+  null. `theme.changed` from `main/theme.ts`, when the theme's base changes. `attachedTab.action` to the owning app only
   ([ipc-terminal](./ipc-terminal.md)).
 - `stores/pty-tab-refs.ts#startPtyTabRefs` reports each term's tab when it appears and when it moves
   project — never on close (the reaper's kill still needs the tab).

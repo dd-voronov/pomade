@@ -24,10 +24,14 @@ vi.mock('electron', async () => {
     contextBridge: { exposeInMainWorld: mocks.exposeInMainWorld },
     ipcRenderer: Object.assign(ipc, {
       invoke: vi.fn(() => Promise.resolve()),
-      send: vi.fn()
+      send: vi.fn(),
+      sendSync: vi.fn()
     })
   }
 })
+
+// The page itself is not here: there is no document to paint.
+vi.mock('./first-frame', () => ({ paintFirstFrame: vi.fn() }))
 
 import '../preload/index'
 

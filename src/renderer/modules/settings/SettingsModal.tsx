@@ -27,8 +27,8 @@ export function SettingsModal(): React.JSX.Element | null {
       title="Settings"
       onClose={closeSettings}
       testId="settings-modal"
-      width={880}
-      height="640px"
+      width={1130}
+      height="794px"
       fillBody
     >
       <div className={styles.layout}>

@@ -251,6 +251,10 @@
   width: 100%;
   height: 100%;
 }
+/* A page that paints no background stands on white, as in any browser, whatever Pomade's theme. */
+webview.page {
+  background: white;
+}
 
 /* A blank tab and a page that cannot load, over the page. */
 .message {

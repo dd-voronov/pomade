@@ -155,6 +155,7 @@ const HEAVY_ZSH_NAMES = [
   'terminal-render',
   'terminal-wheel-reports',
   'terminals',
+  'themes',
   'web-links'
 ]
 const HEAVY_ZSH_SPECS = HEAVY_ZSH_NAMES.map((name) => `**/${name}.spec.ts`)

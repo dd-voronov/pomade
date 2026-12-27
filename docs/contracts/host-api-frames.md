@@ -113,8 +113,9 @@ members of `apps` (`setActiveProject`, `delegatedResult`, `onServeDelegated`, `a
   packaged app, `POMADE_USER_DATA` overrides.
   App-shipped skills (`AppSkill { name, path }`) are checked for `SKILL.md` and reported as paths;
   nothing is linked anywhere.
-- Theme: `main/theme.ts#pomadeTheme()` (`'light'`) feeds every `welcome.theme`; `setPomadeTheme`
-  publishes `theme.changed`. `scripts/kit-tokens.mjs` generates the kit's `tokens.css` from
+- Theme: `main/theme.ts#pomadeTheme()`, the base (`'light' | 'dark'`) of the theme in the app settings,
+  feeds every `welcome.theme`; `theme.changed` is published when the base changes, so not between two
+  themes of one base. `scripts/kit-tokens.mjs` generates the kit's `tokens.css` from
   `src/renderer/tokens.css`; a unit test fails while the pinned kit's copy differs.
 
 ## Strip, panels, badges, routes

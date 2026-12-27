@@ -607,7 +607,8 @@ field in the message.
   A **screen** frame belongs to no project either; its `project` is the Workspace project, always.
   A backend or command's is the active one too (§3 "Socket").
 - `theme` is Pomade's theme, `"light" | "dark"` — the one Pomade's own window shows, never the
-  Mac's appearance. Pomade has its light theme only, so `theme` is `"light"`. Every frame gets
+  Mac's appearance. Pomade has several themes (Settings ▸ Appearance), each of them light or dark, and
+  `theme` tells which of the two. Every frame gets
   `theme.changed` when it changes (§4 `events`); a backend or command gets it when it subscribes.
   How an app follows it: §5 "Theme and design tokens".
 - Version 0 requires an exact match: an app speaking a newer version than the host gets
@@ -2650,8 +2651,8 @@ is light.
   sizes — as CSS custom properties (`--bg`, `--text`, `--accent`, `--border`, `--space-2`, …) on
   `:root`, with `color-scheme`. It is generated from Pomade's own tokens (`src/renderer/tokens.css`,
   by `scripts/kit-tokens.mjs`), never copied by hand; Pomade's unit tests fail while the pinned
-  kit's copy differs. Each theme is keyed by `data-theme` on the root element; Pomade has its light
-  theme only, the `:root` rule.
+  kit's copy differs. A theme is keyed by `data-theme` on the root element; the kit's tokens
+  hold one, light (`:root`), so an app that is told `"dark"` brings its own dark values.
 - `pomade-kit/sdk` `followTheme(host)` puts `welcome.theme` on the frame's root (`<html
   data-theme="light">`) and follows each `theme.changed`; `applyTheme("light")` does it once (an
   app outside Pomade). `host.theme.get()` / `host.theme.onChange(cb)` give the theme itself.

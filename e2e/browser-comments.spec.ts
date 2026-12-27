@@ -24,6 +24,7 @@ import {
   selectionInPage,
   standInWebsites
 } from './fixtures/page-comments'
+import { setTheme } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
 import { activeIdOf } from './fixtures/stores'
 import { WebServer } from './fixtures/web-server'
@@ -113,10 +114,6 @@ test.describe('T-390 comments on a page', () => {
     )
     await expect.poll(() => inPage("document.querySelector('h1')?.textContent")).toBe('Spring yield')
   }
-  const theme = (value: 'light' | 'dark'): Promise<void> =>
-    app.evaluate((_e, t) => {
-      globalThis.__pomadeTheme?.set(t)
-    }, value)
 
   test.beforeAll(async () => {
     await web.start()
@@ -160,9 +157,9 @@ test.describe('T-390 comments on a page', () => {
     await expect.poll(() => selectionInPage(app, page, tab)).toBe('')
     await expect(button()).toHaveCount(0)
     await saveShot(SHOTS, page, '03-comment')
-    await theme('dark')
+    await setTheme(page, 'diamond-dark')
     await saveShot(SHOTS, page, '04-dark')
-    await theme('light')
+    await setTheme(page, 'diamond-light')
     expect(await fs.readFile(join(fixture.workspaceRoot, REPORT), 'utf8')).toBe(report())
     expect(await stored()).toMatchObject([
       { subject: { kind: 'file', path: REPORT }, comments: [{ quote: 'gave a third less', section: 'Beds that fell behind' }] }

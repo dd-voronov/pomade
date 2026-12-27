@@ -247,6 +247,7 @@ interface AppSettings {
   appPlacement: Record<string, AppPlacement>   // {} — by app id; an app without an entry has the defaults
   quickActions: QuickAction[]               // [] — the icon strip's own buttons, in the order it shows them
   groupRowsAlwaysVisible: boolean           // false — a folded top-level group keeps its apps' group rows
+  theme: ThemeId                            // 'diamond-light' — Pomade's theme (shared/themes.ts); an id no theme has reads as the default
 }
 interface AppPlacement {
   icon?: StripVisibility
@@ -283,7 +284,7 @@ One object over IPC, kept in the active workspace in two files (`main/app-settin
 - **Preferences** (`AppPreferences`) — every key not in `APP_VIEW_STATE_KEYS` — in
   `.pomade/settings.json`, git-tracked: they travel with the workspace.
 - **View state** (`AppViewState`) — `APP_VIEW_STATE_KEYS`: `layout`, `editorHeaderShowPath`,
-  `docHistoryFolded`, `compareChangesOnly`, `sharedSidePanel`, what changes while working — in `.pomade/state/view.json`,
+  `docHistoryFolded`, `compareChangesOnly`, `sharedSidePanel`, `theme`, what changes while working — in `.pomade/state/view.json`,
   gitignored, so resizing or folding never makes a commit.
 
 A missing file reads as the defaults; each file contributes only its own keys; unknown keys are

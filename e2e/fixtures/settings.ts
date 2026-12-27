@@ -5,6 +5,10 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
+import { expect, type Page } from '@playwright/test'
+
+import type { ThemeId } from '../../src/shared/themes'
+
 async function readObject(path: string): Promise<Record<string, unknown>> {
   try {
     return JSON.parse(await fs.readFile(path, 'utf8')) as Record<string, unknown>
@@ -23,3 +27,9 @@ export const readSettingsJson = (workspaceRoot: string): Promise<Record<string, 
 /** `.pomade/state/view.json` — the view state. */
 export const readViewState = (workspaceRoot: string): Promise<Record<string, unknown>> =>
   readObject(viewStatePath(workspaceRoot))
+
+/** Change the theme below the UI, as a click on its card does; answers once the page has it. */
+export async function setTheme(page: Page, theme: ThemeId): Promise<void> {
+  await page.evaluate((id) => window.__pomadeStores.useAppSettingsStore.getState().setTheme(id), theme)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+}

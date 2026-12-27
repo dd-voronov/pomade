@@ -25,9 +25,13 @@ vi.mock('electron', () => ({
     on: mocks.on,
     removeListener: mocks.removeListener,
     invoke: mocks.invoke,
-    send: mocks.send
+    send: mocks.send,
+    sendSync: vi.fn()
   }
 }))
+
+// The page itself is not here: there is no document to paint.
+vi.mock('./first-frame', () => ({ paintFirstFrame: vi.fn() }))
 
 // Importing the preload runs it: it builds the bridge (registering the shared listeners) and
 // exposes it. Done once; the module is cached, so on-calls reflect only api construction.

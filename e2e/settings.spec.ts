@@ -20,6 +20,7 @@ const SHOTS = shotsDir(__filename)
 /** Every section in menu order, with the test ids that show it holds its own settings. */
 const SECTIONS: { id: string; holds: string[] }[] = [
   { id: 'general', holds: ['setting-preview-tab-mode', 'setting-confirm-workspace', 'setting-change-workspace'] },
+  { id: 'appearance', holds: ['settings-appearance'] },
   { id: 'apps', holds: ['settings-apps'] },
   { id: 'quickactions', holds: ['settings-quick-actions'] },
   {
@@ -153,21 +154,8 @@ test('one window size on every section; only the content scrolls, and a section 
   }
   for (const section of SECTIONS) {
     await page.getByTestId(`settings-nav-${section.id}`).click()
-    await expect.poll(size, { message: section.id }).toEqual({ width: 880, height: 640 })
+    await expect.poll(size, { message: section.id }).toEqual({ width: 1130, height: 794 })
   }
-
-  // Scrolled to the end of the longest section, the header and the menu have not moved.
-  await page.getByTestId('settings-nav-localhistory').click()
-  const content = page.getByTestId('settings-content-localhistory')
-  const fixed = [page.getByTestId('modal-close'), page.getByTestId('settings-nav-general')]
-  const placed = await Promise.all(fixed.map((l) => l.boundingBox()))
-  await content.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-  expect(await content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-  await expect(page.getByTestId('lh-purge')).toBeInViewport()
-  expect(await Promise.all(fixed.map((l) => l.boundingBox()))).toEqual(placed)
-  for (const l of fixed) await expect(l).toBeInViewport({ ratio: 1 })
-  expect(await size()).toEqual({ width: 880, height: 640 })
-  await saveShot(SHOTS, dialog, 'local-history-end')
 
   // The smallest window: the dialog fits in it.
   const setContentSize = (width: number, height: number): Promise<void> =>
@@ -177,8 +165,20 @@ test('one window size on every section; only the content scrolls, and a section 
     )
   const full = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
   await setContentSize(900, 520)
-  await expect.poll(() => page.evaluate(() => window.innerHeight)).toBeLessThan(640)
+  await expect.poll(() => page.evaluate(() => window.innerHeight)).toBeLessThan(794)
   await expect(dialog).toBeInViewport({ ratio: 1 })
+
+  // Scrolled there to the end of the longest section, the header and the menu have not moved.
+  await page.getByTestId('settings-nav-localhistory').click()
+  const content = page.getByTestId('settings-content-localhistory')
+  const fixed = [page.getByTestId('modal-close'), page.getByTestId('settings-nav-general')]
+  const placed = await Promise.all(fixed.map((l) => l.boundingBox()))
+  await content.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(page.getByTestId('lh-purge')).toBeInViewport()
+  expect(await Promise.all(fixed.map((l) => l.boundingBox()))).toEqual(placed)
+  for (const l of fixed) await expect(l).toBeInViewport({ ratio: 1 })
+  await saveShot(SHOTS, page, 'local-history-end')
 
   // A section left scrolled does not scroll the next one: two long lists make File tree scroll too.
   const names = Array.from({ length: 12 }, (_, i) => `made-up-${i}`)
@@ -188,8 +188,6 @@ test('one window size on every section; only the content scrolls, and a section 
     store.updateFileTree({ ignore: list, unwatched: list })
     return kept
   }, names)
-  await content.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-  await saveShot(SHOTS, page, 'small-window')
   await page.getByTestId('settings-nav-filetree').click()
   const fileTree = page.getByTestId('settings-content-filetree')
   expect(await fileTree.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0)

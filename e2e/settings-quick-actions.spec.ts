@@ -109,7 +109,7 @@ test.describe('T-437 Settings ▸ Quick actions', () => {
   }
 
   test('the page is right after Apps; without an action one line says what they are', async () => {
-    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button').nth(2)).toHaveText('Quick actions')
+    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button').nth(3)).toHaveText('Quick actions')
     const hint = id('quick-actions-hint')
     await expect(hint).toHaveText('Your own buttons in the icon strip. Each works in the project you are in.')
     expect((await box(hint)).height).toBeLessThan(26)

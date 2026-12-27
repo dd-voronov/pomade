@@ -19,6 +19,7 @@ import { expect, test, type ElectronApplication, type FrameLocator, type Page } 
 
 import { firstAppWindow, launchApp } from './fixtures/app'
 import { createFixtureWorkspace, type Fixture } from './fixtures/workspace'
+import { setTheme } from './fixtures/settings'
 import { saveShot, shotsDir } from './fixtures/shots'
 
 const KIT_HELLO_DIR = resolve(__dirname, 'fixtures/apps/kit-hello')
@@ -197,10 +198,6 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
     const tab = page.frameLocator('[data-testid="app-frame-hello"]')
     // The panel frame loads hidden at launch (startOnLaunch): every frame follows, shown or not.
     const panel = page.frameLocator('[data-testid="panel-frame-app-hello-hello"]')
-    const setTheme = (theme: 'light' | 'dark'): Promise<void> =>
-      app.evaluate((_e, t) => {
-        globalThis.__pomadeTheme?.set(t)
-      }, theme)
     await expect(tab.getByTestId('state')).toHaveText('Project: Alpha')
 
     // A dark Mac: the native appearance, and Chromium's media emulation (Playwright pins pages to
@@ -221,14 +218,14 @@ test.describe('pomade-kit hello app, installed into a real Pomade', () => {
       }
       await saveShot(SHOTS, page, 'kit-hello-dark-mac.png')
 
-      // Pomade's theme source flips: every frame follows; back again.
-      await setTheme('dark')
+      // Pomade turns dark: every frame follows; back again.
+      await setTheme(page, 'neon-club')
       for (const frame of [tab, panel]) await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark')
       await saveShot(SHOTS, page, 'kit-hello-theme-dark.png')
-      await setTheme('light')
+      await setTheme(page, 'diamond-light')
       for (const frame of [tab, panel]) await expect(frame.locator('html')).toHaveAttribute('data-theme', 'light')
     } finally {
-      await setTheme('light')
+      await setTheme(page, 'diamond-light')
       await page.emulateMedia({ colorScheme: 'light' })
       await app.evaluate(({ nativeTheme }) => {
         nativeTheme.themeSource = 'system'

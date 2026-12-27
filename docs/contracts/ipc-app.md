@@ -35,7 +35,8 @@ compile error:
   `ipcMain.handle` whose args after `event` are the channel's parameter tuple and whose return is
   the channel's type (a value or a promise of it). Every invoke handler uses it.
 - Exceptions: `app.flushAck` is an `ipcRenderer.send` on `CH.app.flushed` (main listens with
-  `ipcMain.on`); `env.home` is a value, not a channel.
+  `ipcMain.on`); `env` holds values, not channels. `CH.app.themeNow` is the one `sendSync`: the preload
+  asks it once for `env.theme`, before the page is parsed.
 
 **Errors.** A handler throws; the renderer gets a rejected promise. A result the caller must branch
 on is data, not an error (`fs.write` → `WriteFileResult`, `apps.call` → `AppCallResult`).
@@ -451,7 +452,10 @@ and exits with electron-vite once Electron has quit — so the command ends when
 ## `env`
 
 ```ts
-env: { home: string }   // os.homedir(), snapshotted at preload time; '' only if the OS reports none
+env: {
+  home: string     // os.homedir(), snapshotted at preload time; '' only if the OS reports none
+  theme: ThemeId   // the theme in use when the page loaded; the preload has put it on the root element
+}
 ```
 
 A synchronous value, no channel. Used to `~`-relativise paths for display.

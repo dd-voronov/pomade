@@ -14,6 +14,7 @@ import {
   type AppViewState,
   type AppViewStateKey
 } from '@shared/types'
+import { themeIdFrom } from '@shared/themes'
 import { upgradeLayout } from './layout-settings'
 
 /** `<userData>/app.json`: which workspace is active. Any other key in the file is ignored. */
@@ -55,7 +56,8 @@ export function mergeAppSettings(stored: unknown, patch: Partial<AppSettings> = 
   return {
     ...merged,
     appPlacement: isRecord(merged.appPlacement) ? merged.appPlacement : {},
-    quickActions: quickActionsFrom(merged.quickActions)
+    quickActions: quickActionsFrom(merged.quickActions),
+    theme: themeIdFrom(merged.theme)
   }
 }
 

@@ -30,7 +30,8 @@ describe('preferences and view state', () => {
       'docHistoryFolded',
       'editorHeaderShowPath',
       'layout',
-      'sharedSidePanel'
+      'sharedSidePanel',
+      'theme'
     ])
     for (const k of Object.keys(view)) expect(prefs).not.toHaveProperty(k)
     expect({ ...prefs, ...view }).toEqual(s)
@@ -75,6 +76,13 @@ describe('preferences and view state', () => {
 
   it.each([null, [], 'x'])('T-429 — an appPlacement that is no object (%j) reads as none', (appPlacement) => {
     expect(readAppSettings({ appPlacement }, {}).appPlacement).toEqual({})
+  })
+
+  it("the theme is this Mac's: view state, Diamond light by default and for an id no theme has", () => {
+    expect(readAppSettings({}, {}).theme).toBe('diamond-light')
+    expect(readAppSettings({ theme: 'espresso' }, { theme: 'neon-club' }).theme).toBe('neon-club')
+    expect(readAppSettings({}, { theme: 'midnight' }).theme).toBe('diamond-light')
+    expect(filesTouchedBy({ theme: 'paper' })).toEqual({ preferences: false, viewState: true })
   })
 
   it('a patch touches only the file its keys live in', () => {

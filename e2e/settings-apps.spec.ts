@@ -116,8 +116,8 @@ test.describe('T-433 Settings ▸ Apps', () => {
     return (JSON.parse(text) as { groups: { id: string; hiddenAppRows?: string[] }[] }).groups.find((g) => g.id === groupId)?.hiddenAppRows
   }
 
-  test('Apps is second in the menu; every app is a folded line with its version and switch', async () => {
-    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button').nth(1)).toHaveText('Apps')
+  test('Apps is third in the menu; every app is a folded line with its version and switch', async () => {
+    await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button').nth(2)).toHaveText('Apps')
     for (const [appId, name] of [['almanac', 'Almanac'], ['courier', 'Courier'], ['harbor', 'Harbor'], ['hello', 'Hello']]) {
       await expect(id(`settings-app-line-${appId}`)).toHaveText(`${name}0.1.0`)
       await expect(id(`settings-app-line-${appId}`)).toHaveAttribute('aria-expanded', 'false')

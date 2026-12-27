@@ -1,0 +1,255 @@
+/* A drawing of Pomade, 980 × 554 px, shrunk to its card. Its colours are the tokens set on `.window`; its
+   sizes are the drawing's own. */
+
+.frame {
+  display: block;
+  container-type: inline-size;
+  aspect-ratio: 980 / 554;
+  overflow: hidden;
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  width: 980px;
+  height: 554px;
+  /* The card's width over the drawing's, as a number. */
+  transform: scale(tan(atan2(100cqw, 980px)));
+  transform-origin: 0 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.window svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.titlebar {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: 30px;
+  padding-left: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.titlebar i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.titlebar b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.caption {
+  padding: 14px 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+}
+
+.projects {
+  display: flex;
+  flex-direction: column;
+  width: 182px;
+  padding: 0 6px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+.workspace {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 8px 12px 16px;
+  border-bottom: 2px solid var(--border);
+  font-weight: 600;
+}
+.workspace i {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--accent-active);
+  background: var(--accent);
+  transform: rotate(45deg);
+}
+.project {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 2px;
+  padding: 7px 8px;
+  border-radius: 4px;
+}
+.activeProject {
+  background: var(--row-active-bg);
+  box-shadow: inset 0 0 0 2px var(--row-active-border);
+  font-weight: 500;
+}
+.count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  width: 42px;
+  padding-top: 9px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+.strip > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.strip > .activeIcon {
+  background: var(--active-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 206px;
+  padding: 0 10px;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+.file {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 24px;
+  padding-right: 6px;
+  border-radius: 4px;
+}
+.file b {
+  margin-left: auto;
+  font-size: 11px;
+}
+.selectedFile {
+  background: var(--accent-soft);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel-raised);
+}
+.tabs {
+  display: flex;
+  flex: none;
+  height: 36px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.tabs > span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 0 12px;
+  border-right: 1px solid var(--border);
+}
+.tabs > .activeTab {
+  background: var(--panel-raised);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+
+.document {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  padding: 14px 20px;
+  overflow: hidden;
+  white-space: normal;
+}
+.document strong {
+  font-size: 19px;
+  font-weight: 700;
+}
+.document u {
+  color: var(--accent-active);
+}
+.document em {
+  background: var(--selection);
+  font-style: normal;
+}
+.document mark {
+  background: var(--warning-tint-strong);
+  color: inherit;
+}
+.muted {
+  color: var(--text-muted);
+}
+
+.code,
+.terminal {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+.code {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.code i {
+  color: var(--text-faint);
+}
+.terminal {
+  flex: none;
+  height: 170px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-strong);
+}
+.cursor {
+  background: var(--accent);
+}

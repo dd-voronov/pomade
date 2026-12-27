@@ -35,7 +35,7 @@ import { appWindows, focusedOrFirstWindow, safeBroadcast } from './windows'
 import { registerAppScheme, startAppRegistry } from './app-registry'
 import { registerHostApi } from './host-api'
 import { registerEventBus } from './event-bus'
-import { registerThemeTestHook } from './theme'
+import { readTheme, registerTheme, windowColour } from './theme'
 import { registerNoticeQueue } from './notice-queue'
 // E-028: app backends and commands — the Host API socket.
 import { closeHostSocketToNewClients, registerHostSocket, startHostSocket, stopHostSocket } from './host-socket'
@@ -240,7 +240,7 @@ function createWindow(ownerAsked = false): void {
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#FAFBFC',
+    backgroundColor: windowColour(),
     titleBarStyle: 'hiddenInset',
     show: false,
     // Never the key window, and out of the Windows/Linux taskbar (T-078).
@@ -518,7 +518,8 @@ function registerServices(): void {
   registerHostApi(ipcMain)
   // E-031 — the event bus (events.*).
   registerEventBus(ipcMain)
-  registerThemeTestHook()
+  // The theme: the setting, the window's colour, what apps are told.
+  registerTheme(ipcMain)
   // E-032 — the closed-Pomade notice queue (notices.*).
   registerNoticeQueue(ipcMain)
   // E-028: the Host API socket (backends, commands) and its window half.
@@ -597,6 +598,8 @@ void app.whenReady().then(async () => {
 
   buildAppMenu()
   registerServices()
+  // Before the first app says hello and before the window exists: its first frame has the theme.
+  await readTheme()
   // E-027 — serve pomade-app://, scan installed + dev-linked apps, and watch for changes. Awaited
   // so the first `apps.list` the renderer makes already sees every app.
   // E-028 — the Host API socket in user data, for app backends and commands. Listening before the
