@@ -127,7 +127,7 @@
 }
 
 .symlink:hover {
-  background: var(--accent);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 

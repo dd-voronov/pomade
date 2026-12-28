@@ -105,7 +105,7 @@ button.fold {
 }
 
 .reason {
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
@@ -217,7 +217,7 @@ button.fold {
 
 .chipRemove:hover {
   background: var(--hover-bg);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .addException {

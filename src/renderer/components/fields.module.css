@@ -102,14 +102,14 @@
 }
 
 .btnPrimary {
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border: 1px solid var(--accent-button);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 
 .btnPrimary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-button-hover);
+  border-color: var(--accent-button-hover);
 }
 
 /* A disabled button of any variant looks disabled. */
@@ -121,9 +121,9 @@
 }
 
 .btnDanger {
-  border: 1px solid var(--danger);
-  background: var(--danger);
-  color: var(--accent-contrast);
+  border: 1px solid var(--danger-text);
+  background: var(--danger-text);
+  color: var(--panel-raised);
 }
 
 .btnDanger:hover:not(:disabled) {

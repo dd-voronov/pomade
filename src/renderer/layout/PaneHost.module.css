@@ -15,7 +15,7 @@
 
 .missing {
   padding: var(--space-5);
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
 }
 

@@ -27,6 +27,8 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import '@xterm/xterm/css/xterm.css'
 import { answeredByThemeTalk } from 'pomade-kit/terminal-theme'
 
+import { ansiColours } from '@shared/ansi'
+import { themeIdFrom } from '@shared/themes'
 import type { TerminalTab } from '@shared/types'
 import { fontStackFor } from '../../font-catalog'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -69,18 +71,19 @@ export interface PickerState {
 /** xterm's colours, from the tokens on the page now. */
 function buildTheme(): Record<string, string> {
   return {
-    background: cssVar('--panel-raised') || '#ffffff',
-    foreground: cssVar('--text') || '#1f2933',
-    cursor: cssVar('--accent') || '#4fb8d8',
-    cursorAccent: cssVar('--panel-raised') || '#ffffff',
-    selectionBackground: cssVar('--selection') || 'rgba(79,184,216,0.18)',
+    ...ansiColours(themeIdFrom(document.documentElement.dataset.theme)),
+    background: cssVar('--panel-raised'),
+    foreground: cssVar('--text'),
+    cursor: cssVar('--accent'),
+    cursorAccent: cssVar('--panel-raised'),
+    selectionBackground: cssVar('--selection'),
     // The scrollbar slider (TerminalPane.module.css gives it its shape): the colours of the other
     // scrollbars' thumb (global.css) — the border token at rest, darker hovered and dragged.
-    scrollbarSliderBackground: cssVar('--border-strong') || '#cdd6dc',
-    scrollbarSliderHoverBackground: cssVar('--text-faint') || '#cdd6dc',
-    scrollbarSliderActiveBackground: cssVar('--text-faint') || '#cdd6dc',
+    scrollbarSliderBackground: cssVar('--border-strong'),
+    scrollbarSliderHoverBackground: cssVar('--text-faint'),
+    scrollbarSliderActiveBackground: cssVar('--text-faint'),
     // The line xterm draws beside the scrollbar (white by default): not to be seen in any theme.
-    overviewRulerBorder: cssVar('--panel-raised') || '#ffffff'
+    overviewRulerBorder: cssVar('--panel-raised')
   }
 }
 

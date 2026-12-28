@@ -90,7 +90,7 @@
 
 .error {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* E-032 — a notice: the toast's card, wider, with a source line, a bold title, a clamped body and a

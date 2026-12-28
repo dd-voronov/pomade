@@ -208,7 +208,7 @@
 }
 
 .remoteError {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ── All repositories ── */
@@ -241,7 +241,7 @@
 
 .runFailed,
 .runFailed .runLabel {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* A failure's reason is the message: it wraps to two lines before it is cut. */
@@ -629,7 +629,7 @@
 }
 
 .noteError {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .sentinel {
@@ -802,16 +802,16 @@
   cursor: pointer;
 }
 .opBarBtn[data-variant='primary'] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-button);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 .opBarBtn:hover {
   border-color: var(--accent);
 }
 .opBarBtn[data-variant='primary']:hover {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
+  border-color: var(--accent-button-hover);
+  background: var(--accent-button-hover);
 }
 .opBarBtn:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1065,7 +1065,7 @@
 }
 .forgetBtn[data-variant='danger'] {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .forgetBtn:focus-visible {
   outline: 2px solid var(--focus-ring);

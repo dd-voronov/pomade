@@ -145,13 +145,13 @@
 }
 
 .primaryBtn {
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border: 1px solid var(--accent-button);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 .primaryBtn:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-button-hover);
+  border-color: var(--accent-button-hover);
 }
 
 .ghostBtn {

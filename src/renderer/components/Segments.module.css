@@ -31,7 +31,7 @@
   background: var(--hover-bg);
 }
 .choice[aria-pressed='true'] {
-  background: var(--accent);
+  background: var(--accent-button);
   color: var(--accent-contrast);
   font-weight: var(--fw-semibold);
 }

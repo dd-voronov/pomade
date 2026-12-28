@@ -63,8 +63,8 @@
   padding: 0 5px;
   box-sizing: border-box;
   border-radius: 8px;
-  background: var(--danger);
-  color: var(--accent-contrast);
+  background: var(--danger-text);
+  color: var(--panel-raised);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;

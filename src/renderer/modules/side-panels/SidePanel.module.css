@@ -157,7 +157,7 @@
   border-radius: 8px;
   box-shadow: 0 0 0 2px var(--panel);
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--panel-raised);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
@@ -169,12 +169,12 @@
 /* Quiet: counted, not calling (unread notices of muted apps only) — grey. */
 .badge[data-quiet] {
   background: var(--text-muted);
-  color: var(--accent-contrast);
+  color: var(--panel-raised);
 }
 
 .badge[data-urgent] {
-  background: var(--danger);
-  color: var(--accent-contrast);
+  background: var(--danger-text);
+  color: var(--panel-raised);
 }
 
 /* Waiting: amber and hollow, so that it differs from the urgent one by more than its colour. */

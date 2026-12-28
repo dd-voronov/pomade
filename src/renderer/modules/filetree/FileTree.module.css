@@ -266,7 +266,7 @@
 }
 
 .symlink:hover {
-  background: var(--accent);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 
@@ -302,12 +302,12 @@
 /* E-012 (final) — a broken link tints the indicator danger so it reads as broken at a glance. */
 .symlinkBroken {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .symlinkBroken:hover {
-  background: var(--danger);
-  color: var(--accent-contrast);
+  background: var(--danger-text);
+  color: var(--panel-raised);
 }
 
 /* P-021 — go-to-path row: one quiet input below the header, above the tree root row. Muted
@@ -373,7 +373,7 @@
 
 .gotoError {
   flex: none;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -652,11 +652,11 @@
 }
 
 .mountHintWarning {
-  color: var(--warning);
+  color: var(--warning-text);
 }
 
 .mountHintDanger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .mountHintMuted {
@@ -754,7 +754,7 @@
   border-radius: var(--radius-sm);
   background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--panel-raised);
   box-shadow: var(--shadow-2);
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
   line-height: 1.4;
   white-space: normal;

@@ -181,13 +181,13 @@
 }
 
 .btnPrimary {
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border: 1px solid var(--accent-button);
+  background: var(--accent-button);
   color: var(--accent-contrast);
 }
 .btnPrimary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-button-hover);
+  border-color: var(--accent-button-hover);
 }
 
 .iconRemove {
@@ -204,7 +204,7 @@
   cursor: pointer;
 }
 .iconRemove:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--hover-bg);
 }
 

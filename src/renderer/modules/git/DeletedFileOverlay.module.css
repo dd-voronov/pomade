@@ -17,15 +17,15 @@
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
   color: var(--accent-contrast);
-  background: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--accent-button);
+  border: 1px solid var(--accent-button);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .restore:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-button-hover);
+  border-color: var(--accent-button-hover);
 }
 
 .restore:disabled {

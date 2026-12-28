@@ -32,6 +32,8 @@ type PlainToken =
   | '--accent-active'
   | '--accent-soft'
   | '--accent-contrast'
+  | '--accent-button'
+  | '--accent-button-hover'
   | '--accent-tint-strong'
   | '--selection'
   | '--badge-bg'
@@ -299,10 +301,13 @@ function plainTokens({ base, seed }: ThemeDef): Record<PlainToken, string> {
   const okSoft = mix(ok, raised, dark ? 0.18 : 0.13)
   // Also on its own soft fill: a badge, a banner.
   const statusText = (status: string, soft: string): string => lift(status, [...surfaces, soft], base, READABLE)
+  // Away from its label, so the label reads better, never worse.
+  const accentHover = whiteLabel ? mix(accent, '#000000', 0.88) : mix(accent, '#ffffff', 0.86)
   return {
     '--accent': accent,
-    // Away from its label, so the label reads better, never worse.
-    '--accent-hover': whiteLabel ? mix(accent, '#000000', 0.88) : mix(accent, '#ffffff', 0.86),
+    '--accent-hover': accentHover,
+    '--accent-button': accent,
+    '--accent-button-hover': accentHover,
     '--accent-active': accentText,
     '--accent-soft': accentSoft,
     '--accent-contrast': whiteLabel ? '#ffffff' : mix(accent, '#000000', 0.14),
@@ -371,6 +376,8 @@ const DIAMOND_LIGHT: ThemeTokens = {
   '--accent-active': '#2f92b2',
   '--accent-soft': '#eaf6fa',
   '--accent-contrast': '#ffffff',
+  '--accent-button': '#297e9a',
+  '--accent-button-hover': '#25728b',
   '--selection': 'rgba(79, 184, 216, 0.18)',
   '--badge-bg': '#eaf6fa',
   '--badge-fg': '#256d84',

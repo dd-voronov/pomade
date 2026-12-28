@@ -78,7 +78,7 @@
 }
 
 .status[data-tone='danger'] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .status[data-tone='danger'] .statusDot {
   background: var(--danger);

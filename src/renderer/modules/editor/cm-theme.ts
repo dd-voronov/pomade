@@ -33,19 +33,19 @@ export function followThemeBase(): Extension {
 export function buildHighlightStyle(): HighlightStyle {
   return HighlightStyle.define([
     { tag: [t.keyword, t.moduleKeyword, t.controlKeyword, t.operatorKeyword], color: 'var(--accent-active)' },
-    { tag: [t.string, t.special(t.string)], color: 'var(--ok)' },
-    { tag: [t.number, t.bool, t.null], color: 'var(--warning)' },
+    { tag: [t.string, t.special(t.string)], color: 'var(--ok-text)' },
+    { tag: [t.number, t.bool, t.null], color: 'var(--warning-text)' },
     { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--text-faint)', fontStyle: 'italic' },
     { tag: [t.propertyName, t.attributeName], color: 'var(--syntax-property)' },
     { tag: [t.typeName, t.className, t.namespace], color: 'var(--syntax-type)' },
     { tag: [t.function(t.variableName), t.definition(t.variableName)], color: 'var(--syntax-function)' },
-    { tag: [t.tagName], color: 'var(--danger)' },
+    { tag: [t.tagName], color: 'var(--danger-text)' },
     { tag: [t.heading], color: 'var(--text)', fontWeight: '600' },
     { tag: [t.strong], fontWeight: '600' },
     { tag: [t.emphasis], fontStyle: 'italic' },
     { tag: [t.link, t.url], color: 'var(--accent-active)', textDecoration: 'underline' },
     { tag: [t.meta], color: 'var(--text-muted)' },
-    { tag: [t.invalid], color: 'var(--danger)' }
+    { tag: [t.invalid], color: 'var(--danger-text)' }
   ])
 }
 

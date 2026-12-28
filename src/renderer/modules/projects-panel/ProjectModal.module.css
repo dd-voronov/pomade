@@ -121,7 +121,7 @@
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
 }
 

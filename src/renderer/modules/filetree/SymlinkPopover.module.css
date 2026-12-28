@@ -62,7 +62,7 @@
 .noteErr {
   background: color-mix(in srgb, var(--danger) 7%, var(--panel-raised));
   border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* A note that closes the popover (no action bar below it — the resolve-error line) keeps the

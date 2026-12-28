@@ -116,7 +116,7 @@
 }
 .copyBtn[data-copied] {
   border-color: var(--ok);
-  color: var(--ok);
+  color: var(--ok-text);
 }
 .copyBtn:focus-visible,
 .noteAction:focus-visible {

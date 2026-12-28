@@ -145,9 +145,9 @@ export const ThemePreview = memo(function ThemePreview({
             </span>
             <span className={styles.terminal}>
               {'~/QuizLab $ npm test\n'}
-              <span style={{ color: 'var(--ok)' }}>✓</span>
+              <span style={{ color: 'var(--ok-text)' }}>✓</span>
               {' 214 passed   '}
-              <span style={{ color: 'var(--danger)' }}>✗ 1 failed</span>
+              <span style={{ color: 'var(--danger-text)' }}>✗ 1 failed</span>
               {'\n\n~/QuizLab $ '}
               <span className={styles.cursor}> </span>
             </span>

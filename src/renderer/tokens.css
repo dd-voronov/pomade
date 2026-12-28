@@ -16,6 +16,9 @@
   --accent-active: #2f92b2;
   --accent-soft: #eaf6fa;
   --accent-contrast: #ffffff;
+  /* a control filled with the accent that carries a label: dark enough for it */
+  --accent-button: #297e9a;
+  --accent-button-hover: #25728b;
   /* tints derived from accent */
   --selection: rgba(79, 184, 216, 0.18);
   --badge-bg: var(--accent-soft);

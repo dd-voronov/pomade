@@ -37,7 +37,7 @@
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
   font-size: var(--fs-sm);
-  color: var(--warning);
+  color: var(--warning-text);
   background: var(--warning-soft);
   border-radius: var(--radius-sm);
 }
@@ -48,7 +48,7 @@
   font-size: var(--fs-sm);
   font-family: var(--font-mono);
   line-height: 1.45;
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--danger-soft);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;

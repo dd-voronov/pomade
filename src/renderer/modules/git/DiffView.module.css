@@ -32,8 +32,8 @@
 .modeActive,
 .modeActive:hover {
   color: var(--accent-contrast);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-button);
+  border-color: var(--accent-button);
 }
 
 .labels {
@@ -74,5 +74,5 @@
 }
 
 .error {
-  color: var(--danger);
+  color: var(--danger-text);
 }

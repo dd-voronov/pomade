@@ -31,6 +31,26 @@ function tokensCss(): Map<string, string> {
   return new Map([...all].map(([k, v]) => [k, follow(v)]))
 }
 
+/** How far apart two colours look: their distance in OKLab, 0 for the same, 1 from black to white. */
+function apart(a: string, b: string): number {
+  const lab = (hex: string): number[] => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+    ]
+  }
+  const [x, y] = [lab(a), lab(b)]
+  return Math.hypot(...x.map((v, i) => v - y[i]))
+}
+
 const COLOURS = new Map([...tokensCss()].filter(([, v]) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(v)))
 /** A theme with nothing drawn behind it. */
 const plain = (id: ThemeId): ThemeBackground => plainBackground(defaultBackground(id))
@@ -63,6 +83,16 @@ describe('the themes', () => {
     for (const [name, value] of Object.entries(tokens)) {
       expect(value, name).toMatch(/^((0 \d+px \d+px )?rgba\(\d+, \d+, \d+, [\d.]+\)|#[0-9a-f]{6})$/)
     }
+  })
+
+  it("Diamond light's labels on the accent read 4.5:1", () => {
+    const t = themeTokens('diamond-light', plain('diamond-light'))
+    for (const under of ['--accent-button', '--accent-button-hover'] as const) expect(contrast(t['--accent-contrast'], t[under]), under).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(each)("%s: the accent is no status's colour", (_name, id) => {
+    const { accent, danger, warning, ok } = themeDef(id).seed
+    for (const status of [danger, warning, ok]) expect(apart(accent, status), status).toBeGreaterThanOrEqual(0.08)
   })
 
   it("Diamond light's status texts read 4.5:1 on every surface", () => {
@@ -137,7 +167,7 @@ describe.each(each.filter(([, id]) => id !== 'diamond-light'))('%s reads', (_nam
   })
 
   it('labels on the accent, at rest and hovered, and on a badge 4.5:1', () => {
-    expect(on('--accent-contrast', '--accent', '--accent-hover')).toBeGreaterThanOrEqual(4.5)
+    expect(on('--accent-contrast', '--accent-button', '--accent-button-hover')).toBeGreaterThanOrEqual(4.5)
     expect(on('--badge-fg', '--badge-bg')).toBeGreaterThanOrEqual(4.5)
   })
 

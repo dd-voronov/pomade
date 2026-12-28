@@ -69,11 +69,11 @@
 
 /* Destructive item (Delete): red text + red icon (glyph inherits currentColor). */
 .menuItemDanger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .menuItemDanger:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* Leading glyph slot (kebab ↑ ↓ ✎ / trash, color swatch, …). Fixed box, inherits item color. */

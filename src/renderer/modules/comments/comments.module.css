@@ -391,7 +391,7 @@
   border: 1px solid var(--accent-active);
   border-radius: var(--radius-sm);
   background: var(--accent-active);
-  color: var(--accent-contrast);
+  color: var(--panel-raised);
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);

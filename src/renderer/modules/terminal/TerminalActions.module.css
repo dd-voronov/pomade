@@ -66,8 +66,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--warning);
-  color: var(--accent-contrast);
+  background: var(--warning-text);
+  color: var(--panel-raised);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
   flex: none;

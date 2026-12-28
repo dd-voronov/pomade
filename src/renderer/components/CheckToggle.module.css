@@ -40,7 +40,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--panel-raised);
-  color: var(--accent-contrast);
+  color: var(--panel-raised);
 }
 
 .box[data-on] {

@@ -30,9 +30,9 @@
 /* Colour = location severity. Orange = outside the active project (or duplicate-only);
    red = outside the workspace. */
 .warning {
-  color: var(--warning);
+  color: var(--warning-text);
 }
 
 .danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
