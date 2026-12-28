@@ -194,6 +194,7 @@ test.describe('workspace.json with legacy keys', () => {
     await expect(page.getByTestId('settings-modal')).toBeVisible()
     await expect(page.locator('[data-testid^="settings-nav-"]')).toHaveText([
       'General',
+      'Appearance',
       'Apps',
       'Quick actions',
       'Editor',
