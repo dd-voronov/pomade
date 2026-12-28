@@ -121,6 +121,10 @@ test('a change reaches a shown and a hidden frame, with every colour; none of th
 
 test('a frame opened later starts in the theme, and shows no other one while it loads', async () => {
   await setTheme(page, 'neon-club')
+  const surfaces = [rgb('neon-club', '--bg'), rgb('neon-club', '--panel-raised')]
+  // The recording begins with the page as last painted: that is to be the new theme's.
+  const [paneX, paneY] = await emptySpot(page.getByTestId('app-shell'))
+  await expect.poll(async () => surfaces.includes(await pixelAt(page, paneX, paneY))).toBe(true)
   const cdp = await page.context().newCDPSession(page)
   const painted: Buffer[] = []
   cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
@@ -139,7 +143,6 @@ test('a frame opened later starts in the theme, and shows no other one while it 
 
   await expectTheme(opened.contentFrame(), 'neon-club')
   // The tab before it, the pane under the loading frame, the page itself: the theme's own surfaces, nothing else.
-  const surfaces = [rgb('neon-club', '--bg'), rgb('neon-club', '--panel-raised')]
   const seen = await Promise.all(painted.map((png) => pixelOf(page, png, x, y)))
   expect(seen.filter((colour) => !surfaces.some((surface) => near(colour, surface)))).toEqual([])
   expect(seen.some((colour) => near(colour, surfaces[1]))).toBe(true)
