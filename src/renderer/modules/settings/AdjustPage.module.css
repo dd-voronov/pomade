@@ -1,0 +1,156 @@
+/* Settings ▸ Appearance ▸ Adjust. The page is as high as the settings window leaves it, down to the window's
+   edge: the rows take three and a part of the fourth, the drawing the rest. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% + var(--space-4));
+  margin-bottom: calc(-1 * var(--space-4));
+}
+.page > * {
+  flex: none;
+}
+
+.shown {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  white-space: nowrap;
+}
+.shown b {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+/* As high as the button it takes the place of. */
+.on {
+  min-height: var(--hit-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  cursor: default;
+}
+
+.page > .preview {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.table {
+  --row: 50px;
+  container-type: inline-size;
+  margin-top: var(--space-2);
+}
+
+/* The header and every row are grids of their own, so the columns have widths, not contents. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 332px 172px 60px;
+  gap: var(--space-4);
+  align-items: center;
+  height: var(--row);
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+/* "Reset all" may be wider than its column: it grows to the left, where the header is empty. */
+.row > :last-child {
+  justify-self: end;
+}
+
+.header {
+  height: 36px;
+  /* Beside the rows' scrollbar. */
+  padding-right: 24px;
+  border-bottom-color: var(--border-strong);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.rows {
+  height: calc(3.6 * var(--row));
+  overflow-y: scroll;
+}
+.rows:focus-visible {
+  outline-offset: -2px;
+}
+.rows > .row {
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.rows > .row:hover {
+  background: var(--hover-bg);
+}
+.rows > .row[data-active='true'] {
+  background: var(--accent-soft);
+}
+
+.name {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--hit-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.name i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+}
+
+.reset {
+  min-height: var(--hit-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--badge-fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reset:hover {
+  text-decoration: underline;
+}
+
+/* In a small window the choices stand closer. */
+@container (width < 780px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 264px 122px 34px;
+    gap: var(--space-2);
+    padding: 0 var(--space-2);
+  }
+  .header {
+    padding-right: 18px;
+  }
+  .row button {
+    padding-inline: 6px;
+  }
+  .row .name,
+  .row .reset {
+    padding-inline: 0;
+  }
+  .name {
+    gap: 7px;
+  }
+}

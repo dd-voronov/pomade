@@ -18,6 +18,7 @@ import { THEMES, type ThemeId } from '@shared/themes'
 import { Segments } from '../../components/Segments'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import page from './AppearanceSection.module.css'
+import { PageHead } from './PageHead'
 import styles from './RotatePage.module.css'
 import modal from './SettingsModal.module.css'
 import { nextWords, ORDER_LABELS, PERIOD_LABELS } from './rotation-words'
@@ -59,14 +60,7 @@ export function RotatePage({ back }: { back: () => void }): React.JSX.Element {
 
   return (
     <>
-      <div className={page.head}>
-        <p className={modal.sectionTitle}>
-          <button type="button" className={page.back} data-testid="appearance-back" onClick={back}>
-            ‹ Theme
-          </button>
-          Rotate
-        </p>
-      </div>
+      <PageHead name="Rotate" back={back} />
       <div className={styles.bar}>
         <div>
           <span className={styles.label}>How often</span>

@@ -1,5 +1,10 @@
 /* Settings ▸ Appearance: what its pages share — the line at the top, the cards, the text. */
 
+/* A page as high as the settings window leaves it, which scrolls a part of its own. */
+.fill {
+  height: 100%;
+}
+
 .head {
   display: flex;
   align-items: center;

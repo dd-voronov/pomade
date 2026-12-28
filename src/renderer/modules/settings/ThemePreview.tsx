@@ -46,14 +46,17 @@ const FILES: { name: string; icon: 'folder' | 'file'; git?: { letter: string; co
 
 export const ThemePreview = memo(function ThemePreview({
   theme,
-  background
+  background,
+  fill = false
 }: {
   theme: ThemeId
   background: ThemeBackground
+  /** Take the container's height too: the drawing shows a larger window, as high as fits, instead of keeping its shape. */
+  fill?: boolean
 }): React.JSX.Element {
   const vars = { ...themeVariables(theme, background), colorScheme: themeDef(theme).base } as React.CSSProperties
   return (
-    <span className={styles.frame} aria-hidden="true">
+    <span className={`${styles.frame} ${fill ? styles.fill : ''}`} aria-hidden="true">
       <span
         className={styles.window}
         style={vars}

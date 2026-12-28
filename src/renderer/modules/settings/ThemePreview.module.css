@@ -1,5 +1,5 @@
-/* A drawing of Pomade, 980 × 554 px, shrunk to its card. Its colours are the tokens set on `.window`; its
-   sizes are the drawing's own. */
+/* A drawing of Pomade, 980 × 554 px, shrunk to its card; with `.fill`, 1293 px wide and as high as its place.
+   Its colours are the tokens set on `.window`; its sizes are the drawing's own. */
 
 .frame {
   display: block;
@@ -9,16 +9,24 @@
   border-radius: 5px;
   pointer-events: none;
 }
+.fill {
+  container-type: size;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
 
 .window {
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  width: 980px;
-  height: 554px;
+  --width: 980px;
   /* The card's width over the drawing's, as a number. */
-  transform: scale(tan(atan2(100cqw, 980px)));
+  --scale: tan(atan2(100cqw, var(--width)));
+  width: var(--width);
+  height: 554px;
+  transform: scale(var(--scale));
   transform-origin: 0 0;
   overflow: hidden;
   background: var(--bg);
@@ -28,6 +36,10 @@
   font-weight: 400;
   line-height: 1.45;
   white-space: nowrap;
+}
+.fill > .window {
+  --width: 1293px;
+  height: calc(100cqh / var(--scale));
 }
 .window svg {
   flex: none;

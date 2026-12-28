@@ -10,7 +10,7 @@ kind: reference
 ## Opening Settings
 
 Open **Settings** with **Cmd+,** (File ▸ `Settings…`) or the **Settings** button at the bottom of the
-Projects panel. The menu on the left lists the sections — **General**, **Apps**, **Quick actions**, **Editor**, **Terminal**,
+Projects panel. The menu on the left lists the sections — **General**, **Appearance**, **Apps**, **Quick actions**, **Editor**, **Terminal**,
 **Browser**, **File tree**, **Local history** and **Agents’ pages**. The window keeps one size on all of them; the
 menu stays in place while a long section scrolls. Esc or **×** closes it. Changes apply at once; there is no
 Save button.
@@ -23,6 +23,7 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 | Section | Kept | Meaning |
 |---|---|---|
 | General, Quick actions, Editor, Terminal, Browser, Local history | in the workspace, in `.pomade/` | applies to all projects of this workspace |
+| Appearance | on this Mac, for this workspace | not shared through git |
 | Apps | each app's settings in the workspace, in `.pomade/`; its **Enabled** switch on this Mac | the switch applies to every workspace on this Mac |
 | File tree | in the workspace, in `.pomade/workspace.json` | shared with the workspace (and git, if you commit `.pomade/`) |
 | Agents’ pages | on this Mac, outside the workspace | applies to every workspace on this Mac |
@@ -67,6 +68,44 @@ workspace silently.
 
 **Current workspace** — the folder Pomade is working in, with the **Change workspace…** button. Changing
 the workspace closes every terminal and agent session; see [getting-started.md](./getting-started.md).
+
+## Appearance
+
+**Theme** — a card for each of 14 themes, seven light and seven dark, with a small drawing of Pomade in it. Click a card and
+all of Pomade changes at once: its windows, editor and terminals. Nothing restarts, and what you have open stays as it was.
+The theme in use says `On`. Pomade starts in Diamond light.
+
+Apps take the theme's colours too. An app that does not know them yet turns light or dark, or stays as it is. For Claude Code in
+a terminal, see [terminals-and-agents.md](./terminals-and-agents.md#let-claude-code-follow-the-theme).
+
+### Adjust
+
+**Adjust…** sets the background of each theme: what is drawn behind the title bar, the Projects panel, the icon strip, the
+side panel and the tab strip. Documents, tables and terminals always stay solid. Every theme has its own background, the light and
+the dark one of a pair too.
+
+The table has a row for each theme. Click a row, or change something in it, and the large drawing above shows that theme.
+**Use this theme** switches Pomade to it; `On now` says that it is the theme in use, and then its changes show in all of Pomade at once.
+
+| Setting | What it does |
+|---|---|
+| **Background** | `Gradient`, `Texture` and `See-through` switch on and off separately, in any combination. `See-through` lets the desktop show through, blurred. `Colours` switches all three off |
+| **Strength** | `Subtle` or `Stronger`, for the gradient and the texture. Blocked while both are off |
+| **Reset** | brings back the theme's own background; **Reset all** does it for every theme. Shown only when something was changed |
+
+**‹ Theme** goes back to the cards.
+
+### Rotate
+
+**Rotate…** lets themes take turns by themselves. It is off until you press **Apply**.
+
+- **How often** — `Every day`, `Every week`, `Every 2 weeks` (the default) or `Every month`.
+- **Order** — `As listed` (default) or `Random`.
+- **Which themes** — click a card to take a theme in or leave it out, or press **All**, **Light**, **Dark** or **None**. At least two
+  must take part.
+
+The line above the cards says which theme comes next and when. The next theme comes on its day, when you start Pomade or come back to its window. Picking a theme yourself starts a new turn with it. While themes take turns the button
+names the period (`Rotate: every 2 weeks`); open it and press **Remove** to stop. The theme in use then stays.
 
 ## Apps
 

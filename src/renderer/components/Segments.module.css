@@ -27,13 +27,19 @@
 .choice:last-child {
   border-radius: 0 3px 3px 0;
 }
-.choice:hover {
+.choice:hover:not(:disabled) {
   background: var(--hover-bg);
 }
 .choice[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-contrast);
   font-weight: var(--fw-semibold);
+}
+/* A click on it is its container's. */
+.choice:disabled {
+  color: var(--text-faint);
+  opacity: 0.6;
+  pointer-events: none;
 }
 /* Over the neighbour's edge. */
 .choice:focus-visible {
