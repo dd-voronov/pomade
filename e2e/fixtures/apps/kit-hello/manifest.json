@@ -68,6 +68,7 @@
       "project.renamed",
       "project.removed",
       "project.updated",
+      "theme.changed",
       "attachedTab.action"
     ]
   },

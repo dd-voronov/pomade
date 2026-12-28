@@ -1,11 +1,15 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, fstatSync, closeSync, rmSync, openSync, constants, accessSync, chmodSync, write, statSync, readdirSync, mkdirSync, renameSync, appendFileSync, unlinkSync, readFileSync, createWriteStream, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { userInfo, constants as constants$1 } from "node:os";
-import { dirname, join, basename } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import tty from "node:tty";
+const THEMES = ["light", "dark"];
+function isTheme(v) {
+  return THEMES.includes(v);
+}
 const SOCKET_PATH_MAX_BYTES = 103;
 const SOCKET_MESSAGE_MAX_BYTES = 16 * 1024 * 1024;
 const POMADE_ENV = {
@@ -67,7 +71,7 @@ const MIN_COLS = 2;
 const MIN_ROWS = 1;
 const MAX_COLS = 1e3;
 const MAX_ROWS = 500;
-const OWNER_ONLY = ["spawn", "update", "forget", "upgrade", "watch"];
+const OWNER_ONLY = ["spawn", "update", "forget", "upgrade", "watch", "theme"];
 const obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const intIn = (v, min, max) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 function checkActions(raw, field = "actions") {
@@ -95,6 +99,15 @@ function checkStatus(v, field = "status") {
     return { ok: false, message: `"${field}" must be one line of 1–${SESSION_STATUS_MAX_LENGTH} characters` };
   }
   return { ok: true, value: v.trim() };
+}
+function checkTerminalTheme(raw) {
+  if (!obj(raw) || !isTheme(raw.base)) return { ok: false, message: '"theme.base" must be "light" or "dark"' };
+  const { base, colours } = raw;
+  if (!Array.isArray(colours) || colours.length !== 3 || !colours.every((c) => typeof c === "string" && /^#[\da-f]{6}$/i.test(c))) {
+    return { ok: false, message: '"theme.colours" must be the text, background and cursor colour, "#rrggbb" each' };
+  }
+  const [text, background, cursor] = colours;
+  return { ok: true, value: { base, colours: [text, background, cursor] } };
 }
 function checkSpawnSpec(raw) {
   if (!obj(raw)) return { ok: false, message: '"spec" must be an object' };
@@ -285,8 +298,138 @@ function parseKeeperRequest(raw) {
       if (raw.args !== void 0) m.args = [...raw.args];
       return { ok: true, value: m };
     }
+    case "theme": {
+      const r = needRid();
+      if (r === null) return bad('"rid" is required');
+      const theme = checkTerminalTheme(raw.theme);
+      return theme.ok ? { ok: true, value: { type: "theme", rid: r, theme: theme.value } } : bad(theme.message);
+    }
     default:
       return bad(`unknown message type ${JSON.stringify(raw.type)}`);
+  }
+}
+const XTERM_ANSWER = /^\x1b(?:\]1[012];rgb:[\da-f/]+\x1b\\|\[\?2031;\d\$y)$/;
+function answeredByThemeTalk(data) {
+  return XTERM_ANSWER.test(data);
+}
+const SEQUENCE = /\x1b(?:\](\d+)(?:;([^\x07\x1b\x9c\x18\x1a]*))?(?:[\x07\x9c]|(?=\x1b))|\[([?!]?)([\d;]*)(\$?[@-~])|c)/g;
+const UNFINISHED = /^\x1b(?:\](?:1(?:0|2|1[0-2]?)?(?:;[^\x07\x1b\x9c\x18\x1a]*)?)?|\[[?!]?[\d;]*\$?)?$/;
+const UNFINISHED_MAX = 256;
+const REPORT_MODE = "2031";
+function parseColour(spec) {
+  const low = spec.toLowerCase();
+  const slashed = /^rgb:([\da-f]{1,4})\/([\da-f]{1,4})\/([\da-f]{1,4})$/.exec(low);
+  const hashed = /^#((?:[\da-f]{3}){1,4})$/.exec(low);
+  let bytes;
+  if (slashed) {
+    const parts = slashed.slice(1);
+    if (parts.some((p) => p.length !== parts[0].length)) return null;
+    bytes = parts.map((p) => Math.round(parseInt(p, 16) / (16 ** p.length - 1) * 255));
+  } else if (hashed) {
+    const digits = hashed[1];
+    const width = digits.length / 3;
+    bytes = [0, 1, 2].map((i) => parseInt(digits.slice(i * width, (i + 1) * width).padEnd(2, "0").slice(0, 2), 16));
+  } else return null;
+  return bytes.map((b) => b.toString(16).padStart(2, "0").repeat(2)).join("/");
+}
+function isState(v) {
+  if (typeof v !== "object" || v === null) return false;
+  const { asked, set, rest } = v;
+  return (asked === null || typeof asked === "number" && Number.isInteger(asked) && asked > 0) && Array.isArray(set) && set.length === 3 && set.every((c) => c === null || typeof c === "string" && /^[\da-f]{4}(?:\/[\da-f]{4}){2}$/.test(c)) && typeof rest === "string";
+}
+class TerminalThemeTalk {
+  constructor(term, theme, from) {
+    this.term = term;
+    this.theme = theme;
+    if (!isState(from)) return;
+    if (from.asked !== null) this.asked = Promise.resolve(from.asked);
+    this.set = [...from.set];
+    this.rest = from.rest;
+  }
+  rest = "";
+  /** Colours a program set, over the theme's. */
+  set = [null, null, null];
+  /** The group that asked to be told; undefined = nobody did. */
+  asked;
+  /** The question under way which group is in front: a program that switches the mode in a loop asks once. */
+  lookup;
+  /** What a program printed, chunk by chunk. */
+  push(chunk) {
+    const data = this.rest + chunk;
+    this.rest = "";
+    const last = data.lastIndexOf("\x1B");
+    if (last < 0) return;
+    for (const m of data.matchAll(SEQUENCE)) this.handle(m);
+    const tail = data.slice(last);
+    if (tail.length <= UNFINISHED_MAX && UNFINISHED.test(tail)) this.rest = tail;
+  }
+  handle([whole, osc, text, mark, params, final]) {
+    if (whole === "\x1Bc" || mark === "!" && final === "p") this.asked = void 0;
+    else if (osc !== void 0) this.colour(Number(osc), text ?? "");
+    else if (mark === "?") {
+      const modes = params.split(";");
+      if (final === "n" && params === "996") this.report();
+      else if (final === "$p" && params === REPORT_MODE) this.term.write(`\x1B[?${REPORT_MODE};${this.theme() ? this.asked ? 1 : 2 : 0}$y`);
+      else if (final === "h" && modes.includes(REPORT_MODE)) this.subscribe();
+      else if (final === "l" && modes.includes(REPORT_MODE)) this.asked = void 0;
+    }
+  }
+  colour(osc, text) {
+    if (osc >= 110 && osc <= 112) this.set[osc - 110] = null;
+    if (osc < 10 || osc > 12) return;
+    const theme = this.theme();
+    text.split(";").forEach((spec, i) => {
+      const at = osc - 10 + i;
+      if (at > 2) return;
+      if (spec === "?") {
+        const colour = theme && (this.set[at] ?? parseColour(theme.colours[at]));
+        if (colour) this.term.write(`\x1B]${10 + at};rgb:${colour}\x1B\\`);
+      } else this.set[at] = parseColour(spec) ?? this.set[at];
+    });
+  }
+  report() {
+    const theme = this.theme();
+    if (theme) this.term.write(`\x1B[?997;${theme.base === "dark" ? 1 : 2}n`);
+  }
+  subscribe() {
+    if (!this.lookup) {
+      const lookup = this.term.frontGroup();
+      this.lookup = lookup;
+      void lookup.then((group) => {
+        this.lookup = void 0;
+        if (group === null) this.forget(lookup);
+      });
+    }
+    this.asked = this.lookup;
+  }
+  forget(asked) {
+    if (this.asked === asked) this.asked = void 0;
+  }
+  /** The shell is at its prompt: a program that ended without switching the mode off no longer listens. */
+  async atPrompt() {
+    const asked = this.asked;
+    const group = await asked;
+    if (asked && typeof group === "number" && !this.term.groupRuns(group)) this.forget(asked);
+  }
+  /** The theme in use is another one, or known now: the view shows its colours, also in place of those a program set. */
+  async themeChanged(baseChanged) {
+    this.set = [null, null, null];
+    const asked = this.asked;
+    if (!baseChanged || !asked) return;
+    const [group, front] = await Promise.all([asked, this.term.frontGroup()]);
+    if (this.asked !== asked || group === null) return;
+    if (!this.term.groupRuns(group)) this.forget(asked);
+    else if (front === group) this.report();
+  }
+  /** For the process that holds the terminal next. */
+  async state() {
+    const asked = await this.asked ?? null;
+    return { asked, set: [...this.set], rest: this.rest };
+  }
+  /** The terminal's process ended. */
+  end() {
+    this.asked = void 0;
+    this.rest = "";
   }
 }
 const STRIP = /* @__PURE__ */ new Set([
@@ -390,6 +533,33 @@ function processStamps(pids) {
     stamps.set(Number(m[1]), { pgid: Number(m[2]), startSec: startMs / 1e3 });
   }
   return stamps;
+}
+function psField(field, pid) {
+  return new Promise((resolve) => {
+    execFile("/bin/ps", ["-o", `${field}=`, "-p", String(pid)], { timeout: 5e3 }, (err, out) => resolve(err ? "" : out.trim()));
+  });
+}
+const SHELLS = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"];
+function isPromptingShell(args) {
+  const [program = "", ...rest] = args.trim().split(/\s+/);
+  if (!SHELLS.includes(basename(program).replace(/^-/, ""))) return false;
+  const short = rest.filter((a) => /^-[^-]/.test(a));
+  if (short.some((a) => a.includes("c"))) return false;
+  return short.some((a) => a.includes("i")) || rest.every((a) => a.startsWith("-"));
+}
+async function programInFront(pid) {
+  const group = Number(await psField("tpgid", pid));
+  if (!Number.isInteger(group) || group <= 0) return null;
+  if (group === pid) return group;
+  return isPromptingShell(await psField("args", group)) ? null : group;
+}
+function groupRuns(group) {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
 }
 const require$2 = createRequire(import.meta.url);
 let loaded = null;
@@ -789,6 +959,7 @@ async function runKeeper(options = {}) {
   const sessions = /* @__PURE__ */ new Map();
   const clients = /* @__PURE__ */ new Set();
   const watchers = /* @__PURE__ */ new Set();
+  let theme = null;
   let server = null;
   let handingOff = false;
   const endedDuringHandoff = /* @__PURE__ */ new Map();
@@ -874,6 +1045,7 @@ async function runKeeper(options = {}) {
     return s.ring[0] ?? "";
   };
   const onOutput = (s, data) => {
+    s.themeTalk.push(data);
     s.screen.write(data);
     s.seq += data.length;
     s.ring.push(data);
@@ -908,10 +1080,27 @@ async function runKeeper(options = {}) {
   const broadcastInfo = (s) => {
     for (const c of audience(s)) send(c, { type: "info", session: s.id, info: info(s) });
   };
-  const newSession = (fields, cols, rows, hold) => {
+  const setTheme = (next) => {
+    const told = theme;
+    theme = next;
+    if (told && JSON.stringify(told) === JSON.stringify(next)) return;
+    for (const s of sessions.values()) void s.themeTalk.themeChanged(told?.base !== next.base);
+  };
+  const newSession = (fields, cols, rows, hold, themeTalk) => {
     const s = {
       ...fields,
       screen: new Screen(cols, rows, scrollback),
+      themeTalk: new TerminalThemeTalk(
+        {
+          write: (answer) => {
+            if (!s.exit && s.hold) s.hold.write(answer);
+          },
+          frontGroup: () => s.pid === null ? Promise.resolve(null) : programInFront(s.pid),
+          groupRuns
+        },
+        () => theme,
+        themeTalk
+      ),
       hold,
       lifeline: null,
       seq: 0,
@@ -926,7 +1115,7 @@ async function runKeeper(options = {}) {
       ending: null
     };
     s.screen.onAnswer((answer) => {
-      if (!s.restoring && !s.exit && s.hold) s.hold.write(answer);
+      if (!s.restoring && !s.exit && s.hold && !answeredByThemeTalk(answer)) s.hold.write(answer);
     });
     if (s.log && !s.exit) {
       mkdirSync(dirname(s.log), { recursive: true });
@@ -964,6 +1153,7 @@ async function runKeeper(options = {}) {
     }
     const exit = exitOf(s, code, signal);
     s.ending = exit;
+    s.themeTalk.end();
     if (s.killTimer) clearTimeout(s.killTimer);
     s.killTimer = null;
     s.hold?.close();
@@ -1059,7 +1249,8 @@ async function runKeeper(options = {}) {
       },
       rec.cols,
       rec.rows,
-      pty?.hold ?? null
+      pty?.hold ?? null,
+      rec.themeTalk
     );
     if (pty) s.lifeline = typeof rec.lifelineIndex === "number" ? adoptLifeline(rec.lifelineIndex) : null;
     else dropLifeline(rec.id, null);
@@ -1232,6 +1423,9 @@ async function runKeeper(options = {}) {
         removeRecord(s.id);
         return send(c, { type: "result", rid: m.rid, value: {} });
       }
+      case "theme":
+        setTheme(m.theme);
+        return send(c, { type: "result", rid: m.rid, value: {} });
       case "upgrade":
         if (handingOff) return fail(c, m.rid, "upgrade-failed", "an update is already under way");
         send(c, { type: "result", rid: m.rid, value: {} });
@@ -1301,6 +1495,7 @@ async function runKeeper(options = {}) {
       ...live.map((s) => new Promise((resolve) => s.logStream ? s.logStream.end(() => resolve()) : resolve())),
       ...flushing
     ]);
+    const themeTalks = new Map(await Promise.all(live.map(async (s) => [s, await s.themeTalk.state()])));
     const fds = [];
     const recs = [...sessions.values()].map((s) => {
       const ended = endedDuringHandoff.get(s);
@@ -1326,11 +1521,12 @@ async function runKeeper(options = {}) {
         stopReason: s.stopReason,
         log: s.log,
         fdIndex: held ? inherit(held.fd) : null,
-        lifelineIndex: held && s.lifeline !== null ? inherit(s.lifeline) : null
+        lifelineIndex: held && s.lifeline !== null ? inherit(s.lifeline) : null,
+        ...held ? { themeTalk: themeTalks.get(s) } : {}
       };
     });
     const file = join(stateDir, `handoff-${Date.now()}.json`);
-    writeFileSync(file, JSON.stringify({ from: process.pid, sessions: recs }));
+    writeFileSync(file, JSON.stringify({ from: process.pid, sessions: recs, ...theme ? { theme } : {} }));
     for (const c of clients) {
       send(c, { type: "keeper-restarting", reconnectAfterMs: 100 });
       c.sock.end();
@@ -1391,6 +1587,8 @@ async function runKeeper(options = {}) {
   };
   if (adopting && handoffFile) {
     const h = JSON.parse(readFileSync(handoffFile, "utf8"));
+    const told = checkTerminalTheme(h.theme);
+    if (told.ok) theme = told.value;
     for (const rec of h.sessions) sessions.set(rec.id, adoptSession(rec));
     rmSync(handoffFile, { force: true });
     log(`adopted ${h.sessions.length} sessions from pid ${h.from}`);

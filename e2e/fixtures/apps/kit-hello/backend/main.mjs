@@ -424,6 +424,15 @@ const EXIT_REASONS = [
   "lost-in-keeper-crash"
 ];
 const obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function checkTerminalTheme(raw) {
+  if (!obj(raw) || !isTheme(raw.base)) return { ok: false, message: '"theme.base" must be "light" or "dark"' };
+  const { base, colours } = raw;
+  if (!Array.isArray(colours) || colours.length !== 3 || !colours.every((c) => typeof c === "string" && /^#[\da-f]{6}$/i.test(c))) {
+    return { ok: false, message: '"theme.colours" must be the text, background and cursor colour, "#rrggbb" each' };
+  }
+  const [text, background, cursor] = colours;
+  return { ok: true, value: { base, colours: [text, background, cursor] } };
+}
 function isExit(v) {
   return obj(v) && (v.code === null || typeof v.code === "number") && (v.signal === null || typeof v.signal === "string") && EXIT_REASONS.includes(v.reason) && typeof v.at === "number";
 }
@@ -584,10 +593,10 @@ function parsePopupsState(v) {
   };
 }
 const TOKEN_NAME = /^--[A-Za-z][\w-]*$/;
-function pickThemeInfo(v, theme) {
+function pickThemeInfo(v, theme2) {
   if (typeof v !== "object" || v === null) return void 0;
   const { id, name, base, tokens } = v;
-  if (typeof id !== "string" || id === "" || typeof name !== "string" || !isTheme(base) || base !== theme) return void 0;
+  if (typeof id !== "string" || id === "" || typeof name !== "string" || !isTheme(base) || base !== theme2) return void 0;
   if (typeof tokens !== "object" || tokens === null || Array.isArray(tokens)) return void 0;
   const entries = Object.entries(tokens);
   if (entries.length === 0 || !entries.every(([key, value]) => TOKEN_NAME.test(key) && typeof value === "string" && value !== "")) return void 0;
@@ -596,8 +605,8 @@ function pickThemeInfo(v, theme) {
 function isObj(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function withThemeInfo(v, theme) {
-  const themeInfo = pickThemeInfo(v, theme);
+function withThemeInfo(v, theme2) {
+  const themeInfo = pickThemeInfo(v, theme2);
   return themeInfo ? { themeInfo } : {};
 }
 function isPomadeMessage(v) {
@@ -849,7 +858,7 @@ function createClient(transport, welcome, onClose) {
   const popupListeners = /* @__PURE__ */ new Set();
   let unheardRoute = null;
   const themeListeners = /* @__PURE__ */ new Set();
-  let theme = welcome.theme;
+  let theme2 = welcome.theme;
   let themeInfo = welcome.themeInfo ?? null;
   const gitWatches = /* @__PURE__ */ new Map();
   const busHandlers = /* @__PURE__ */ new Map();
@@ -908,9 +917,9 @@ function createClient(transport, welcome, onClose) {
           for (const cb of [...popupListeners]) cb(msg.payload);
           break;
         case "theme.changed":
-          theme = msg.payload.theme;
+          theme2 = msg.payload.theme;
           themeInfo = msg.payload.themeInfo ?? null;
-          for (const cb of [...themeListeners]) cb(theme, themeInfo);
+          for (const cb of [...themeListeners]) cb(theme2, themeInfo);
           break;
         case "git.changed":
           gitWatches.get(msg.payload.watchId)?.(msg.payload.repos);
@@ -1215,7 +1224,7 @@ function createClient(transport, welcome, onClose) {
       }
     },
     theme: {
-      get: () => theme,
+      get: () => theme2,
       info: () => themeInfo,
       onChange(callback) {
         themeListeners.add(callback);
@@ -1431,8 +1440,9 @@ function connectSocket(options = {}) {
           settle({ status: "rejected", reason: msg.reason, hostApi: msg.hostApi });
         } else if (msg?.type === "welcome") {
           unlisten();
-          const { hostApi, pomadeVersion, appId: id, surface, route, project, theme } = msg;
-          settle({ status: "connected", host: createClient(transport, { hostApi, pomadeVersion, appId: id, surface, route, project, theme }, () => socket.end()) });
+          const { hostApi, pomadeVersion, appId: id, surface, route, project, theme: theme2, themeInfo } = msg;
+          const welcome = { hostApi, pomadeVersion, appId: id, surface, route, project, theme: theme2, ...themeInfo !== void 0 ? { themeInfo } : {} };
+          settle({ status: "connected", host: createClient(transport, welcome, () => socket.end()) });
         }
       });
       const client = { appId: appId2, key, role, ...tab };
@@ -1498,6 +1508,20 @@ function stayConnected(options, handlers) {
       current?.close();
     }
   };
+}
+function terminalThemeOf({ base, tokens }) {
+  const theme2 = checkTerminalTheme({ base, colours: [tokens["--text"], tokens["--panel-raised"], tokens["--accent"]] });
+  return theme2.ok ? theme2.value : null;
+}
+async function followTerminalTheme(host, tell) {
+  const say = () => {
+    const info = host.theme.info();
+    const theme2 = info && terminalThemeOf(info);
+    if (theme2) tell(theme2);
+  };
+  host.theme.onChange(say);
+  say();
+  await host.events.subscribe("theme.changed", () => void 0);
 }
 class KeeperError extends Error {
   constructor(code, message) {
@@ -1579,6 +1603,17 @@ function clientOver(sock, decoder, keeper, early) {
     },
     upgrade: async (entry, args) => {
       await request({ type: "upgrade", entry, ...args ? { args } : {} });
+    },
+    setTheme: async (theme2) => {
+      const checked = checkTerminalTheme(theme2);
+      if (!checked.ok) throw new KeeperError("bad-request", checked.message);
+      try {
+        await request({ type: "theme", theme: checked.value });
+        return true;
+      } catch (err) {
+        if (err instanceof KeeperError && err.code === "bad-request") return false;
+        throw err;
+      }
     },
     onEvent(cb) {
       events.add(cb);
@@ -1699,10 +1734,12 @@ const GREETINGS = [
   { value: "hello", label: "Hello" },
   { value: "good-morning", label: "Good morning" }
 ];
+let theme = null;
 async function owner() {
   const key = readFileSync(process.env.POMADE_APP_KEY_FILE, "utf8").trim();
   const r = await connectKeeper({ socketPath, app: appId, role: "owner", key });
   if (r.status !== "connected") throw new Error(`keeper: ${r.status}`);
+  if (theme) await r.keeper.setTheme(theme);
   return r.keeper;
 }
 async function tickerState() {
@@ -1773,6 +1810,10 @@ stayConnected(
         if (payload.session.app === appId && payload.session.session === SESSION && payload.action === "restart") {
           void ensureTicker({ restart: true }).catch((err) => console.error(`hello backend: ${err.message}`));
         }
+      });
+      await followTerminalTheme(host, (now) => {
+        theme = now;
+        void owner().then((k) => k.close()).catch((err) => console.error(`hello backend: ${err.message}`));
       });
     }
   }
