@@ -168,8 +168,8 @@ interface GitRunSummary { at: number; job: string | null; result: GitRunResult; 
 
 - Main `git-runs.ts` reads `pomade-git`'s run log (`<userData>/git/runs.jsonl`, rotated to
   `runs.1.jsonl` past 1 MB; entries `{ kind: 'run', at, job, result }` | `{ kind: 'seen', at, path }`),
-  matching discovered repos by real path. `git:runs` fires on every log change and when the
-  discovered repo set changes; In progress and an open branch tab read again when their repo's last run
+  matching discovered repos by real path. `git:runs` fires on every log change (within 2 s when its
+  watch event was lost) and when the discovered repo set changes; In progress and an open branch tab read again when their repo's last run
   changes. `runSeen` appends a `seen` entry.
 - `scheduled` asks `pomade-runner`'s `jobs.forRepo` (`callAppApi`, 1500 ms, validated by the kit's
   `checkRepoJobs`); `null` when Runner is absent or not answering (no Scheduled line).

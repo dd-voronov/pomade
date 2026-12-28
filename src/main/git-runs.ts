@@ -2,9 +2,10 @@
 // result to the run log in this Pomade's user data (git-core/run-log.ts) — with Pomade open or
 // closed — and this module serves it to the Git panel: each repo's last run, and whether it failed
 // unseen (the attention mark, which therefore survives a closed Pomade and shows at the next
-// launch). Opening the repo writes a `seen` line. It also reads `pomade-runner`'s "which jobs
-// target repo X" through the broker for the repo row's Scheduled line (PLATFORM rule 7: Runner
-// absent or not responding → no line).
+// launch). Opening the repo writes a `seen` line. The log is watched, and its size and time are
+// checked every RECHECK_MS besides: a watch event can be lost (`notice-queue.ts`). It also
+// reads `pomade-runner`'s "which jobs target repo X" through the broker for the repo row's
+// Scheduled line (PLATFORM rule 7: Runner absent or not responding → no line).
 
 import { mkdirSync, promises as fs, watch, type FSWatcher } from 'node:fs'
 
@@ -15,15 +16,18 @@ import { PLATFORM_CLIENT_ID, REPO_JOBS_APP_ID, REPO_JOBS_METHOD, checkRepoJobs, 
 
 import { summarizeRuns, type GitRunSummary } from '@shared/git-runs'
 
-import { appendRunLog, readRunLog, runLogDir } from '../git-core/run-log'
+import { appendRunLog, readRunLog, runLogDir, runLogStamp } from '../git-core/run-log'
 import { callAppApi, isServing, onServingChange } from './app-broker'
 import { openBusConnection } from './event-bus'
+import { simulatedLoss } from './fs-watch'
 import { gitState } from './git-state'
 import { defineHandler } from './ipc'
 import { safeBroadcast } from './windows'
 
 /** A burst of appends (one run over several repos) is read once. */
 const READ_DEBOUNCE_MS = 150
+/** The check that shows a run whose watch event was lost: one stat of the log. */
+const RECHECK_MS = 2000
 /** Runner's own events (`<appId>:<event>` on the bus): its jobs changed, or a run ended — either
  *  moves a job's "Next run" / "Last run". */
 const RUNNER_JOB_EVENTS = [`${REPO_JOBS_APP_ID}:jobs.changed`, `${REPO_JOBS_APP_ID}:runs.changed`]
@@ -32,6 +36,10 @@ const JOBS_TIMEOUT_MS = 1500
 
 let watcher: FSWatcher | null = null
 let timer: NodeJS.Timeout | null = null
+let recheck: NodeJS.Timeout | null = null
+/** The log as last read (`runLogStamp`). */
+let readStamp = ''
+let broadcasts: Promise<void> = Promise.resolve()
 let lastRoots = ''
 let watchingJobs = false
 
@@ -45,6 +53,7 @@ async function real(p: string): Promise<string> {
 
 /** Each discovered repo's last run, by its workspace root. */
 async function runsByRoot(): Promise<Record<string, GitRunSummary>> {
+  readStamp = await runLogStamp(userData())
   const byPath = summarizeRuns(await readRunLog(userData()))
   if (byPath.size === 0) return {}
   const out: Record<string, GitRunSummary> = {}
@@ -55,10 +64,11 @@ async function runsByRoot(): Promise<Record<string, GitRunSummary>> {
   return out
 }
 
+/** One at a time, so an older reading never arrives after a newer one. */
 function scheduleBroadcast(): void {
   timer ??= setTimeout(() => {
     timer = null
-    void runsByRoot().then(
+    broadcasts = broadcasts.then(runsByRoot).then(
       (runs) => safeBroadcast(EV.gitRuns, runs),
       () => {}
     )
@@ -66,10 +76,16 @@ function scheduleBroadcast(): void {
 }
 
 function startWatching(): void {
+  recheck ??= setInterval(() => {
+    void runLogStamp(userData()).then((stamp) => stamp !== readStamp && scheduleBroadcast())
+  }, RECHECK_MS)
   if (watcher) return
   const dir = runLogDir(userData())
   mkdirSync(dir, { recursive: true })
-  watcher = watch(dir, scheduleBroadcast)
+  const lost = simulatedLoss()
+  watcher = watch(dir, (_event, filename) => {
+    if (!lost?.(filename)) scheduleBroadcast()
+  })
   watcher.on('error', () => {
     watcher?.close()
     watcher = null
@@ -122,5 +138,7 @@ export function registerGitRuns(ipc: IpcMain): void {
   app.on('will-quit', () => {
     watcher?.close()
     watcher = null
+    if (recheck) clearInterval(recheck)
+    recheck = null
   })
 }

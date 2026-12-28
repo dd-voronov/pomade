@@ -61,13 +61,13 @@ async function shot(name: string): Promise<void> {
   if (SHOTS) await saveShot(SHOTS, page, `${name}.png`)
 }
 
-async function launch(): Promise<void> {
+async function launch(extraEnv: Record<string, string> = {}, branch = 'stale'): Promise<void> {
   await app?.close()
-  ;({ app, page } = await launchAppPage(fx, fx.env))
+  ;({ app, page } = await launchAppPage(fx, { ...fx.env, ...extraEnv }))
   await expect(page.getByTestId('app-shell')).toBeVisible()
   await page.getByTestId(`project-${fx.projects.alpha}`).click()
   await showGitPanel(page)
-  await expect(row('stale')).toBeVisible()
+  await expect(row(branch)).toBeVisible()
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -189,4 +189,15 @@ test('T-422 a worktree made by hand in a folder git does not ignore is no change
     g(fx.alpha, 'worktree', 'remove', '--force', hand)
     g(fx.alpha, 'branch', '-D', 'hand')
   }
+})
+
+test('a run whose watch event was lost still shows on the repo’s row', async () => {
+  expect(pomadeGit('remove', 'alpha', 'feature').code).toBe(1)
+  await launch({ POMADE_TEST_WATCH_LOSS_MS: '600000' }, 'feature')
+  await page.getByTestId('project-__workspace__').click()
+  await showGitPanel(page)
+  const line = page.getByTestId('git-run-Projects/alpha')
+  await expect(line).toContainText(/^Remove branch and worktree failed/)
+  expect(pomadeGit('merge', 'alpha', 'feature').code).toBe(1)
+  await expect(line).toContainText(/^Merge into main failed/)
 })

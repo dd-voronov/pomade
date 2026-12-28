@@ -29,6 +29,12 @@ export async function appendRunLog(userData: string, entry: GitRunLogEntry): Pro
   await fs.appendFile(file, `${JSON.stringify(entry)}\n`, { encoding: 'utf8', mode: 0o600 })
 }
 
+/** What changes with every append and rotation of the log; '' when there is none. */
+export async function runLogStamp(userData: string): Promise<string> {
+  const s = await fs.stat(join(runLogDir(userData), GIT_RUN_LOG_FILE)).catch(() => null)
+  return s ? `${s.ino}:${s.size}:${s.mtimeMs}` : ''
+}
+
 /** The log's text, the previous file first; '' when there is none. */
 export async function readRunLog(userData: string): Promise<string> {
   const dir = runLogDir(userData)
