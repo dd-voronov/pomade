@@ -21,6 +21,7 @@ import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
 
 import { AgentStateScanner, AttentionScanner, MarkerScanner, type AgentState } from 'pomade-kit/scanners'
+import { TerminalThemeTalk } from 'pomade-kit/terminal-theme'
 
 import type { AgentExitReason, LiveAgentState } from 'pomade-kit/protocol'
 
@@ -39,8 +40,7 @@ import { writeFileAtomic, writeFileAtomicSync } from './atomic-write'
 import { safeBroadcast, setShuttingDown } from './windows'
 import { publishPlatformEvent } from './event-bus'
 import { openDevices, releaseSpawnLeftovers } from './pty-spawn-leftovers'
-import { TerminalThemeTalk } from './terminal-theme'
-import { onPomadeThemeChanged, pomadeTheme, terminalColours } from './theme'
+import { onPomadeThemeChanged, terminalTheme } from './theme'
 import { parseResumeId } from '@shared/agent-resume'
 
 // Keep the last ~200KB of output per terminal so a re-attaching xterm repaints scrollback.
@@ -798,7 +798,7 @@ class PtyManager {
           },
           groupRuns
         },
-        () => ({ base: pomadeTheme(), colours: terminalColours() })
+        terminalTheme
       )
     }
     this.terms.set(termId, term)

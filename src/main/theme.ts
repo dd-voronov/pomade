@@ -6,13 +6,13 @@
 // that subscribed) as `theme.changed`.
 
 import type { IpcMain } from 'electron'
-import type { Theme, ThemeInfo } from 'pomade-kit/protocol'
+import type { TerminalTheme, Theme, ThemeInfo } from 'pomade-kit/protocol'
+import { terminalThemeOf } from 'pomade-kit/terminal-theme'
 
 import { CH } from '@shared/ipc-api'
 import { DEFAULT_THEME_ID, sameTheme, themeDef, tokensInUse, type ThemeSettings } from '@shared/themes'
 import { configStore, onAppSettingsChanged, onWorkspaceReady } from './config-store'
 import { publishPlatformEvent } from './event-bus'
-import type { TerminalColours } from './terminal-theme'
 import { takeThemeTurn } from './theme-rotation'
 import { showWindowLook, windowLook, type WindowLook } from './window-look'
 import { appWindows } from './windows'
@@ -37,11 +37,10 @@ export function windowLookNow(): WindowLook {
   return windowLook(current, OPAQUE)
 }
 
-/** What a terminal shows its text, background and cursor in (the view's own: `buildTheme` in
- *  `useXtermSession.ts`). */
-export function terminalColours(): TerminalColours {
-  const tokens = tokensInUse(current)
-  return [tokens['--text'], tokens['--panel-raised'], tokens['--accent']]
+/** What the programs in Pomade's terminals hear: the base, and what a terminal shows its text, background and
+ *  cursor in (the view's own: `buildTheme` in `useXtermSession.ts`). */
+export function terminalTheme(): TerminalTheme | null {
+  return terminalThemeOf(toldTheme().themeInfo)
 }
 
 const listeners = new Set<(baseChanged: boolean) => void>()

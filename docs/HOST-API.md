@@ -476,7 +476,10 @@ over the socket (§3 "Socket"), as `pomade-kit/node`'s `stayConnected()` does.
   binds. The backend starts it (`pomade-kit/node`'s `startKeeper`); Pomade connects there directly to
   attach tabs (§4 `tabs.openAttached`), never through the app. The protocol is `pomade-kit`'s attach
   protocol (its README "Attached terminals"); macOS caps the path at 103 bytes, and the keeper refuses a
-  longer one with a message saying so.
+  longer one with a message saying so. The backend passes Pomade's theme on to its keeper
+  (`followTerminalTheme`, `setTheme`; the same README, "The theme"), which answers the programs in the app's
+  sessions with it: an agent whose theme follows its terminal then follows Pomade. Pomade's tab answers no
+  program's question in an attached terminal.
 - **Status** shows on the app's strip icons: the tooltip has a "Background: …" line (running, starting,
   stopped, crashed — restarting; with Pomade or always on) with a muted detail under it, and an amber
   dot marks a backend that is down.

@@ -25,8 +25,8 @@ import { Terminal, type ILink } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import '@xterm/xterm/css/xterm.css'
+import { answeredByThemeTalk } from 'pomade-kit/terminal-theme'
 
-import { mainAnswered } from '@shared/terminal-theme'
 import type { TerminalTab } from '@shared/types'
 import { fontStackFor } from '../../font-catalog'
 import { useTabsStore } from '../../stores/tabs-store'
@@ -446,7 +446,7 @@ function attachPtyForwarding(
   //
   // What main answers itself (the theme's colours) is dropped here, or the program would hear it twice.
   const onInput = xterm.onData((d) => {
-    if (paintGate.painting || mainAnswered(d)) return
+    if (paintGate.painting || answeredByThemeTalk(d)) return
     void window.pomade.pty.write(termId, d)
   })
   return () => onInput.dispose()

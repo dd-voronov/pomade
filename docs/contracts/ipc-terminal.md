@@ -90,9 +90,9 @@ setTab(termId, tab: PtyTabRef): Promise<void>
   user's input held, when the box was empty and on screen before the first press and Pomade's last
   `submitMessage` of `send` came after the user's last input to the term; the call then waits up to 1.5 s
   for the scanner's idle.
-- **What programs ask about the theme** main answers itself (`main/terminal-theme.ts`), with a view or
+- **What programs ask about the theme** main answers itself (`pomade-kit/terminal-theme`), with a view or
   without, as it reads the output and before it broadcasts it; the view drops its own answer to the same
-  (`shared/terminal-theme.ts#mainAnswered`). Text, background and cursor colour: `OSC 10 / 11 / 12 ; ?`
+  (`answeredByThemeTalk`). Text, background and cursor colour: `OSC 10 / 11 / 12 ; ?`
   (`--text`, `--panel-raised`, `--accent`, or what a program set since the last change of the theme). Dark
   or light: `CSI ? 996 n` → `CSI ? 997 ; 1 n` (dark) or `; 2 n` (light). `CSI ? 2031 h` asks for that report
   each time the theme's base changes; `CSI ? 2031 l`, a full or soft reset (`ESC c`, `CSI ! p`) and the end
@@ -344,7 +344,8 @@ onEvent(tabId, cb: (e: AttachedEvent) => void): () => void                 // EV
   `SessionInfo.status` while the session runs (set and cleared through the keeper's `spawn` /
   `update`; the keeper clears it at the end), else "Running".
 - `input` carries only what the user caused (keystrokes, mouse, focus) — the keeper answers the
-  program's terminal queries, all but those about the theme: nobody answers these in a session of a keeper.
+  program's terminal queries, those about the theme included
+  (with the theme its app told it last; none told, none answered).
   `paste` is bracketed by the keeper when the program asked.
 - `tabs.openAttached` (Host API data method, capability `tabs.open`, delegated): an open tab on the
   same reference in the target project is focused (a given title replaces its title, `renamed:

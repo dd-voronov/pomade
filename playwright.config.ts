@@ -93,6 +93,7 @@ const HEAVY_ZSH_NAMES = [
   'app-agent-tab-waiting',
   'app-agent-tab-resume-waiting',
   'attached-terminals',
+  'attached-terminals-theme',
   'attention',
   'attention-active-interaction',
   'attention-dedupe-counter',

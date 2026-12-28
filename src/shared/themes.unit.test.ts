@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { terminalThemeOf } from 'pomade-kit/terminal-theme'
 import { describe, expect, it } from 'vitest'
 
 import { backdropVariables, strongestUnder } from './backdrop'
@@ -46,6 +47,14 @@ describe('the themes', () => {
     expect(DEFAULT_THEME_ID).toBe('diamond-light')
     expect(COLOURS.size).toBeGreaterThan(60)
     expect(themeTokens('diamond-light')).toEqual(Object.fromEntries(COLOURS))
+  })
+
+  it.each(each)('%s has the colours a terminal tells its programs', (_name, id) => {
+    const tokens = themeTokens(id)
+    expect(terminalThemeOf({ base: themeDef(id).base, tokens })).toEqual({
+      base: themeDef(id).base,
+      colours: [tokens['--text'], tokens['--panel-raised'], tokens['--accent']]
+    })
   })
 
   it.each(each)('%s sets every colour token of tokens.css, each a plain colour', (_name, id) => {

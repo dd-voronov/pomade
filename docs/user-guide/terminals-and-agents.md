@@ -145,8 +145,9 @@ Pomade when its theme is **Auto (match terminal)**:
   needed. An agent with its own configuration folder has its own setting: choose Auto in each.
 
 Pomade never changes an agent's settings. With **Dark mode** or **Light mode** picked there, Claude Code keeps
-it whatever Pomade's theme is. In an [attached terminal](#attached-terminals), Auto does not follow Pomade:
-pick Dark or Light there.
+it whatever Pomade's theme is. In an [attached terminal](#attached-terminals), Auto follows Pomade
+when the app that runs the terminal passes the theme on. If the colors do not match there, restart the
+session, and if that does not help, pick Dark or Light.
 
 Other programs that ask the terminal for its colors get the right answer too.
 
