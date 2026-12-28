@@ -153,13 +153,15 @@ test('in the side panel what Pomade draws behind the frame shows through, light 
   const tab = page.locator(`[data-testid="${TAB}"]:visible`)
   const [x, y] = await emptySpot(panel)
   const [tabX, tabY] = await emptySpot(tab)
+  // The gradient's light stands in the window's bottom left corner and has faded out at the panel's far edge.
+  const lit = (await panel.boundingBox())!.x + 8
   for (const theme of ['diamond-light', 'diamond-dark', 'neon-club'] as const) {
     await setTheme(page, theme)
     await setThemeBackground(page, theme, plainBackground(defaultBackground(theme)))
-    await expect.poll(() => pixelAt(page, x, y)).toBe(rgb(theme, '--bg'))
+    await expect.poll(() => pixelAt(page, lit, y)).toBe(rgb(theme, '--bg'))
     // The theme's gradient, drawn behind all of the window, reaches the panel and not the tab.
     await setThemeBackground(page, theme, { ...plainBackground(defaultBackground(theme)), gradient: true, strength: 'stronger' })
-    await expect.poll(() => pixelAt(page, x, y)).not.toBe(rgb(theme, '--bg'))
+    await expect.poll(() => pixelAt(page, lit, y)).not.toBe(rgb(theme, '--bg'))
     expect(await pixelAt(page, tabX, tabY)).toBe(rgb(theme, '--bg'))
     await setThemeBackground(page, theme, defaultBackground(theme))
     await expectTheme(frameOf(PANEL), theme)
