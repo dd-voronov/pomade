@@ -2,7 +2,7 @@
   "repos": [
     {
       "repo": "https://github.com/dd-voronov/pomade-planner.git",
-      "tag": "v0.4.1",
+      "tag": "v0.4.2",
       "apps": {
         "pomade-planner": "dist/planner",
         "pomade-board": "dist/board"
@@ -10,21 +10,21 @@
     },
     {
       "repo": "https://github.com/dd-voronov/pomade-runner.git",
-      "tag": "v0.4.2",
+      "tag": "v0.4.3",
       "apps": {
         "pomade-runner": "dist"
       }
     },
     {
       "repo": "https://github.com/dd-voronov/pomade-agents.git",
-      "tag": "v0.4.0",
+      "tag": "v0.5.1",
       "apps": {
         "pomade-agents": "dist"
       }
     },
     {
       "repo": "https://github.com/dd-voronov/pomade-crew.git",
-      "tag": "v0.2.1",
+      "tag": "v0.2.2",
       "apps": {
         "pomade-crew": "dist"
       }
