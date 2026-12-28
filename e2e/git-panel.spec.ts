@@ -284,6 +284,10 @@ test('a narrow panel keeps rows inside it (no horizontal overflow)', async () =>
   await shot('05-narrow-all-repositories')
   await page.getByTestId('git-repo-row-Projects/alpha').click()
   expect(await overflow()).toBe(false)
+  // The button's label wraps here; the button is as tall as its label.
+  const sync = page.getByTestId('git-diverged-sync')
+  expect((await sync.boundingBox())?.height).toBeGreaterThan(24)
+  expect(await sync.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
   await shot('06-narrow-repo-view')
   await page.getByTestId('side-panel').evaluate((el) => (el as HTMLElement).style.removeProperty('--filetree-w'))
   await page.getByTestId('git-back').click()
