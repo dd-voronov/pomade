@@ -6,6 +6,13 @@
   box-sizing: border-box;
 }
 
+:root {
+  accent-color: var(--accent);
+  /* Small grey text on a wash of colour: a selected row, a warning's or an error's soft fill. The wash
+     eats the contrast of --text-muted and --text-faint; a selected row sets both to this. */
+  --text-on-wash: color-mix(in srgb, var(--text) 80%, var(--text-muted));
+}
+
 html,
 body,
 #root {
@@ -52,6 +59,11 @@ button {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-faint);
   background-clip: content-box;
+}
+
+/* Where two scrollbars meet. */
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* While the theme changes (theme.ts) nothing fades. */

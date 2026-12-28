@@ -212,6 +212,8 @@
 .rowPicked,
 .rowPicked:hover {
   background: var(--selection);
+  --text-muted: var(--text-on-wash);
+  --text-faint: var(--text-on-wash);
 }
 
 /* The pick box shows on hover, focus and once ticked, so a resting list stays quiet. */

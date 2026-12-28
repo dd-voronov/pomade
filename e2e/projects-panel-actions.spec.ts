@@ -97,11 +97,11 @@ test('T-060: the project kebab menu carries all actions; Move up disabled at the
   await expect(page.getByTestId(`project-edit-${ALPHA}`)).toBeVisible()
   await expect(page.getByTestId(`project-delete-${ALPHA}`)).toBeVisible()
 
-  // Delete is styled red (token --danger = #d1495b).
+  // Delete is styled red (token --danger-text = #ba4151).
   const color = await page
     .getByTestId(`project-delete-${ALPHA}`)
     .evaluate((el) => getComputedStyle(el).color)
-  expect(color).toBe('rgb(209, 73, 91)')
+  expect(color).toBe('rgb(186, 65, 81)')
 
   await page.getByTestId('row-menu-scrim').click()
   await expect(page.getByTestId('row-menu')).toHaveCount(0)

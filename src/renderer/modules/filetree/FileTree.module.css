@@ -175,6 +175,8 @@
 .rowSelected:hover,
 .rowSelected:active {
   background: var(--selection);
+  --text-muted: var(--text-on-wash);
+  --text-faint: var(--text-on-wash);
 }
 
 /* Ignored entries (T-019): only ever rendered when the "show ignored" toggle is on

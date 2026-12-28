@@ -42,7 +42,7 @@ const STRONG_RED = '234, 159, 174' // --row-tint-red-strong #ea9fae (box-shadow 
 const SOFT_TEAL = 'rgb(224, 242, 243)' // --row-tint-teal-soft (= --tab-tint-teal #e0f2f3)
 const SOFT_GREEN = 'rgb(228, 244, 234)' // --row-tint-green-soft (= --tab-tint-green #e4f4ea)
 const ACCENT_SOFT = 'rgb(234, 246, 250)' // the OLD active fill (#eaf6fa) — must be gone now
-const DANGER = 'rgb(209, 73, 91)' // --danger (#d1495b) — the attention badge fill
+const DANGER = 'rgb(186, 65, 81)' // --danger-text (#ba4151) — the attention badge fill
 const TRANSPARENT = 'rgba(0, 0, 0, 0)'
 const BOLD = '700'
 
@@ -272,7 +272,7 @@ test('the red attention badge renders on a colored row and keeps its danger fill
   const badge = page.getByTestId(`project-attention-${P_ALPHA}`)
   await expect(badge).toBeVisible()
   await expect(badge).toHaveText('1')
-  // The badge sits INSIDE the colored (soft-red) row fill and keeps its own --danger background,
+  // The badge sits INSIDE the colored (soft-red) row fill and keeps its own --danger-text background,
   // so the red still pops on the tint (flagged for the Owner's live test).
   await expect(badge).toHaveCSS('background-color', DANGER)
   await expect(page.getByTestId(`project-${P_ALPHA}`)).toHaveCSS('background-color', SOFT_RED)

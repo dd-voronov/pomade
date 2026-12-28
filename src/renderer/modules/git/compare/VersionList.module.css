@@ -75,6 +75,8 @@
 .rowOn,
 .rowOn:hover {
   background: var(--selection);
+  --text-muted: var(--text-on-wash);
+  --text-faint: var(--text-on-wash);
 }
 
 .rowOff,

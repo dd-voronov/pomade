@@ -12,7 +12,7 @@ import { EditorView } from '@codemirror/view'
 import { syntaxHighlighting } from '@codemirror/language'
 import type { Extension } from '@codemirror/state'
 
-import { buildHighlightStyle, followThemeBase } from './cm-theme'
+import { buildHighlightStyle, followThemeBase, searchRules } from './cm-theme'
 
 /** Build the live-view theme on the tokens. */
 export function buildLiveTheme(): Extension {
@@ -104,7 +104,10 @@ export function buildLiveTheme(): Extension {
 
       // ── Links ──
       '.cm-live-link': { color: 'var(--accent-active)', cursor: 'pointer' },
-      '.cm-wikilink': { color: 'var(--accent-active)' }
+      '.cm-wikilink': { color: 'var(--accent-active)' },
+
+      // ── Find ──
+      ...searchRules
     }
   )
 

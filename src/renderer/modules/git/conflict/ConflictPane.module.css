@@ -220,7 +220,7 @@
   background: var(--bg);
 }
 .result::placeholder {
-  color: var(--text-faint);
+  color: var(--text-on-wash);
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
 }

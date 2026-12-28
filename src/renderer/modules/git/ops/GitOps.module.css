@@ -81,7 +81,7 @@
   white-space: pre-wrap;
 }
 .noteDetail {
-  color: var(--text-muted);
+  color: var(--text-on-wash);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   overflow-wrap: anywhere;
@@ -209,6 +209,8 @@
 }
 .branchRow[aria-selected='true'] {
   background: var(--selection);
+  --text-muted: var(--text-on-wash);
+  --text-faint: var(--text-on-wash);
 }
 .branchRow[data-current] {
   color: var(--text-muted);

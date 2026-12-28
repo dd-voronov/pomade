@@ -196,6 +196,25 @@ describe.each(each)('%s reads on its side areas', (_name, id) => {
     const git = ['--git-modified', '--git-new', '--git-conflict', '--git-deleted', '--git-renamed'] as const
     for (const name of git) expect(contrast(t[name], panel), name).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('small grey text 4.5:1 on a selected row and on the soft fills; 4:1 where the gradient is strongest', () => {
+    const background = defaultBackground(id)
+    const t = themeTokens(id, background)
+    const css = readFileSync(resolve(__dirname, '../renderer/global.css'), 'utf8')
+    const share = Number(/--text-on-wash: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--text-muted\)\);/.exec(css)?.[1]) / 100
+    const text = mix(t['--text'], t['--text-muted'], share)
+    const washed = (wash: ColourToken, under: string): string => {
+      const [r, g, b, a] = (/^rgba\((.+)\)$/.exec(t[wash])?.[1].split(',') ?? []).map(Number)
+      return a === undefined ? t[wash] : mix(`#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`, under, a)
+    }
+    for (const under of ['--panel', '--bg', '--panel-raised'] as const) {
+      expect(contrast(text, washed('--selection', t[under])), `selection on ${under}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const fill of ['--warning-soft', '--danger-soft'] as const) {
+      expect(contrast(text, washed(fill, t['--panel-raised'])), fill).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(text, washed('--selection', strongestUnder(themeDef(id), background)))).toBeGreaterThanOrEqual(4)
+  })
 })
 
 describe('themeIdFrom', () => {

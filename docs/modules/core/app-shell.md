@@ -197,6 +197,8 @@ reach the window, the apps and the terminals: [ARCHITECTURE](../../ARCHITECTURE.
 - **A control filled with the accent that carries a label** — `--accent-button`, hovered
   `--accent-button-hover`, its label `--accent-contrast`.
 - **A label on any other fill** (`--danger-text`, `--accent-active`, `--text-muted`) — `--panel-raised`.
+- **Small grey text on a wash of colour** (a selected row, a soft fill) — `--text-on-wash` (`global.css`,
+  mixed from the theme's own text colours); a selected row sets `--text-muted` and `--text-faint` to it.
 - **Git's names and counts** — `--git-*`, readable over a theme's background too.
 
 `src/shared/themes.unit.test.ts` holds the contrast of all of these in every theme, and that no accent

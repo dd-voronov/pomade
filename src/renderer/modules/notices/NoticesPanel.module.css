@@ -107,6 +107,8 @@
 .row[data-selected],
 .row[data-selected]:hover {
   background: var(--selection);
+  --text-muted: var(--text-on-wash);
+  --text-faint: var(--text-on-wash);
 }
 
 /* One notice in the list: its row, and the × that deletes it — shown while the pointer is on the

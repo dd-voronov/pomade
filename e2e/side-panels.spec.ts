@@ -296,7 +296,7 @@ test.describe('E-029 side panels with the hello app dev-linked', () => {
         el.remove()
         return c
       }
-      return { danger: probe('--danger'), badge: probe('--accent-active') }
+      return { danger: probe('--danger-text'), badge: probe('--accent-active') }
     })
     await expect(urgent).toHaveCSS('background-color', colors.danger)
     await expect(badge).toHaveCSS('background-color', colors.badge)

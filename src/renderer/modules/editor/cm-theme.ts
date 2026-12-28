@@ -49,6 +49,67 @@ export function buildHighlightStyle(): HighlightStyle {
   ])
 }
 
+/** The find panel and its matches (`@codemirror/search`), on the tokens: the raw editor and the live view
+ *  share them. */
+export const searchRules = {
+  '.cm-panels': {
+    backgroundColor: 'var(--panel)',
+    color: 'var(--text)',
+    borderBottom: '1px solid var(--border)'
+  },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-search': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 8px'
+  },
+  '.cm-search label': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '3px',
+    fontSize: '12px',
+    color: 'var(--text-muted)'
+  },
+  '.cm-textfield': {
+    backgroundColor: 'var(--panel-raised)',
+    color: 'var(--text)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '4px',
+    padding: '3px 6px',
+    // T-153 — the search field stays mono even when the prose scroller is proportional.
+    fontFamily: 'var(--font-mono)',
+    fontSize: '12px'
+  },
+  '.cm-textfield:focus': {
+    outline: 'none',
+    borderColor: 'var(--accent)'
+  },
+  '.cm-button': {
+    backgroundColor: 'var(--panel-raised)',
+    backgroundImage: 'none',
+    color: 'var(--text)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '4px',
+    padding: '3px 8px',
+    fontSize: '12px',
+    cursor: 'pointer'
+  },
+  '.cm-button:hover': { backgroundColor: 'var(--panel)' },
+  '.cm-panel.cm-search [name="close"]': {
+    color: 'var(--text-muted)',
+    cursor: 'pointer'
+  },
+  '.cm-searchMatch': {
+    backgroundColor: 'var(--warning-tint-strong)',
+    borderRadius: '2px'
+  },
+  '.cm-searchMatch-selected': {
+    backgroundColor: 'var(--accent-tint-strong)'
+  }
+} as const
+
 /** Build the editor theme on the tokens.
  *
  *  T-153 — `scrollerFont` is the `.cm-scroller` font-family; it defaults to the standard mono
@@ -107,63 +168,7 @@ export function buildEditorTheme(scrollerFont?: string): Extension {
         backgroundColor: 'color-mix(in srgb, var(--accent) 20%, transparent)',
         outline: '1px solid var(--accent)'
       },
-      // ── E-001 (T-012): the @codemirror/search panel + match highlights, themed to tokens ──
-      '.cm-panels': {
-        backgroundColor: 'var(--panel)',
-        color: 'var(--text)',
-        borderBottom: '1px solid var(--border)'
-      },
-      '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
-      '.cm-search': {
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: '6px',
-        padding: '6px 8px'
-      },
-      '.cm-search label': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '3px',
-        fontSize: '12px',
-        color: 'var(--text-muted)'
-      },
-      '.cm-textfield': {
-        backgroundColor: 'var(--panel-raised)',
-        color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: '4px',
-        padding: '3px 6px',
-        // T-153 — the search field stays mono even when the prose scroller is proportional.
-        fontFamily: 'var(--font-mono)',
-        fontSize: '12px'
-      },
-      '.cm-textfield:focus': {
-        outline: 'none',
-        borderColor: 'var(--accent)'
-      },
-      '.cm-button': {
-        backgroundColor: 'var(--panel-raised)',
-        backgroundImage: 'none',
-        color: 'var(--text)',
-        border: '1px solid var(--border-strong)',
-        borderRadius: '4px',
-        padding: '3px 8px',
-        fontSize: '12px',
-        cursor: 'pointer'
-      },
-      '.cm-button:hover': { backgroundColor: 'var(--panel)' },
-      '.cm-panel.cm-search [name="close"]': {
-        color: 'var(--text-muted)',
-        cursor: 'pointer'
-      },
-      '.cm-searchMatch': {
-        backgroundColor: 'var(--warning-tint-strong)',
-        borderRadius: '2px'
-      },
-      '.cm-searchMatch-selected': {
-        backgroundColor: 'var(--accent-tint-strong)'
-      },
+      ...searchRules,
       // ── T-054: `[[wikilink]]` styling parity — same link token as the syntax link tag below,
       // so a wikilink LOOKS like a link in raw mode too (decoration added by wikilinkHighlighter).
       '.cm-wikilink': { color: 'var(--accent-active)' }
