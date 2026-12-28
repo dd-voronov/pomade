@@ -47,7 +47,8 @@ Inside the workspace, `<workspace>/.pomade/`:
   as part of the project's scope) and `collapsedRoots`, and the side panel shown (`sidePanel`). Machine-local.
 - **`state/view.json`** — the app's view state (`AppViewState`, `APP_VIEW_STATE_KEYS`): the `layout` block
   (column widths, Projects panel and side panel collapse), `editorHeaderShowPath`, `docHistoryFolded`,
-  `compareChangesOnly`, `sharedSidePanel` (the panel all projects show while they share one). Machine-local.
+  `compareChangesOnly`, `sharedSidePanel` (the panel all projects show while they share one), `theme`, `themeBackgrounds` (what differs from
+  each theme's default background) and `themeRotation`. Machine-local.
 - **`state/workspace-ui.json`** — workspace-scoped Projects panel state: `lastActiveProjectId` (the project
   reopened at launch), `collapsedGroups`, and `overlayPositions` (where each app's overlay was left).
 - **`state/scrollback/<tabId>`** — each terminal's saved scrollback (raw bytes), replayed above the

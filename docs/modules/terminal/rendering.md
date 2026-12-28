@@ -26,9 +26,11 @@ width mismatches, and stale or garbled terminals after overnight sleep. Claude C
 `createTerminal` builds one xterm for PTY tabs and attached tabs alike: font size 12.5, line height
 1.2, blinking cursor, **10 000 lines** of scrollback, the fit addon and the Unicode 11 addon.
 `altClickMovesCursor` is `true` and `rightClickSelectsWord` is `false`, both set explicitly
-([copy-paste-and-selection](./copy-paste-and-selection.md)). The theme is read from the app's CSS tokens when the terminal is
-created: background and cursor-accent `--panel-raised`, text `--text`, cursor `--accent`, selection
-`--selection`. Pomade has one (light) theme; a live xterm keeps the colors it was created with. The
+([copy-paste-and-selection](./copy-paste-and-selection.md)). The colors are Pomade's theme, read from
+the app's CSS tokens: background and cursor-accent `--panel-raised`, text `--text`, cursor `--accent`, selection
+`--selection`. The sixteen colors a program names by number are worked out for each theme so that they read
+on its background (`src/shared/ansi.ts`); a color a program gives as a value stays as it is. When the theme
+changes, every live terminal gets the new colors at once; its text and program stay. The
 scrollbar is xterm's own overlay: it shows while scrolling or on hover and fades out; its slider takes
 `--border-strong` from the theme, with the token radius.
 
@@ -108,6 +110,6 @@ to the paint, both view-only:
 
 - Scrollback corruption that *already happened* is real buffer content — the fixes prevent new
   corruption; an old tab keeps its garbage until relaunched or cleared.
-- A terminal's colors follow the CSS tokens at creation; there is no per-terminal theme.
+- There is no per-terminal theme.
 
 Tickets: T-081, T-128, T-153, T-351.

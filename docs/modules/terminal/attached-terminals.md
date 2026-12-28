@@ -91,6 +91,9 @@ program asked for them, and only the tab knows focus) and binary mouse reports; 
 data path (private API, pinned with the xterm version; without it the pane falls back to keystrokes
 only — never to the answers).
 
+The theme is asked for the same way (`OSC 10/11/12`, `CSI ? 996 n`): the keeper answers with the theme its
+app's backend told it, and tells the programs that asked to hear of a change. The tab only draws in the theme.
+
 Order holds too: a key or paste reaches the program only after the keeper's headless terminal has
 parsed everything the program printed before it, so the keeper's answers to earlier questions always
 come first — a key typed the instant the questions show never jumps ahead of them.

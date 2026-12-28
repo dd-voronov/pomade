@@ -34,16 +34,16 @@ surface (`useSettingsStore.openSettings(sectionId?, itemId?)`):
   *File tree* section;
 - **Open Settings** in a tab of a disabled app, which deep-links to *Apps*.
 
-The window is 880 px wide and 640 px high on every section, and no larger than the app window leaves
+The window is 1130 px wide and 794 px high on every section, and no larger than the app window leaves
 room for. The header and the menu stay in place; only the section's content scrolls, and each section
 opens at its top (`Modal` `fillBody`; the content element is keyed by section).
 
 Sections come from a registry (`SETTINGS_SECTIONS` in `sections.ts`), in menu order: **General** (the
-default), **Apps**, **Quick actions**, **Editor**, **Terminal**, **Browser**, **File tree**, **Local history** and **Agents’
+default), **Appearance**, **Apps**, **Quick actions**, **Editor**, **Terminal**, **Browser**, **File tree**, **Local history** and **Agents’
 pages** ([the view](../browser/agent-pages-view.md) "Settings ▸ Agents' pages"). A new section is one registry
 entry plus its component; the modal shell needs no change. Changes apply at once; there is no Save button.
 
-General, Editor, Terminal, Browser, Local history, the placement of apps and the quick actions are **app-level**: persisted in
+General, Appearance, Editor, Terminal, Browser, Local history, the placement of apps and the quick actions are **app-level**: persisted in
 the active workspace's `.pomade/settings.json` (preferences) and `.pomade/state/view.json` (view state), shared
 by every Pomade opened on that workspace ([workspaces and persistence](./workspaces-and-persistence.md)).
 The exceptions are named at their rows.
@@ -83,6 +83,20 @@ Three groups under small headings.
 
 - **Current workspace** — the active root path (`(none)` before one is chosen) with the
   `Change workspace…` button (`setting-change-workspace`).
+
+## Appearance
+
+One page with three screens (`AppearanceSection.tsx`): the picker, and **Adjust…** and **Rotate…** over it. All of it is view
+state, this Mac's for this workspace ([persistence](./workspaces-and-persistence.md)).
+
+- **The picker** (`theme-<id>`) — a card for each of the 14 themes in `THEMES`' order, with a drawing of Pomade in it
+  (`ThemePreview.tsx`, the theme's own tokens and backdrop on the drawing's element). A click changes all of Pomade.
+- **Adjust** (`AdjustPage.tsx`) — a large preview over a table with a row for each theme: Colours, Gradient, Texture and
+  See-through, and the strength. The layers switch on their own; Colours switches all three off; the strength is locked while
+  neither the gradient nor the texture is on. A change is saved for that theme only, light and dark apart, and is
+  seen in Pomade when the theme is in use. Only the rows scroll.
+- **Rotate** (`RotatePage.tsx`) — how often, in which order and which themes take turns. Nothing changes before Apply; Remove
+  is there while a rotation is on. The clock is main's (`src/main/theme-rotation.ts`).
 
 ## Apps
 
@@ -351,7 +365,7 @@ These live in the same settings files (view state in `state/view.json`) but are 
   properties-panel state, the project's side panel, mounts) is not a setting and never appears here.
 - Apps are installed, linked and removed with the `pomade` command, not in Settings; apps have no settings pages
   of their own inside Settings.
-- No dark-theme or language setting exists; Pomade has one light theme.
+- The theme does not follow the Mac's appearance, and no language setting exists.
 - The toast that names a project switch Pomade makes for you has no setting and no section of its own: it is
   always on ([groups and projects](../projects/groups-and-projects.md) "Following the active project").
   Settings has no "Experimental" section; a settings file that still carries a key for it loads, the key

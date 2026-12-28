@@ -167,14 +167,15 @@ Pomade ships `pomade-git` there and no `pomade`.
 ## Theme and design tokens
 
 An app looks like Pomade, not like the Mac's appearance. Its `welcome` carries Pomade's **theme**
-(`"light"` — Pomade has its light theme only) and every frame, shown or hidden, hears
-`theme.changed` when it changes. The theme has one source in Pomade, `src/main/theme.ts` (`pomadeTheme`, `setPomadeTheme`); a theme
-setting would drive it, and under test `globalThis.__pomadeTheme` does. A socket client's `welcome`
-carries it too. Apps get Pomade's design
+(its base, `"light"` or `"dark"`, and in `themeInfo` its id, name and colours) and every frame, shown or hidden, hears
+`theme.changed` when it changes. The theme has one source in Pomade, `src/main/theme.ts` (`toldTheme`), driven by the app settings
+`theme` and `themeBackgrounds`. A socket client's `welcome` carries it too. A frame that loads is not seen until its page has painted
+in the theme (`frame-loading.ts`), at most 2 s; the surface under it shows until then. Apps get Pomade's design
 tokens from `pomade-kit/tokens.css`, generated from `src/renderer/tokens.css` by
 `scripts/kit-tokens.mjs` (a unit test fails while the pinned kit's copy differs), and the kit's
-`followTheme(host)` puts the theme on the frame's root as `data-theme`, which the tokens key each
-theme by. The kit's hello app uses both: on a dark Mac it stays light inside Pomade.
+`followTheme(host)` puts the theme's base on the frame's root as `data-theme` and its colours over the tokens, so an app
+needs no release for a new theme. A side panel's page that paints no background shows the theme's gradient and texture
+behind it; a tab is solid.
 
 ## App state
 
