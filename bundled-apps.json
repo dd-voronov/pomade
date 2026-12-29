@@ -24,7 +24,7 @@
     },
     {
       "repo": "https://github.com/dd-voronov/pomade-crew.git",
-      "tag": "v0.2.2",
+      "tag": "v0.3.0",
       "apps": {
         "pomade-crew": "dist"
       }
