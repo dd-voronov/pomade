@@ -1,4 +1,4 @@
-// Pomade — T-405: the apps' rows first in a top-level group (`group-rows.ts`) — Crew's first mate —
+// Pomade — T-405: the apps' rows first in a top-level group (`group-rows.ts`) — Crew's Group Leader —
 // and the folded group's two numbers. A row is the app's icon and title in bold accent text with a
 // line under the rows, its number in the red counter, and an accent border while its screen is in
 // front; a click opens the app's screen for the group. A folded group shows the numbers of the rows
@@ -13,7 +13,7 @@ import type { ProjectsPanelCtx } from './tree-context'
 import styles from './ProjectsPanel.module.css'
 
 /** The apps whose row `group` shows: those not hidden for it. */
-function shownRowApps(group: Group, ctx: ProjectsPanelCtx): GroupRowApp[] {
+export function shownRowApps(group: Group, ctx: Pick<ProjectsPanelCtx, 'groupRowApps'>): GroupRowApp[] {
   const hidden = group.hiddenAppRows ?? []
   return ctx.groupRowApps.filter((a) => !hidden.includes(a.id))
 }
@@ -46,6 +46,7 @@ export function GroupRows({
             type="button"
             className={`${styles.groupRow} ${active ? styles.groupRowActive : ''}`}
             data-testid={`group-row-${group.id}-${app.id}`}
+            data-group-row={groupRowScreenId(app, group.id)}
             data-active={active}
             aria-current={active ? 'page' : undefined}
             onClick={() => openGroupRow(app, group.id)}

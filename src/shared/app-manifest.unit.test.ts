@@ -192,6 +192,20 @@ describe('validateManifest', () => {
     expect(errorsOf({ ...VALID, groupRow: { title: 'First mate' } })).toHaveLength(1)
   })
 
+  it('T-449: keeps the row under Workspace, its screen resolved, and lists it in the install summary', () => {
+    const screens = { mate: { title: 'First Mate' }, board: { title: 'Board' } }
+    const r = validateManifest({ ...VALID, screens, workspaceRow: { title: 'Ship board', screen: 'board' } })
+    if (!r.ok) throw new Error('invalid')
+    expect(r.manifest.workspaceRow).toEqual({ title: 'Ship board', screen: 'board' })
+    expect(r.unsupportedKeys).toEqual([])
+    expect(manifestSummary(r.manifest, [])).toContain('  Workspace row: Ship board (opens Board)')
+    const none = validateManifest(VALID)
+    if (!none.ok) throw new Error('invalid')
+    expect(none.manifest.workspaceRow).toBeNull()
+    expect(manifestSummary(none.manifest, []).some((l) => l.startsWith('  Workspace row:'))).toBe(false)
+    expect(errorsOf({ ...VALID, workspaceRow: { title: 'First Mate' } })).toHaveLength(1)
+  })
+
   it('T-420: keeps the command of an app that opens web pages, and says so in the install summary', () => {
     const r = validateManifest({ ...VALID, browsers: { command: 'shop-browser' } })
     if (!r.ok) throw new Error('invalid')

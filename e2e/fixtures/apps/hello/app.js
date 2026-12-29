@@ -8,7 +8,7 @@
 // instead: Enter stores the text in the app state and closes; at a `?fit=<px>` route it first sizes
 // the frame to that height (`overlay.resize`).
 // Opened as a screen (T-401, `screen.open` — its tab's or panel's "First mate" button opens the
-// `crew` screen of the `alpha` group) it shows a stand-in of Crew's first mate instead: a header, a
+// `crew` screen of the `alpha` group) it shows a stand-in of Crew's Group Leader instead: a header, a
 // centre with a click counter, a long "Waiting on you" list that scrolls, and a message box.
 // `window.__hello` is the e2e surface: live state plus a raw `call(method, params)`. After an
 // `api.serve` call it answers every broker request with an echo (E-028).
@@ -221,7 +221,7 @@
     input.focus()
   }
 
-  // T-401 — the screen: a stand-in of Crew's first mate. Its state (the counter, the typed message,
+  // T-401 — the screen: a stand-in of Crew's Group Leader. Its state (the counter, the typed message,
   // the list's scroll position) lives only in this document, so it survives only as long as the frame.
   function screen() {
     document.body.className = 'screen'

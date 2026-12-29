@@ -174,7 +174,8 @@ async function iconTints(target: DevTarget, m: AppManifest): Promise<Record<stri
         ...m.strip.map((s) => s.icon),
         ...m.quickActions.map((a) => a.icon),
         ...Object.values(m.tabKinds).map((k) => k.icon),
-        m.groupRow?.icon
+        m.groupRow?.icon,
+        m.workspaceRow?.icon
       ].filter((p): p is string => !!p)
     )
   ]
@@ -481,6 +482,13 @@ export function listApps(): HostedApp[] {
             ? (() => {
                 const img = m.groupRow.icon ?? m.icon
                 return { ...m.groupRow, iconUrl: img ? `${base}/${img}` : null, iconTint: img ? r.tints[img] === true : false }
+              })()
+            : null,
+        workspaceRow:
+          m && !r.error && m.workspaceRow
+            ? (() => {
+                const img = m.workspaceRow.icon ?? m.icon
+                return { ...m.workspaceRow, iconUrl: img ? `${base}/${img}` : null, iconTint: img ? r.tints[img] === true : false }
               })()
             : null,
         launchPanel: m && !r.error ? m.launchPanel : null,

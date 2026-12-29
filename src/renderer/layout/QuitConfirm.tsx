@@ -18,7 +18,7 @@
 // end: those are the sessions stage 2 warns about. Of the kept ones, the crewmates (agent tabs an app
 // launched with `crewmate`, T-404) and the group sessions (T-403) that are on a turn (`working`) are
 // cut off mid-turn while nobody watches them, so the dialog names them by project, and a group's
-// session as "the first mate of <group>", counted apart from the crewmates. T-411 — the agents an app's
+// session as "the Group Leader of <group>", counted apart from the crewmates. T-411 — the agents an app's
 // backend runs itself and reports to be in the middle of work (`work.report`) count with them, under the
 // words the app gives: the same words are the same kind.
 //
@@ -42,7 +42,7 @@ import { Button } from '../components/fields'
 import { useAgentLiveStore } from '../stores/agent-live-store'
 import { useTabsStore } from '../stores/tabs-store'
 import { useWorkspaceStore, WORKSPACE_PROJECT } from '../stores/workspace-store'
-import { atWorkPhrase, CREWMATE, FIRST_MATE, groupAtWork, keepsSession, runningPhrase, type LiveCounts } from './quit-model'
+import { atWorkPhrase, CREWMATE, GROUP_LEADER, groupAtWork, keepsSession, runningPhrase, type LiveCounts } from './quit-model'
 
 /** Cross main's authoritative live-pty set with the tab kinds only the renderer knows.
  *  A session counts when the tab is a terminal/agent tab, its own status is 'live', AND main
@@ -56,7 +56,7 @@ function countLive({ liveTermIds, reported }: QuitRequest): LiveCounts {
   const states = useAgentLiveStore.getState().states
   const { projects, groups } = useWorkspaceStore.getState()
   const crewmates: WorkingAgent[] = []
-  const firstMates: WorkingAgent[] = []
+  const groupLeaders: WorkingAgent[] = []
   let agents = 0
   let terminals = 0
   for (const [key, tabs] of Object.entries(useTabsStore.getState().tabsByProject)) {
@@ -68,14 +68,14 @@ function countLive({ liveTermIds, reported }: QuitRequest): LiveCounts {
       if (tab.kind === 'terminal') terminals += 1
       else if (!keepsSession(tab)) agents += 1
       else if (states[tab.termId] !== 'working') continue
-      else if (groupId !== null) firstMates.push({ place: { group: groupId }, ...FIRST_MATE })
+      else if (groupId !== null) groupLeaders.push({ place: { group: groupId }, ...GROUP_LEADER })
       else if (tab.crewmate) crewmates.push({ place: { project: key }, ...CREWMATE })
     }
   }
   return {
     agents,
     terminals,
-    atWork: groupAtWork([...crewmates, ...firstMates, ...reported], [WORKSPACE_PROJECT, ...projects], groups)
+    atWork: groupAtWork([...crewmates, ...groupLeaders, ...reported], [WORKSPACE_PROJECT, ...projects], groups)
   }
 }
 

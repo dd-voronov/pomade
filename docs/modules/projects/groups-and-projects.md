@@ -10,12 +10,12 @@ kind: reference
 **Module:** `projects` · **UI:** the Projects panel (`Projects`) · **Code:**
 `src/renderer/modules/projects-panel/` (`ProjectsPanel.tsx` orchestrator, `GroupSection.tsx`, `ProjectRow.tsx`,
 `UngroupedSection.tsx`, `ProjectsPanelRail.tsx`, `useProjectsPanelDnd.ts`, `drop-resolver.ts`, `reorder.ts`, `GroupModal.tsx`,
-`ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`, `GroupRows.tsx` + `group-rows.ts` — apps' group rows), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
+`ProjectModal.tsx`, `WorkspaceIconModal.tsx`, `projects-panel-parts.tsx`, `GroupRows.tsx` + `group-rows.ts` — apps' group rows, `WorkspaceRow.tsx` + `workspace-rows.ts` — the Workspace row and apps' rows in it), `src/renderer/stores/{workspace-store,workspace-ui-store,new-project-store,marks-store}.ts`
 · **e2e:** `projects-panel-tree.spec.ts`, `projects-panel-nesting.spec.ts`, `projects-panel-actions.spec.ts`,
 `projects-panel-highlight.spec.ts`, `projects-panel-reveal.spec.ts`, `projects-panel-row-colors.spec.ts`, `projects-panel-footer-pinned.spec.ts`, `projects-panel-drop-snap.spec.ts`,
 `group-attention-aggregate.spec.ts`, `project-creation.spec.ts`, `project-teardown.spec.ts`,
 `project-visible-agents.spec.ts`, `start-project-from-folder.spec.ts`, `git-ops-new-project.spec.ts`,
-`tab-drag-to-projects-panel.spec.ts`, `app-group-row.spec.ts`
+`tab-drag-to-projects-panel.spec.ts`, `app-group-row.spec.ts`, `app-workspace-row.spec.ts`
 
 ## What it does
 
@@ -42,17 +42,36 @@ drift. The group tree is normalized on load (`normalizeGroupTree`): a dangling p
 chain deeper than 4 is repaired non-destructively and written back.
 
 Machine-local Projects panel state lives apart, in `.pomade/state/workspace-ui.json` (gitignored):
-`collapsedGroups`, `lastActiveProjectId`, and app overlay positions.
+`collapsedGroups`, `lastActiveProjectId`, `workspaceRowFolded`, and app overlay positions.
 
 ## The Workspace project
 
 The first row is always **Workspace**: a built-in project rooted at the workspace root, not stored in
 `workspace.json`. It is pinned, cannot be deleted, renamed, moved or grouped (only its icon is editable), and is how you reach
-files that belong to no project. The whole row opens it (click, or Enter / Space with the row
-focused); its icon (48 px, default 💠) is a separate button, tooltip `Change workspace icon`, that
-opens the `Workspace icon` dialog; right-click on the row offers `Change icon…`. The row shows the
-git badge and the unread counter like any project, and is a valid target for a dragged tab. See
-[icons](./icons.md).
+files that belong to no project. A click anywhere on the row opens it (the name is the button for the
+keyboard); the row is a valid target for a dragged tab.
+
+Beside the icon (48 px, default 💠) stand up to three lines, tight as one block:
+
+1. the name;
+2. the git badge — uncommitted files and commits to push over every repository, only while either is not 0;
+3. the row of each app that declares one (Host API `workspaceRow` — Crew's First Mate), in the apps' order: a
+   14 px icon and the title in accent text (`--badge-fg`), its number (the app's `workspaceRow.setCount`) in a
+   small red counter right after the title. A click opens the app's screen without a key; while that
+   screen is in front the line is raised with a 1.5px inset accent border and the Workspace row is not active.
+
+The unread counter of Workspace's tabs stays at the right edge, centered on however many lines there are. The
+row is at least 56px high, so the second line moves nothing below it.
+
+**The icon** is a button of its own (`Fold` / `Unfold`): it folds the lines under the name away and brings them back
+(`workspaceRowFolded`, per workspace on this machine). With nothing to fold it opens Workspace. Folded, a 9px red dot on
+the icon says that an app's line there has a number, and its accessible name says which. While the screen of a
+line that is folded away or hidden is in front, the row itself looks active.
+
+**Right-click** on the row: `Change icon` (the `Workspace icon` dialog, [icons](./icons.md)), then for each app's
+line `Hide <title> completely` / `Show <title>`, the title as the app wrote it. Hidden is a part of the app's placement
+(`appPlacement[<appId>].workspaceRow`), and the app hears it (`workspaceRow.changed`); a hidden line's number shows
+nowhere, not as the dot either. Workspace itself cannot be hidden.
 
 ## The Ungrouped pseudo-group
 
@@ -86,7 +105,7 @@ A group's header shows its icon, name (tooltip: its description) and, on hover, 
 
 ## Apps' group rows
 
-An app that declares a group row (Host API `groupRow` — Crew's first mate) gets a row **first in every
+An app that declares a group row (Host API `groupRow` — Crew's Group Leader) gets a row **first in every
 top-level group**, above its projects and sub-groups; sub-groups, Ungrouped and the Workspace get none,
 and groups added, moved, renamed or removed show it or drop it at once. The row is the app's icon and
 title in bold accent text (`--badge-fg`), its number (the app's `groupRow.setCount`) in the red counter,
@@ -94,14 +113,17 @@ and a 1px `--border-strong` line under the rows, 5px above the projects. The row
 colored header and 8px over the lower edge of a header without a color. A click opens the app's screen
 keyed by the group's id; while that screen is in front the row is raised (`--panel-raised`, `--shadow-1`)
 with a 2px inset accent border, and no project row is active. The group's kebab hides or shows each app's
-row in that group (`Hide first mate` / `Show first mate`, kept in `hiddenAppRows`): hiding takes away
+row in that group (`Hide group leader` / `Show group leader`, kept in `hiddenAppRows`): hiding takes away
 exactly the space the rows take, and nothing else in the panel moves or changes. Settings ▸ Apps edits the
 same field, listing the top-level groups that hide the app's row ([settings](../core/settings.md) "Apps"), so
 both show a change at once. A disabled app has no row and no menu item; `hiddenAppRows` keeps its entries. Several apps'
 rows stand in the apps' order. The numbers are marks from the app (`row:group-app:<groupId>/<appId>`),
 cleared when the app reloads and when a group stops being top-level.
 
-Folding a group hides its group rows with its projects. With **First mate line always visible** on
+When the app itself opens the group's screen (`screen.open` with the group's id as its key), the group unfolds and its
+row comes into view (`revealGroupRow`), unless the row is hidden there.
+
+Folding a group hides its group rows with its projects. With **Group Leader line always visible** on
 (Settings ▸ General ▸ Moving around; `groupRowsAlwaysVisible`, off by default) they stay under the folded
 header, except those hidden for the group. A project dropped on them goes to the end of that group.
 
@@ -280,6 +302,9 @@ workspace's collapsed groups.
 - Ordering is per sibling list; the Ungrouped section's position is shared with the top-level
   groups' order space.
 
-- The collapsed rail draws no group rows; their numbers show only in the expanded panel.
+- The collapsed rail draws an app's row under Workspace as a launcher of its own below the workspace launcher, with its
+  number, whether the row is folded or not; a right-click on either opens the Workspace row's menu. An app's group row
+  stands there, under its group's marker, only while its screen is in front; the other groups' numbers show only
+  in the expanded panel.
 
-Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190, T-405, T-439, T-440.
+Tickets: E-010, E-015, E-026, T-104, T-140, T-182, T-183, T-186, T-190, T-405, T-439, T-440, T-449.

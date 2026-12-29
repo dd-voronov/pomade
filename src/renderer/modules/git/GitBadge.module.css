@@ -18,9 +18,13 @@
 /* A project row's badge without an attention counter after it keeps the counter's slot empty (the
    row's --space-2 gap + the counter's --space-1 margin + its 16px): badges line up across rows
    whether or not a counter shows, and the row's hover kebab (with its fade) lands in that slot
-   instead of over the counts. The Workspace row has no kebab and keeps its full width. */
+   instead of over the counts. */
 .counterSlot:last-child {
   margin-right: calc(var(--space-2) + var(--space-1) + 16px);
+}
+
+.ownLine {
+  margin-left: 0;
 }
 
 .part {

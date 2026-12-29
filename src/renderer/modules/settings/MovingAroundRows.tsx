@@ -39,11 +39,11 @@ export function MovingAroundRows(): React.JSX.Element {
           checked={groupRowsAlwaysVisible}
           onChange={(e) => void setGroupRowsAlwaysVisible(e.target.checked)}
         />
-        <span>First mate line always visible</span>
+        <span>Group Leader line always visible</span>
       </label>
       <p className={styles.hint}>
-        When on, folding a group in the Projects panel hides its projects and sub-groups, and its First
-        mate line stays under the group’s header. Off (default): the line folds away with them.
+        When on, folding a group in the Projects panel hides its projects and sub-groups, and its
+        Group Leader line stays under the group’s header. Off (default): the line folds away with them.
       </p>
     </>
   )

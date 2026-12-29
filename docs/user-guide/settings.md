@@ -29,7 +29,7 @@ To jump straight to the File tree section, open the file tree's **File tree opti
 | Agents’ pages | on this Mac, outside the workspace | applies to every workspace on this Mac |
 
 Three things are not workspace settings: browser data stays on this Mac, **Commands in other terminals**
-edits your `~/.zprofile`, and which groups hide an app's **First mate** row is saved with your groups
+edits your `~/.zprofile`, and which groups hide an app's **Group Leader** row is saved with your groups
 (`.pomade/workspace.json`).
 
 ## General
@@ -45,7 +45,7 @@ edits your `~/.zprofile`, and which groups hide an app's **First mate** row is s
 
 **After closing a tab, show** — `Previous tab in the project` (default) or `Where I was before it opened`.
 The second is for a tab that an app, a link or a notice opened while you were in another project or on an app's
-screen (such as Crew's first mate): closing it takes you back there. Once you pick a project or a screen
+screen (such as Crew's Group Leader): closing it takes you back there. Once you pick a project or a screen
 yourself, it closes like any other tab. Closing several tabs at once (`Close others`, `Close all docs` and the
 like) and closing a tab that is not in front never move you. These places are forgotten when you quit.
 
@@ -55,8 +55,8 @@ replaces it. The tab becomes a normal tab as soon as you use it — click into i
 another tab. In the Git panel, right-click a row ▸ `Open in a new tab` to open one that stays. Off: every
 click opens its own tab.
 
-**First mate line always visible** — off by default. On, collapsing a group in the Projects panel hides its
-projects and sub-groups but keeps its **First mate** row in place, unless you hid the row in that group.
+**Group Leader line always visible** — off by default. On, collapsing a group in the Projects panel hides its
+projects and sub-groups but keeps its **Group Leader** row in place, unless you hid the row in that group.
 
 ### Startup
 
@@ -120,7 +120,7 @@ disabled one is dimmed. Changes apply at once.
 | **Icon opens** | `Side panel`, `Tab` or `Side panel + tab` — only what the app can do is offered. `Set by the app` means its icons do different things and you have chosen nothing |
 | **Tab** | for an icon that opens a tab: `Main tab` or another view the app offers. Shown only when the app offers any |
 | **Show in the + menu** | whether the tab strip's **+** menu lists the app, in the whole workspace |
-| **First mate** (or the app's own name for its row) | **Except in**: the top-level groups that hide the app's row ([projects.md](./projects.md) "First mate rows") |
+| **Group Leader** (or the app's own name for its row) | **Except in**: the top-level groups that hide the app's row ([projects.md](./projects.md) "Group Leader rows") |
 
 **Exceptions.** **Add exception…** asks for a place in two steps: first **Workspace**, a group or **No group**;
 then **Whole group** or one of its projects. Places that are already covered are ticked. Each exception shows as
@@ -299,7 +299,9 @@ network to let agents open it too. A name that starts with a dot, such as `.home
 |---|---|
 | Show the file name or the full path in a document's header | click the name in the editor header (applies to every document) |
 | Which panel all projects show (**Same panel in all projects**) | click a panel's icon in the icon strip |
-| Which groups hide an app's first mate row | the group's ⋮ menu (`Hide first mate` / `Show first mate`) |
+| Which groups hide an app's Group Leader row | the group's ⋮ menu (`Hide group leader` / `Show group leader`) |
+| Whether an app's line shows under Workspace | right-click the Workspace row (`Hide First Mate completely` / `Show First Mate`) |
+| Whether the lines under Workspace are folded | click the Workspace icon |
 | Column widths, and hiding the Projects panel or side panel | drag the dividers; Cmd+B (Projects panel); Cmd+Shift+B (side panel) |
 | Git marks in the file tree | File tree options (⋯) ▸ `Hide git status` / `Show git status` |
 | Which notice sources are muted | the bell-slash on a notice; `Unmute` in the Notices panel |

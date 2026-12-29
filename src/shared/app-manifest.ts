@@ -20,6 +20,7 @@ import {
   type AppTabView,
   type AppScreen,
   type AppGroupRow,
+  type AppWorkspaceRow,
   type Capability,
   type ManifestEvents,
   type StripIcon
@@ -80,6 +81,8 @@ export interface AppManifest {
   screens: Record<string, AppScreen>
   /** T-405 — the app's row first in every top-level group (`groupRow.setCount`), its screen resolved; null when none. */
   groupRow: AppGroupRow | null
+  /** T-449 — the app's row under Workspace (`workspaceRow.setCount`), its screen resolved; null when none. */
+  workspaceRow: AppWorkspaceRow | null
   /** T-420 — it opens web pages for its agents (`browsers.*`), and the command they run; null when it does not. */
   browsers: AppBrowsers | null
 }
@@ -126,6 +129,7 @@ export function validateManifest(raw: unknown): ManifestResult {
       outsideWorkspace: m.outsideWorkspace ?? [],
       screens: m.screens ?? {},
       groupRow: m.groupRow ?? null,
+      workspaceRow: m.workspaceRow ?? null,
       browsers: m.browsers ?? null
     },
     unsupportedKeys: r.unsupportedKeys
@@ -165,6 +169,10 @@ export function manifestSummary(manifest: AppManifest, unsupportedKeys: string[]
   if (manifest.groupRow !== null) {
     const opens = manifest.screens[manifest.groupRow.screen]?.title ?? manifest.groupRow.screen
     lines.push(`  Group row:     ${manifest.groupRow.title} (opens ${opens})`)
+  }
+  if (manifest.workspaceRow !== null) {
+    const opens = manifest.screens[manifest.workspaceRow.screen]?.title ?? manifest.workspaceRow.screen
+    lines.push(`  Workspace row: ${manifest.workspaceRow.title} (opens ${opens})`)
   }
   if (manifest.browsers !== null) lines.push(`  Web pages:     opens web pages for its agents (${manifest.browsers.command})`)
   if (manifest.symlinks.length > 0) lines.push(`  Symlinks in:   ${manifest.symlinks.join(', ')}`)

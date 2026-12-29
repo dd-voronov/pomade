@@ -536,7 +536,8 @@ class ConfigStore {
     lastActiveProjectId: null,
     collapsedGroups: [],
     overlayPositions: {},
-    keepAllBranches: []
+    keepAllBranches: [],
+    workspaceRowFolded: false
   }
 
   private normalizeWorkspaceUi(raw: Partial<WorkspaceUiState> | null): WorkspaceUiState {
@@ -544,7 +545,8 @@ class ConfigStore {
       lastActiveProjectId: raw?.lastActiveProjectId ?? null,
       collapsedGroups: raw?.collapsedGroups ?? [],
       overlayPositions: normalizeOverlayPositions(raw?.overlayPositions),
-      keepAllBranches: Array.isArray(raw?.keepAllBranches) ? raw.keepAllBranches.filter((r): r is string => typeof r === 'string') : []
+      keepAllBranches: Array.isArray(raw?.keepAllBranches) ? raw.keepAllBranches.filter((r): r is string => typeof r === 'string') : [],
+      workspaceRowFolded: raw?.workspaceRowFolded === true
     }
   }
 

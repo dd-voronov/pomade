@@ -30,7 +30,7 @@ export interface LiveCounts {
 /** What Pomade calls the agents of its own tabs: one an app launched with `crewmate` (T-404), and a
  *  group's session (T-403). */
 export const CREWMATE = { label: 'crewmate', labelMany: 'crewmates' }
-export const FIRST_MATE = { label: 'first mate', labelMany: 'first mates' }
+export const GROUP_LEADER = { label: 'Group Leader', labelMany: 'Group Leaders' }
 
 /** Agents by kind (same words, same kind — whoever counted them), each kind's places in the order of
  *  `projects` and `groups`; the kinds in the order they first come. */
@@ -89,8 +89,8 @@ function listPhrase(items: string[]): string {
 
 /** S-066 — who is in the middle of work, a kind at a time; empty when nobody is. Those in projects are
  *  counted: "8 crewmates are in the middle of work: 5 in QuizLab, 3 in Notes." Those of groups are named
- *  by them: "The first mates of Tools and Notes are in the middle of work." After the first sentence the
- *  others join it: "So is the first mate of Tools.", "So are 2 reviewers: 2 in Notes." One whose place is
+ *  by them: "The Group Leaders of Tools and Notes are in the middle of work." After the first sentence the
+ *  others join it: "So is the Group Leader of Tools.", "So are 2 reviewers: 2 in Notes." One whose place is
  *  gone is counted with no place. The last sentence says what the quit does to them all. */
 export function atWorkPhrase(kinds: readonly AtWork[]): string {
   const are = (n: number): string => (n === 1 ? 'is' : 'are')

@@ -15,6 +15,7 @@ import {
   withException,
   withIconDefault,
   withInPlusMenu,
+  withWorkspaceRow,
   withOpens,
   withTabView,
   type PlaceTree
@@ -132,6 +133,14 @@ describe('the tab views offered', () => {
     expect(shownTabView({ opens: 'tab', tabView: 'v-default' }, withViews('', 'roster'))).toBeUndefined()
     expect(withTabView({ opens: 'tab', tabView: 'v-roster' }, withViews('', 'roster'), undefined)).toEqual({ opens: 'tab' })
   })
+})
+
+it('T-449 — a hidden row under Workspace is kept by every other edit; shown again it leaves no key', () => {
+  const hidden = withWorkspaceRow({ opens: 'tab' }, 'hidden')
+  expect(hidden).toEqual({ opens: 'tab', workspaceRow: 'hidden' })
+  expect(withInPlusMenu(hidden, false)).toEqual({ opens: 'tab', inPlusMenu: false, workspaceRow: 'hidden' })
+  expect(withWorkspaceRow(hidden, 'shown')).toEqual({ opens: 'tab' })
+  expect(withWorkspaceRow({ workspaceRow: 'hidden' }, 'shown')).toBeUndefined()
 })
 
 it('the + menu is stored only when it leaves the app out', () => {

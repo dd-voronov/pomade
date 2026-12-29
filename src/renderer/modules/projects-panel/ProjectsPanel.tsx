@@ -8,7 +8,7 @@
 // flips activeProjectId (the PaneHost invariant).
 //
 // This file is the orchestrator: store wiring, the derived view data, and the top-level layout.
-// The recursive row/section markup lives in ProjectRow / GroupSection / UngroupedSection (fed the
+// The Workspace row lives in WorkspaceRow, the recursive row/section markup in ProjectRow / GroupSection / UngroupedSection (fed the
 // shared `ProjectsPanelCtx`), the two interleaved DnD systems in `useProjectsPanelDnd`, and the presentational
 // leaves + the collapsed rail's icons in `projects-panel-parts`.
 
@@ -16,10 +16,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type Group, type Id, type Project } from '@shared/types'
 import { groupTabsKey } from '@shared/group-sessions'
-import {
-  WORKSPACE_PROJECT,
-  useWorkspaceStore
-} from '../../stores/workspace-store'
+import { useWorkspaceStore } from '../../stores/workspace-store'
 import { useAppSettingsStore } from '../../stores/app-settings-store'
 import { useNewProjectStore } from '../../stores/new-project-store'
 import { useMarksStore, useProjectRowCounts } from '../../stores/marks-store'
@@ -31,12 +28,12 @@ import { UNGROUPED_ID, childGroups, subtreeAttentionSum, topLevelTokens } from '
 import { GroupModal } from './GroupModal'
 import { ProjectModal } from './ProjectModal'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { WorkspaceIconModal } from './WorkspaceIconModal'
+import { WorkspaceRow, useWorkspaceMenu } from './WorkspaceRow'
+import { useWorkspaceRowLines } from './workspace-rows'
 import { useSettingsStore } from '../settings'
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu'
 import { Tooltip } from '../../components/Tooltip'
-import { AttentionCounter, IconBtn, WorkspaceIcon, type KebabItem } from './projects-panel-parts'
-import { GitBadge } from '../git/GitBadge'
+import { IconBtn, type KebabItem } from './projects-panel-parts'
 import { GroupSection } from './GroupSection'
 import { UngroupedSection } from './UngroupedSection'
 import { ProjectsPanelRail } from './ProjectsPanelRail'
@@ -170,7 +167,7 @@ export function ProjectsPanel(): React.JSX.Element {
     return out
   }, [groups, projects, attentionCounts])
 
-  // T-405 — apps' group rows (Crew's first mate): the apps that declare one, and their numbers. A group
+  // T-405 — apps' group rows (Crew's Group Leader): the apps that declare one, and their numbers. A group
   // that stops taking rows (removed, or moved under another) drops its numbers, so none comes back stale.
   const groupRowApps = useGroupRowApps()
   const groupRowCounts = useGroupRowCounts(groups, groupRowApps)
@@ -212,8 +209,9 @@ export function ProjectsPanel(): React.JSX.Element {
     }
   }, [])
 
-  // E-010 (round-3) — right-click menu on the Workspace row ("Change icon…").
-  const [wsMenu, setWsMenu] = useState<{ x: number; y: number } | null>(null)
+  // T-449 — the apps' rows under Workspace (Crew's First Mate), and the Workspace row's menu.
+  const workspaceLines = useWorkspaceRowLines()
+  const workspaceMenu = useWorkspaceMenu(workspaceLines, identity, setWorkspaceIdentity)
 
   // T-060 — the ONE open kebab / "+" menu. Held at the ProjectsPanel level so the menu keeps
   // rendering after the mouse leaves the row. Positioned from the trigger's bounding box.
@@ -314,22 +312,30 @@ export function ProjectsPanel(): React.JSX.Element {
   // Collapsed: a thin rail (E-007/E-015) — the flattened launcher strip lives in ProjectsPanelRail.
   if (collapsed) {
     return (
-      <ProjectsPanelRail
-        groups={groups}
-        projects={projects}
-        projectsByGroup={projectsByGroup}
-        groupsById={groupsById}
-        collapsedGroupSet={collapsedGroupSet}
-        topTokens={topTokens}
-        ungrouped={ungrouped}
-        shownProjectId={shownProjectId}
-        attentionCounts={attentionCounts}
-        flashProjectId={flashProjectId}
-        identity={identity}
-        setActiveProject={pickProject}
-        toggleCollapsed={toggleCollapsed}
-        openSettings={openSettings}
-      />
+      <>
+        <ProjectsPanelRail
+          workspaceLines={workspaceLines}
+          onWorkspaceMenu={workspaceMenu.open}
+          groupRowApps={groupRowApps}
+          groupRowCounts={groupRowCounts}
+          shownScreenId={shownScreenId}
+          groups={groups}
+          projects={projects}
+          projectsByGroup={projectsByGroup}
+          groupsById={groupsById}
+          collapsedGroupSet={collapsedGroupSet}
+          topTokens={topTokens}
+          ungrouped={ungrouped}
+          shownProjectId={shownProjectId}
+          attentionCounts={attentionCounts}
+          flashProjectId={flashProjectId}
+          identity={identity}
+          setActiveProject={pickProject}
+          toggleCollapsed={toggleCollapsed}
+          openSettings={openSettings}
+        />
+        {workspaceMenu.element}
+      </>
     )
   }
 
@@ -367,74 +373,16 @@ export function ProjectsPanel(): React.JSX.Element {
         data-reveal-scroll
         {...dnd.listProps}
       >
-      {/* Pinned, undeletable Workspace project. T-059: the WHOLE row box opens the
-          workspace (click anywhere — text, empty space, corners; keyboard via role/tabindex),
-          EXCEPT the icon, which is its own button opening the change-icon modal (it stops
-          propagation). Right-click anywhere still opens the "Change icon…" menu. */}
-      <ul className={styles.list}>
-        <li>
-          <div
-            className={`${styles.item} ${styles.workspaceItem} ${
-              shownProjectId === WORKSPACE_PROJECT_ID ? styles.active : ''
-            } ${dnd.tabDropTargetId === WORKSPACE_PROJECT_ID ? styles.tabDropTarget : ''} ${
-              flashProjectId === WORKSPACE_PROJECT_ID ? styles.revealFlash : ''
-            }`}
-            data-testid={`project-${WORKSPACE_PROJECT_ID}`}
-            data-project-row={WORKSPACE_PROJECT_ID}
-            data-reveal-flash={flashProjectId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
-            data-active={shownProjectId === WORKSPACE_PROJECT_ID}
-            data-tab-drop-target={dnd.tabDropTargetId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
-            role="button"
-            tabIndex={0}
-            aria-label={`Open ${WORKSPACE_PROJECT.name}`}
-            onClick={() => pickProject(WORKSPACE_PROJECT_ID)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                pickProject(WORKSPACE_PROJECT_ID)
-              }
-            }}
-            // T-104 — the Workspace project row is a valid tab MOVE target too (it is one in
-            // the menu picker). Only the tab-drag branch is wired; it has no reorder DnD of its own.
-            onDragOver={(e) => {
-              dnd.tabDragOverRow(e, WORKSPACE_PROJECT_ID)
-            }}
-            onDrop={(e) => {
-              dnd.tabDropOnRow(e, WORKSPACE_PROJECT_ID)
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              setWsMenu({ x: e.clientX, y: e.clientY })
-            }}
-          >
-            <Tooltip lines={['Change workspace icon']}>
-              <button
-                type="button"
-                className={styles.workspaceIconBtn}
-                aria-label="Change workspace icon"
-                data-testid="workspace-icon-button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setModal({ kind: 'workspace-icon' })
-                }}
-              >
-                <WorkspaceIcon
-                  identity={identity}
-                  chipClass={styles.workspaceIcon}
-                  emojiClass={styles.workspaceIconEmoji}
-                  testId="workspace-icon"
-                />
-              </button>
-            </Tooltip>
-            <span className={styles.name}>{WORKSPACE_PROJECT.name}</span>
-            <GitBadge scopeRoot={null} testId={`project-git-${WORKSPACE_PROJECT_ID}`} />
-            <AttentionCounter
-              count={attentionCounts[WORKSPACE_PROJECT_ID] ?? 0}
-              testId={`project-attention-${WORKSPACE_PROJECT_ID}`}
-            />
-          </div>
-        </li>
-      </ul>
+      <WorkspaceRow
+        lines={workspaceLines}
+        identity={identity}
+        shownProjectId={shownProjectId}
+        shownScreenId={shownScreenId}
+        flashing={flashProjectId === WORKSPACE_PROJECT_ID}
+        unread={attentionCounts[WORKSPACE_PROJECT_ID] ?? 0}
+        dnd={dnd}
+        onContextMenu={workspaceMenu.open}
+      />
 
       {/* E-015 — top-level order: groups (each a subtree) interleaved with the draggable
           Ungrouped pseudo-group at its stored position. */}
@@ -527,31 +475,7 @@ export function ProjectsPanel(): React.JSX.Element {
           onClose={close}
         />
       )}
-      {modal.kind === 'workspace-icon' && (
-        <WorkspaceIconModal
-          identity={identity}
-          onSave={setWorkspaceIdentity}
-          onClose={close}
-        />
-      )}
-
-      {/* E-010 (round-3) — Workspace-row context menu: the ONE minimal action, "Change icon…". */}
-      {wsMenu && (
-        <ContextMenu
-          x={wsMenu.x}
-          y={wsMenu.y}
-          onClose={() => setWsMenu(null)}
-          testId="workspace-context-menu"
-          scrimTestId="workspace-menu-scrim"
-          items={[
-            {
-              label: 'Change icon…',
-              testId: 'workspace-change-icon',
-              onSelect: () => setModal({ kind: 'workspace-icon' })
-            }
-          ]}
-        />
-      )}
+      {workspaceMenu.element}
 
       {/* T-060 — the shared row kebab / "+" menu. Rendered here, at the ProjectsPanel level, so it
           outlives the hover-only .rowActions that hosts its trigger. */}

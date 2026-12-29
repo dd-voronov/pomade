@@ -115,7 +115,7 @@ body.overlay > :not(#quick-add) {
   border-color: #4fb8d8;
   box-shadow: 0 0 0 3px rgba(79, 184, 216, 0.55);
 }
-/* T-401 — the screen: a stand-in of Crew's first mate, filling the frame. */
+/* T-401 — the screen: a stand-in of Crew's Group Leader, filling the frame. */
 body.screen {
   height: 100vh;
   padding: 0;

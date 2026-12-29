@@ -32,7 +32,7 @@ describe('the caller among the sessions of one app', () => {
   it('is not the session whose root is the backend they all descend from', async () => {
     const mate: LiveAgent = { agentId: 'crew', cwd: REPO, state: 'working', pids: [BACKEND] }
     expect((await otherAgents(probe([mate, a], fromA), REPO)).entries).toEqual([mate])
-    // The backend's own command is the first mate's.
+    // The backend's own command is the Group Leader's.
     expect((await otherAgents(probe([mate, a], [101, BACKEND, 50]), REPO)).entries).toEqual([a])
   })
 

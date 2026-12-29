@@ -1,5 +1,5 @@
 // Pomade — T-403: a group's session (docs/HOST-API.md §4 `agentTabs`, `groupId`). An app's agent session
-// that belongs to a top-level group, not to a project — Crew's first mate. Its tab is kept in the tabs
+// that belongs to a top-level group, not to a project — Crew's Group Leader. Its tab is kept in the tabs
 // store under a key of its own per group (`groupTabsKey`), beside the projects' keys: no project's tab
 // strip, counter, bulk close or reopen stack ever sees it, while everything that holds tabs as such —
 // the panes (hidden, never unmounted), the PTY reaper, persistence (`.pomade/state/<key>.json`), the

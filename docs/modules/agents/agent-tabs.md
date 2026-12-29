@@ -339,7 +339,7 @@ folder, a trust dialog, resume cases, the 80 × 24 start, the first view).
 ## A group's session
 
 `groupId` on `agentTabs.launch` / `agentTabs.resume` ([HOST-API](../../HOST-API.md) §4 `agentTabs`
-"`groupId`") starts an agent session that belongs to a top-level group, not to a project — Crew's first mate.
+"`groupId`") starts an agent session that belongs to a top-level group, not to a project — Crew's Group Leader.
 The app shows it in its screen's popups; it has no tab strip.
 
 - **Where it is kept.** The tabs store holds its tab under the group's own key, `__group__<groupId>`
@@ -347,7 +347,7 @@ The app shows it in its screen's popups; it has no tab strip.
   such takes it as any tab: PaneHost mounts its pane (hidden; a popup lends its body), the PTY reaper, the
   session binding, persistence (`.pomade/state/__group__<groupId>.json`, hydrated for every group at
   launch, and part of "tabs restored" — `tabsRestored(projects, groups, …)`), the agent tabs' list and
-  events, the quit question (named as "the first mate of <group>" while on a turn, apart from the crewmates). Nothing that works on a project's tabs sees it: no strip, counter, bulk close,
+  events, the quit question (named as "the Group Leader of <group>" while on a turn, apart from the crewmates). Nothing that works on a project's tabs sees it: no strip, counter, bulk close,
   reopen stack, Cmd+W or comments picker. `agent-tab-calls.ts` (`groupHome`) starts it in a project-shaped
   home — the key as its id, the workspace root, every agent offered — always in the background, opened with
   `openTab(tab, { background: true })` (never active).

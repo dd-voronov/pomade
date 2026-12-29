@@ -121,7 +121,7 @@ On an agent's page while you have control, Cmd+L and Cmd+R work as above. Pomade
 | Double-click | Rename the item |
 | Esc | Clear the selection |
 | Enter · Esc | In the go-to box: go · dismiss suggestions, then clear |
-| Enter · Space | On the Workspace row: open the Workspace |
+| Enter · Space | On the name in the Workspace row: open the Workspace |
 
 Projects and groups have no shortcuts; reorder them with the row's ⋯ ▸ Move up / Move down.
 

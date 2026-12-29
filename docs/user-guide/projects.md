@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/projects.md
 audience: users
-holds: how to organize work in the Projects panel — the Workspace row, groups and projects, apps' first mate rows, when Pomade switches the project for you, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
+holds: how to organize work in the Projects panel — the Workspace row, groups and projects, apps' Group Leader rows, when Pomade switches the project for you, creating (also from a folder), editing, colors and icons, reordering, collapsing, deleting, unread counters
 kind: reference
 ---
 
@@ -20,9 +20,28 @@ the bottom **Settings** with the app version.
 
 - **Workspace** is always first: the Workspace project, the whole workspace folder as one project, for
   files that belong to no project ([the workspace and the Workspace project](./getting-started.md#the-workspace-and-the-workspace-project)).
-  It cannot be deleted or moved. Click the row to open it; click its icon (or right-click
-  the row ▸ **Change icon…**) to change the icon.
+  It cannot be deleted, moved or hidden. Click the row to open it; right-click it ▸ **Change icon** to change
+  the icon. More about the row: [The Workspace row](#the-workspace-row).
 - **Ungrouped** holds projects that are in no group. It appears only when it has projects.
+
+## The Workspace row
+
+Under the name **Workspace** the row can have two more lines:
+
+- **what waits in git** — the files you have not committed and the commits you have not pushed, over the whole
+  workspace. The line is there only when there are any;
+- **an app's line** — Crew's **First Mate**. Click it to open the app's screen. The number after the name says
+  how much there waits for you.
+
+Click the icon to fold these lines away, and again to bring them back; Pomade remembers it. While they are folded,
+a red dot on the icon says that something waits for you in the app. When there is nothing to fold, the icon
+opens Workspace.
+
+To remove the app's line, right-click the row ▸ **Hide First Mate completely**. **Show First Mate** in the same
+menu brings it back. While it is hidden, Pomade shows no number and no dot for it.
+
+With the Projects panel collapsed, the app's icon stands under the Workspace icon, and a right-click on either opens the
+same menu.
 
 ## When Pomade switches the project for you
 
@@ -95,17 +114,19 @@ Groups scale their icon with depth: 40, 32, 24 and 16 pixels.
   hides its projects and sub-groups, and shows the total unread count of everything inside. Pomade
   remembers which groups are collapsed.
 
-## First mate rows
+## Group Leader rows
 
-An app can put a row of its own first in every top-level group — Crew's **First mate**. Click it to open the
-app's screen for that group. To hide it in one group, open the group's **⋮** menu ▸ **Hide first mate**
-(**Show first mate** brings it back). **Settings ▸ Apps** shows the same choice: click the app, and under
-**First mate**, **Except in** lists the groups where the row is hidden; **Add exception…** adds one, **×**
+An app can put a row of its own first in every top-level group — Crew's **Group Leader**. Click it to open the
+app's screen for that group. To hide it in one group, open the group's **⋮** menu ▸ **Hide group leader**
+(**Show group leader** brings it back). **Settings ▸ Apps** shows the same choice: click the app, and under
+**Group Leader**, **Except in** lists the groups where the row is hidden; **Add exception…** adds one, **×**
 brings the row back. Sub-groups, Ungrouped and the Workspace have no such row. While the app is disabled
 ([apps.md](./apps.md) "Turn an app off") its rows are gone, and your choices are kept.
 
-Collapsing a group hides its first mate row too. To keep the row in sight, turn on **Settings ▸ General ▸
-Moving around ▸ First mate line always visible**: only the projects and sub-groups fold away. A row you hid in
+When an app takes you to a group's screen, the group unfolds and its row comes into view.
+
+Collapsing a group hides its Group Leader row too. To keep the row in sight, turn on **Settings ▸ General ▸
+Moving around ▸ Group Leader line always visible**: only the projects and sub-groups fold away. A row you hid in
 a group stays hidden.
 
 ## Reorder and move
@@ -162,7 +183,7 @@ git changes; **»** shows the total. The gear at the bottom opens Settings.
 |---|---|
 | Cmd+B | collapse or expand the Projects panel |
 | Cmd+, | open Settings |
-| Enter, Space | open the Workspace row when it has focus |
+| Enter, Space | open Workspace when its name has focus |
 
 ## If something looks wrong
 

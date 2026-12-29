@@ -50,8 +50,7 @@ whatever mode the current icon uses.
 ## Where each icon is set
 
 - **Project / group** — the Icon field in their New and Edit dialogs (kebab ▸ Edit).
-- **Workspace** — click the icon on the Workspace row, or right-click the row ▸
-  `Change icon…`; the `Workspace icon` dialog holds only the picker.
+- **Workspace** — right-click the Workspace row (or its launcher in the collapsed panel) ▸ `Change icon`; the `Workspace icon` dialog holds only the picker.
 - **Quick action** — **Change…** in [Settings ▸ Quick actions](../core/settings.md#quick-actions): the picker without
   Image, in a popover; a pick closes it. Unset is the icon of what the action does.
 

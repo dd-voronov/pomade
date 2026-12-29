@@ -1,6 +1,6 @@
 // modules: core, projects
 // T-401 e2e — an app's screen takes the whole area beside the Projects panel (docs/HOST-API.md §4
-// `screen`). The hello fixture's tab opens its `crew` screen (a stand-in of Crew's first mate): the
+// `screen`). The hello fixture's tab opens its `crew` screen (a stand-in of Crew's Group Leader): the
 // icon strip, the side panel and the tabs give way, the Projects panel stays where it is and draws no
 // project active, and the screen frame takes the keyboard. A click on a project row brings the
 // project's columns back exactly as they were; opening the screen again shows the very same frame,

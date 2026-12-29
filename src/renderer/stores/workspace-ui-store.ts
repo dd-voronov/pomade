@@ -2,7 +2,7 @@
 // Projects panel UI state persisted to `.pomade/state/workspace-ui.json` (gitignored) — the set of
 // collapsed Projects panel groups/sub-groups (T-140), the last-active project reopened on boot (T-141) and
 // where the user left each app's overlay (T-238), and the repositories whose "Fetch only main and
-// yours?" offer is answered for good (T-363).
+// yours?" offer is answered for good (T-363), and whether the Workspace row is folded to its name (T-449).
 //
 // Persistence discipline mirrors workspace-store: mutations persist IMMEDIATELY via IPC (no
 // renderer-side debounce) so the last toggle before quit is never lost; main coalesces + debounces
@@ -21,6 +21,8 @@ interface WorkspaceUiStore {
   overlayPositions: Record<string, OverlayPosition>
   /** Repositories (workspace-relative roots) that keep fetching every branch: no offer to narrow. */
   keepAllBranches: string[]
+  /** The Workspace row shows its name alone. */
+  workspaceRowFolded: boolean
   hydrated: boolean
 
   /** Load the current workspace's UI state. Called from workspace-store.hydrate (boot) and
@@ -36,6 +38,7 @@ interface WorkspaceUiStore {
   setOverlayPosition: (appId: string, position: OverlayPosition) => void
   /** `repo` keeps fetching every branch: its offer to fetch only main and yours never shows again. */
   keepAllBranchesIn: (repo: string) => void
+  setWorkspaceRowFolded: (folded: boolean) => void
 }
 
 export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
@@ -43,6 +46,7 @@ export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
   lastActiveProjectId: null,
   overlayPositions: {},
   keepAllBranches: [],
+  workspaceRowFolded: false,
   hydrated: false,
 
   hydrate: async () => {
@@ -52,6 +56,7 @@ export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
       lastActiveProjectId: ui.lastActiveProjectId,
       overlayPositions: ui.overlayPositions,
       keepAllBranches: ui.keepAllBranches,
+      workspaceRowFolded: ui.workspaceRowFolded,
       hydrated: true
     })
     return ui
@@ -88,5 +93,10 @@ export const useWorkspaceUiStore = create<WorkspaceUiStore>((set, get) => ({
     const next = [...current, repo]
     set({ keepAllBranches: next })
     void window.pomade.workspaceUi.save({ keepAllBranches: next })
+  },
+
+  setWorkspaceRowFolded: (folded) => {
+    set({ workspaceRowFolded: folded })
+    void window.pomade.workspaceUi.save({ workspaceRowFolded: folded })
   }
 }))

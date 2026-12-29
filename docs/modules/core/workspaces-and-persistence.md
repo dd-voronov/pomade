@@ -50,7 +50,7 @@ Inside the workspace, `<workspace>/.pomade/`:
   `compareChangesOnly`, `sharedSidePanel` (the panel all projects show while they share one), `theme`, `themeBackgrounds` (what differs from
   each theme's default background) and `themeRotation`. Machine-local.
 - **`state/workspace-ui.json`** — workspace-scoped Projects panel state: `lastActiveProjectId` (the project
-  reopened at launch), `collapsedGroups`, and `overlayPositions` (where each app's overlay was left).
+  reopened at launch), `collapsedGroups`, `workspaceRowFolded`, and `overlayPositions` (where each app's overlay was left).
 - **`state/scrollback/<tabId>`** — each terminal's saved scrollback (raw bytes), replayed above the
   restore rule after a restart ([panes and lifecycle](../terminal/panes-and-lifecycle.md)). Orphans (no
   tab in any `openTabs` or `reopenStack`) are collected at boot and after a workspace switch.

@@ -11,6 +11,7 @@ import {
   checkOpenAppParams,
   checkOpenScreenParams,
   checkSetGroupRowCountParams,
+  checkSetWorkspaceRowCountParams,
   checkOpenPopups,
   checkClosePopups,
   checkArrangePopups,
@@ -29,6 +30,7 @@ import {
   type AppPageTarget,
   type AppScreen,
   type AppGroupRow,
+  type AppWorkspaceRow,
   type AppTabKind,
   type Capability,
   type CheckedAppPage,
@@ -256,6 +258,16 @@ export function parseSetGroupRowCountParams(
   groupRow: AppGroupRow | null
 ): { ok: true; params: { groupId: string; count: number } } | { ok: false; error: ErrorPayload } {
   const r = checkSetGroupRowCountParams(params, groupRow)
+  return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
+}
+
+/** T-449 — `workspaceRow.setCount` params, checked against the calling app's manifest `workspaceRow`: an app
+ *  that declares none is `not-found`. */
+export function parseSetWorkspaceRowCountParams(
+  params: unknown,
+  workspaceRow: AppWorkspaceRow | null
+): { ok: true; params: { count: number } } | { ok: false; error: ErrorPayload } {
+  const r = checkSetWorkspaceRowCountParams(params, workspaceRow)
   return r.ok ? { ok: true, params: r.value } : err(r.code, r.message)
 }
 

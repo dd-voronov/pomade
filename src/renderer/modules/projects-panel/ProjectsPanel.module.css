@@ -177,6 +177,36 @@
   margin-left: 0;
 }
 
+/* T-449 — an app's row on the rail: under the workspace launcher, or under a group's marker while the
+   app's screen for the group is in front. */
+.railApp {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--badge-fg);
+}
+
+.railApp .counter {
+  top: -4px;
+  right: -7px;
+}
+
+.railApp[data-active='true'] {
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-1);
+}
+
+.railAppIcon {
+  display: grid;
+  place-items: center;
+}
+
+.railAppIcon > * {
+  width: 18px;
+  height: 18px;
+}
+
 /* E-010 (round-4) — collapsed-rail group structure: a small section marker (the group's
    icon) sits above its projects and, being a HEADER not a launcher, expands the Projects panel on
    click. Thin separators divide the sections (groups + Ungrouped). */
@@ -322,23 +352,37 @@
   box-shadow: inset 0 0 0 2px var(--row-active-border);
 }
 
-/* E-010 (round-4) — "Workspace is the King": the pinned row is a container (composed with
-   .item so it inherits the row look/hover/active) holding two buttons — the icon (opens the
-   change-icon modal on LEFT-click) and the open-project button. A subtle divider under the
-   row + a bold label set the workspace apart from the groups below. */
-.workspaceItem {
-  margin-bottom: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 2px solid var(--border); /* T-057: 1px → 2px, slightly more visible King divider */
+/* The pinned Workspace row, set apart from the groups below by a line under it. Up to three lines, tight as
+   one block beside the icon; the unread counter is centered on them at the right edge. */
+.workspaceTop {
+  margin: 0 var(--space-2);
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--border);
 }
 
-.workspaceItem .name {
-  font-weight: var(--fw-bold);
+.workspaceRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
 }
 
-/* The icon is its own button so a LEFT-click opens the change-icon modal (the rest of the
-   row still opens the Workspace project). Bare — the row supplies the hover/active. */
+.workspaceRow:hover {
+  background: var(--hover-bg);
+}
+
+.workspaceRow[data-active='true'] {
+  background: var(--row-active-bg);
+  box-shadow: inset 0 0 0 2px var(--row-active-border);
+}
+
+/* The icon is a button of its own: it folds the lines under the name. */
 .workspaceIconBtn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -350,9 +394,98 @@
   flex: none;
 }
 
+/* Folded, a line under the name has a number. */
+.workspaceDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger-text);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.workspaceLines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.workspaceName,
+.workspaceApp {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-base);
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspaceName {
+  font-weight: var(--fw-bold);
+}
+
+.workspaceName:focus-visible,
+.workspaceApp:focus-visible,
 .workspaceIconBtn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* An app's row under Workspace: its text starts where the name does, its fill 5px before. */
+.workspaceApp {
+  gap: 5px;
+  margin-left: -5px;
+  padding: 0 5px;
+  color: var(--badge-fg);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.workspaceApp:hover {
+  background: var(--hover-bg);
+}
+
+.workspaceApp[data-active='true'] {
+  background: var(--panel-raised);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.workspaceAppIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.workspaceAppIcon > * {
+  width: 14px;
+  height: 14px;
+}
+
+.workspaceAppTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspaceApp .counter {
+  min-width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  padding: 0 4px;
+  border-radius: 7px;
+  font-size: 10px;
+  line-height: 14px;
 }
 
 .name {
@@ -575,7 +708,7 @@
   margin-bottom: -8px;
 }
 
-/* T-405 — apps' rows first in a top-level group (Crew's first mate): set apart from the projects by
+/* T-405 — apps' rows first in a top-level group (Crew's Group Leader): set apart from the projects by
    a line under them; the text bold in the accent; an accent border (inset, so nothing moves) and a
    raised fill while the app's screen for the group is in front. Positioned, so they lie over the
    header where they overlap it (T-427) and a click on their top edge is theirs. */

@@ -263,7 +263,7 @@ test('setting a workspace identity emoji renders it in the row + rail and surviv
   // Default (unset) shows the 💠 apex glyph.
   await expect(page.getByTestId('workspace-icon')).toHaveText('💠')
 
-  // Right-click the Workspace row → Change icon… → pick 👑.
+  // Right-click the Workspace row → Change icon → pick 👑.
   await page.getByTestId(`project-${WORKSPACE}`).click({ button: 'right' })
   await page.getByTestId('workspace-change-icon').click()
   await page.getByTestId('workspace-mode-emoji').click() // E-017 — switch to Emoji mode
@@ -349,12 +349,11 @@ test('the collapsed rail mirrors the expanded order and a group marker click exp
   await expect(page.getByTestId('project-__workspace__')).toBeVisible()
 })
 
-// ─── E-010 round-4: workspace icon LEFT-click opens the change-icon modal ──────────────────────
-test('left-clicking the workspace icon opens the change-icon modal', async () => {
-  await expect(page.getByTestId('workspace-icon-modal')).toHaveCount(0)
-  await page.getByTestId('workspace-icon-button').click()
+// ─── The change-icon dialog, closed without a change ──────────────────────
+test('the change-icon dialog closed with Cancel keeps the icon', async () => {
+  await page.getByTestId(`project-${WORKSPACE}`).click({ button: 'right' })
+  await page.getByTestId('workspace-change-icon').click()
   await expect(page.getByTestId('workspace-icon-modal')).toBeVisible()
-  // Close without changes; the identity stays 👑.
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('workspace-icon-modal')).toHaveCount(0)
   expect((await identityOf(page))?.icon).toBe('👑')

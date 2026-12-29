@@ -540,10 +540,10 @@ test.describe('T-140 — group/sub-group collapse', () => {
     await expect(chevron).toHaveCSS('opacity', '0')
   })
 
-  test('the Workspace row has no collapse toggle and cannot collapse', async () => {
+  test('the Workspace row has no collapse toggle of a group', async () => {
     await expect(cp.getByTestId('group-collapse-__workspace__')).toHaveCount(0)
     await expect(cp.getByTestId('group-collapse-chevron-__workspace__')).toHaveCount(0)
-    // Its own icon button (change-icon) is untouched and still present.
+    // Its icon is a button of its own.
     await expect(cp.getByTestId('workspace-icon-button')).toBeVisible()
   })
 

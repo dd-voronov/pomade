@@ -48,9 +48,11 @@ Every app ships `manifest.json` at the root of its build folder.
     "page": { "title": "Board" }
   },
   "screens": {                     // optional; views that take the whole area beside the Projects panel (§4 `screen`)
-    "first-mate": { "title": "First mate" }
+    "leader": { "title": "Group Leader" },
+    "first-mate": { "title": "First Mate" }
   },
-  "groupRow": { "title": "First mate", "icon": "wheel.svg", "screen": "first-mate" },  // optional; a row first in every top-level group (§4 `groupRow`)
+  "groupRow": { "title": "Group Leader", "icon": "flag.svg", "screen": "leader" },  // optional; a row first in every top-level group (§4 `groupRow`)
+  "workspaceRow": { "title": "First Mate", "icon": "wheel.svg", "screen": "first-mate" },  // optional; a line under Workspace (§4 `workspaceRow`)
   "browsers": { "command": "pomade-crew-browser" },  // optional; it opens web pages for its agents (§4 `browsers`)
   "startOnLaunch": true,           // optional; load the first panel/both icon's panel hidden at launch
   "shortcuts": [                   // optional; Pomade-wide shortcuts
@@ -140,19 +142,19 @@ the user's. A reinstall that removes the kind keeps its tabs open, with the app'
 The install summary lists the kinds (`Tab kinds:     Output`).
 
 **Screens** (`screens`, an object of screens by id): the app's views that take the whole area beside
-the Projects panel (§4 `screen`) — Crew's first mate of a group.
+the Projects panel (§4 `screen`) — Crew's Group Leader of a group.
 
 | Key | Type | |
 |---|---|---|
 | id (the key) | `^[a-z][a-z0-9-]{0,31}$` | what `screen.open` `screen` names |
 | `title` | non-empty string | the screen's name: the install summary, the frame's accessible name |
 
-An invalid screen makes the manifest invalid, the error naming it (`"screens.first-mate.title"`); keys
+An invalid screen makes the manifest invalid, the error naming it (`"screens.leader.title"`); keys
 inside a screen beyond these are ignored. The first declared is the default of `screen.open`. The
-install summary lists them (`Screens:       First mate`).
+install summary lists them (`Screens:       Group Leader, First Mate`).
 
 **Group row** (`groupRow`, an object): the app's row first in every top-level group of the Projects
-panel — Crew's first mate of a group (§4 `groupRow`).
+panel — Crew's Group Leader of a group (§4 `groupRow`).
 
 | Key | Type | |
 |---|---|---|
@@ -163,7 +165,20 @@ panel — Crew's first mate of a group (§4 `groupRow`).
 A `groupRow` needs a screen to open: without `screens`, or with a `screen` it does not declare, the
 manifest is invalid (`"groupRow.screen"`); an invalid key names itself (`"groupRow.title"`,
 `"groupRow.icon"`); keys beyond these are ignored. The install summary lists it
-(`Group row:     First mate (opens First mate)`).
+(`Group row:     Group Leader (opens Group Leader)`).
+
+**Workspace row** (`workspaceRow`, an object): the app's line under the name in the Workspace row of the
+Projects panel — Crew's First Mate, the one of the whole workspace (§4 `workspaceRow`).
+
+| Key | Type | |
+|---|---|---|
+| `title` | non-empty string | the line's text, and the Workspace row's menu `Hide … completely` / `Show …` |
+| `icon` | path inside the build folder, optional | the line's image; falls back to the app's `icon`; see "Icon images" — drawn in the accent |
+| `screen` | a `screens` id, optional | the screen a click on the line opens, without a key; default the first declared |
+
+It needs a screen to open and is checked as a `groupRow` is (`"workspaceRow.title"`,
+`"workspaceRow.icon"`, `"workspaceRow.screen"`). An app may declare both. The install summary lists it
+(`Workspace row: First Mate (opens First Mate)`).
 
 **Web pages for agents** (`browsers`, an object): the app opens web pages for its agents. The key is the
 permission for every `browsers.*` call, for `tabs.openBrowser` and for a popup's `browser` item (§4 `browsers`).
@@ -379,7 +394,7 @@ sessions read "App removed".
 disabled app stops as a removed one does — its backend (with `stopGraceMs`), its login item, its keeper
 with every session — and nothing it stored is deleted: its build, key, state folder and the keeper's
 records of the ended sessions stay. It runs nothing: no frames, no launch panel, no commands on `PATH`,
-no shortcuts, and a hello with its key is refused (`unauthorized`). It has no strip icon, group row, menu
+no shortcuts, and a hello with its key is refused (`unauthorized`). It has no strip icon, group row, workspace row, menu
 entry or badge; its open tabs stay and say "<App> is disabled", with a button that opens Settings. A call
 to it, and `apps.open` of it, is `app-absent` with the reason ("… is not available: The app is disabled in
 Settings"), so a caller falls back as for an app that is not there. Its scope folders stay stored and do
@@ -1410,21 +1425,21 @@ interface AgentTabInfo {
   session like a prompt the user types. An agent not in the roster, or whose command is not found,
   is `not-found`; an unknown mode is `invalid-params`.
 - **`crewmate: true`** (`launch`, `resume`; default `false`, anything but a boolean is `invalid-params`) marks the
-  tab a crewmate: an agent the app runs on the person's behalf, as a first mate runs its crew. Its tab
+  tab a crewmate: an agent the app runs on the person's behalf, as a Group Leader runs its crew. Its tab
   keeps its own unread dot, but the dot does not add to its project's unread count in the Projects panel,
   nor to a folded group's. When the person quits Pomade, the confirmation names the crewmates working
   (`state: "working"`) on a bound session at that moment, per project — `2 crewmates are in the middle of
   work: 2 in QuizLab. They are cut off, and you can continue them after the next start.` — and asks with a
   plain `Quit`; only sessions the quit would lose (terminals, agents with no bound session) bring the red
-  `Quit anyway`. A group's session (`groupId`) on a turn is named apart from the crewmates, as `the first mate of
-  <group>` — `So is the first mate of Tools.` after the crewmates' sentence, or on its own `The first mate of
+  `Quit anyway`. A group's session (`groupId`) on a turn is named apart from the crewmates, as `the Group Leader of
+  <group>` — `So is the Group Leader of Tools.` after the crewmates' sentence, or on its own `The Group Leader of
   Tools is in the middle of work.`. The tab keeps the mark
   while its agent runs, through a restart and the revive that follows it; when the agent hands the shell
   back the tab is a terminal again and the mark goes. A `resume` marks the tab it opens, so a crewmate whose
   session is resumed in a new tab stays one; a live tab it returns, or a tab of an earlier run it brings
   back, keeps the mark it has.
 - **`groupId`** (`launch`, `resume`) starts a **group's session**: an agent session that belongs to a
-  top-level group (`project.list` `groups`, `parentId: null`), not to a project — Crew's first mate. A
+  top-level group (`project.list` `groups`, `parentId: null`), not to a project — Crew's Group Leader. A
   sub-group is `invalid-params`, an unknown group `not-found`; `groupId` with `projectId`, or with
   `crewmate: true`, is `invalid-params`. `pomade-kit`'s `groupSessionProblem` is the group check.
   - **No tab strip.** The session's tab is in no project's strip and never comes to the front, whatever
@@ -1850,7 +1865,13 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
   again, it is a fresh frame at its route.
 - Pomade keeps no screen across a restart: a project is in front after launch and the app opens its
   screen again. Pomade opens an app's screen only on the user's click on the app's group row (§4
-  `groupRow`); otherwise the app's own frames do, or another app's (`apps.open`).
+  `groupRow`) or its row under Workspace (§4 `workspaceRow`); otherwise the app's own frames do, or another
+  app's (`apps.open`).
+- **A group's screen takes the user to the group.** When `screen.open` names the screen of the app's
+  `groupRow` and `key` is the id of a top-level group that shows the row, that group unfolds in the
+  Projects panel, saved as the user's own unfolding is, and the row comes into view. In a collapsed panel
+  the row stands under the group's icon while its screen is in front. A group in which the user hid the
+  row, any other key, and `apps.open` move nothing in the panel.
 
 ### `groupRow` (no capability)
 
@@ -1860,17 +1881,17 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 
 - An app that declares a `groupRow` (§1) gets a row **first in every top-level group** of the Projects
   panel, above the group's projects and sub-groups: its icon and title in bold accent text, a line under
-  it, its number in the red counter. Sub-groups, Ungrouped and the Workspace row get none. Groups added,
+  it, its number in the red counter. Sub-groups, Ungrouped and the Workspace row get none (§4 `workspaceRow`). Groups added,
   removed, renamed or moved show it, or stop showing it, at once. Several apps' rows stand in the apps'
   order, the line under the last.
 - **A click** opens the app's `screen` keyed by the group's id (`welcome.key` = `GroupInfo.id`), exactly as
   that app's `screen.open { screen, key: groupId }` would (§4 `screen`): a frame opened before comes back
   as it was left. While that screen is in front the row has an accent border; no project row is active.
-- **The group's menu** (`⋮`) shows or hides each app's row in that group (`Hide first mate` / `Show first
-  mate`), kept with the group in the workspace config. Hiding changes nothing else: the projects move up
+- **The group's menu** (`⋮`) shows or hides each app's row in that group (`Hide group leader` / `Show
+  group leader`: the title's words lowered, but for acronyms), kept with the group in the workspace config. Hiding changes nothing else: the projects move up
   by the space the row takes, and the row's number still counts when the group is folded.
-- **Folding a group** hides its rows with its projects. With the user's setting **First mate line always
-  visible** on (Settings ▸ General; it holds for every app's row) they stay under the folded header, unless
+- **Folding a group** hides its rows with its projects. With the user's setting **Group Leader line
+  always visible** on (Settings ▸ General; it holds for every app's row) they stay under the folded header, unless
   hidden for the group.
 - **A folded group** shows the numbers of the rows it does not show — hidden rows' among them — in its
   red bubble, and the rest of its unread count (§"Unread counters" of the Projects panel: its projects',
@@ -1885,6 +1906,36 @@ The app's machine-local state: one key → value store per app at `<userData>/ap
 - Numbers live while the app runs, as strip badges do: when its frames reload (update, relink) or it
   becomes unavailable, they clear, and the app sets them again. A group that stops being top-level, or is
   removed, loses its number. Asked before the workspace's groups are loaded, the call waits for them.
+
+### `workspaceRow` (no capability)
+
+| Method | Params | Result |
+|---|---|---|
+| `workspaceRow.setCount` | `{ count: integer ≥ 0 }` | `{}` — the number on the app's line under Workspace |
+| `workspaceRow.get` | — | `{ hidden: boolean }` — whether the user hid the line |
+
+- An app that declares a `workspaceRow` (§1) gets **a line in the Workspace row** of the Projects panel, under
+  the name and the git numbers: its icon and title in accent text, its number in the red counter right
+  after the title. Several apps' lines stand in the apps' order.
+- **A click** opens the app's `screen` without a key, exactly as that app's `screen.open { screen }` would
+  (§4 `screen`): a frame opened before comes back as it was left. While that screen is in front the line has
+  an accent border and no project row is active.
+- **The Workspace icon** folds the lines under the name away and brings them back, for this workspace on this
+  Mac. Folded, a dot on the icon says that an app's line there has a number, and while the app's screen is in
+  front the whole Workspace row looks active.
+- **The Workspace row's menu** (right click) hides the app's line (`Hide First Mate completely`) and shows it
+  again (`Show First Mate`), the title as the app wrote it. It is kept in the workspace's settings. A hidden
+  line's number shows nowhere, folded or not: an app that needs the user says so another way (a notice).
+- In a collapsed Projects panel the app's icon stands under the Workspace icon with its number, unless hidden,
+  folded or not.
+- `workspaceRow.setCount` sets the number, `count: 0` clears it; it is taken while the line is hidden too.
+  From any of the app's frames, shown or hidden, and from its backend or a command over the socket. A
+  malformed `count` → `invalid-params`.
+- `workspaceRow.get` tells whether the line is hidden, and the platform event `workspaceRow.changed`
+  (§4 `events`) each change. Subscribe first, then ask: nothing falls between. From the same places.
+- An app without a `workspaceRow` → `not-found` for both.
+- The number lives while the app runs, as strip badges do: when the app's frames reload (update, relink) or
+  it becomes unavailable, it clears, and the app sets it again.
 
 ### `work` (no capability; an app's backend only)
 
@@ -1901,8 +1952,8 @@ interface WorkingAgent {
 ```
 
 - For agents the backend runs itself, with no Pomade tab. Pomade's quit question counts them with the
-  agents in its tabs: "3 crewmates are in the middle of work: 2 in QuizLab, 1 in Notes. So is the first
-  mate of Tools." Same `label` and `labelMany`, same kind, whoever counted them; other words get a sentence
+  agents in its tabs: "3 crewmates are in the middle of work: 2 in QuizLab, 1 in Notes. So is the Group
+  Leader of Tools." Same `label` and `labelMany`, same kind, whoever counted them; other words get a sentence
   of the same shape. Those in projects are counted, those of a group are named by it.
 - **Each report replaces the app's one before** (`[]` = nobody is at work), and it ends with the connection
   that made it. A backend that connects again reports again. Several apps may report at once.
@@ -2235,6 +2286,7 @@ anyone listens. A publisher never knows its subscribers, so events are not depen
 | `agentTab.promptDropped` | `{ tabId, projectId, agentId }` | the prompt of the app's background `agentTabs.launch` was not handed over: the agent showed neither its input box nor a dialog for 30 s. The tab stays. Delivered **only to the app whose launch opened the tab** |
 | `attachedTab.action` | `{ session: { app, session }, action, projectId }` | a person clicked a header action the app contributed on an attached tab; delivered **only to the app that owns the session** |
 | `browsers.changed` · `browsers.returned` · `browsers.slotFree` · `browsers.unanswered` | §4 `browsers` | a page of one of the app's agents changed · needs its agent; delivered **only to the app that owns the page** |
+| `workspaceRow.changed` | `{ hidden: boolean }` | the user hid the app's line under Workspace, or shows it again (§4 `workspaceRow`); delivered **only to that app** |
 | `power.sleep` · `power.wake` | `{}` | the Mac is about to sleep · is awake again |
 | `app.backend` | `{ app: string, state: "started" \| "stopped" }` | the process of an app's backend began, or has exited, for whatever reason (an update, a crash, a removal, a quit). Not replayed: a backend already running at the subscription is not told. An `always-on` backend's crash is told when its connection ends; one that is not connected, at its next connection |
 | `<appId>:<event>` | the publisher's `payload` | an app published it (another app, or this app's backend or another of its frames) |
@@ -2728,6 +2780,7 @@ handshake and returns a typed client (`host.project.getActive()`, `host.files.re
 `files.write` methods, `host.files.symlink(…)`, `host.files.pickFolder(…)` / `pickFile(…)`, `host.project.list()`,
 `host.project.getSettings(…)` / `getAgents(…)` and their setters, `host.project.getScopeFolders(…)` / `addScopeFolder(…)` / `removeScopeFolder(…)`, `host.project.activate(projectId)`, `host.project.onChange(…)`,
 `host.tabs.openFile(…)` / `openTerminal(…)` / `openAttached(…)` / `openLink(…)`, `host.strip.setBadge(…)`, `host.groupRow.setCount(…)`,
+`host.workspaceRow.setCount(…)` / `.get()`,
 `host.state.get(key)` / `.set(key, value)` / `.onChange(…)`, `host.tabs.openApp(…)` /
 `.setRoute(route)` / `.setTitle(title)` / `.close()`,
 `host.onRouteChange(…)`, `host.overlay.close()`, `host.pictures.show(…)`, `host.git.getState(…)`,

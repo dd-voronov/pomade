@@ -42,12 +42,15 @@ export function useGitSnapshot(): GitSnapshot {
 export function GitBadge({
   scopeRoot,
   testId,
-  counterSlot = false
+  counterSlot = false,
+  ownLine = false
 }: {
   scopeRoot: string | null
   testId: string
   /** Keep the attention counter's slot when no counter follows (rows with a hover kebab). */
   counterSlot?: boolean
+  /** It stands on a line of its own, at the line's start (the Workspace row). */
+  ownLine?: boolean
 }): React.JSX.Element | null {
   const snapshot = useGitSnapshot()
   const s = summarizeScope(snapshot, scopeRoot)
@@ -55,7 +58,7 @@ export function GitBadge({
   return (
     <Tooltip lines={gitSummaryLines(s)} testId={`${testId}-tooltip`}>
       <span
-        className={`${styles.badge} ${counterSlot ? styles.counterSlot : ''}`}
+        className={`${styles.badge} ${counterSlot ? styles.counterSlot : ''} ${ownLine ? styles.ownLine : ''}`}
         data-testid={testId}
         data-uncommitted={s.uncommitted}
         data-unpushed={s.unpushed}

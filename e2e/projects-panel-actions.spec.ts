@@ -59,18 +59,14 @@ test('T-059: clicking the Workspace row far-right (empty) area opens the Workspa
   await expect(page.getByTestId(`project-${ALPHA}`)).toHaveAttribute('data-active', 'false')
 })
 
-test('T-059: clicking the workspace icon opens the change-icon dialog, not the Workspace project', async () => {
+test('T-449: with nothing to fold, clicking the workspace icon opens the Workspace project', async () => {
   // Start from a project other than the Workspace project.
   await page.getByTestId(`project-${ALPHA}`).click()
   await expect(page.getByTestId(`project-${ALPHA}`)).toHaveAttribute('data-active', 'true')
 
   await page.getByTestId('workspace-icon-button').click()
-  await expect(page.getByTestId('workspace-icon-modal')).toBeVisible()
-  // The icon stops propagation: the row did NOT open.
-  await expect(page.getByTestId(`project-${WORKSPACE}`)).toHaveAttribute('data-active', 'false')
-  await expect(page.getByTestId(`project-${ALPHA}`)).toHaveAttribute('data-active', 'true')
-
-  await page.getByTestId('modal-close').click()
+  await expect(page.getByTestId(`project-${WORKSPACE}`)).toHaveAttribute('data-active', 'true')
+  await expect(page.getByTestId(`project-${ALPHA}`)).toHaveAttribute('data-active', 'false')
   await expect(page.getByTestId('workspace-icon-modal')).toHaveCount(0)
 })
 

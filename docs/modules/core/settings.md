@@ -68,7 +68,7 @@ Three groups under small headings.
   in the Git panel / a commit tab / a branch tab, reuses one preview tab (title in italics), replaced
   by the next single click until the tab is used (clicked into, edited, another tab selected). Off:
   every click opens its own tab. (`previewTabMode`; [preview tabs](../tabs/preview-tabs.md))
-- **First mate line always visible** (`setting-group-rows-always-visible`) — off by default. On: a folded
+- **Group Leader line always visible** (`setting-group-rows-always-visible`) — off by default. On: a folded
   top-level group keeps its apps' group rows under its header. (`groupRowsAlwaysVisible`;
   [groups and projects](../projects/groups-and-projects.md) "Apps' group rows")
 
@@ -129,7 +129,7 @@ is made, and a failure is a toast.
 - **Tab** — shown while the icon opens a tab and the app declares a tab view with a route other than `""`:
   the app's `tabViews`, with `Main tab` for the default view unless the app names that view itself.
 - **Show in the + menu** — a checkbox, for the whole workspace (`inPlusMenu`).
-- **The group row** (only for an app with one), under the row's title (**First mate**): "Shown in every
+- **The group row** (only for an app with one), under the row's title (**Group Leader**): "Shown in every
   top-level group", then **Except in** — the top-level groups that hide it. It edits `Group.hiddenAppRows` in
   `workspace.json`, the field the group's own menu edits.
 

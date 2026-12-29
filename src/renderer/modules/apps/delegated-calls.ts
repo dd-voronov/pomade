@@ -60,6 +60,8 @@
 //   tabs.openBrowser   — T-420: that page's tab, in its own project
 //   groupRow.setCount  — T-405: the number on the app's group row in a top-level group (a mark,
 //                        `group-rows.ts`), once the workspace's groups are loaded
+//   workspaceRow.setCount — T-449: the number on the app's row under Workspace (a mark, `workspace-rows.ts`)
+//   workspaceRow.get   — T-449: whether the user hid that row, once the settings are loaded
 //   git.getState / git.watch / git.unwatch — the git-state snapshot, scoped (`git-calls.ts`)
 //   git.reveal         — T-320: the Git panel of the target project (the Workspace project when the
 //                        repo is outside its scope) shows the repo's view, as a click on its row (T-353)
@@ -103,7 +105,7 @@ import { useRevealStore } from '../../stores/reveal-store'
 import { useSidePanelStore } from '../../stores/side-panel-store'
 import { useJumpStore } from '../../stores/jump-store'
 import { useTabsStore } from '../../stores/tabs-store'
-import { useScreenStore } from '../../stores/screen-store'
+import { screenFrameId, useScreenStore } from '../../stores/screen-store'
 import { openTabIn } from '../../stores/show-tab'
 import { servePopups } from './popup-calls'
 import { useTerminalsStore } from '../../stores/terminals-store'
@@ -131,7 +133,9 @@ import { serveAgentTabs } from '../agents/agent-tab-calls'
 import { useAppPanelRoutes } from '../side-panels/app-panel-routes'
 import { iconAction } from '../side-panels/app-placement'
 import { appStripKey } from '../side-panels/strip-model'
-import { setGroupRowCount } from '../projects-panel/group-rows'
+import { groupRowShownFor, setGroupRowCount } from '../projects-panel/group-rows'
+import { workspaceRowHidden, setWorkspaceRowCount } from '../projects-panel/workspace-rows'
+import { revealGroupRow } from '../projects-panel/useRevealActiveProject'
 import { newProject, startRepository } from '../projects-panel/new-project'
 
 /** Resolves once the workspace's config (groups, projects) is in the store. With no workspace open
@@ -140,6 +144,18 @@ function workspaceLoaded(): Promise<void> {
   if (useWorkspaceStore.getState().hydrated) return Promise.resolve()
   return new Promise((resolve) => {
     const off = useWorkspaceStore.subscribe((s) => {
+      if (!s.hydrated) return
+      off()
+      resolve()
+    })
+  })
+}
+
+/** Resolves once the workspace's settings are in the store. */
+function settingsLoaded(): Promise<void> {
+  if (useAppSettingsStore.getState().hydrated) return Promise.resolve()
+  return new Promise((resolve) => {
+    const off = useAppSettingsStore.subscribe((s) => {
       if (!s.hydrated) return
       off()
       resolve()
@@ -546,6 +562,9 @@ export async function serveDelegated(
       const app = useAppsStore.getState().apps.find((a) => a.id === call.appId && !a.unavailable)
       if (!app) return notFound(`App "${call.appId}" is not available`)
       openScreenPage(app, call.params)
+      // The app takes the user to a group: its row there shows where they are.
+      const { screen, key } = call.params
+      if (key !== undefined && groupRowShownFor(app, screen, key)) revealGroupRow(key, screenFrameId(app.id, screen, key))
       return { ok: true, value: {} }
     }
     case 'apps.open': {
@@ -579,6 +598,12 @@ export async function serveDelegated(
       await workspaceLoaded()
       return setGroupRowCount(call.appId, call.params.groupId, call.params.count)
     }
+    case 'workspaceRow.setCount':
+      setWorkspaceRowCount(call.appId, call.params.count)
+      return { ok: true, value: {} }
+    case 'workspaceRow.get':
+      await settingsLoaded()
+      return { ok: true, value: { hidden: workspaceRowHidden(useAppSettingsStore.getState().appPlacement, call.appId) } }
     case 'popups.get':
     case 'popups.open':
     case 'popups.close':

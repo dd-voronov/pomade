@@ -1,6 +1,6 @@
 // modules: agents, terminal, projects, core
 // T-403 e2e — a group's session (docs/HOST-API.md §4 `agentTabs`, `groupId`): an app starts an agent session
-// that belongs to a top-level group, not to a project — Crew's first mate. A copy of the hello fixture with
+// that belongs to a top-level group, not to a project — Crew's Group Leader. A copy of the hello fixture with
 // `tabs.open` and `agentTabs.*` opens its `crew` screen keyed by the group and launches the session from
 // there. The session is in no tab strip and brings nothing forward; it shows in the screen's popups with no
 // "Open in project"; it adds to no unread count; `agentTabs.list` shows it as the Workspace project's with its
@@ -169,11 +169,11 @@ test.describe("T-403 a group's session", () => {
       mode: 'full-autonomy',
       model: 'opus',
       effort: 'high',
-      prompt: 'Hello, first mate'
+      prompt: 'Hello, Group Leader'
     })
     expect(r.ok, JSON.stringify(r)).toBe(true)
     mate = (r.value as { tabId: string }).tabId
-    await expect.poll(() => tuiMessages(log), { timeout: 30_000 }).toContain('Hello, first mate')
+    await expect.poll(() => tuiMessages(log), { timeout: 30_000 }).toContain('Hello, Group Leader')
     await expect.poll(liveState, { timeout: 10_000 }).toBe('idle')
 
     // Kept under the group's own key: no project's tabs hold it, the screen stays in front.
@@ -194,10 +194,10 @@ test.describe("T-403 a group's session", () => {
   })
 
   test("shown in the screen's popup: the agent's own terminal, no \"Open in project\"; a turn adds to no count", async () => {
-    expect(await callIn(screen, 'agentTabs.setTitle', { tabId: mate, title: 'First mate' })).toMatchObject({ ok: true })
+    expect(await callIn(screen, 'agentTabs.setTitle', { tabId: mate, title: 'Group Leader' })).toMatchObject({ ok: true })
     await openPopup()
     await expect(popup()).toHaveCount(1)
-    await expect(popup().getByTestId('popup-title')).toHaveText('First mate')
+    await expect(popup().getByTestId('popup-title')).toHaveText('Group Leader')
     await expect(popup().getByTestId('popup-open-in-project')).toHaveCount(0)
     await expect(popup().locator(`[data-pane-body="${mate}"]`)).toBeVisible()
     await expect.poll(async () => readBuffer(page, (await mateTab()).termId!)).toContain('for shortcuts')
@@ -218,12 +218,12 @@ test.describe("T-403 a group's session", () => {
     expect((await groupTabs()).map((t) => t.id)).toEqual([mate])
   })
 
-  test('S-066 a quit keeps it: on a turn, the plain first dialog names it as the first mate of its group, not as a crewmate', async () => {
+  test('S-066 a quit keeps it: on a turn, the plain first dialog names it as the Group Leader of its group, not as a crewmate', async () => {
     await send('/work', 'working')
     await app.evaluate(({ app: electronApp }) => electronApp.quit())
     await expect(page.getByTestId('quit-confirm')).toBeVisible()
     await expect(page.getByTestId('quit-crewmates-message')).toHaveText(
-      'The first mate of Crew is in the middle of work. It is cut off, and you can continue it after the next start.'
+      'The Group Leader of Crew is in the middle of work. It is cut off, and you can continue it after the next start.'
     )
     await page.getByTestId('quit-cancel').click()
     await expect(page.getByTestId('quit-confirm')).toHaveCount(0)

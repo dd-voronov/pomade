@@ -269,6 +269,10 @@ the app (hidden ones included). `pomade apps remove` leaves the folder.
   parses it against the calling app's manifest `groupRow` (`parseSetGroupRowCountParams` → the kit's
   `checkSetGroupRowCountParams`: shape → `invalid-params`, no `groupRow` → `not-found`) and delegates
   `{ groupId, count, appId }`. The renderer: see "Delegated calls".
+- **`workspaceRow.setCount { count }`, `workspaceRow.get`** (T-449; no capability; frames and socket
+  clients). Main checks them against the calling app's manifest `workspaceRow`
+  (`parseSetWorkspaceRowCountParams` → the kit's `checkSetWorkspaceRowCountParams`; `workspaceRowProblem`;
+  none → `not-found`) and delegates `{ count, appId }` / `{ appId }`. The renderer: see "Delegated calls".
 - **`popups.get` / `open` / `close` / `arrange` / `forget`** (T-402; frame-only; `popups.open` needs
   `tabs.open`). Main answers `invalid-params` unless the session's target surface is `screen`, checks
   the params with the kit's `checkOpenPopups` / `checkClosePopups` / `checkArrangePopups` /
@@ -337,7 +341,7 @@ Main gates and validates, checks the disk (`tabs.openFile`: a file; `tabs.openTe
 normalizes `tabs.openLink`'s `url` (`checkWebLink`: http/https only),
 then answers `apps.call` with `{ delegate: AppDelegatedCall }`; the bridge serves it with
 `modules/apps/delegated-calls.ts#serveDelegated` and posts the outcome. For `project.getSettings`,
-`project.setSettings`, `tabs.openApp`, `tabs.update`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `notices.post` and `notices.withdraw` main puts the **calling**
+`project.setSettings`, `tabs.openApp`, `tabs.update`, `overlay.open`, `panel.show`, `screen.open`, `groupRow.setCount`, `workspaceRow.setCount`, `workspaceRow.get`, `notices.post` and `notices.withdraw` main puts the **calling**
 app's id on the call, never a param.
 
 - `files.reveal` — the target project (below), or `__workspace__` when `path` lies outside the target
@@ -374,7 +378,10 @@ app's id on the call, never a param.
   `visibility: hidden` when not shown — the columns under a shown screen are hidden the same way, so
   neither side loses size or scroll position — and focuses the shown frame (`focusAppFrame`). A kept
   frame's new route goes through `FrameBridge.setRoute`. `FrameBridge.isShown` reads
-  `checkVisibility({ visibilityProperty: true })`.
+  `checkVisibility({ visibilityProperty: true })`. When the screen is that of the app's `groupRow` and `key`
+  a top-level group that shows the row (`group-rows.ts#groupRowShownFor`),
+  `useRevealActiveProject.ts#revealGroupRow` unfolds the group and scrolls the row, its header above it,
+  into view — at once when the row is there, else after the render that draws it.
 - `apps.open` — refused (`invalid-params`) unless the caller `isShown()`, for a tab and a screen alike; an
   app gone since main's check → `app-absent`; a tab page's unknown project → `not-found`. Then the
   functions `tabs.openApp` and `screen.open` themselves run (`openTabPage`, `openScreenPage`) for the
@@ -386,6 +393,11 @@ app's id on the call, never a param.
   reloads (`apps-store`'s `appsWithStaleBadges`). `ProjectsPanel` drops the marks of groups that stop
   taking a row (`withoutStaleGroupRows`). A click on a group row is no call: the panel runs
   `useScreenStore.open(appId, groupRow.screen, groupId)` itself.
+- `workspaceRow.setCount` — `projects-panel/workspace-rows.ts#setWorkspaceRowCount`: the mark
+  `row:workspace-app:<appId>` from the source `app:<appId>`, cleared as above.
+- `workspaceRow.get` — once `app-settings-store` is hydrated, `{ hidden }` from
+  `appPlacement[appId].workspaceRow`. `platform-events.ts` watches the same setting and publishes
+  `workspaceRow.changed { hidden }` to that app alone.
 - `screen.close` — refused unless the caller has a `screenId`; answered, then
   `useScreenStore.close(id)` on the next task (the frame unmounts; `shown` clears when it was in front).
 - **Leaving a screen.** `useWorkspaceStore.setActiveProject` always calls `useScreenStore.leave()`

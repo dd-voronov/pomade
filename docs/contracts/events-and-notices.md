@@ -53,6 +53,8 @@ A platform event the renderer owns, for main's bus; a name that is not a platfor
   `{ changes: ['settings'] }` only to the app whose `appSettings` entry changed; `icon` compares the
   icon's source (`project-icons.ts#iconKey`: emoji or library id, else picture path), and each
   payload's `project.icon` is made (`loadIcon`) before it goes, the updates queued in order.
+  `workspaceRow.changed { hidden }` when `appPlacement[appId].workspaceRow` changes after the settings are
+  loaded, only to that app.
   `agentTab.changed` (`modules/agents/agent-tabs.ts`) for every change of the agent-tab set, a
   session, title, state, project or `seen` (in an event of its own); a session change carries `session: { cause, previousSessionId }`
   ([ipc-terminal](./ipc-terminal.md) "Agent tabs on the Host API").
@@ -129,8 +131,9 @@ interface Mark { count: number; urgent: boolean; waiting?: boolean; quiet?: bool
 ```
 
 - Targets: `strip:<stripKey>` (`files`, `git`, `notices`, `app:<appId>/<iconId>`),
-  `row:project:<id>`, `row:repo:<root>`, `row:group-app:<groupId>/<appId>` (an app's group row, T-405).
-- Sources: `app:<appId>` (`strip.setBadge`; `groupRow.setCount` on the app's own group rows), `notices` / `notices-muted` (unread notices of unmuted /
+  `row:project:<id>`, `row:repo:<root>`, `row:group-app:<groupId>/<appId>` (an app's group row, T-405),
+  `row:workspace-app:<appId>` (an app's row under Workspace, T-449).
+- Sources: `app:<appId>` (`strip.setBadge`; `groupRow.setCount` and `workspaceRow.setCount` on the app's own rows), `notices` / `notices-muted` (unread notices of unmuted /
   muted sources on `strip:notices`), `git:<root>` (a failed git operation), `git-run:<root>` (an
   unseen failed `pomade-git` run) — the last two on `row:repo:<root>` only.
 - `combinedMark`: counts summed, urgent if any, else waiting (amber, hollow) if any, quiet only if all.
@@ -146,6 +149,8 @@ interface Mark { count: number; urgent: boolean; waiting?: boolean; quiet?: bool
 - A group row's count is its own mark (`projects-panel/group-rows.ts`); a folded top-level group shows
   the sum of the marks of the rows it does not show (hidden rows' among them) apart from the sum of its
   subtree's project rows.
+- The count of an app's row under Workspace is its own mark (`projects-panel/workspace-rows.ts`); the
+  Workspace row's own count never includes it.
 
 ## The closed-Pomade queue
 

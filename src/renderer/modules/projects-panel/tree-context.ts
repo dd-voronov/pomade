@@ -22,7 +22,6 @@ export type ModalState =
     }
   | { kind: 'confirm-project'; project: Project }
   | { kind: 'confirm-group'; group: Group }
-  | { kind: 'workspace-icon' }
 
 export interface ProjectsPanelCtx {
   groups: Group[]
@@ -32,7 +31,7 @@ export interface ProjectsPanelCtx {
   shownProjectId: Id | null
   attentionCounts: Record<Id, number>
   groupAttentionCounts: Record<Id, number>
-  /** T-405 — the apps whose row every top-level group shows first (Crew's first mate). */
+  /** T-405 — the apps whose row every top-level group shows first (Crew's Group Leader). */
   groupRowApps: GroupRowApp[]
   /** T-405 — the numbers on the group rows, `groupId → appId → count`. */
   groupRowCounts: Record<Id, Record<string, number>>

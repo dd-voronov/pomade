@@ -26,6 +26,7 @@ function app(
     tabKinds: {},
     screens: {},
     groupRow: null,
+    workspaceRow: null,
     launchPanel: null,
     shortcuts: [],
     shortcutConflicts: [],

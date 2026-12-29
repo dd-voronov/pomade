@@ -93,7 +93,8 @@ function compact(p: AppPlacement): AppPlacement | undefined {
     ...(icon ? { icon } : {}),
     ...(p.opens ? { opens: p.opens } : {}),
     ...(p.tabView !== undefined ? { tabView: p.tabView } : {}),
-    ...(p.inPlusMenu === false ? { inPlusMenu: false } : {})
+    ...(p.inPlusMenu === false ? { inPlusMenu: false } : {}),
+    ...(p.workspaceRow === 'hidden' ? { workspaceRow: p.workspaceRow } : {})
   }
   return Object.keys(out).length > 0 ? out : undefined
 }
@@ -112,6 +113,10 @@ export function iconExceptions(p: AppPlacement | undefined, tree: PlaceTree): Pl
 
 export function withInPlusMenu(p: AppPlacement | undefined, value: boolean): AppPlacement | undefined {
   return compact({ ...p, inPlusMenu: value })
+}
+
+export function withWorkspaceRow(p: AppPlacement | undefined, value: IconVisibility): AppPlacement | undefined {
+  return compact({ ...p, workspaceRow: value === 'hidden' ? value : undefined })
 }
 
 // ─── What an icon opens ──────────────────────────────────────────────────────

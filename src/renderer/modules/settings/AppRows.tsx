@@ -1,6 +1,6 @@
 // Pomade — Settings ▸ Apps: what an app's line unfolds to. Where its strip icon shows, what the icon
 // opens, whether the "+" menu lists the app — its `appPlacement` entry — and, for an app with a group
-// row (Crew's first mate), the top-level groups that hide it: `Group.hiddenAppRows`, the same field the
+// row (Crew's Group Leader), the top-level groups that hide it: `Group.hiddenAppRows`, the same field the
 // group's own menu edits.
 
 import { useMemo } from 'react'

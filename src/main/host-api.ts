@@ -35,6 +35,7 @@ import {
   noticeActionCapability,
   panelShowIcon,
   panelShowNotFound,
+  workspaceRowProblem,
   type FileChange,
   type FileEntry,
   type BusMember,
@@ -74,6 +75,7 @@ import {
   checkPopupsCall,
   parseParams,
   parseSetGroupRowCountParams,
+  parseSetWorkspaceRowCountParams,
   screenTarget,
   watchCovers,
   workspacePath,
@@ -650,6 +652,18 @@ export async function call(
         const p = parseSetGroupRowCountParams(rawParams, manifest.groupRow)
         if (!p.ok) return p
         return { delegate: { method: 'groupRow.setCount', params: p.params, appId: session.appId } }
+      }
+      case 'workspaceRow.setCount': {
+        // T-449 — the number on the app's own row under Workspace, from a frame or a socket client.
+        const p = parseSetWorkspaceRowCountParams(rawParams, manifest.workspaceRow)
+        if (!p.ok) return p
+        return { delegate: { method: 'workspaceRow.setCount', params: p.params, appId: session.appId } }
+      }
+      case 'workspaceRow.get': {
+        // T-449 — whether the user hid it: the renderer holds the settings.
+        const problem = workspaceRowProblem(manifest.workspaceRow)
+        if (problem) return { ok: false, error: problem }
+        return { delegate: { method: 'workspaceRow.get', params: {}, appId: session.appId } }
       }
       case 'popups.get':
       case 'popups.open':

@@ -15,6 +15,8 @@
 //                      settings changed ({ project: ProjectInfo, changes }); a settings change goes
 //                      only to the app whose settings changed. The payload's icon is made
 //                      (`project-icons.ts`) before it goes, so the updates go one after another
+//   workspaceRow.changed — T-449: the user hid an app's row under Workspace or shows it again;
+//                      only to that app
 //
 // A workspace load (launch, or a switch) is a new baseline: the projects it brings are not
 // "created", and nothing is "opened" before it is ready.
@@ -31,8 +33,11 @@ import type {
 
 import { WORKSPACE_PROJECT_ID, type Group, type Id, type Project } from '@shared/types'
 import { groupTabsKey } from '@shared/group-sessions'
+import { useAppSettingsStore } from '../../stores/app-settings-store'
+import { useAppsStore } from '../../stores/apps-store'
 import { useTabsStore } from '../../stores/tabs-store'
 import { useWorkspaceStore } from '../../stores/workspace-store'
+import { workspaceRowApps, workspaceRowChanges } from '../projects-panel/workspace-rows'
 import { iconKey, loadIcon, type IconOwner } from './project-icons'
 import { buildProjectList } from './project-list'
 import { projectRefFor } from './project-ref'
@@ -231,9 +236,16 @@ export function startPlatformEvents(): () => void {
   const offTabs = useTabsStore.subscribe((s, prev) => {
     if (s.hydratedProjects !== prev.hydratedProjects) checkReady()
   })
+  const offSettings = useAppSettingsStore.subscribe((s, prev) => {
+    if (!prev.hydrated || s.appPlacement === prev.appPlacement) return
+    for (const { appId, hidden } of workspaceRowChanges(prev.appPlacement, s.appPlacement, workspaceRowApps(useAppsStore.getState().apps))) {
+      void window.pomade.events.platform('workspaceRow.changed', { hidden }, appId)
+    }
+  })
   onWorkspace()
   return () => {
     offWorkspace()
     offTabs()
+    offSettings()
   }
 }

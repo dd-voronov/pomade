@@ -6,12 +6,17 @@
 // "Back to <previous>" action. A pick only scrolls into view; so does the workspace's first active
 // project at startup.
 //
-// Rows and launchers carry `data-project-row="<id>"`; their scroll box carries `data-reveal-scroll`.
+// T-449 — an app that opens its screen of a group takes the user there the same way: `revealGroupRow`
+// unfolds the group and scrolls the app's row in it into view.
+//
+// Rows and launchers carry `data-project-row="<id>"`, an app's group row `data-group-row="<screen frame id>"`;
+// their scroll box carries `data-reveal-scroll`.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { WORKSPACE_PROJECT_ID, type Id } from '@shared/types'
 import { useToastStore } from '../../hooks/useToast'
+import { useScreenStore } from '../../stores/screen-store'
 import { noteOwnMove } from '../../stores/tab-origins'
 import { WORKSPACE_PROJECT, useWorkspaceStore } from '../../stores/workspace-store'
 import { useWorkspaceUiStore } from '../../stores/workspace-ui-store'
@@ -73,6 +78,34 @@ function scrollPending(pending: { current: Id | null }): void {
   scrollIntoBox(el)
 }
 
+/** The group row still to scroll into view, by its screen frame; it may only render after its group unfolds. */
+let groupRowPending: string | null = null
+
+/** Scroll the pending group row into view once it is rendered, the group's header above it as well. The user
+ *  who has gone on to another screen is left alone. */
+function scrollPendingGroupRow(): void {
+  const screenId = groupRowPending
+  if (screenId === null) return
+  if (useScreenStore.getState().shown !== screenId) {
+    groupRowPending = null
+    return
+  }
+  const row = document.querySelector<HTMLElement>(`[data-group-row="${CSS.escape(screenId)}"]`)
+  if (!row) return
+  groupRowPending = null
+  scrollIntoBox(row)
+  const header = row.closest('[data-dnd-section]')?.querySelector<HTMLElement>('[data-dnd-row="group"]')
+  if (header) scrollIntoBox(header)
+}
+
+/** Unfold the top-level group `groupId` and bring its row of the screen in front, `screenId`, into view. */
+export function revealGroupRow(groupId: Id, screenId: string): void {
+  const ui = useWorkspaceUiStore.getState()
+  if (ui.collapsedGroups.includes(groupId)) ui.toggleGroupCollapsed(groupId)
+  groupRowPending = screenId
+  scrollPendingGroupRow()
+}
+
 /** Follows the active project; returns the project whose row is flashing, or null. */
 export function useRevealActiveProject(activeProjectId: Id): Id | null {
   const hydrated = useWorkspaceStore((s) => s.hydrated)
@@ -122,7 +155,10 @@ export function useRevealActiveProject(activeProjectId: Id): Id | null {
   }, [activeProjectId, hydrated])
 
   // Runs after every render until the pending row exists (an unfold renders it a commit later).
-  useLayoutEffect(() => scrollPending(scrollPendingRef))
+  useLayoutEffect(() => {
+    scrollPending(scrollPendingRef)
+    scrollPendingGroupRow()
+  })
 
   return flashProjectId
 }

@@ -10,6 +10,7 @@ import type {
   AppTabView,
   AppScreen,
   AppGroupRow,
+  AppWorkspaceRow,
   ErrorPayload,
   BackendMode,
   ClientKind,
@@ -70,7 +71,7 @@ export interface Group {
   // (soft→medium fill). Absent = no color. Additive & optional; persisted via workspace.saveConfig
   // exactly like `highlighted`.
   color?: TabColor
-  // T-405 — the apps whose group row (manifest `groupRow`, Crew's first mate) the user hid in this
+  // T-405 — the apps whose group row (manifest `groupRow`, Crew's Group Leader) the user hid in this
   // top-level group from its menu; absent = every row shown. Persisted via workspace.saveConfig like
   // `highlighted`. Only the row hides: its number still counts in the folded group's bubble.
   hiddenAppRows?: string[]
@@ -541,6 +542,8 @@ export interface WorkspaceUiState {
   // Repositories (workspace-relative roots) whose "Fetch only main and yours?" offer was answered
   // Keep all (or which went back to fetching every branch): the offer never shows for them again.
   keepAllBranches: string[]
+  // T-449 — the Workspace row shows its name alone: the git line and the apps' lines are folded away.
+  workspaceRowFolded: boolean
 }
 
 export interface OverlayPosition {
@@ -816,7 +819,7 @@ export interface AppSettings {
   appPlacement: Record<string, AppPlacement>
   // E-067 — the user's quick actions, in the order the icon strip shows them below its line. A preference.
   quickActions: QuickAction[]
-  // T-440 — a folded top-level group keeps its apps' group rows (Crew's first mate) under its header. OFF
+  // T-440 — a folded top-level group keeps its apps' group rows (Crew's Group Leader) under its header. OFF
   // (default): folding a group hides them with its projects. A preference.
   groupRowsAlwaysVisible: boolean
   // The theme (Settings ▸ Appearance), one of shared/themes.ts `THEMES`; an unknown id reads as the
@@ -850,6 +853,8 @@ export interface AppPlacement {
   tabView?: string
   /** Listed in the tab strip's + menu; absent = true. */
   inPlusMenu?: boolean
+  /** T-449 — its row under Workspace (manifest `workspaceRow`); absent = shown. */
+  workspaceRow?: 'hidden'
 }
 
 /** E-067 — a button below the line of the icon strip, as the user made it in Settings. A click acts in the
@@ -1208,6 +1213,8 @@ export interface HostedApp {
   screens: Record<string, AppScreen>
   /** T-405 — the app's row first in every top-level group (manifest `groupRow`), with its image; null when none or unavailable. */
   groupRow: HostedGroupRow | null
+  /** T-449 — the app's row under Workspace (manifest `workspaceRow`), with its image; null when none or unavailable. */
+  workspaceRow: HostedWorkspaceRow | null
   /** E-027 — the strip icon whose panel frame loads hidden at launch (`startOnLaunch`); null = none. */
   launchPanel: string | null
   /** E-027 — the app's live Pomade-wide shortcuts (conflicting ones removed); `[]` when unavailable. */
@@ -1270,6 +1277,14 @@ export type QuickActionChoicesResult = { ok: true; choices: QuickActionChoice[] 
 /** T-405 — an app's group row as the renderer sees it: the manifest entry plus its image URL (the
  *  row's own image, else the app's icon, else null for the generic glyph). */
 export interface HostedGroupRow extends AppGroupRow {
+  iconUrl: string | null
+  /** As `HostedApp.iconTint`, for this row's image. */
+  iconTint: boolean
+}
+
+/** T-449 — an app's row under Workspace as the renderer sees it: the manifest entry plus its image URL (the
+ *  row's own image, else the app's icon, else null for the generic glyph). */
+export interface HostedWorkspaceRow extends AppWorkspaceRow {
   iconUrl: string | null
   /** As `HostedApp.iconTint`, for this row's image. */
   iconTint: boolean
@@ -1373,6 +1388,9 @@ export type AppDelegatedCall =
   | { method: 'apps.open'; params: { app: string; page: CheckedAppPage } }
   // T-405 — the calling app declares a group row (main checked); the group is checked here.
   | { method: 'groupRow.setCount'; params: MethodParams<'groupRow.setCount'>; appId: string }
+  // T-449 — the calling app declares a workspace row (main checked).
+  | { method: 'workspaceRow.setCount'; params: MethodParams<'workspaceRow.setCount'>; appId: string }
+  | { method: 'workspaceRow.get'; params: Record<string, never>; appId: string }
   // T-402 — popups over the calling screen frame; main checked the params and that a file is there.
   | { method: 'popups.get'; params: Record<string, never> }
   | { method: 'popups.open'; params: MethodParams<'popups.open'> }

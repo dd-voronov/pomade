@@ -17,8 +17,8 @@ kind: reference
 `src/renderer/modules/apps/overlay-geometry.unit.test.ts` (the overlay's sizes, clamp and placement), `src/renderer/stores/screen-store.unit.test.ts`, `src/renderer/stores/popups-store.unit.test.ts`, `open-app.unit.test.ts`, `open-app-tabs.unit.test.ts` and `which-app-tab.unit.test.ts` (which tab an opening goes to), `app-shortcuts.unit.test.ts`, `frame-bridge.unit.test.ts` ·
 **e2e:** `app-hosting.spec.ts`, `app-next-start.spec.ts`, `app-bundled.spec.ts`, `app-kit-hello.spec.ts`, `app-state.spec.ts`, `app-routes.spec.ts`, `app-tab-project.spec.ts`, `app-opens-other-app.spec.ts`,
 `app-start-on-launch.spec.ts`, `app-shortcuts.spec.ts`, `app-frame-keys.spec.ts`, `app-overlay.spec.ts`, `app-overlay-open.spec.ts`, `app-overlay-geometry.spec.ts`,
-`app-keyed-tabs.spec.ts`, `app-several-tabs.spec.ts` (main tabs side by side), `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts`, `app-quick-actions.spec.ts` (a view with a tab of its own) ·
-**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
+`app-keyed-tabs.spec.ts`, `app-several-tabs.spec.ts` (main tabs side by side), `app-tab-set-route.spec.ts`, `app-panel-show.spec.ts`, `app-call-answered.spec.ts`, `app-clipboard.spec.ts`, `app-open-file-focus.spec.ts` (the overlay hands the focus to an opened file), `app-screen.spec.ts` (an app's screen), `app-group-row.spec.ts` (an app's group row), `app-workspace-row.spec.ts` (an app's row under Workspace), `app-popups.spec.ts` (popups over a screen), `app-disable.spec.ts`, `settings-apps.spec.ts`, `app-quick-actions.spec.ts` (a view with a tab of its own) ·
+**Contract:** [HOST-API](../../HOST-API.md) §1, §2, §4 "Own tab", §4 `panel`, §4 `overlay`, §4 `screen`, §4 `groupRow`, §4 `workspaceRow`, §4 `popups`, §5, §8 · internal surface: [contracts/host-api-frames](../../contracts/host-api-frames.md)
 
 ## What it does
 
@@ -126,7 +126,7 @@ workspace, and on again with everything kept (`window.pomade.apps.setDisabled`, 
   commands, no shortcuts, and its key is refused on the socket ([app backends](./app-backends.md) "Disabling an
   app"). Calls to it and `apps.open` of it are `app-absent`, so a caller falls back as for an app that is not
   there; its agents' pages close; an open overlay or screen of it closes, and the project comes back.
-- **What is left in the window.** No strip icon, group row, + menu entry or badge. Only Settings lists it
+- **What is left in the window.** No strip icon, group row, row under Workspace, + menu entry or badge. Only Settings lists it
   (name, version, icon — the one file `pomade-app://` still serves). Its open tabs stay and read "<App> is
   disabled" with **Open Settings**; a side panel that showed it gives way to Files. Enabling brings both back.
   Its scope folders stay stored and do not apply.
@@ -275,13 +275,13 @@ the one Pomade last sent it. The route lasts for the run; after a restart the pa
 ## An app's screen
 
 An app's **screen** is a view of its own that takes the whole area beside the Projects panel —
-Crew's first mate of a group. The app declares its screens in the manifest (`screens`, by id, each
+Crew's Group Leader of a group. The app declares its screens in the manifest (`screens`, by id, each
 with a title) and brings one in front with `screen.open { screen?, key?, route? }` from a visible
 frame of its own (its active tab, shown panel, overlay or screen in front; a hidden frame's call is
 refused): the icon strip, the side panel, the tab strip and the panes give way, the Projects panel
 stays and draws no project row active. `key` gives a frame per key (a screen per group). Pomade opens
-a screen itself only on a click on the app's group row (below); otherwise the app's own frames do, or
-another app's (below).
+a screen itself only on a click on the app's group row or its row under Workspace (below); otherwise the
+app's own frames do, or another app's (below).
 
 The columns sit in one box (`App`'s `project-columns`), and `ScreenHost` lies exactly over it, so
 neither moves: nothing jumps when the screen comes or goes. Both sides are hidden with
@@ -303,7 +303,7 @@ across a restart. Contract: [HOST-API](../../HOST-API.md) §1 "Screens", §4 `sc
 
 ## Opening another app's page
 
-An app brings a page of another app in front with `apps.open { app, page }`: a click on a first mate in
+An app brings a page of another app in front with `apps.open { app, page }`: a click on a Group Leader in
 Agents shows Crew's screen for that group. A page is a tab of that app or one of its screens, written
 with the params of that app's own `tabs.openApp` or `screen.open`, and what opens is what that call
 would open, by the same code (`openTabPage`, `openScreenPage` in `delegated-calls.ts`): the same tab,
@@ -336,6 +336,20 @@ manifest declares a row, the renderer checks the group (none → `not-found`, a 
 `invalid-params`) and sets a mark from `app:<appId>`, so the numbers clear when the app reloads, as its
 badges do. Contract: [HOST-API](../../HOST-API.md) §1 "Group row", §4 `groupRow`. Spec:
 `app-group-row.spec.ts`.
+
+An app that opens the screen of its row in a group (`screen.open` with the group's id as `key`) takes the user to
+that group: it unfolds in the Projects panel and the row comes into view.
+
+## An app's row under Workspace
+
+An app with one screen for the whole workspace declares a `workspaceRow` (`title`, `icon?`, `screen?`, as a
+`groupRow`). Pomade draws it as a line of the Workspace row
+([groups and projects](../projects/groups-and-projects.md) "The Workspace project"); a click opens the app's
+screen without a key. `workspaceRow.setCount { count }` sets its number, a mark from `app:<appId>`, so it clears
+when the app reloads. The user hides the line from the Workspace row's menu, for the workspace
+(`appPlacement`); `workspaceRow.get` answers `{ hidden }`, and the platform event `workspaceRow.changed` tells
+the app alone of each change. Contract: [HOST-API](../../HOST-API.md) §1 "Workspace row", §4 `workspaceRow`.
+Spec: `app-workspace-row.spec.ts`.
 
 ## Popups over a screen
 

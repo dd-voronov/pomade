@@ -4,7 +4,10 @@
 // project launchers. Separators appear only between TOP-LEVEL sections. T-074: a group whose
 // SUBTREE holds no project contributes nothing at all — no marker and no separator — and every
 // glyph is the same size as in the expanded Projects panel (project 16px, group tiers 40/32/24/16, gear
-// --control-icon). Read-only: it launches (setActiveProject) and expands (toggleCollapsed) only.
+// --control-icon). It launches (setActiveProject) and expands (toggleCollapsed). T-449 — under the
+// workspace launcher stand the apps' rows under Workspace (Crew's First Mate) with their numbers, and a
+// right click on either opens the Workspace row's menu; an app's group row shows here only while its
+// screen is in front, so the rail says where the user is.
 
 import {
   WORKSPACE_PROJECT_ID,
@@ -18,6 +21,10 @@ import { WORKSPACE_PROJECT } from '../../stores/workspace-store'
 import { GitRailDot, gitSummaryLines, useGitSnapshot } from '../git/GitBadge'
 import { childGroups, subtreeHasProjects, UNGROUPED_ID } from './reorder'
 import { Tooltip } from '../../components/Tooltip'
+import { AppIcon } from '../apps/AppIcon'
+import { shownRowApps } from './GroupRows'
+import { groupRowScreenId, openGroupRow, takesGroupRows, type GroupRowApp } from './group-rows'
+import { openWorkspaceRow, workspaceRowLabel, workspaceRowScreenId, type WorkspaceRowLine } from './workspace-rows'
 import {
   AttentionCounter,
   ProjectIcon,
@@ -28,6 +35,11 @@ import {
 import styles from './ProjectsPanel.module.css'
 
 export function ProjectsPanelRail({
+  workspaceLines,
+  onWorkspaceMenu,
+  groupRowApps,
+  groupRowCounts,
+  shownScreenId,
   groups,
   projects,
   projectsByGroup,
@@ -43,6 +55,13 @@ export function ProjectsPanelRail({
   toggleCollapsed,
   openSettings
 }: {
+  workspaceLines: WorkspaceRowLine[]
+  /** A right click on the workspace launcher or an app's under it. */
+  onWorkspaceMenu: (e: React.MouseEvent) => void
+  groupRowApps: GroupRowApp[]
+  groupRowCounts: Record<Id, Record<string, number>>
+  /** The app screen frame in front, or null. */
+  shownScreenId: string | null
   groups: Group[]
   projects: Project[]
   projectsByGroup: Map<string, Project[]>
@@ -101,11 +120,34 @@ export function ProjectsPanelRail({
         onExpand={() => void toggleCollapsed()}
       />
     )
+    const rows = takesGroupRows(group) ? shownRowApps(group, { groupRowApps }) : []
+    const inFront = rows
+      .filter((app) => groupRowScreenId(app, group.id) === shownScreenId)
+      .map((app) => (
+        <Tooltip key={`r-${group.id}-${app.id}`} lines={[`${app.groupRow.title} of ${group.name}`]}>
+          <button
+            type="button"
+            className={`${styles.railProject} ${styles.railApp}`}
+            aria-label={`${app.groupRow.title} of ${group.name}`}
+            aria-current="page"
+            data-active={true}
+            data-group-row={groupRowScreenId(app, group.id)}
+            data-testid={`rail-row-${group.id}-${app.id}`}
+            onClick={() => openGroupRow(app, group.id)}
+          >
+            <span className={styles.railAppIcon}>
+              <AppIcon appId={app.id} groupRow />
+            </span>
+            <AttentionCounter count={groupRowCounts[group.id]?.[app.id] ?? 0} testId={`rail-row-count-${group.id}-${app.id}`} />
+          </button>
+        </Tooltip>
+      ))
     // T-140 — a collapsed group hides its projects + sub-groups here too (shared state); only its
     // marker stays, matching the expanded Projects panel. Clicking the marker expands the Projects panel.
-    if (collapsedGroupSet.has(group.id)) return [marker]
+    if (collapsedGroupSet.has(group.id)) return [marker, ...inFront]
     const out: React.JSX.Element[] = [
       marker,
+      ...inFront,
       ...(projectsByGroup.get(group.id) ?? []).map((p) => renderRailProject(p))
     ]
     for (const k of childGroups(groups, group.id)) out.push(...railSubtree(k, depth + 1))
@@ -169,6 +211,7 @@ export function ProjectsPanelRail({
             data-reveal-flash={flashProjectId === WORKSPACE_PROJECT_ID ? 'true' : undefined}
             data-active={shownProjectId === WORKSPACE_PROJECT_ID}
             onClick={() => setActiveProject(WORKSPACE_PROJECT_ID)}
+            onContextMenu={onWorkspaceMenu}
           >
             <WorkspaceIcon
               identity={identity}
@@ -182,6 +225,31 @@ export function ProjectsPanelRail({
             <GitRailDot summary={wsGit} testId={`rail-git-${WORKSPACE_PROJECT_ID}`} />
           </button>
         </Tooltip>
+        {workspaceLines
+          .filter((line) => !line.hidden)
+          .map((line) => {
+            const { app, count } = line
+            const active = workspaceRowScreenId(app) === shownScreenId
+            return (
+              <Tooltip key={app.id} lines={[app.workspaceRow.title]}>
+                <button
+                  type="button"
+                  className={`${styles.railProject} ${styles.railApp}`}
+                  aria-label={workspaceRowLabel(line)}
+                  aria-current={active ? 'page' : undefined}
+                  data-active={active}
+                  data-testid={`rail-workspace-app-${app.id}`}
+                  onClick={() => openWorkspaceRow(app)}
+                  onContextMenu={onWorkspaceMenu}
+                >
+                  <span className={styles.railAppIcon}>
+                    <AppIcon appId={app.id} workspaceRow />
+                  </span>
+                  <AttentionCounter count={count} testId={`rail-workspace-app-count-${app.id}`} />
+                </button>
+              </Tooltip>
+            )
+          })}
         {railBody}
       </div>
       {/* Settings must stay reachable while collapsed — gear only (no room for a label). */}

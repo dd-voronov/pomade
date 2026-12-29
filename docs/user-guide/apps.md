@@ -95,7 +95,7 @@ which view a tab was on across restarts, including a view the app moved to by it
 icon in the strip again only brings the tab forward and leaves it on that view.
 
 An app can also open its own tab for you — a panel's "Open in full tab", a chooser that jumps to a
-project's board — or a page of another app, such as Crew's first mate of a group from Agents. A click on
+project's board — or a page of another app, such as Crew's Group Leader of a group from Agents. A click on
 a notice's row in the Notices panel can open an app at a view (below).
 Pomade switches to the right project when that happens. An app can also take you to a project without opening anything in it; you see
 that project's own active tab, and the Projects panel scrolls to its row.
@@ -140,7 +140,7 @@ switch applies on this Mac, to every workspace.
 - **What ends:** the app stops at once, also in the background — its background service and login item, its
   scheduled jobs and services, and the programs and agents it runs in its own sessions. Agents in your ordinary
   Pomade tabs go on.
-- **What goes from view:** its icons, its group rows, its **+** menu entry, its badges, shortcuts, commands and
+- **What goes from view:** its icons, its group rows, its line under Workspace, its **+** menu entry, its badges, shortcuts, commands and
   overlay. Its open tabs stay and say `<App> is disabled` with **Open Settings**; a side panel that showed it
   turns to Files; its screens and agents' pages close; a terminal tab on one of its sessions reads
   `<App> is disabled`.

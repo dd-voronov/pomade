@@ -115,6 +115,7 @@ interface WorkspaceUiState {
   collapsedGroups: Id[]              // collapsed Projects panel groups and sub-groups
   overlayPositions: Record<string, OverlayPosition>  // by app id
   keepAllBranches: string[]          // repo roots whose "Fetch only main and yours?" is answered for good
+  workspaceRowFolded: boolean        // T-449 — the Workspace row shows its name alone
 }
 interface OverlayPosition { left: number; top: number }  // card's top-left in window coordinates, px
 ```
@@ -268,6 +269,7 @@ interface AppPlacement {
   opens?: 'panel' | 'tab' | 'both'          // absent = the manifest's strip action
   tabView?: string                          // a HostedApp.tabViews id; absent = a main tab as it is
   inPlusMenu?: boolean                      // absent = true
+  workspaceRow?: 'hidden'                   // T-449 — its row under Workspace; absent = shown
 }
 interface StripVisibility {                 // the project's own entry wins, then the nearest group's, then default
   default?: 'shown' | 'hidden'              // absent = 'shown'
@@ -326,13 +328,14 @@ with a workspace waits for the scheduled prune.
 
 | Type | Meaning |
 |---|---|
-| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabViews: AppTabView[]` (the manifest's in its order, `tab?: { key, kind? }` included; `[]` when none or unavailable), `quickActions: HostedQuickAction[]` (the manifest's in its order, also while disabled; `[]` when none or the manifest is unreadable), `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null`, `disabled` (T-432 — switched off by the user on this Mac; `unavailable` says so too), `calls: string[]` (the manifest's, also while disabled) |
+| `HostedApp` | an app as the renderer sees it: `id`, `name`, `version`, `source: 'installed' \| 'dev-link'`, `location`, `entryUrl`, `iconUrl`, `iconTint` (one-colour SVG drawn as a mask), `revision` (bumped on any change — open frames reload), `unavailable` (reason or null), `strip: HostedStripIcon[]`, `tabViews: AppTabView[]` (the manifest's in its order, `tab?: { key, kind? }` included; `[]` when none or unavailable), `quickActions: HostedQuickAction[]` (the manifest's in its order, also while disabled; `[]` when none or the manifest is unreadable), `tabKinds: Record<id, HostedTabKind>` (T-268; `{}` when none or unavailable), `screens: Record<id, AppScreen>` (T-401; `{}` when none or unavailable), `groupRow: HostedGroupRow \| null` (T-405; null when none or unavailable), `workspaceRow: HostedWorkspaceRow \| null` (T-449; the same), `launchPanel`, `shortcuts`, `shortcutConflicts`, `backend: AppBackendStatus \| null`, `disabled` (T-432 — switched off by the user on this Mac; `unavailable` says so too), `calls: string[]` (the manifest's, also while disabled) |
 | `AppBackendStatus` | `{ mode, state: 'starting'\|'running'\|'restarting'\|'stopped', detail, pid, connected }` |
 | `HostedStripIcon` | kit `StripIcon` + `iconUrl`, `iconTint` |
 | `HostedQuickAction` | E-067 — kit `AppQuickAction` + `iconUrl` (the action's image, else the app's icon), `iconTint` |
 | `QuickActionRunResult` | E-067 — `{ ok: true; message? } \| { ok: false; message; late? }`, `late`: no answer yet, it may still be running |
 | `QuickActionChoicesResult` | E-067 — `{ ok: true; choices: { value, label }[] } \| { ok: false; message }` |
 | `HostedGroupRow` | T-405 — kit `AppGroupRow` (`title`, `icon?`, `screen` resolved) + `iconUrl` (the row's image, else the app's icon), `iconTint` |
+| `HostedWorkspaceRow` | T-449 — kit `AppWorkspaceRow` (`title`, `icon?`, `screen` resolved) + `iconUrl` (the row's image, else the app's icon), `iconTint` |
 | `HostedTabKind` | T-268 — kit `AppTabKind` (`title`, `icon?`) + `iconUrl` (the kind's image, else the app's icon), `iconTint` |
 | `AppBadge` | `{ appId, icon, count /* 0 = none */, urgent, waiting? }` |
 | `AppFrameRequest` | `{ surface, icon?, route?, key?, kind?, screen?, project?: ProjectRef }` — `key`/`kind`: a keyed tab's (T-268), carried to its `welcome`; `screen` (+ `key`): a screen frame's (T-401) |

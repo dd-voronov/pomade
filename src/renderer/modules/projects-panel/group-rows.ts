@@ -1,5 +1,5 @@
 // Pomade — T-405: apps' group rows (docs/HOST-API.md §1 `groupRow`, §4 `groupRow`). An app that
-// declares a `groupRow` (Crew's first mate) gets a row first in every top-level group of the
+// declares a `groupRow` (Crew's Group Leader) gets a row first in every top-level group of the
 // Projects panel; a click opens the app's screen keyed by the group's id (`screen-store.ts`). The
 // number on the row is a mark (`marks-store.ts`, target `row:group-app:<groupId>/<appId>`, source
 // `app:<appId>`), so it clears with the app's badges when its frames reload. A folded group shows the
@@ -100,9 +100,17 @@ export function openGroupRow(app: GroupRowApp, groupId: Id): void {
   useScreenStore.getState().open(app.id, app.groupRow.screen, groupId, undefined)
 }
 
-/** The menu label that hides or shows a row: "Hide first mate" for the title "First mate" — the title's
- *  first letter lowered unless the title starts with an acronym ("Show CI runs"). */
+/** Is `screen` keyed by `key` the page of a row that `app` shows: `key` is a top-level group that does not
+ *  hide the app's row, and the row opens that screen. */
+export function groupRowShownFor(app: HostedApp, screen: string, key: string): boolean {
+  if (app.groupRow?.screen !== screen) return false
+  const group = useWorkspaceStore.getState().groups.find((g) => g.id === key)
+  return group !== undefined && takesGroupRows(group) && !group.hiddenAppRows?.includes(app.id)
+}
+
+/** The menu label that hides or shows a row: "Hide group leader" for the title "Group Leader" — each word
+ *  lowered unless it has a capital past its first letter ("Show CI runs"). */
 export function groupRowToggleLabel(title: string, hidden: boolean): string {
-  const lowered = /^[A-Z][^A-Z]/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title
+  const lowered = title.replace(/\S+/g, (word) => (/^[A-Z][^A-Z]+$/.test(word) ? word.toLowerCase() : word))
   return `${hidden ? 'Show' : 'Hide'} ${lowered}`
 }

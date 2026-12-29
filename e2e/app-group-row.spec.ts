@@ -1,13 +1,13 @@
 // modules: core, projects
 // T-405 e2e — an app's group row (docs/HOST-API.md §1 `groupRow`, §4 `groupRow`). A copy of the hello
-// fixture declares a `groupRow` that opens its `crew` screen (a stand-in of Crew's first mate). Pomade
+// fixture declares a `groupRow` that opens its `crew` screen (a stand-in of Crew's Group Leader). Pomade
 // draws the row first in every top-level group — never in a sub-group — in bold accent text with a line
 // under it; the app sets its number (`groupRow.setCount`); a click opens the app's screen keyed by the
 // group's id, and the row carries an accent border while that screen is in front. The group's menu hides
 // or shows the row, which moves the projects up by the space the row takes and changes nothing else.
 // A folded group shows the rows' numbers in the red bubble — a hidden row's too — and the rest as a small
 // "+N" at its corner; alone, the rest is a grey pill. Groups added, renamed and removed update live.
-// T-440 — with Settings ▸ General ▸ "First mate line always visible" on, a folded group keeps the row
+// T-440 — with Settings ▸ General ▸ "Group Leader line always visible" on, a folded group keeps the row
 // under its header: the header counts only what is not on screen, a drag over the row is over its group,
 // and the setting survives a restart. Off (default), folding hides the row.
 // Set POMADE_TEST_SHOTS=<dir> for screenshots.
@@ -46,7 +46,7 @@ test.describe('T-405 an app group row', () => {
     appDir = await tempDir('pomade-hello-group-row-')
     await fs.cp(HELLO_DIR, appDir, { recursive: true })
     const manifest = JSON.parse(await fs.readFile(join(appDir, 'manifest.json'), 'utf8')) as Record<string, unknown>
-    await fs.writeFile(join(appDir, 'manifest.json'), JSON.stringify({ ...manifest, groupRow: { title: 'First mate', screen: 'crew' } }))
+    await fs.writeFile(join(appDir, 'manifest.json'), JSON.stringify({ ...manifest, groupRow: { title: 'Group Leader', screen: 'crew' } }))
     const configPath = join(fixture.workspaceRoot, '.pomade/workspace.json')
     const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as { projects: Record<string, unknown>[] }
     await fs.writeFile(
@@ -132,7 +132,7 @@ test.describe('T-405 an app group row', () => {
   test('the row is first in every top-level group, never in a sub-group: bold accent text, a line under it', async () => {
     await expect(row(POM)).toBeVisible()
     await expect(row(JOBS)).toBeVisible()
-    await expect(row(POM)).toHaveText('First mate')
+    await expect(row(POM)).toHaveText('Group Leader')
     await expect(page.getByTestId(`group-header-${TOOLS}`)).toBeVisible()
     await expect(page.getByTestId(`group-rows-${TOOLS}`)).toHaveCount(0)
     // First in its group: right under the header, above the group's projects and sub-groups.
@@ -205,7 +205,7 @@ test.describe('T-405 an app group row', () => {
     const alpha = await box(`project-${fixture.projects.alpha}`)
     const jobsRows = await box(`group-rows-${JOBS}`)
 
-    await toggleRowFromMenu(POM, 'Hide first mate')
+    await toggleRowFromMenu(POM, 'Hide group leader')
     await expect(rows(POM)).toHaveCount(0)
     await expect.poll(async () => (await savedGroups()).find((g) => g.id === POM)?.hiddenAppRows).toEqual(['hello'])
     // Its height and 5px margin, less the 10px it sits closer to the header than a list does (T-427).
@@ -218,7 +218,7 @@ test.describe('T-405 an app group row', () => {
     expect(await callIn(tab, 'groupRow.setCount', { groupId: POM, count: 4 })).toEqual({ ok: true, value: {} })
     await saveShot(SHOTS, projectsPanel(), '03-hidden.png')
 
-    await toggleRowFromMenu(POM, 'Show first mate')
+    await toggleRowFromMenu(POM, 'Show group leader')
     await expect(row(POM)).toBeVisible()
     await expect.poll(async () => (await savedGroups()).find((g) => g.id === POM)?.hiddenAppRows).toBeUndefined()
     expect(await box(`group-rows-${POM}`)).toEqual(rowsBox)
@@ -264,7 +264,7 @@ test.describe('T-405 an app group row', () => {
 
     // Hidden, the row's number still counts in the bubble.
     await setFolded(POM, false)
-    await toggleRowFromMenu(POM, 'Hide first mate')
+    await toggleRowFromMenu(POM, 'Hide group leader')
     await page.mouse.move(1, 1)
     await setFolded(POM, true)
     await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveText('4')
@@ -281,7 +281,7 @@ test.describe('T-405 an app group row', () => {
     })
     await saveShot(SHOTS, projectsPanel(), '06-folded-rest-only.png')
     await setFolded(POM, false)
-    await toggleRowFromMenu(POM, 'Show first mate')
+    await toggleRowFromMenu(POM, 'Show group leader')
     await expect(row(POM)).toBeVisible()
   })
 
@@ -309,7 +309,7 @@ test.describe('T-405 an app group row', () => {
     expect(await callIn(tab, 'groupRow.setCount', { groupId: added, count: 1 })).toMatchObject({ ok: false, error: { code: 'not-found' } })
   })
 
-  test('"First mate line always visible" is off by default: folding hides the row. On, it stays under the folded header', async () => {
+  test('"Group Leader line always visible" is off by default: folding hides the row. On, it stays under the folded header', async () => {
     const project = page.getByTestId(`project-${fixture.projects.alpha}`)
     const fold = () => page.getByTestId(`group-name-${POM}`).click()
     const expanded = page.getByTestId(`group-collapse-${POM}`)
@@ -321,7 +321,7 @@ test.describe('T-405 an app group row', () => {
     await page.getByTestId('projects-panel-settings').click()
     const setting = page.getByTestId('setting-group-rows-always-visible')
     await expect(setting).not.toBeChecked()
-    await expect(page.getByRole('checkbox', { name: 'First mate line always visible' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Group Leader line always visible' })).toBeVisible()
     await saveShot(SHOTS, page, '07-setting.png')
     await setting.check()
     await expect.poll(savedSetting).toBe(true)
@@ -373,17 +373,17 @@ test.describe('T-405 an app group row', () => {
     await saveShot(SHOTS, projectsPanel(), '08-folded-with-row.png')
 
     // Hidden for the group, folded and unfolded: no row, and its number is in the header again.
-    await toggleRowFromMenu(POM, 'Hide first mate')
+    await toggleRowFromMenu(POM, 'Hide group leader')
     await page.mouse.move(1, 1)
     await expect(rows(POM)).toHaveCount(0)
     await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveText('4')
     await expect(page.getByTestId(`group-attention-${POM}`)).toHaveText('+2')
-    await expect(page.getByTestId(`group-folded-count-${POM}`)).toHaveAttribute('title', '4 on First mate, 2 others')
+    await expect(page.getByTestId(`group-folded-count-${POM}`)).toHaveAttribute('title', '4 on Group Leader, 2 others')
     await setFolded(POM, false)
     await expect(page.getByTestId(`project-${fixture.projects.alpha}`)).toBeVisible()
     await expect(rows(POM)).toHaveCount(0)
     await setFolded(POM, true)
-    await toggleRowFromMenu(POM, 'Show first mate')
+    await toggleRowFromMenu(POM, 'Show group leader')
     await expect(row(POM)).toBeVisible()
     await expect(page.getByTestId(`group-row-attention-${POM}`)).toHaveCount(0)
   })

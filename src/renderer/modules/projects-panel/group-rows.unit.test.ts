@@ -8,6 +8,7 @@ import {
   groupRowApps,
   groupRowCounts,
   groupRowScreenId,
+  groupRowShownFor,
   groupRowToggleLabel,
   openGroupRow,
   setGroupRowCount,
@@ -34,6 +35,7 @@ function app(id: string, extra: Partial<HostedApp> = {}): HostedApp {
     tabKinds: {},
     screens: { 'first-mate': { title: 'First mate' } },
     groupRow: { title: 'First mate', screen: 'first-mate', iconUrl: null, iconTint: false },
+    workspaceRow: null,
     launchPanel: null,
     shortcuts: [],
     shortcutConflicts: [],
@@ -103,9 +105,22 @@ describe('group rows', () => {
     expect(useScreenStore.getState().frames).toEqual([{ id: 'crew/first-mate/_other', appId: 'crew', screen: 'first-mate', key: '_other', route: '' }])
   })
 
-  it('the menu label names what a click does, the title lowered unless it starts with an acronym', () => {
+  it('a screen belongs to a shown row when its key is a top-level group that does not hide it', () => {
+    const crew = app('crew')
+    expect(groupRowShownFor(crew, 'first-mate', 'top')).toBe(true)
+    expect(groupRowShownFor(crew, 'board', 'top')).toBe(false)
+    expect(groupRowShownFor(crew, 'first-mate', 'sub')).toBe(false)
+    expect(groupRowShownFor(crew, 'first-mate', 'card:7')).toBe(false)
+    expect(groupRowShownFor(app('plain', { groupRow: null }), 'first-mate', 'top')).toBe(false)
+    useWorkspaceStore.setState({ groups: [{ ...top, hiddenAppRows: ['crew'] }] })
+    expect(groupRowShownFor(crew, 'first-mate', 'top')).toBe(false)
+  })
+
+  it('the menu label names what a click does, the title lowered but for its acronyms', () => {
     expect(groupRowToggleLabel('First mate', false)).toBe('Hide first mate')
     expect(groupRowToggleLabel('First mate', true)).toBe('Show first mate')
+    expect(groupRowToggleLabel('Group Leader', false)).toBe('Hide group leader')
+    expect(groupRowToggleLabel('Nightly CI Runs', true)).toBe('Show nightly CI runs')
     expect(groupRowToggleLabel('CI runs', false)).toBe('Hide CI runs')
     expect(groupRowToggleLabel('X', true)).toBe('Show X')
   })

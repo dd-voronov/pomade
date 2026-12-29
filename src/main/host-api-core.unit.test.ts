@@ -9,6 +9,7 @@ import {
   parseAppsOpenParams,
   parseParams,
   parseSetGroupRowCountParams,
+  parseSetWorkspaceRowCountParams,
   screenTarget,
   watchCovers,
   workspacePath
@@ -298,6 +299,13 @@ describe('screens (T-401)', () => {
 
 describe('group row (T-405)', () => {
   const row = { title: 'First mate', screen: 'first-mate' }
+
+  it('parseSetWorkspaceRowCountParams: the count kept; no row not-found; a bad shape invalid-params', () => {
+    expect(parseSetWorkspaceRowCountParams({ count: 2, x: 1 }, row)).toEqual({ ok: true, params: { count: 2 } })
+    expect(parseSetWorkspaceRowCountParams({ count: 2 }, null)).toMatchObject({ ok: false, error: { code: 'not-found' } })
+    expect(parseSetWorkspaceRowCountParams({ count: -1 }, row)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+    expect(parseSetWorkspaceRowCountParams(undefined, row)).toMatchObject({ ok: false, error: { code: 'invalid-params' } })
+  })
 
   it('parseSetGroupRowCountParams: the group and count kept; no row not-found; a bad shape invalid-params', () => {
     expect(parseSetGroupRowCountParams({ groupId: '_g1', count: 2, x: 1 }, row)).toEqual({ ok: true, params: { groupId: '_g1', count: 2 } })

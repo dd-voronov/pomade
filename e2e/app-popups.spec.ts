@@ -1,6 +1,6 @@
 // modules: core, terminal, editor
 // T-402 e2e — popups over an app's screen (docs/HOST-API.md §4 `popups`). A copy of the hello fixture
-// with `tabs.open` opens its `crew` screen (a stand-in of Crew's first mate, which draws its card where
+// with `tabs.open` opens its `crew` screen (a stand-in of Crew's Group Leader, which draws its card where
 // Pomade says) and asks for popups: a terminal alone — the very tab of its project, kept running, its
 // pane lent and given back; the app's card with a terminal and two files beside it, a stack in a fixed
 // order with one open and the others rolled up; the divider and a dragged header, both kept per card;

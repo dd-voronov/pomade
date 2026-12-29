@@ -262,15 +262,15 @@ test.describe('T-411 the quit question counts the agents a backend reports', () 
     await stand.cleanup()
   })
 
-  test('crewmates by project and first mates by group, from two apps, in the sentence of the tabs\' ones', async () => {
+  test('crewmates by project and Group Leaders by group, from two apps, in the sentence of the tabs\' ones', async () => {
     const { alpha, beta } = stand.fixture.projects
-    const mate = (group: string) => ({ place: { group }, label: 'first mate', labelMany: 'first mates' })
+    const mate = (group: string) => ({ place: { group }, label: 'Group Leader', labelMany: 'Group Leaders' })
     await stand.backend('crew-life').run(platform, 'work.report', {
       agents: [{ place: { project: beta }, ...CREWMATE }, { place: { project: alpha }, ...CREWMATE }, mate('g-notes'), mate('g-tools')]
     })
     await stand.backend('desk-life').run(platform, 'work.report', { agents: [{ place: { project: alpha }, ...CREWMATE }] })
     expect(await question()).toBe(
-      '3 crewmates are in the middle of work: 2 in Alpha, 1 in Beta. So are the first mates of Tools and Notes. They are cut off, and you can continue them after the next start.'
+      '3 crewmates are in the middle of work: 2 in Alpha, 1 in Beta. So are the Group Leaders of Tools and Notes. They are cut off, and you can continue them after the next start.'
     )
     await saveShot(SHOTS, stand.page, 't411-quit-reported')
     await cancel()
